@@ -1,0 +1,393 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { InjectQueue } from '@nestjs/bullmq';
+import { ErrorCode, QueueName, Role } from '@gdas/shared';
+import type { Queue } from 'bullmq';
+import { AuditService } from '../audit/audit.service';
+import { locationScope } from '../authz/abilities';
+import { AppError } from '../common/app-error';
+import { APP_ENV } from '../config/app-config.module';
+import type { Env } from '../config/env';
+import { FILE_STORAGE, type FileStorage } from '../files/file-storage';
+import type { AuthUser } from '../common/request-context';
+import { Prisma } from '../generated/prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+import { MAX_ATTEMPTS } from '../queues/backoff';
+import { DocumentDataService } from './document-data.service';
+import { PDF_RENDERER, type PdfRenderer } from './pdf-renderer';
+import { renderTemplate } from './render';
+
+export type DocumentKind = 'RECEIPT' | 'PAYMENT_RECEIPT' | 'INVOICE' | 'STATEMENT';
+const MANAGERS: readonly string[] = [Role.ADMIN, Role.OPS_MANAGER];
+/** Documents that never change once made, so a finished PDF is reused instead of rendered again. */
+const IMMUTABLE: readonly DocumentKind[] = ['RECEIPT', 'PAYMENT_RECEIPT'];
+const DOWNLOAD_TTL_SECONDS = 300;
+
+export interface DocumentRequest {
+  kind: DocumentKind;
+  entityId: string;
+  from?: string | undefined;
+  to?: string | undefined;
+}
+
+@Injectable()
+export class PdfService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+    private readonly data: DocumentDataService,
+    @Inject(PDF_RENDERER) private readonly renderer: PdfRenderer,
+    @Inject(FILE_STORAGE) private readonly storage: FileStorage,
+    @Inject(APP_ENV) private readonly env: Env,
+    @InjectQueue(QueueName.PDF) private readonly queue: Queue,
+  ) {}
+
+  // ------------------------------------------------------------------ access
+
+  private assertLocation(user: AuthUser, locationId: string | null): void {
+    const scope = locationScope(user);
+    if (!scope) return; // ADMIN and OPS_MANAGER
+    if (!locationId || !scope.includes(locationId)) {
+      throw new AppError(ErrorCode.FORBIDDEN, 'You can only print documents for your own store.');
+    }
+  }
+
+  /** Who may ask for which document (docs/03 §2: invoices and statements are Admin and Ops Manager only). */
+  private async authorise(user: AuthUser, req: DocumentRequest): Promise<void> {
+    switch (req.kind) {
+      case 'RECEIPT': {
+        const sale = await this.prisma.sale.findUnique({
+          where: { id: req.entityId },
+          select: { locationId: true, status: true },
+        });
+        if (!sale || sale.status !== 'COMPLETED')
+          throw new AppError(ErrorCode.NOT_FOUND, 'Receipt not found.');
+        this.assertLocation(user, sale.locationId);
+        return;
+      }
+      case 'PAYMENT_RECEIPT': {
+        const p = await this.prisma.customerPayment.findUnique({
+          where: { id: req.entityId },
+          select: { locationId: true },
+        });
+        if (!p) throw new AppError(ErrorCode.NOT_FOUND, 'Payment not found.');
+        this.assertLocation(user, p.locationId);
+        return;
+      }
+      case 'INVOICE': {
+        if (!MANAGERS.includes(user.role))
+          throw new AppError(
+            ErrorCode.FORBIDDEN,
+            'Invoices are for the Operations Manager and Admin.',
+          );
+        if (
+          !(await this.prisma.invoice.findUnique({
+            where: { id: req.entityId },
+            select: { id: true },
+          }))
+        ) {
+          throw new AppError(ErrorCode.NOT_FOUND, 'Invoice not found.');
+        }
+        return;
+      }
+      case 'STATEMENT': {
+        if (!MANAGERS.includes(user.role))
+          throw new AppError(
+            ErrorCode.FORBIDDEN,
+            'Statements are for the Operations Manager and Admin.',
+          );
+        if (
+          !(await this.prisma.customer.findUnique({
+            where: { id: req.entityId },
+            select: { id: true },
+          }))
+        ) {
+          throw new AppError(ErrorCode.NOT_FOUND, 'Customer not found.');
+        }
+        return;
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------ requesting and reading
+
+  /**
+   * Asks for a PDF. Rendering happens in the worker, never inside this request. Returns at once with the document's
+   * status; the client polls `get` until it is READY and then downloads from the signed link.
+   */
+  async request(user: AuthUser, req: DocumentRequest) {
+    await this.authorise(user, req);
+    const params = req.kind === 'STATEMENT' ? { from: req.from ?? null, to: req.to ?? null } : null;
+
+    if (IMMUTABLE.includes(req.kind)) {
+      const done = await this.prisma.generatedDocument.findFirst({
+        where: { kind: req.kind, entityId: req.entityId, status: 'READY' },
+        orderBy: { createdAt: 'desc' },
+      });
+      if (done) return this.view(done);
+    }
+    // The same person asking again while one is still being made gets that one.
+    const inFlight = await this.prisma.generatedDocument.findFirst({
+      where: {
+        kind: req.kind,
+        entityId: req.entityId,
+        requestedById: user.id,
+        status: { in: ['QUEUED', 'RENDERING'] },
+        ...(params ? { params: { equals: params as Prisma.InputJsonValue } } : {}),
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (inFlight) return this.view(inFlight);
+
+    const doc = await this.prisma.generatedDocument.create({
+      data: {
+        kind: req.kind,
+        entityId: req.entityId,
+        params: params ? (params as Prisma.InputJsonValue) : Prisma.JsonNull,
+        requestedById: user.id,
+      },
+    });
+    await this.queue.add('render', { documentId: doc.id }, { jobId: doc.id });
+    return this.view(doc);
+  }
+
+  async get(user: AuthUser, id: string) {
+    const doc = await this.prisma.generatedDocument.findUnique({ where: { id } });
+    // 404, not 403: a document that is not yours is not acknowledged.
+    if (!doc || (doc.requestedById !== user.id && !MANAGERS.includes(user.role))) {
+      throw new AppError(ErrorCode.NOT_FOUND, 'Document not found.');
+    }
+    return this.view(doc);
+  }
+
+  /**
+   * For an email attachment. The caller has already checked who may send this. Returns a finished file straight away when
+   * there is one (receipts never change), otherwise a document record that the email worker renders just before sending,
+   * so the web request that asked for the email never waits for Chromium.
+   */
+  async prepareForEmail(
+    userId: string,
+    req: DocumentRequest,
+  ): Promise<{ fileId: string } | { documentId: string }> {
+    if (IMMUTABLE.includes(req.kind)) {
+      const done = await this.prisma.generatedDocument.findFirst({
+        where: { kind: req.kind, entityId: req.entityId, status: 'READY', fileId: { not: null } },
+        orderBy: { createdAt: 'desc' },
+      });
+      if (done?.fileId) return { fileId: done.fileId };
+    }
+    const params = req.kind === 'STATEMENT' ? { from: req.from ?? null, to: req.to ?? null } : null;
+    const doc = await this.prisma.generatedDocument.create({
+      data: {
+        kind: req.kind,
+        entityId: req.entityId,
+        params: params ? (params as Prisma.InputJsonValue) : Prisma.JsonNull,
+        requestedById: userId,
+      },
+    });
+    return { documentId: doc.id };
+  }
+
+  private async view(doc: Prisma.GeneratedDocumentGetPayload<object>) {
+    let url: string | null = null;
+    if (doc.status === 'READY' && doc.fileId) {
+      const file = await this.prisma.fileObject.findUnique({ where: { id: doc.fileId } });
+      if (file)
+        url = await this.storage.presignGet(
+          file.key,
+          DOWNLOAD_TTL_SECONDS,
+          file.originalName ?? undefined,
+        );
+    }
+    return {
+      id: doc.id,
+      kind: doc.kind,
+      entityId: doc.entityId,
+      status: doc.status,
+      error:
+        doc.status === 'FAILED'
+          ? 'The document could not be made. Try again, or tell the Admin.'
+          : null,
+      url,
+      expiresInSeconds: url ? DOWNLOAD_TTL_SECONDS : null,
+    };
+  }
+
+  // ------------------------------------------------------------------ rendering (the worker calls this)
+
+  /** Renders one queued document to PDF and stores it. Throws on failure so the queue retries with backoff. */
+  async generate(documentId: string): Promise<void> {
+    const doc = await this.prisma.generatedDocument.findUnique({ where: { id: documentId } });
+    if (!doc || doc.status === 'READY') return; // a retry of a job that already finished
+    const attempts = doc.attempts + 1;
+    await this.prisma.generatedDocument.update({
+      where: { id: doc.id },
+      data: { status: 'RENDERING', attempts },
+    });
+    try {
+      const { html, layout, widthMm, name } = await this.build(doc);
+      const pdf = await this.renderer.render(html, { layout, widthMm });
+      const key = `documents/${doc.kind.toLowerCase()}/${doc.entityId}/${doc.id}.pdf`;
+      await this.storage.put(key, pdf, 'application/pdf');
+      await this.prisma.$transaction(async (tx) => {
+        const file = await tx.fileObject.create({
+          data: {
+            key,
+            bucket: this.env.S3_BUCKET,
+            mimeType: 'application/pdf',
+            sizeBytes: pdf.length,
+            originalName: name,
+            uploadedById: doc.requestedById,
+            entityType: doc.kind,
+            entityId: doc.entityId,
+            purpose: 'document-pdf',
+          },
+        });
+        if (doc.kind === 'RECEIPT') {
+          await tx.sale.update({
+            where: { id: doc.entityId },
+            data: { receiptPdfFileId: file.id },
+          });
+        }
+        await tx.generatedDocument.update({
+          where: { id: doc.id },
+          data: { status: 'READY', fileId: file.id, error: null, completedAt: new Date() },
+        });
+        await this.audit.record(
+          {
+            action: 'DOCUMENT_GENERATED',
+            entityType: doc.kind,
+            entityId: doc.entityId,
+            after: { documentId: doc.id, fileId: file.id, bytes: pdf.length },
+            actorId: doc.requestedById,
+          },
+          tx,
+        );
+      });
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      await this.prisma.generatedDocument.update({
+        where: { id: doc.id },
+        data: {
+          status: attempts >= MAX_ATTEMPTS ? 'FAILED' : 'QUEUED',
+          error: message.slice(0, 500),
+        },
+      });
+      throw e;
+    }
+  }
+
+  private async build(doc: Prisma.GeneratedDocumentGetPayload<object>) {
+    switch (doc.kind as DocumentKind) {
+      case 'RECEIPT': {
+        const data = await this.data.receipt(doc.entityId, { width: '80' });
+        return {
+          html: renderTemplate('RECEIPT', data),
+          layout: 'ROLL' as const,
+          widthMm: 80,
+          name: `Receipt ${data.number}.pdf`,
+        };
+      }
+      case 'PAYMENT_RECEIPT': {
+        const data = await this.data.paymentReceipt(doc.entityId);
+        return {
+          html: renderTemplate('PAYMENT_RECEIPT', data),
+          layout: 'A4' as const,
+          widthMm: undefined,
+          name: `Payment ${data.number}.pdf`,
+        };
+      }
+      case 'INVOICE': {
+        const data = await this.data.invoice(doc.entityId);
+        return {
+          html: renderTemplate('INVOICE', data),
+          layout: 'A4' as const,
+          widthMm: undefined,
+          name: `Invoice ${data.number}.pdf`,
+        };
+      }
+      case 'STATEMENT': {
+        const p = (doc.params ?? {}) as { from?: string | null; to?: string | null };
+        const data = await this.data.statement(
+          doc.entityId,
+          p.from ?? undefined,
+          p.to ?? undefined,
+        );
+        return {
+          html: renderTemplate('STATEMENT', data),
+          layout: 'A4' as const,
+          widthMm: undefined,
+          name: `Statement ${data.customer.name}.pdf`,
+        };
+      }
+      default:
+        throw new Error(`Unknown document kind ${doc.kind}`);
+    }
+  }
+
+  // ------------------------------------------------------------------ receipts on paper (docs/modules/sales-pos §5)
+
+  /**
+   * The receipt for the till printer, available the moment the sale completes. The first print is free; any later copy
+   * is a reprint that needs a reason and is logged, so a receipt cannot be run off again quietly.
+   */
+  async printReceipt(user: AuthUser, saleId: string, width: '58' | '80'): Promise<string> {
+    const sale = await this.prisma.sale.findUnique({
+      where: { id: saleId },
+      select: { locationId: true, status: true },
+    });
+    if (!sale || sale.status !== 'COMPLETED')
+      throw new AppError(ErrorCode.NOT_FOUND, 'Receipt not found.');
+    this.assertLocation(user, sale.locationId);
+    // Claim the first print atomically: two tablets pressing Print at once cannot both get the free copy.
+    const claimed = await this.prisma.sale.updateMany({
+      where: { id: saleId, receiptPrintedAt: null },
+      data: { receiptPrintedAt: new Date() },
+    });
+    if (claimed.count === 0) {
+      throw new AppError(
+        ErrorCode.INVALID_STATE,
+        'This receipt has already been printed. Use Reprint and give a reason.',
+        { reprintRequired: true },
+      );
+    }
+    return renderTemplate('RECEIPT', await this.data.receipt(saleId, { width }));
+  }
+
+  async reprintReceipt(
+    user: AuthUser,
+    saleId: string,
+    reason: string,
+    width: '58' | '80',
+  ): Promise<string> {
+    const sale = await this.prisma.sale.findUnique({
+      where: { id: saleId },
+      select: { locationId: true, status: true },
+    });
+    if (!sale || sale.status !== 'COMPLETED')
+      throw new AppError(ErrorCode.NOT_FOUND, 'Receipt not found.');
+    this.assertLocation(user, sale.locationId);
+    const number = await this.prisma.$transaction(async (tx) => {
+      await tx.receiptReprint.create({ data: { saleId, byId: user.id, reason } });
+      await tx.sale.updateMany({
+        where: { id: saleId, receiptPrintedAt: null },
+        data: { receiptPrintedAt: new Date() },
+      });
+      const count = await tx.receiptReprint.count({ where: { saleId } });
+      await this.audit.record(
+        {
+          action: 'RECEIPT_REPRINTED',
+          entityType: 'Sale',
+          entityId: saleId,
+          after: { reprint: count },
+          reason,
+        },
+        tx,
+      );
+      return count;
+    });
+    return renderTemplate(
+      'RECEIPT',
+      await this.data.receipt(saleId, { width, reprintNumber: number }),
+    );
+  }
+}

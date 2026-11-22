@@ -1,0 +1,96 @@
+# Production topology (docs/02 §6): nginx (TLS) + api x2 + worker x1 + redis on one VM.
+# PostgreSQL is a managed service (set DATABASE_URL); the S3 bucket is external.
+#
+#   docker compose -f docker/docker-compose.prod.yml --env-file .env.production up -d
+#   docker compose -f docker/docker-compose.prod.yml --env-file .env.production --profile tools run --rm migrate
+#
+# .env.production holds the variables from /.env.example plus: SERVER_NAME, IMAGE_TAG, REDIS_PASSWORD.
+# Compose reads it for ${...} substitution; the containers get the same file via env_file.
+name: gdas
+
+x-app-env: &app-env
+  env_file: ../.env.production
+  environment:
+    NODE_ENV: production
+    TZ: Africa/Lagos
+    REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+
+services:
+  nginx:
+    image: gdas-web:${IMAGE_TAG:-latest}
+    build:
+      context: ..
+      dockerfile: docker/web.Dockerfile
+    environment:
+      SERVER_NAME: ${SERVER_NAME}
+      API_UPSTREAM: api:3000
+    ports: ['80:80', '443:443']
+    volumes:
+      - letsencrypt:/etc/letsencrypt:ro
+      - certbot-www:/var/www/certbot:ro
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  certbot:
+    image: certbot/certbot:latest
+    volumes:
+      - letsencrypt:/etc/letsencrypt
+      - certbot-www:/var/www/certbot
+    entrypoint: /bin/sh -c "trap exit TERM; while :; do certbot renew --webroot -w /var/www/certbot --quiet; sleep 12h & wait $${!}; done"
+    restart: unless-stopped
+
+  api:
+    image: gdas-api:${IMAGE_TAG:-latest}
+    build:
+      context: ..
+      dockerfile: docker/api.Dockerfile
+    <<: *app-env
+    command: ['node', 'dist/main.js']
+    expose: ['3000']
+    deploy:
+      replicas: 2
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  worker:
+    image: gdas-api:${IMAGE_TAG:-latest}
+    <<: *app-env
+    command: ['node', 'dist/main.worker.js']
+    # Chromium needs more shared memory than Docker's 64 MB default.
+    shm_size: 1gb
+    deploy:
+      replicas: 1
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ['redis-server', '--appendonly', 'yes', '--requirepass', '${REDIS_PASSWORD}']
+    volumes: [redisdata:/data]
+    healthcheck:
+      test: ['CMD-SHELL', 'redis-cli -a "$${REDIS_PASSWORD}" ping | grep -q PONG']
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    restart: unless-stopped
+
+  # One-off: applies committed Prisma migrations. Run before starting a new release.
+  migrate:
+    image: gdas-api:${IMAGE_TAG:-latest}
+    profiles: ['tools']
+    env_file: ../.env.production
+    command: ['npx', 'prisma', 'migrate', 'deploy']
+    restart: 'no'
+
+volumes:
+  redisdata:
+  letsencrypt:
+  certbot-www:

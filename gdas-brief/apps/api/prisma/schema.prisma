@@ -1,0 +1,1574 @@
+// GDAS data model: docs/04-data-model.md sections 1-4 and 13 (Phase 1).
+//
+// Conventions (docs/04 section 0):
+//   Money     = Decimal(18,2)   UnitCost = Decimal(18,4)   Qty = Decimal(18,3)   Pct = Decimal(7,4)
+//   Date      = @db.Date (business date in Africa/Lagos)
+//   Tables are snake_case via @@map; enum values are UPPER_SNAKE; no cascade deletes on business records.
+//
+// Decisions recorded in docs/PROGRESS.md "Assumptions made":
+//   - Relations to modules that arrive later (vendors, employees, active ingredients, expenses, supply orders,
+//     harvests, invoices) are plain nullable String columns for now. Their foreign keys are added by the phase
+//     that creates the target table.
+//   - Actor columns (createdById, approvedById, requestedById ...) are indexed plain Strings that hold a User id.
+//     Users are never deleted, so the foreign key adds no safety and would need dozens of named relations.
+//   - Append-only tables (audit_logs, stock_movements, login_events) are protected by database triggers in the
+//     migration (see prisma/migrations/*_append_only_and_checks).
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// 1. Organisation, users, security
+// ---------------------------------------------------------------------------------------------------------------
+
+enum Role {
+  ADMIN
+  OPS_MANAGER
+  STORE_ATTENDANT
+  SUPPLY_OFFICER
+  FARM_MANAGER
+}
+
+enum UserStatus {
+  INVITED
+  ACTIVE
+  LOCKED
+  DEACTIVATED
+}
+
+enum UnitType {
+  STORE
+  SUPPLY
+  FARM
+  PIGGERY
+  HEAD_OFFICE
+}
+
+enum LocationType {
+  STORE
+  FARM
+  SUPPLY_HOLDING
+  CENTRAL
+  PIGGERY
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+  EXPIRED
+}
+
+enum ApprovalType {
+  DISCOUNT
+  REFUND
+  CREDIT_EXCEPTION
+  RESTRICTED_PRODUCT
+  REQUISITION
+  TRANSFER
+  ISSUE_TO_PIGGERY
+  STOCK_ADJUSTMENT
+  WRITE_OFF
+  COUNT_VARIANCE
+  PO
+  EXPENSE
+  PAYROLL_RUN
+  CLOSED_DAY_EDIT
+  CASH_VARIANCE
+  REMINDER_BATCH
+  BANK_DETAIL_REVIEW
+}
+
+model Unit {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  name      String
+  type      UnitType
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  locations Location[]
+  userUnits UserUnit[]
+  invoices  Invoice[]
+
+  @@map("units")
+}
+
+model Location {
+  id        String       @id @default(cuid())
+  code      String       @unique
+  name      String
+  type      LocationType
+  unitId    String
+  unit      Unit         @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  address   String?
+  phone     String?
+  isActive  Boolean      @default(true)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  userLocations   UserLocation[]
+  stockBalances   StockBalance[]
+  batchBalances   BatchBalance[]
+  stockMovements  StockMovement[]
+  reorderSettings ReorderSetting[]
+  invoices         Invoice[]
+  customerPayments CustomerPayment[]
+  shifts           Shift[]
+  storeDays        StoreDay[]
+  sales            Sale[]
+  saleReturns      SaleReturn[]
+
+  @@index([unitId])
+  @@map("locations")
+}
+
+model User {
+  id                 String     @id @default(cuid())
+  name               String
+  email              String?    @unique
+  phone              String?    @unique // E.164
+  role               Role
+  status             UserStatus @default(INVITED)
+  passwordHash       String?
+  pinHash            String?
+  totpSecretEnc      String? // AES-GCM encrypted with a key from the environment
+  totpEnabled        Boolean    @default(false)
+  recoveryCodeHashes String[]
+  isAdvisor          Boolean    @default(false)
+  discountLimitPct   Decimal?   @db.Decimal(7, 4)
+  failedLoginCount   Int        @default(0)
+  lockedUntil        DateTime?
+  lastLoginAt        DateTime?
+  mustChangePassword Boolean    @default(false)
+  employeeId         String?    @unique // Employee arrives in the payroll phase
+  version            Int        @default(1)
+  createdById        String?
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+
+  locations   UserLocation[]
+  units       UserUnit[]
+  loginEvents LoginEvent[]
+  resetTokens PasswordResetToken[]
+
+  @@index([role])
+  @@index([status])
+  @@map("users")
+}
+
+model UserLocation {
+  id         String   @id @default(cuid())
+  userId     String
+  locationId String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  location   Location @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([userId, locationId])
+  @@index([locationId])
+  @@map("user_locations")
+}
+
+model UserUnit {
+  id        String   @id @default(cuid())
+  userId    String
+  unitId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  unit      Unit     @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, unitId])
+  @@index([unitId])
+  @@map("user_units")
+}
+
+/// Append-only: never updated (trigger enforced).
+model LoginEvent {
+  id         String   @id @default(cuid())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: Restrict)
+  identifier String
+  at         DateTime @default(now())
+  ip         String?
+  userAgent  String?
+  success    Boolean
+  reason     String?
+
+  @@index([userId, at])
+  @@index([identifier, at])
+  @@map("login_events")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([userId])
+  @@map("password_reset_tokens")
+}
+
+model Delegation {
+  id         String    @id @default(cuid())
+  fromUserId String
+  toUserId   String
+  startsAt   DateTime
+  endsAt     DateTime
+  poLimit    Decimal?  @db.Decimal(18, 2)
+  reason     String
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([fromUserId])
+  @@index([toUserId])
+  @@map("delegations")
+}
+
+/// Append-only: never updated or deleted (trigger enforced).
+model AuditLog {
+  id           String   @id @default(cuid())
+  at           DateTime @default(now())
+  actorId      String?
+  onBehalfOfId String?
+  action       String
+  entityType   String
+  entityId     String?
+  before       Json?
+  after        Json?
+  reason       String?
+  ip           String?
+  userAgent    String?
+  requestId    String?
+
+  @@index([entityType, entityId])
+  @@index([actorId, at])
+  @@index([at])
+  @@map("audit_logs")
+}
+
+model ApprovalRequest {
+  id            String         @id @default(cuid())
+  type          ApprovalType
+  entityType    String
+  entityId      String
+  requestedById String
+  status        ApprovalStatus @default(PENDING)
+  amount        Decimal?       @db.Decimal(18, 2)
+  payload       Json
+  decidedById   String?
+  decidedAt     DateTime?
+  decisionNote  String?
+  onBehalfOfId  String?
+  version       Int            @default(1)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  @@index([status, type])
+  @@index([entityType, entityId])
+  @@index([requestedById])
+  @@map("approval_requests")
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// 2. Settings and sequences
+// ---------------------------------------------------------------------------------------------------------------
+
+enum SequenceResetPolicy {
+  NONE
+  YEARLY
+}
+
+/// Effective-dated settings. Read = latest row with effectiveFrom <= now (or <= document date).
+model Setting {
+  id            String   @id @default(cuid())
+  key           String
+  value         Json
+  effectiveFrom DateTime
+  updatedById   String?
+  note          String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([key, effectiveFrom])
+  @@index([key])
+  @@map("settings")
+}
+
+/// Incremented inside the caller's transaction with SELECT ... FOR UPDATE.
+model NumberSequence {
+  id            String              @id @default(cuid())
+  key           String              @unique
+  prefix        String
+  nextValue     Int                 @default(1)
+  padding       Int                 @default(5)
+  resetPolicy   SequenceResetPolicy @default(NONE)
+  lastResetYear Int?
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+
+  @@map("number_sequences")
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// 3. Catalogue
+// ---------------------------------------------------------------------------------------------------------------
+
+enum CategoryKind {
+  AGROCHEMICAL
+  FERTILIZER
+  SEED
+  VET_DRUG
+  VACCINE
+  FEED
+  EQUIPMENT
+  KIT
+  GROWTH_BOOSTER
+  PRODUCE
+  SERVICE
+  OTHER
+}
+
+enum ProductType {
+  INPUT
+  PRODUCE
+  SERVICE
+}
+
+enum Uom {
+  EACH
+  KG
+  G
+  L
+  ML
+  BAG
+  CARTON
+  SACHET
+  BOTTLE
+  PACK
+  BUNCH
+  CRATE
+}
+
+model Category {
+  id        String       @id @default(cuid())
+  name      String       @unique
+  kind      CategoryKind
+  isActive  Boolean      @default(true)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  products Product[]
+
+  @@map("categories")
+}
+
+/// Minimal table so ProductIngredient can exist now; the knowledge base is built in Phase 4.
+model ActiveIngredient {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  products ProductIngredient[]
+
+  @@map("active_ingredients")
+}
+
+model Product {
+  id                 String      @id @default(cuid())
+  sku                String      @unique
+  barcode            String?     @unique
+  name               String
+  categoryId         String
+  category           Category    @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  type               ProductType
+  baseUom            Uom
+  allowDecimalQty    Boolean     @default(false)
+  brand              String?
+  formulation        String?
+  nafdacNo           String?
+  description        String?
+  photoFileId        String?
+  isRestricted       Boolean     @default(false)
+  tracksBatch        Boolean     @default(false)
+  tracksExpiry       Boolean     @default(false)
+  sellAtStore        Boolean     @default(true)
+  useOnFarm          Boolean     @default(false)
+  isFeedOrVet        Boolean     @default(false)
+  withdrawalDaysMeat Int?
+  withdrawalDaysMilk Int?
+  withdrawalDaysEggs Int?
+  sellWithinDays     Int?
+  preferredVendorId  String? // Vendor arrives in the purchasing phase
+  isActive           Boolean     @default(true)
+  notes              String?
+  version            Int         @default(1)
+  createdById        String?
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+
+  packs           ProductPack[]
+  prices          ProductPrice[]
+  ingredients     ProductIngredient[]
+  reorderSettings ReorderSetting[]
+  stockBalances StockBalance[]
+  batches         Batch[]
+  stockMovements  StockMovement[]
+  saleLines       SaleLine[]
+
+  @@index([categoryId])
+  @@index([type])
+  @@index([isActive])
+  @@index([name])
+  @@map("products")
+}
+
+model ProductPack {
+  id            String   @id @default(cuid())
+  productId     String
+  product       Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+  name          String
+  uom           Uom
+  unitsPerPack  Decimal  @db.Decimal(18, 3) // in base uom
+  barcode       String?  @unique
+  isSellable    Boolean  @default(true)
+  isPurchasable Boolean  @default(true)
+  isDefaultSale Boolean  @default(false)
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  prices    ProductPrice[]
+  saleLines SaleLine[]
+
+  @@index([productId])
+  @@map("product_packs")
+}
+
+/// History is kept. Current price = latest effectiveFrom <= now. packId null = per base unit.
+model ProductPrice {
+  id            String       @id @default(cuid())
+  productId     String
+  product       Product      @relation(fields: [productId], references: [id], onDelete: Restrict)
+  packId        String?
+  pack          ProductPack? @relation(fields: [packId], references: [id], onDelete: Restrict)
+  sellingPrice  Decimal      @db.Decimal(18, 2)
+  effectiveFrom DateTime
+  setById       String
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  @@index([productId, effectiveFrom])
+  @@index([packId])
+  @@map("product_prices")
+}
+
+model ProductIngredient {
+  id                 String           @id @default(cuid())
+  productId          String
+  product            Product          @relation(fields: [productId], references: [id], onDelete: Restrict)
+  activeIngredientId String
+  activeIngredient   ActiveIngredient @relation(fields: [activeIngredientId], references: [id], onDelete: Restrict)
+  concentration      String?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  @@unique([productId, activeIngredientId])
+  @@index([activeIngredientId])
+  @@map("product_ingredients")
+}
+
+model ReorderSetting {
+  id         String   @id @default(cuid())
+  productId  String
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+  locationId String
+  location   Location @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  minLevel   Decimal  @db.Decimal(18, 3)
+  reorderQty Decimal? @db.Decimal(18, 3)
+  coverDays  Int?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([productId, locationId])
+  @@index([locationId])
+  @@map("reorder_settings")
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// 4. Inventory
+// ---------------------------------------------------------------------------------------------------------------
+
+enum MovementType {
+  OPENING
+  PURCHASE_RECEIPT
+  SALE
+  SALE_RETURN
+  TRANSFER_OUT
+  TRANSFER_IN
+  FARM_USE
+  HARVEST_IN
+  SUPPLY_RECEIPT
+  ISSUE_TO_PIGGERY
+  WASTE
+  EXPIRY_WRITE_OFF
+  DAMAGE_WRITE_OFF
+  ADJUSTMENT_IN
+  ADJUSTMENT_OUT
+  RETURN_TO_VENDOR
+  REVERSAL
+}
+
+enum TransferStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  DISPATCHED
+  RECEIVED
+  RECEIVED_WITH_DISCREPANCY
+  CANCELLED
+}
+
+enum TransferKind {
+  STANDARD
+  REQUISITION
+  SUPPLY_TO_STORE
+  HARVEST_TO_STORE
+}
+
+enum RequisitionStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  PARTIALLY_ISSUED
+  ISSUED
+  REJECTED
+  CANCELLED
+}
+
+enum RequisitionPurpose {
+  FARM
+  PIGGERY
+}
+
+enum PiggeryIssueStatus {
+  DRAFT
+  PENDING_APPROVAL
+  ISSUED
+  CANCELLED
+}
+
+enum StockCountScope {
+  FULL
+  CATEGORY
+  SELECTED
+}
+
+enum StockCountStatus {
+  OPEN
+  SUBMITTED
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum AdjustmentKind {
+  ADJUSTMENT
+  WASTE
+  EXPIRY_WRITE_OFF
+  DAMAGE_WRITE_OFF
+}
+
+enum AdjustmentStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+}
+
+enum AlertType {
+  LOW_STOCK
+  NEAR_EXPIRY_90
+  NEAR_EXPIRY_30
+  EXPIRED
+}
+
+/// Derived from the movement ledger; never typed in (rule 2). Rows are locked FOR UPDATE on every stock write.
+model StockBalance {
+  id             String    @id @default(cuid())
+  productId      String
+  product        Product   @relation(fields: [productId], references: [id], onDelete: Restrict)
+  locationId     String
+  location       Location  @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  qtyOnHand      Decimal   @default(0) @db.Decimal(18, 3)
+  avgCost        Decimal   @default(0) @db.Decimal(18, 4)
+  lastMovementAt DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([productId, locationId])
+  @@index([locationId])
+  @@map("stock_balances")
+}
+
+model Batch {
+  id                  String    @id @default(cuid())
+  productId           String
+  product             Product   @relation(fields: [productId], references: [id], onDelete: Restrict)
+  batchNo             String
+  expiryDate          DateTime? @db.Date
+  vendorId            String? // Vendor arrives in the purchasing phase
+  receivedAt          DateTime
+  isBlocked           Boolean   @default(false)
+  blockedReason       String?
+  // Seed lot attributes, used when the category kind is SEED.
+  purityPct           Decimal?  @db.Decimal(7, 4)
+  germinationRatePct  Decimal?  @db.Decimal(7, 4)
+  testDate            DateTime? @db.Date
+  dateOpened          DateTime? @db.Date
+  seedSource          String?
+  supplierContact     String?
+  propagationMaterial String?
+  botanicalName       String?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  balances  BatchBalance[]
+  movements StockMovement[]
+  saleLines SaleLineBatch[]
+
+  @@unique([productId, batchNo])
+  @@index([expiryDate])
+  @@map("batches")
+}
+
+model BatchBalance {
+  id         String   @id @default(cuid())
+  batchId    String
+  batch      Batch    @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  locationId String
+  location   Location @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  qty        Decimal  @default(0) @db.Decimal(18, 3)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([batchId, locationId])
+  @@index([locationId])
+  @@map("batch_balances")
+}
+
+/// Append-only ledger. Never updated or deleted (trigger enforced); mistakes are fixed with REVERSAL rows.
+model StockMovement {
+  id           String       @id @default(cuid())
+  at           DateTime     @default(now())
+  businessDate DateTime     @db.Date
+  type         MovementType
+  productId    String
+  product      Product      @relation(fields: [productId], references: [id], onDelete: Restrict)
+  locationId   String
+  location     Location     @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  batchId      String?
+  batch        Batch?       @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  qty          Decimal      @db.Decimal(18, 3) // signed, base uom: + in, - out
+  unitCost     Decimal      @db.Decimal(18, 4)
+  totalCost    Decimal      @db.Decimal(18, 2)
+  balanceAfter Decimal      @db.Decimal(18, 3)
+  avgCostAfter Decimal      @db.Decimal(18, 4)
+  refType      String
+  refId        String
+  refLineId    String?
+  reversalOfId String?      @unique
+  reason       String?
+  createdById  String
+
+  @@index([productId, locationId, at])
+  @@index([refType, refId])
+  @@index([businessDate])
+  @@index([locationId])
+  @@index([batchId])
+  @@map("stock_movements")
+}
+
+model Transfer {
+  id             String         @id @default(cuid())
+  number         String         @unique
+  fromLocationId String
+  toLocationId   String
+  status         TransferStatus @default(DRAFT)
+  kind           TransferKind   @default(STANDARD)
+  requisitionId  String?
+  supplyOrderId  String? // supply module (later phase)
+  harvestId      String? // farms module (later phase)
+  requestedById  String
+  approvedById   String?
+  approvedAt     DateTime?
+  dispatchedById String?
+  dispatchedAt   DateTime?
+  receivedById   String?
+  receivedAt     DateTime?
+  notes          String?
+  version        Int            @default(1)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  lines TransferLine[]
+
+  @@index([fromLocationId])
+  @@index([toLocationId])
+  @@index([status])
+  @@index([requisitionId])
+  @@map("transfers")
+}
+
+model TransferLine {
+  id              String   @id @default(cuid())
+  transferId      String
+  transfer        Transfer @relation(fields: [transferId], references: [id], onDelete: Restrict)
+  productId       String
+  batchId         String?
+  qtyRequested    Decimal  @db.Decimal(18, 3)
+  qtySent         Decimal? @db.Decimal(18, 3)
+  qtyReceived     Decimal? @db.Decimal(18, 3)
+  unitCost        Decimal? @db.Decimal(18, 4)
+  discrepancyNote String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([transferId])
+  @@index([productId])
+  @@map("transfer_lines")
+}
+
+model Requisition {
+  id                   String             @id @default(cuid())
+  number               String             @unique
+  requestingLocationId String // farm store
+  sourceLocationId     String
+  purpose              RequisitionPurpose
+  status               RequisitionStatus  @default(DRAFT)
+  neededBy             DateTime?          @db.Date
+  requestedById        String
+  approvedById         String?
+  notes                String?
+  version              Int                @default(1)
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+
+  lines RequisitionLine[]
+
+  @@index([requestingLocationId])
+  @@index([sourceLocationId])
+  @@index([status])
+  @@map("requisitions")
+}
+
+model RequisitionLine {
+  id            String      @id @default(cuid())
+  requisitionId String
+  requisition   Requisition @relation(fields: [requisitionId], references: [id], onDelete: Restrict)
+  productId     String
+  qtyRequested  Decimal     @db.Decimal(18, 3)
+  qtyApproved   Decimal?    @db.Decimal(18, 3)
+  qtyIssued     Decimal     @default(0) @db.Decimal(18, 3)
+  note          String?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@index([requisitionId])
+  @@index([productId])
+  @@map("requisition_lines")
+}
+
+model PiggeryIssue {
+  id               String             @id @default(cuid())
+  number           String             @unique
+  sourceLocationId String
+  requisitionId    String?
+  status           PiggeryIssueStatus @default(DRAFT)
+  recordedById     String
+  approvedById     String?
+  issuedAt         DateTime?
+  totalCost        Decimal?           @db.Decimal(18, 2)
+  expenseId        String?            @unique // finance module (later phase)
+  notes            String?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
+  lines PiggeryIssueLine[]
+
+  @@index([sourceLocationId])
+  @@index([status])
+  @@map("piggery_issues")
+}
+
+model PiggeryIssueLine {
+  id             String       @id @default(cuid())
+  issueId        String
+  issue          PiggeryIssue @relation(fields: [issueId], references: [id], onDelete: Restrict)
+  productId      String
+  batchId        String?
+  qty            Decimal      @db.Decimal(18, 3)
+  unitCost       Decimal?     @db.Decimal(18, 4)
+  lineCost       Decimal?     @db.Decimal(18, 2)
+  withdrawalNote String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([issueId])
+  @@index([productId])
+  @@map("piggery_issue_lines")
+}
+
+model StockCount {
+  id           String           @id @default(cuid())
+  number       String           @unique
+  locationId   String
+  scope        StockCountScope
+  categoryId   String?
+  status       StockCountStatus @default(OPEN)
+  startedById  String
+  submittedAt  DateTime?
+  approvedById String?
+  approvedAt   DateTime?
+  notes        String?
+  version      Int              @default(1)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  lines StockCountLine[]
+
+  @@index([locationId])
+  @@index([status])
+  @@map("stock_counts")
+}
+
+model StockCountLine {
+  id          String     @id @default(cuid())
+  countId     String
+  count       StockCount @relation(fields: [countId], references: [id], onDelete: Restrict)
+  productId   String
+  batchId     String?
+  expectedQty Decimal    @db.Decimal(18, 3) // snapshot at start
+  countedQty  Decimal?   @db.Decimal(18, 3)
+  varianceQty Decimal?   @db.Decimal(18, 3)
+  note        String?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@index([countId])
+  @@index([productId])
+  @@map("stock_count_lines")
+}
+
+model StockAdjustment {
+  id            String           @id @default(cuid())
+  number        String           @unique
+  locationId    String
+  kind          AdjustmentKind
+  reason        String
+  status        AdjustmentStatus @default(DRAFT)
+  stockCountId  String?
+  requestedById String
+  approvedById  String?
+  approvedAt    DateTime?
+  photoFileIds  String[]
+  version       Int              @default(1)
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  lines StockAdjustmentLine[]
+
+  @@index([locationId])
+  @@index([status])
+  @@map("stock_adjustments")
+}
+
+model StockAdjustmentLine {
+  id           String          @id @default(cuid())
+  adjustmentId String
+  adjustment   StockAdjustment @relation(fields: [adjustmentId], references: [id], onDelete: Restrict)
+  productId    String
+  batchId      String?
+  qtyChange    Decimal         @db.Decimal(18, 3) // signed
+  note         String?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  @@index([adjustmentId])
+  @@index([productId])
+  @@map("stock_adjustment_lines")
+}
+
+/// One open alert per (type, product, location, batch): enforced by a partial unique index in the migration,
+/// because Prisma cannot express an index that treats NULL batchId as equal.
+model AlertState {
+  id         String    @id @default(cuid())
+  type       AlertType
+  productId  String
+  locationId String
+  batchId    String?
+  firedAt    DateTime  @default(now())
+  resolvedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([productId, locationId])
+  @@index([resolvedAt])
+  @@map("alert_states")
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// 13. Notifications and files
+// ---------------------------------------------------------------------------------------------------------------
+
+enum Channel {
+  EMAIL
+  SMS
+  IN_APP
+}
+
+enum MessageStatus {
+  QUEUED
+  SENT
+  DELIVERED
+  FAILED
+  BOUNCED
+  SUPPRESSED
+}
+
+enum NotificationSeverity {
+  INFO
+  WARNING
+  CRITICAL
+}
+
+enum ReminderBatchStatus {
+  DRAFT
+  APPROVED
+  SENT
+  CANCELLED
+}
+
+enum ImportJobStatus {
+  UPLOADED
+  VALIDATING
+  VALID
+  INVALID
+  COMMITTING
+  COMMITTED
+  FAILED
+}
+
+model NotificationTemplate {
+  id                  String   @id @default(cuid())
+  key                 String
+  channel             Channel
+  subject             String?
+  body                String // handlebars
+  allowedFieldClasses String[]
+  version             Int      @default(1)
+  isActive            Boolean  @default(true)
+  updatedById         String?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  @@unique([key, channel, version])
+  @@map("notification_templates")
+}
+
+model OutboundMessage {
+  id                String        @id @default(cuid())
+  channel           Channel
+  templateKey       String
+  templateVersion   Int
+  toAddress         String
+  toName            String?
+  customerId        String?
+  vendorId          String?
+  employeeId        String?
+  userId            String?
+  entityType        String?
+  entityId          String?
+  subject           String?
+  body              String // rendered
+  attachmentFileIds String[]
+  status            MessageStatus @default(QUEUED)
+  providerMessageId String?
+  attempts          Int           @default(0)
+  lastError         String?
+  triggeredById     String?
+  scheduledFor      DateTime?
+  sentAt            DateTime?
+  deliveredAt       DateTime?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  @@index([status, createdAt])
+  @@index([status, scheduledFor])
+  @@index([entityType, entityId])
+  @@index([userId])
+  @@index([customerId])
+  @@map("outbound_messages")
+}
+
+model InAppNotification {
+  id         String               @id @default(cuid())
+  userId     String
+  type       String
+  title      String
+  body       String
+  link       String?
+  entityType String?
+  entityId   String?
+  severity   NotificationSeverity @default(INFO)
+  readAt     DateTime?
+  createdAt  DateTime             @default(now())
+  updatedAt  DateTime             @updatedAt
+
+  @@index([userId, readAt])
+  @@map("in_app_notifications")
+}
+
+model NotificationPreference {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String
+  email     Boolean  @default(true)
+  inApp     Boolean  @default(true)
+  digest    Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, type])
+  @@map("notification_preferences")
+}
+
+model FileObject {
+  id           String   @id @default(cuid())
+  key          String   @unique
+  bucket       String
+  mimeType     String
+  sizeBytes    Int
+  originalName String?
+  uploadedById String?
+  entityType   String?
+  entityId     String?
+  purpose      String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([entityType, entityId])
+  @@map("file_objects")
+}
+
+model ReminderBatch {
+  id           String              @id @default(cuid())
+  status       ReminderBatchStatus @default(DRAFT)
+  items        Json // invoiceIds + channels
+  approvedById String?
+  approvedAt   DateTime?
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  @@index([status])
+  @@map("reminder_batches")
+}
+
+model ImportJob {
+  id          String          @id @default(cuid())
+  type        String
+  fileId      String
+  status      ImportJobStatus @default(UPLOADED)
+  summary     Json            @default("{}")
+  errors      Json            @default("[]")
+  createdById String
+  committedAt DateTime?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  @@index([status])
+  @@index([createdById])
+  @@map("import_jobs")
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Phase 2: customers and receivables (data-model §5). Sales, shifts and POS follow in a later migration.
+// Links to tables that arrive in later phases (sale, supply order, farm sale, piggery sale) are plain nullable Strings.
+// ---------------------------------------------------------------------------------------------------------------------
+
+enum CustomerType {
+  FARMER
+  TRADER
+  INSTITUTION
+  HOTEL_RESTAURANT
+  RETAIL
+  OTHER
+}
+
+enum CreditStatus {
+  CASH_ONLY
+  APPROVED
+  PAUSED
+}
+
+enum InvoiceSource {
+  STORE_CREDIT_SALE
+  SUPPLY
+  FARM_SALE
+  PIGGERY_SALE
+}
+
+enum InvoiceStatus {
+  DRAFT
+  ISSUED
+  PART_PAID
+  PAID
+  OVERDUE
+  CANCELLED
+  WRITTEN_OFF
+}
+
+enum PaymentMethod {
+  CASH
+  TRANSFER
+  CARD
+  CREDIT // only on sales, never on customer payments
+}
+
+model Customer {
+  id                 String       @id @default(cuid())
+  name               String
+  phone              String?      @unique // E.164
+  email              String?
+  address            String?
+  farmLocation       String?
+  type               CustomerType @default(FARMER)
+  isSupplyBuyer      Boolean      @default(false)
+  creditStatus       CreditStatus @default(CASH_ONLY)
+  creditLimit        Decimal      @default(0) @db.Decimal(18, 2)
+  creditApprovedById String?
+  creditApprovedAt   DateTime?
+  pausedAt           DateTime?
+  pausedReason       String?
+  consentSms         Boolean      @default(false)
+  consentEmail       Boolean      @default(false)
+  consentCapturedAt  DateTime?
+  consentCapturedById String?
+  optedOutSmsAt      DateTime?
+  optedOutEmailAt    DateTime?
+  notes              String?
+  isActive           Boolean      @default(true)
+  mergedIntoId       String? // set when this record was merged into another and deactivated
+  version            Int          @default(1)
+  createdById        String?
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+
+  invoices        Invoice[]
+  payments        CustomerPayment[]
+  creditExceptions CreditException[]
+  sales            Sale[]
+  thankYouLogs     ThankYouLog[]
+
+  @@index([name])
+  @@index([creditStatus])
+  @@index([isActive])
+  @@map("customers")
+}
+
+model Invoice {
+  id            String        @id @default(cuid())
+  number        String        @unique
+  source        InvoiceSource
+  customerId    String
+  customer      Customer      @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  unitId        String
+  unit          Unit          @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  locationId    String?
+  location      Location?     @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  saleId        String?       @unique
+  supplyOrderId String?       @unique
+  farmSaleId    String?       @unique
+  pigSaleId     String?       @unique
+  issueDate     DateTime      @db.Date
+  dueDate       DateTime      @db.Date
+  amount        Decimal       @db.Decimal(18, 2)
+  amountPaid    Decimal       @default(0) @db.Decimal(18, 2)
+  status        InvoiceStatus @default(ISSUED)
+  sentAt        DateTime?
+  sentById      String?
+  cancelledReason String?
+  writtenOffById  String?
+  writtenOffAt    DateTime?
+  writtenOffReason String?
+  pdfFileId     String?
+  version       Int           @default(1)
+  createdById   String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  allocations PaymentAllocation[]
+
+  @@index([customerId, status])
+  @@index([dueDate])
+  @@index([unitId])
+  @@map("invoices")
+}
+
+model CustomerPayment {
+  id           String        @id @default(cuid())
+  number       String        @unique
+  customerId   String
+  customer     Customer      @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  receivedAt   DateTime      @default(now())
+  businessDate DateTime      @db.Date
+  amount       Decimal       @db.Decimal(18, 2)
+  method       PaymentMethod
+  reference    String?
+  locationId   String?
+  location     Location?     @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  shiftId      String? // Shift arrives with the sales tables
+  recordedById String
+  unallocated  Decimal       @db.Decimal(18, 2)
+  notes        String?
+  createdAt    DateTime      @default(now())
+
+  allocations PaymentAllocation[]
+
+  @@index([customerId])
+  @@index([businessDate])
+  @@index([locationId, businessDate])
+  @@map("customer_payments")
+}
+
+model PaymentAllocation {
+  id        String          @id @default(cuid())
+  paymentId String
+  payment   CustomerPayment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  invoiceId String
+  invoice   Invoice         @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  amount    Decimal         @db.Decimal(18, 2)
+  createdAt DateTime        @default(now())
+
+  @@unique([paymentId, invoiceId])
+  @@index([invoiceId])
+  @@map("payment_allocations")
+}
+
+model CreditException {
+  id                String    @id @default(cuid())
+  customerId        String
+  customer          Customer  @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  saleId            String?
+  amountOverLimit   Decimal   @db.Decimal(18, 2)
+  approvalRequestId String
+  approvedById      String?
+  createdAt         DateTime  @default(now())
+
+  @@index([customerId])
+  @@map("credit_exceptions")
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Phase 2, slice 2: shifts, store days and sales (data-model §6). Returns, reprints and thank-you logs follow in later
+// slices. PENDING_VARIANCE is not in the data model: it is the state between "counted" and "variance approved".
+// ---------------------------------------------------------------------------------------------------------------------
+
+enum ShiftStatus {
+  OPEN
+  PENDING_VARIANCE
+  CLOSED
+  APPROVED
+}
+
+enum SaleStatus {
+  HELD
+  COMPLETED
+  VOIDED
+}
+
+model Shift {
+  id             String      @id @default(cuid())
+  locationId     String
+  location       Location    @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  userId         String
+  openedAt       DateTime    @default(now())
+  businessDate   DateTime    @db.Date
+  openingFloat   Decimal     @db.Decimal(18, 2)
+  closedAt       DateTime?
+  countedCash    Decimal?    @db.Decimal(18, 2)
+  expectedCash   Decimal?    @db.Decimal(18, 2)
+  variance       Decimal?    @db.Decimal(18, 2)
+  status         ShiftStatus @default(OPEN)
+  approvedById   String?
+  varianceNote   String?
+  forceClosedById String?
+  lockedAt       DateTime?
+  summary        Json?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  sales Sale[]
+
+  @@index([locationId, businessDate])
+  @@index([userId, status])
+  @@map("shifts")
+}
+
+model StoreDay {
+  id           String   @id @default(cuid())
+  locationId   String
+  location     Location @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  businessDate DateTime @db.Date
+  closedAt     DateTime @default(now())
+  closedById   String?
+  summary      Json
+  createdAt    DateTime @default(now())
+
+  @@unique([locationId, businessDate])
+  @@map("store_days")
+}
+
+model Sale {
+  id             String     @id @default(cuid())
+  number         String?    @unique // receipt number, given at completion
+  locationId     String
+  location       Location   @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  shiftId        String
+  shift          Shift      @relation(fields: [shiftId], references: [id], onDelete: Restrict)
+  customerId     String?
+  customer       Customer?  @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  cashierId      String
+  status         SaleStatus @default(HELD)
+  subtotal       Decimal    @default(0) @db.Decimal(18, 2)
+  discountTotal  Decimal    @default(0) @db.Decimal(18, 2)
+  total          Decimal    @default(0) @db.Decimal(18, 2)
+  paidNow        Decimal    @default(0) @db.Decimal(18, 2)
+  creditAmount   Decimal    @default(0) @db.Decimal(18, 2)
+  changeGiven    Decimal    @default(0) @db.Decimal(18, 2)
+  billDiscount   Json? // { kind, value } as entered, so the cart can be repriced
+  prescriptionId String? // advisory arrives in Phase 4
+  heldLabel      String?
+  completedAt    DateTime?
+  businessDate   DateTime?  @db.Date
+  voidedAt       DateTime?
+  voidedById     String?
+  voidReason     String?
+  receiptEmailedAt DateTime?
+  receiptPrintedAt DateTime? // the first print is free; every later copy is a logged reprint with a reason
+  receiptPdfFileId String?
+  idempotencyKey String?    @unique
+  version        Int        @default(1)
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  lines    SaleLine[]
+  payments SalePayment[]
+  returns  SaleReturn[]
+  reprints ReceiptReprint[]
+
+  @@index([locationId, businessDate])
+  @@index([customerId])
+  @@index([status])
+  @@index([shiftId])
+  @@index([cashierId, status])
+  @@map("sales")
+}
+
+model SaleLine {
+  id                 String   @id @default(cuid())
+  saleId             String
+  sale               Sale     @relation(fields: [saleId], references: [id], onDelete: Restrict)
+  lineNo             Int
+  productId          String
+  product            Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+  productName        String // snapshot for receipts
+  packId             String?
+  pack               ProductPack? @relation(fields: [packId], references: [id], onDelete: Restrict)
+  packName           String?
+  qty                Decimal  @db.Decimal(18, 3) // in pack units when packId is set, else base units
+  qtyBase            Decimal  @db.Decimal(18, 3)
+  unitPrice          Decimal  @db.Decimal(18, 2)
+  discountKind       String? // as entered: AMOUNT | PCT
+  discountValue      Decimal? @db.Decimal(18, 2)
+  discountAmount     Decimal  @default(0) @db.Decimal(18, 2) // own discount plus share of the bill discount
+  discountApprovalId String?
+  lineTotal          Decimal  @db.Decimal(18, 2)
+  belowCost          Boolean  @default(false) // never shown to attendants as a number; only drives "needs approval"
+  unitCost           Decimal  @default(0) @db.Decimal(18, 4) // WAC snapshot per base unit, set at completion
+  lineCost           Decimal  @default(0) @db.Decimal(18, 2)
+  prescriptionLineId String?
+
+  batches     SaleLineBatch[]
+  returnLines SaleReturnLine[]
+
+  @@unique([saleId, lineNo])
+  @@index([productId])
+  @@map("sale_lines")
+}
+
+model SaleLineBatch {
+  id         String   @id @default(cuid())
+  saleLineId String
+  saleLine   SaleLine @relation(fields: [saleLineId], references: [id], onDelete: Restrict)
+  batchId    String
+  batch      Batch    @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  qtyBase    Decimal  @db.Decimal(18, 3)
+
+  @@index([saleLineId])
+  @@index([batchId])
+  @@map("sale_line_batches")
+}
+
+model SalePayment {
+  id        String        @id @default(cuid())
+  saleId    String
+  sale      Sale          @relation(fields: [saleId], references: [id], onDelete: Restrict)
+  method    PaymentMethod
+  amount    Decimal       @db.Decimal(18, 2)
+  reference String?
+  createdAt DateTime      @default(now())
+
+  @@index([saleId])
+  @@map("sale_payments")
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Phase 2, slice 3: returns and refunds, receipt reprints, generated documents (PDF jobs).
+// ---------------------------------------------------------------------------------------------------------------------
+
+enum ReturnStatus {
+  DRAFT
+  PENDING_APPROVAL
+  COMPLETED
+  REJECTED
+}
+
+enum RefundMethod {
+  CASH
+  TRANSFER
+  CARD
+  CREDIT_NOTE
+}
+
+enum DocumentStatus {
+  QUEUED
+  RENDERING
+  READY
+  FAILED
+}
+
+model SaleReturn {
+  id               String       @id @default(cuid())
+  number           String?      @unique // given at completion, so numbers stay gap-free
+  saleId           String
+  sale             Sale         @relation(fields: [saleId], references: [id], onDelete: Restrict)
+  locationId       String
+  location         Location     @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  shiftId          String? // the shift whose cash drawer a cash refund came out of
+  status           ReturnStatus @default(DRAFT)
+  reason           String
+  refundAmount     Decimal      @db.Decimal(18, 2) // value of the goods returned
+  refundMethod     RefundMethod
+  refundMoney      Decimal      @default(0) @db.Decimal(18, 2) // paid back through refundMethod (only what was paid)
+  creditNoteAmount Decimal      @default(0) @db.Decimal(18, 2) // taken off what the customer owes, or kept on account
+  approvalId       String?
+  processedById    String
+  completedAt      DateTime?
+  businessDate     DateTime?    @db.Date
+  version          Int          @default(1)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  lines SaleReturnLine[]
+
+  @@index([saleId])
+  @@index([locationId, businessDate])
+  @@index([shiftId])
+  @@index([status])
+  @@map("sale_returns")
+}
+
+model SaleReturnLine {
+  id         String     @id @default(cuid())
+  returnId   String
+  return     SaleReturn @relation(fields: [returnId], references: [id], onDelete: Restrict)
+  saleLineId String
+  saleLine   SaleLine   @relation(fields: [saleLineId], references: [id], onDelete: Restrict)
+  qty        Decimal    @db.Decimal(18, 3) // in the sale line's own unit (packs or base)
+  qtyBase    Decimal    @db.Decimal(18, 3)
+  restock    Boolean // false: the goods come back and are written off as damaged
+  amount     Decimal    @db.Decimal(18, 2)
+
+  @@unique([returnId, saleLineId])
+  @@index([saleLineId])
+  @@map("sale_return_lines")
+}
+
+model ReceiptReprint {
+  id     String   @id @default(cuid())
+  saleId String
+  sale   Sale     @relation(fields: [saleId], references: [id], onDelete: Restrict)
+  byId   String
+  at     DateTime @default(now())
+  reason String
+
+  @@index([saleId])
+  @@map("receipt_reprints")
+}
+
+/** One request to render a document to PDF. The API creates it, the worker fills it in (docs/02: PDFs are rendered in the worker). */
+model GeneratedDocument {
+  id            String         @id @default(cuid())
+  kind          String // RECEIPT | PAYMENT_RECEIPT | INVOICE | STATEMENT
+  entityId      String
+  params        Json?
+  status        DocumentStatus @default(QUEUED)
+  fileId        String?
+  error         String?
+  requestedById String
+  attempts      Int            @default(0)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  completedAt   DateTime?
+
+  @@index([kind, entityId])
+  @@index([requestedById])
+  @@index([status])
+  @@map("generated_documents")
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Phase 2, slice 4: one thank-you SMS per customer per business day (docs/05 §20). The unique pair is the guarantee:
+// the row is inserted first, and only the caller that inserted it sends.
+// ---------------------------------------------------------------------------------------------------------------------
+
+model ThankYouLog {
+  id           String   @id @default(cuid())
+  customerId   String
+  customer     Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  businessDate DateTime @db.Date
+  messageId    String?
+  createdAt    DateTime @default(now())
+
+  @@unique([customerId, businessDate])
+  @@map("thank_you_logs")
+}

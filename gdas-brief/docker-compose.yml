@@ -1,0 +1,74 @@
+# Development services only. The API, worker and web app run on the host with `pnpm dev`.
+#   docker compose up -d
+# Postgres 5433 (host port; 5432 is often taken by a local install) · Redis 6379 · MinIO API 9000 / console 9001 · Mailpit SMTP 1025 / inbox http://localhost:8025
+name: gdas-dev
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: gdas
+      POSTGRES_PASSWORD: gdas
+      POSTGRES_DB: gdas
+      TZ: Africa/Lagos
+      PGTZ: Africa/Lagos
+    ports: ['5433:5432']
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U gdas -d gdas']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    command: ['redis-server', '--appendonly', 'yes']
+    ports: ['6379:6379']
+    volumes: [redisdata:/data]
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # S3-compatible dev storage. MinIO no longer publishes images to Docker Hub, so this uses RustFS
+  # (same S3 API on :9000, console on :9001). The service keeps the name "minio" for the S3_* settings.
+  minio:
+    image: rustfs/rustfs:latest
+    environment:
+      RUSTFS_ACCESS_KEY: minioadmin
+      RUSTFS_SECRET_KEY: minioadmin
+      RUSTFS_ADDRESS: ':9000'
+      RUSTFS_CONSOLE_ENABLE: 'true'
+    ports: ['9000:9000', '9001:9001']
+    volumes: [miniodata:/data]
+
+  # Creates the bucket from S3_BUCKET (gdas-files), retrying until storage is up, then exits.
+  minio-init:
+    image: amazon/aws-cli:latest
+    depends_on: [minio]
+    environment:
+      AWS_ACCESS_KEY_ID: minioadmin
+      AWS_SECRET_ACCESS_KEY: minioadmin
+      AWS_DEFAULT_REGION: us-east-1
+    entrypoint: >
+      /bin/sh -c "
+      for i in $$(seq 1 30); do
+        aws --endpoint-url http://minio:9000 s3 mb s3://gdas-files >/dev/null 2>&1;
+        aws --endpoint-url http://minio:9000 s3api head-bucket --bucket gdas-files >/dev/null 2>&1 && echo 'bucket gdas-files ready' && exit 0;
+        sleep 2;
+      done;
+      echo 'bucket creation failed'; exit 1
+      "
+    restart: 'no'
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports: ['1025:1025', '8025:8025']
+    environment:
+      MP_MAX_MESSAGES: 500
+
+volumes:
+  pgdata:
+  redisdata:
+  miniodata:

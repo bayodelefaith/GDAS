@@ -1,0 +1,63 @@
+import { Module } from '@nestjs/common';
+import { APP_INTERCEPTOR } from '@nestjs/core';
+import { FieldFilterInterceptor } from './common/field-filter';
+import { LoggerModule } from 'nestjs-pino';
+import { loggerParams } from './common/logging';
+import { AppConfigModule, APP_ENV } from './config/app-config.module';
+import type { Env } from './config/env';
+import { AuditModule } from './audit/audit.module';
+import { AuthModule } from './auth/auth.module';
+import { NotificationsModule } from './notifications/notifications.module';
+import { UsersModule } from './users/users.module';
+import { ApprovalsModule } from './approvals/approvals.module';
+import { FilesModule } from './files/files.module';
+import { CatalogueModule } from './catalogue/catalogue.module';
+import { InventoryModule } from './inventory/inventory.module';
+import { ImportsModule } from './imports/imports.module';
+import { CustomersModule } from './customers/customers.module';
+import { ReceivablesModule } from './receivables/receivables.module';
+import { SalesModule } from './sales/sales.module';
+import { PdfModule } from './pdf/pdf.module';
+import { DashboardsModule } from './dashboards/dashboards.module';
+import { ReportsModule } from './reports/reports.module';
+import { RedisModule } from './redis/redis.module';
+import { SettingsModule } from './settings/settings.module';
+import { HealthModule } from './modules/health/health.module';
+import { JobsModule } from './modules/jobs/jobs.module';
+import { SecurityModule } from './modules/security/security.module';
+import { PrismaModule } from './prisma/prisma.module';
+import { QueuesModule } from './queues/queues.module';
+
+@Module({
+  providers: [{ provide: APP_INTERCEPTOR, useClass: FieldFilterInterceptor }],
+  imports: [
+    AppConfigModule,
+    LoggerModule.forRootAsync({
+      inject: [APP_ENV],
+      useFactory: (env: Env) => loggerParams(env),
+    }),
+    PrismaModule,
+    RedisModule,
+    AuditModule,
+    SettingsModule,
+    NotificationsModule,
+    AuthModule,
+    UsersModule,
+    ApprovalsModule,
+    FilesModule,
+    CatalogueModule,
+    InventoryModule,
+    ReceivablesModule,
+    CustomersModule,
+    SalesModule,
+    PdfModule,
+    ImportsModule,
+    DashboardsModule,
+    ReportsModule,
+    QueuesModule,
+    SecurityModule,
+    HealthModule,
+    JobsModule,
+  ],
+})
+export class AppModule {}

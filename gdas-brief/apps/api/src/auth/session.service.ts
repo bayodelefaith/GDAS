@@ -1,0 +1,108 @@
+import { randomBytes } from 'node:crypto';
+import { Inject, Injectable } from '@nestjs/common';
+import type { Redis } from 'ioredis';
+import { REDIS } from '../redis/redis.module';
+
+/** Steps a session must still complete before it is fully active. */
+export type PendingStep = 'TWO_FACTOR_VERIFY' | 'TWO_FACTOR_ENROL' | 'PASSWORD_CHANGE';
+
+export interface SessionData {
+  userId: string;
+  createdAt: number;
+  lastSeenAt: number;
+  idleSeconds: number;
+  absoluteSeconds: number;
+  pending: PendingStep[];
+  /** POS screen lock: only unlock, logout and /auth/me work until the PIN is entered. */
+  locked: boolean;
+  ip?: string;
+  userAgent?: string;
+}
+
+const SESS = (id: string) => `gdas:sess:${id}`;
+const USER_SESS = (userId: string) => `gdas:usess:${userId}`;
+/** Half-signed-in sessions (password ok, 2FA still to do) live for 10 minutes only. */
+const PENDING_TTL_SECONDS = 600;
+
+@Injectable()
+export class SessionService {
+  constructor(@Inject(REDIS) private readonly redis: Redis) {}
+
+  async create(
+    userId: string,
+    opts: {
+      idleSeconds: number;
+      absoluteSeconds: number;
+      pending?: PendingStep[];
+      ip?: string;
+      userAgent?: string;
+    },
+  ): Promise<{ id: string; data: SessionData }> {
+    const id = randomBytes(32).toString('base64url');
+    const now = Date.now();
+    const data: SessionData = {
+      userId,
+      createdAt: now,
+      lastSeenAt: now,
+      idleSeconds: opts.idleSeconds,
+      absoluteSeconds: opts.absoluteSeconds,
+      pending: opts.pending ?? [],
+      locked: false,
+      ip: opts.ip,
+      userAgent: opts.userAgent,
+    };
+    await this.save(id, data);
+    await this.redis.sadd(USER_SESS(userId), id);
+    await this.redis.expire(USER_SESS(userId), opts.absoluteSeconds);
+    return { id, data };
+  }
+
+  /** Returns the session, or null when missing, idle-expired or past its absolute lifetime. */
+  async get(id: string): Promise<SessionData | null> {
+    const raw = await this.redis.get(SESS(id));
+    if (!raw) return null;
+    const data = JSON.parse(raw) as SessionData;
+    const now = Date.now();
+    if (
+      now - data.createdAt > data.absoluteSeconds * 1000 ||
+      now - data.lastSeenAt > data.idleSeconds * 1000
+    ) {
+      await this.destroy(id, data.userId);
+      return null;
+    }
+    return data;
+  }
+
+  /** Slides the idle window. Called on every authenticated request. */
+  async touch(id: string, data: SessionData): Promise<void> {
+    data.lastSeenAt = Date.now();
+    await this.save(id, data);
+  }
+
+  async save(id: string, data: SessionData): Promise<void> {
+    const remainingAbsolute = Math.max(
+      1,
+      data.absoluteSeconds - Math.floor((Date.now() - data.createdAt) / 1000),
+    );
+    const ttl =
+      data.pending.length > 0
+        ? Math.min(PENDING_TTL_SECONDS, remainingAbsolute)
+        : Math.min(data.idleSeconds, remainingAbsolute);
+    await this.redis.set(SESS(id), JSON.stringify(data), 'EX', ttl);
+  }
+
+  async destroy(id: string, userId?: string): Promise<void> {
+    await this.redis.del(SESS(id));
+    if (userId) await this.redis.srem(USER_SESS(userId), id);
+  }
+
+  /** Revokes every session of a user: deactivation, password reset, 2FA reset. `exceptId` keeps the caller signed in. */
+  async destroyAllForUser(userId: string, exceptId?: string): Promise<void> {
+    const ids = await this.redis.smembers(USER_SESS(userId));
+    const doomed = ids.filter((i) => i !== exceptId);
+    if (doomed.length > 0) {
+      await this.redis.del(...doomed.map(SESS));
+      await this.redis.srem(USER_SESS(userId), ...doomed);
+    }
+  }
+}

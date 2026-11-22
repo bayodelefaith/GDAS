@@ -1,0 +1,88 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+.npm/
+.yarn/
+
+# Production & Build Outputs
+dist/
+build/
+out/
+.next/
+.turbo/
+.vite/
+apps/web/dist/
+*.tsbuildinfo
+
+# Environment Variables & Configuration Secrets
+.env
+.env.*
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+!.env.example
+
+# Testing & Coverage Reports
+coverage/
+playwright-report/
+test-results/
+.nyc_output/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Runtime, Cache & Temporary Files
+tmp/
+temp/
+*.tmp
+.cache/
+.eslintcache
+uploads/
+storage/
+
+# Database Files
+*.sqlite
+*.sqlite3
+*.db
+
+# Archives & Distribution Bundles
+*.zip
+*.tar.gz
+*.tgz
+*.rar
+
+# Operating System Files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+[Dd]esktop.ini
+
+# IDE & Editor Directories
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+*.sublime-workspace
+*.sublime-project
+*.swp
+*.swo
+*~
+
+# Markdown Documentation Files (ignore all .md files except Readme.md)
+*.md
+!README.md
+!Readme.md
+!readme.md
+!**/README.md
+!**/Readme.md
+!**/readme.md

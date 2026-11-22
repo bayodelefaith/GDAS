@@ -1,0 +1,60 @@
+import { Global, Module } from '@nestjs/common';
+import { APP_ENV } from '../config/app-config.module';
+import type { Env } from '../config/env';
+import { CustomerMessagesController } from './customer-messages.controller';
+import { CustomerMessagesService } from './customer-messages.service';
+import { MessageDeliveryService } from './message-delivery.service';
+import { NotificationsController } from './notifications.controller';
+import { NotificationsService } from './notifications.service';
+import { EMAIL_PROVIDER, SMS_PROVIDER } from './providers/providers';
+import { SesEmailProvider } from './providers/ses-email.provider';
+import { LogSmsProvider, TermiiSmsProvider } from './providers/sms.providers';
+import { SmtpEmailProvider } from './providers/smtp-email.provider';
+
+/**
+ * Notifications. The API queues messages; the worker (which adds `EmailProcessor` and `SmsProcessor`) delivers them.
+ * Which email and SMS provider runs is chosen by `EMAIL_PROVIDER` and `SMS_PROVIDER` (the config refuses to start in
+ * production with the development ones).
+ */
+@Global()
+@Module({
+  controllers: [NotificationsController, CustomerMessagesController],
+  providers: [
+    NotificationsService,
+    MessageDeliveryService,
+    CustomerMessagesService,
+    {
+      provide: EMAIL_PROVIDER,
+      inject: [APP_ENV],
+      useFactory: (env: Env) =>
+        env.EMAIL_PROVIDER === 'ses'
+          ? SesEmailProvider.create({
+              from: env.EMAIL_FROM,
+              region: env.SES_REGION!,
+              accessKeyId: env.SES_ACCESS_KEY_ID!,
+              secretAccessKey: env.SES_SECRET_ACCESS_KEY!,
+            })
+          : SmtpEmailProvider.create({
+              from: env.EMAIL_FROM,
+              host: env.SMTP_HOST!,
+              port: env.SMTP_PORT!,
+            }),
+    },
+    {
+      provide: SMS_PROVIDER,
+      inject: [APP_ENV],
+      useFactory: (env: Env) =>
+        env.SMS_PROVIDER === 'termii'
+          ? new TermiiSmsProvider({ apiKey: env.TERMII_API_KEY!, baseUrl: env.TERMII_BASE_URL! })
+          : new LogSmsProvider(),
+    },
+  ],
+  exports: [
+    NotificationsService,
+    MessageDeliveryService,
+    CustomerMessagesService,
+    EMAIL_PROVIDER,
+    SMS_PROVIDER,
+  ],
+})
+export class NotificationsModule {}

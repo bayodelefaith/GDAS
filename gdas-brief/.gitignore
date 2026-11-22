@@ -1,0 +1,17 @@
+node_modules/
+dist/
+build/
+coverage/
+.env
+.env.local
+*.log
+.turbo/
+playwright-report/
+test-results/
+apps/web/dist/
+.vite/
+*.tsbuildinfo
+apps/api/src/generated/
+
+# Native (no-Docker) dev services live here: scripts/local/services.ps1
+.local/

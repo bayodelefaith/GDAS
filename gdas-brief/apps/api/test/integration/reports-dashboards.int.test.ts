@@ -1,0 +1,661 @@
+import { randomBytes } from 'node:crypto';
+import ExcelJS from 'exceljs';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { addBusinessDays, businessDate, Role } from '@gdas/shared';
+import { InventoryService } from '../../src/inventory/inventory.service';
+import { ReceivablesService } from '../../src/receivables/receivables.service';
+import { startTestApp, type TestApp } from '../helpers/harness';
+import { locationId, mkProduct } from '../helpers/fixtures';
+
+type Client = Awaited<ReturnType<TestApp['as']>>;
+type Row = Record<string, string | number | null>;
+const key = () => `idem-${randomBytes(8).toString('hex')}`;
+const NO_MONEY_INTERNALS =
+  /grossProfit|totalCost|marginPct|unitCost|lineCost|avgCost|"profit"|"margin"/;
+
+/**
+ * Reports and dashboards (docs/modules/dashboards-reports). One small, fixed set of sales, returns and a void, so every
+ * figure below can be checked by hand:
+ *
+ *   S1 attendant, Cathedral:  2 x A (1,000, cost 400) + 1 x B (500, cost 200)  = 2,500 cash
+ *   S2 Ops, Cathedral:        3 x A less a 300 discount                       = 2,700 cash
+ *   S3 attendant, Oda:        4 x B                                           = 2,000 (1,000 cash + 1,000 transfer), customer C1
+ *   S4 attendant, Cathedral:  1 x A                                           = 1,000 (400 cash + 600 credit), customer C1
+ *   R1 on S1 (attendant): 1 x A back on the shelf   refunds 1,000
+ *   R2 on S2 (Ops):       1 x A written off         refunds   900
+ *   one held cart voided by the attendant
+ */
+describe('reports and dashboards', () => {
+  let t: TestApp;
+  let rec: ReceivablesService;
+  let admin: Client;
+  let ops: Client;
+  let att: Client;
+  let attOda: Client;
+  let supply: Client;
+  let farm: Client;
+  let cat: string;
+  let oda: string;
+  let adminId: string;
+  let unitId: string;
+  let c1: string;
+  let s3: string;
+  let attIdName: string;
+
+  const price = (productId: string, sellingPrice: string) =>
+    t.prisma.productPrice.create({
+      data: {
+        productId,
+        sellingPrice,
+        effectiveFrom: new Date('2026-01-01T00:00:00Z'),
+        setById: adminId,
+      },
+    });
+  const stock = (productId: string, locationId: string, qty: string, cost: string) =>
+    t.prisma.$transaction((tx) =>
+      t.app.get(InventoryService).post(tx, {
+        type: 'OPENING',
+        productId,
+        locationId,
+        qty,
+        unitCost: cost,
+        refType: 'T',
+        refId: 'seed',
+        createdById: adminId,
+      }),
+    );
+  const sell = async (
+    by: Client,
+    locationId: string,
+    lines: object[],
+    payments: object[],
+    customerId?: string,
+  ) => {
+    const s = await by.post('/sales', { locationId, ...(customerId ? { customerId } : {}) });
+    expect(s.status, JSON.stringify(s.body)).toBe(201);
+    const put = await by.put(`/sales/${s.body.id}/lines`, { lines });
+    expect(put.status, JSON.stringify(put.body)).toBe(200);
+    const done = await by
+      .post(`/sales/${s.body.id}/complete`, { payments })
+      .set('Idempotency-Key', key());
+    expect(done.status, JSON.stringify(done.body)).toBe(201);
+    return done.body as { id: string; lines: { id: string }[] };
+  };
+  const giveBack = async (
+    by: Client,
+    sale: { id: string; lines: { id: string }[] },
+    saleLine: number,
+    qty: string,
+    restock: boolean,
+  ) => {
+    const r = await by.post('/sale-returns', {
+      saleId: sale.id,
+      reason: 'Test',
+      refundMethod: 'CASH',
+      lines: [{ saleLineId: sale.lines[saleLine]!.id, qty, restock }],
+    });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    const s = await by.post(`/sale-returns/${r.body.id}/submit`);
+    expect(s.status, JSON.stringify(s.body)).toBe(201);
+  };
+  const report = async (c: Client, k: string, query = '') => {
+    const r = await c.get(`/reports/${k}${query ? `?${query}` : ''}`);
+    expect(r.status, `${k}: ${JSON.stringify(r.body)}`).toBe(200);
+    return r.body as { rows: Row[]; totals: Row; columns: { key: string; type: string }[] };
+  };
+  const rowOf = (rows: Row[], label: string) => rows.find((r) => r.label === label)!;
+
+  beforeAll(async () => {
+    t = await startTestApp();
+    rec = t.app.get(ReceivablesService);
+    cat = await locationId(t, 'LOC-CAT');
+    oda = await locationId(t, 'LOC-ODA');
+    unitId = (await t.prisma.location.findUniqueOrThrow({ where: { id: cat } })).unitId;
+    const a = await t.createUser({ role: Role.ADMIN, name: 'Chief Admin' });
+    adminId = a.id;
+    admin = await t.as(a);
+    ops = await t.as(await t.createUser({ role: Role.OPS_MANAGER, name: 'Olu Manager' }));
+    const attUser = await t.createUser({
+      role: Role.STORE_ATTENDANT,
+      locationCodes: ['LOC-CAT'],
+      name: 'Ngozi Eze',
+    });
+    attIdName = attUser.name;
+    att = await t.as(attUser);
+    attOda = await t.as(
+      await t.createUser({
+        role: Role.STORE_ATTENDANT,
+        locationCodes: ['LOC-ODA'],
+        name: 'Bola Ade',
+      }),
+    );
+    supply = await t.as(
+      await t.createUser({ role: Role.SUPPLY_OFFICER, locationCodes: ['LOC-SUP-HOLD'] }),
+    );
+    farm = await t.as(await t.createUser({ role: Role.FARM_MANAGER, locationCodes: ['LOC-AKR'] }));
+    for (const [c, loc] of [
+      [att, cat],
+      [ops, cat],
+      [attOda, oda],
+    ] as const) {
+      expect((await c.post('/shifts/open', { locationId: loc, openingFloat: '0' })).status).toBe(
+        201,
+      );
+    }
+
+    const A = await mkProduct(t, { name: 'Product A' });
+    const B = await mkProduct(t, { name: 'Product B', kind: 'FEED' }); // a different category from A
+    await price(A.id, '1000');
+    await price(B.id, '500');
+    for (const loc of [cat, oda]) {
+      await stock(A.id, loc, '50', '400');
+      await stock(B.id, loc, '50', '200');
+    }
+    const cust = await att.post('/customers', { name: 'Customer One', phone: '08011110001' });
+    c1 = cust.body.id;
+    await admin.post(`/customers/${c1}/credit/approve`, { creditLimit: '100000' });
+
+    const s1 = await sell(
+      att,
+      cat,
+      [
+        { productId: A.id, qty: '2' },
+        { productId: B.id, qty: '1' },
+      ],
+      [{ method: 'CASH', amount: '2500' }],
+    );
+    const s2 = await sell(
+      ops,
+      cat,
+      [{ productId: A.id, qty: '3', discount: { kind: 'AMOUNT', value: '300' } }],
+      [{ method: 'CASH', amount: '2700' }],
+    );
+    const sale3 = await sell(
+      attOda,
+      oda,
+      [{ productId: B.id, qty: '4' }],
+      [
+        { method: 'CASH', amount: '1000' },
+        { method: 'TRANSFER', amount: '1000', reference: 'TRF-1' },
+      ],
+      c1,
+    );
+    s3 = sale3.id;
+    await sell(
+      att,
+      cat,
+      [{ productId: A.id, qty: '1' }],
+      [
+        { method: 'CASH', amount: '400' },
+        { method: 'CREDIT', amount: '600' },
+      ],
+      c1,
+    );
+    await giveBack(att, s1, 0, '1', true);
+    await giveBack(ops, s2, 0, '1', false);
+    const held = await att.post('/sales', { locationId: cat });
+    await att.post(`/sales/${held.body.id}/void`, { reason: 'Customer left' });
+  });
+  afterAll(async () => {
+    await t?.close();
+  });
+
+  // ------------------------------------------------------------------------------------------------------------
+  describe('the reports', () => {
+    it('sales by store: sales, discounts, returns and what is left', async () => {
+      const r = await report(ops, 'sales.daily', 'groupBy=store');
+      expect(rowOf(r.rows, 'Cathedral store')).toMatchObject({
+        sales: 3,
+        gross: '6500.00',
+        discounts: '300.00',
+        net: '6200.00',
+        returns: '1900.00',
+        netAfterReturns: '4300.00',
+      });
+      expect(rowOf(r.rows, 'Oda store')).toMatchObject({
+        sales: 1,
+        gross: '2000.00',
+        discounts: '0.00',
+        net: '2000.00',
+        returns: '0.00',
+        netAfterReturns: '2000.00',
+      });
+      expect(r.totals).toMatchObject({
+        sales: 4,
+        gross: '8500.00',
+        discounts: '300.00',
+        net: '8200.00',
+        returns: '1900.00',
+        netAfterReturns: '6300.00',
+      });
+    });
+
+    it("sales by day and by week fall on today and this week's Monday", async () => {
+      const day = await report(ops, 'sales.daily');
+      expect(day.rows).toHaveLength(1);
+      expect(day.rows[0]).toMatchObject({ label: businessDate(), net: '8200.00' });
+      const week = await report(ops, 'sales.weekly');
+      expect(week.rows).toHaveLength(1);
+      expect(week.rows[0]!.net).toBe('8200.00');
+      expect(String(week.rows[0]!.label) <= businessDate()).toBe(true);
+    });
+
+    it('sales by cashier credits a return to whoever processed it', async () => {
+      const r = await report(admin, 'sales.daily', 'groupBy=cashier');
+      expect(rowOf(r.rows, 'Ngozi Eze')).toMatchObject({
+        sales: 2,
+        net: '3500.00',
+        returns: '1000.00',
+      });
+      expect(rowOf(r.rows, 'Olu Manager')).toMatchObject({
+        sales: 1,
+        net: '2700.00',
+        returns: '900.00',
+      });
+      expect(rowOf(r.rows, 'Bola Ade')).toMatchObject({
+        sales: 1,
+        net: '2000.00',
+        returns: '0.00',
+      });
+    });
+
+    it('sales by payment method adds up to the takings, and credit is shown as credit', async () => {
+      const r = await report(ops, 'sales.daily', 'groupBy=method');
+      expect(Object.fromEntries(r.rows.map((x) => [x.label, x.amount]))).toEqual({
+        CASH: '6600.00',
+        TRANSFER: '1000.00',
+        CREDIT: '600.00',
+      });
+      expect(r.totals.amount).toBe('8200.00');
+    });
+
+    it('sales by category', async () => {
+      const r = await report(ops, 'sales.daily', 'groupBy=category');
+      const amounts = r.rows.map((x) => x.amount).sort();
+      expect(amounts).toEqual(['2500.00', '5700.00']); // B (feed) and A (other)
+      expect(r.totals.amount).toBe('8200.00');
+    });
+
+    it('top products: quantity, sales and what came back', async () => {
+      const r = await report(ops, 'sales.top-products');
+      expect(rowOf(r.rows, 'Product A')).toMatchObject({
+        qty: '6.000',
+        revenue: '5700.00',
+        returnedQty: '2.000',
+        returnedAmount: '1900.00',
+        netRevenue: '3800.00',
+      });
+      expect(rowOf(r.rows, 'Product B')).toMatchObject({
+        qty: '5.000',
+        revenue: '2500.00',
+        returnedAmount: '0.00',
+      });
+      expect(r.rows[0]!.label).toBe('Product A'); // biggest first
+      expect((await report(ops, 'sales.top-products', 'limit=1')).rows).toHaveLength(1);
+    });
+
+    it('top customers', async () => {
+      const r = await report(ops, 'sales.top-customers');
+      expect(r.rows).toEqual([
+        expect.objectContaining({
+          label: 'Customer One',
+          sales: 2,
+          spent: '3000.00',
+          returned: '0.00',
+          net: '3000.00',
+        }),
+      ]);
+    });
+
+    it('profit and margin: sales less returns, cost less the cost of goods put back (managers only)', async () => {
+      const total = await report(ops, 'sales.profit', 'groupBy=store');
+      expect(total.totals).toMatchObject({
+        revenue: '8200.00',
+        refunds: '1900.00',
+        netRevenue: '6300.00',
+        totalCost: '3000.00',
+        grossProfit: '3300.00',
+        marginPct: '52.4',
+      });
+      expect(rowOf(total.rows, 'Cathedral store')).toMatchObject({
+        netRevenue: '4300.00',
+        totalCost: '2200.00',
+        grossProfit: '2100.00',
+        marginPct: '48.8',
+      });
+      expect(rowOf(total.rows, 'Oda store')).toMatchObject({
+        netRevenue: '2000.00',
+        totalCost: '800.00',
+        grossProfit: '1200.00',
+        marginPct: '60.0',
+      });
+
+      const byProduct = await report(admin, 'sales.profit');
+      expect(rowOf(byProduct.rows, 'Product A')).toMatchObject({
+        revenue: '5700.00',
+        refunds: '1900.00',
+        totalCost: '2000.00',
+        grossProfit: '1800.00',
+        marginPct: '47.4',
+      });
+      expect(rowOf(byProduct.rows, 'Product B')).toMatchObject({
+        grossProfit: '1500.00',
+        marginPct: '60.0',
+      });
+      expect(byProduct.rows[0]!.label).toBe('Product A'); // most profitable first
+    });
+
+    it('the goods that were written off stay in the cost: only goods put back on the shelf give their cost back', async () => {
+      // R2 wrote off 1 x A (cost 400) and refunded 900, so it cost the business; R1 put 1 x A back
+      const r = await report(ops, 'sales.profit', 'groupBy=product');
+      const a = rowOf(r.rows, 'Product A');
+      expect(a.totalCost).toBe('2000.00'); // 2,400 sold at cost, minus only the 400 that went back
+    });
+
+    it('discounts, voids and returns by cashier (managers only)', async () => {
+      const r = await report(admin, 'sales.discounts-voids-returns');
+      expect(rowOf(r.rows, 'Olu Manager')).toMatchObject({
+        sales: 1,
+        discountedSales: 1,
+        discounts: '300.00',
+        discountPct: '10.0',
+        voids: 0,
+        returns: 1,
+        returned: '900.00',
+      });
+      expect(rowOf(r.rows, 'Ngozi Eze')).toMatchObject({
+        sales: 2,
+        discountedSales: 0,
+        discounts: '0.00',
+        voids: 1,
+        returns: 1,
+        returned: '1000.00',
+      });
+    });
+
+    it('cash reconciliation lists shifts; an attendant sees only their own', async () => {
+      const all = await report(ops, 'sales.cash-reconciliation');
+      expect(all.rows.map((r) => r.cashier).sort()).toEqual([
+        'Bola Ade',
+        'Ngozi Eze',
+        'Olu Manager',
+      ]);
+      expect(all.rows.every((r) => r.status === 'OPEN')).toBe(true);
+      const mine = await report(att, 'sales.cash-reconciliation');
+      expect(mine.rows).toHaveLength(1);
+      expect(mine.rows[0]!.cashier).toBe(attIdName);
+    });
+
+    it('a closed shift shows what was expected, counted and the difference', async () => {
+      const shift = (await attOda.get('/shifts/current')).body.items[0];
+      const close = await attOda.post(`/shifts/${shift.id}/close`, { countedCash: '1000' }); // float 0 + 1,000 cash sale
+      expect(close.status, JSON.stringify(close.body)).toBe(201);
+      const r = await report(ops, 'sales.cash-reconciliation', `locationId=${oda}`);
+      expect(r.rows[0]).toMatchObject({
+        cashier: 'Bola Ade',
+        status: 'CLOSED',
+        openingFloat: '0.00',
+        cashSales: '1000.00',
+        expectedCash: '1000.00',
+        countedCash: '1000.00',
+        variance: '0.00',
+      });
+    });
+
+    it('receivables aging and a customer statement (managers only)', async () => {
+      const aging = await report(ops, 'receivables.aging');
+      expect(rowOf(aging.rows, 'Customer One')).toMatchObject({
+        CURRENT: '600.00',
+        total: '600.00',
+      });
+      expect((await ops.get('/reports/receivables.statement')).status).toBe(400); // needs a customer
+      const st = await report(ops, 'receivables.statement', `customerId=${c1}`);
+      expect(st.rows.map((r) => r.kind)).toEqual(['INVOICE']);
+      expect(st.rows[0]).toMatchObject({ debit: '600.00', balance: '600.00' });
+    });
+  });
+
+  // ------------------------------------------------------------------------------------------------------------
+  describe('who may run what', () => {
+    it('the catalogue lists only the reports for your role', async () => {
+      const keys = async (c: Client) =>
+        ((await c.get('/reports')).body.items as { key: string }[]).map((i) => i.key);
+      expect(await keys(admin)).toContain('sales.profit');
+      expect(await keys(ops)).toContain('receivables.aging');
+      const mine = await keys(att);
+      expect(mine).toEqual(
+        expect.arrayContaining([
+          'sales.daily',
+          'sales.weekly',
+          'sales.top-products',
+          'sales.top-customers',
+          'sales.cash-reconciliation',
+        ]),
+      );
+      for (const hidden of [
+        'sales.profit',
+        'sales.discounts-voids-returns',
+        'receivables.aging',
+        'receivables.statement',
+      ])
+        expect(mine).not.toContain(hidden);
+      expect(await keys(supply)).toEqual([]);
+      expect(await keys(farm)).toEqual([]);
+    });
+
+    it('a report you may not run is not found', async () => {
+      for (const k of ['sales.profit', 'sales.discounts-voids-returns', 'receivables.aging'])
+        expect((await att.get(`/reports/${k}`)).status, k).toBe(404);
+      expect((await supply.get('/reports/sales.daily')).status).toBe(404);
+      expect((await ops.get('/reports/no.such.report')).status).toBe(404);
+    });
+
+    it('an attendant sees their own store only, and never cost or profit', async () => {
+      expect((await att.get(`/reports/sales.daily?locationId=${oda}`)).status).toBe(403);
+      const p = await report(att, 'sales.top-products');
+      expect(rowOf(p.rows, 'Product B')).toMatchObject({ qty: '1.000', revenue: '500.00' }); // Cathedral only: 1 x B, not the 4 sold at Oda
+      const store = await report(att, 'sales.daily', 'groupBy=store');
+      expect(store.rows.map((r) => r.label)).toEqual(['Cathedral store']);
+      for (const k of [
+        'sales.daily',
+        'sales.weekly',
+        'sales.top-products',
+        'sales.top-customers',
+        'sales.cash-reconciliation',
+      ]) {
+        expect(JSON.stringify((await att.get(`/reports/${k}`)).body), k).not.toMatch(
+          NO_MONEY_INTERNALS,
+        );
+      }
+    });
+
+    it('checks the filters', async () => {
+      expect((await ops.get('/reports/sales.daily?from=2026-12-01&to=2026-11-01')).status).toBe(
+        400,
+      );
+      expect((await ops.get('/reports/sales.daily?from=2020-01-01&to=2026-11-01')).status).toBe(
+        400,
+      ); // longer than a year
+      expect((await ops.get('/reports/sales.daily?from=yesterday')).status).toBe(400);
+      expect((await ops.get('/reports/sales.profit?groupBy=method')).status).toBe(400); // not a way to group profit
+      expect((await ops.get('/reports/sales.daily?bogus=1')).status).toBe(400);
+    });
+  });
+
+  // ------------------------------------------------------------------------------------------------------------
+  describe('Excel export', () => {
+    it('is a real workbook with a header, numeric cells and a totals row, and is audited', async () => {
+      const res = await ops
+        .get('/reports/sales.profit/export.xlsx?groupBy=store')
+        .buffer(true)
+        .parse((r, cb) => {
+          const chunks: Buffer[] = [];
+          r.on('data', (c: Buffer) => chunks.push(c));
+          r.on('end', () => cb(null, Buffer.concat(chunks)));
+        });
+      expect(res.status).toBe(200);
+      expect(res.headers['content-type']).toMatch(/spreadsheetml/);
+      expect(res.headers['content-disposition']).toContain(`sales.profit-${businessDate()}.xlsx`);
+      const wb = new ExcelJS.Workbook();
+      await wb.xlsx.load(res.body as unknown as ExcelJS.Buffer);
+      const ws = wb.worksheets[0]!;
+      expect(ws.getRow(1).values).toEqual(
+        expect.arrayContaining(['Store', 'Gross profit', 'Margin %']),
+      );
+      const last = ws.getRow(ws.rowCount);
+      const header = (ws.getRow(1).values as unknown[]).slice(1) as string[];
+      const cell = (label: string) => last.getCell(header.indexOf(label) + 1).value;
+      expect(cell('Store')).toBe('Total');
+      expect(cell('Gross profit')).toBe(3300);
+      expect(typeof cell('Gross profit')).toBe('number');
+      expect(
+        await t.prisma.auditLog.count({
+          where: { action: 'REPORT_EXPORTED', entityId: 'sales.profit' },
+        }),
+      ).toBe(1);
+    });
+
+    it('follows the same rules as the screen', async () => {
+      expect((await att.get('/reports/sales.profit/export.xlsx')).status).toBe(404);
+      expect((await supply.get('/reports/sales.daily/export.xlsx')).status).toBe(404);
+      expect((await att.get(`/reports/sales.daily/export.xlsx?locationId=${oda}`)).status).toBe(
+        403,
+      );
+      expect((await att.get('/reports/sales.daily/export.xlsx')).status).toBe(200);
+    });
+  });
+
+  // ------------------------------------------------------------------------------------------------------------
+  describe('dashboards', () => {
+    it('a manager sees sales, returns, takings, profit and margin for today, store by store', async () => {
+      const d = (await ops.get('/dashboards/me')).body;
+      expect(d).toMatchObject({ role: 'OPS_MANAGER', placeholder: false, period: 'today' });
+      expect(d.sections.sales).toMatchObject({
+        sales: 4,
+        revenue: '8200.00',
+        discounts: '300.00',
+        returns: '1900.00',
+        netRevenue: '6300.00',
+        grossProfit: '3300.00',
+        marginPct: '52.4',
+        previousNetRevenue: '0.00',
+        changePct: null, // nothing to compare with yesterday
+      });
+      expect(d.sections.sales.byMethod).toEqual({
+        CASH: '6600.00',
+        TRANSFER: '1000.00',
+        CARD: '0.00',
+        CREDIT: '600.00',
+      });
+      expect(d.sections.byStore).toHaveLength(2);
+      expect(d.sections.shifts).toEqual({ open: 2, waitingForApproval: 0 }); // Oda's shift was closed in the cash test
+      expect(d.sections.receivables).toMatchObject({
+        total: '600.00',
+        notYetDue: '600.00',
+        overdue: '0.00',
+        overdueCustomers: 0,
+        pausedCustomers: 0,
+      });
+      expect(d.tiles.map((x: { key: string }) => x.key)).toEqual([
+        'pendingApprovals',
+        'lowStock',
+        'expiredBatches',
+      ]); // what Phase 1 showed
+    });
+
+    it('the Admin also sees reminders and failed messages; the Ops Manager does not', async () => {
+      const a = (await admin.get('/dashboards/me')).body;
+      expect(a.sections.reminders).toEqual({ waiting: 0 });
+      expect(a.sections.messages).toEqual({ failedLast24h: 0 });
+      expect((await ops.get('/dashboards/me')).body.sections).not.toHaveProperty('reminders');
+    });
+
+    it('week and month cover Monday to today and the 1st to today, and compare with the period before', async () => {
+      const week = (await ops.get('/dashboards/me?period=week')).body;
+      expect(week.range.to).toBe(businessDate());
+      expect(week.range.from <= businessDate()).toBe(true);
+      expect(week.sections.sales.revenue).toBe('8200.00');
+      const month = (await ops.get('/dashboards/me?period=month')).body;
+      expect(month.range.from).toBe(`${businessDate().slice(0, 8)}01`);
+      expect(month.sections.sales.revenue).toBe('8200.00');
+      expect((await ops.get('/dashboards/me?period=year')).status).toBe(400);
+    });
+
+    it('an attendant sees their own store: takings, shift, held carts and overdue customers, but never profit, credit limits or other stores', async () => {
+      const held = await att.post('/sales', { locationId: cat });
+      expect(held.status).toBe(201);
+      await t.prisma.$transaction((tx) =>
+        rec.issueInvoice(tx, {
+          source: 'STORE_CREDIT_SALE',
+          customerId: c1,
+          unitId,
+          locationId: cat,
+          amount: '750',
+          issueDate: addBusinessDays(businessDate(), -40),
+          dueDate: addBusinessDays(businessDate(), -10),
+        }),
+      );
+      const d = (await att.get('/dashboards/me')).body;
+      expect(d.role).toBe('STORE_ATTENDANT');
+      expect(d.sections.sales).toMatchObject({
+        sales: 3,
+        revenue: '6200.00',
+        returns: '1900.00',
+        netRevenue: '4300.00',
+      }); // Cathedral only
+      expect(d.sections.myShift).toMatchObject({ status: 'OPEN', locationId: cat });
+      expect(d.sections.heldCarts).toBe(1);
+      expect(d.sections.overdueCredit).toEqual([
+        expect.objectContaining({
+          customerName: 'Customer One',
+          amountDue: '750.00',
+          daysOverdue: 10,
+        }),
+      ]);
+      expect(d.sections).not.toHaveProperty('receivables');
+      expect(d.sections).not.toHaveProperty('byStore');
+      expect(JSON.stringify(d)).not.toMatch(NO_MONEY_INTERNALS);
+      expect(JSON.stringify(d)).not.toMatch(/creditLimit|availableCredit/);
+      expect((await att.get(`/dashboards/me?locationId=${oda}`)).status).toBe(403);
+      expect(d.attention.map((x: { key: string }) => x.key)).toContain('heldCarts');
+    });
+
+    it('the manager now sees that invoice as overdue and lists it first in what needs attention', async () => {
+      const d = (await admin.get('/dashboards/me')).body;
+      expect(d.sections.receivables).toMatchObject({ overdue: '750.00', overdueCustomers: 1 });
+      const keys = d.attention.map((x: { key: string }) => x.key);
+      expect(keys).toContain('overdue');
+      // "needs attention" is ordered by how urgent it is
+      const sev = d.attention.map((x: { severity: string }) => x.severity);
+      const rank = { critical: 0, warning: 1, info: 2 } as Record<string, number>;
+      expect(sev.map((s: string) => rank[s])).toEqual(
+        [...sev.map((s: string) => rank[s])].sort((a, b) => a - b),
+      );
+    });
+
+    it('supply and farm roles keep the placeholder dashboard with no sales figures', async () => {
+      for (const c of [supply, farm]) {
+        const d = (await c.get('/dashboards/me')).body;
+        expect(d.placeholder).toBe(true);
+        expect(d.sections).toEqual({});
+      }
+    });
+  });
+
+  // ------------------------------------------------------------------------------------------------------------
+  describe('periods', () => {
+    it('moving a sale to an earlier day moves it out of today and into the right earlier row', async () => {
+      const earlier = addBusinessDays(businessDate(), -10);
+      await t.prisma.sale.update({
+        where: { id: s3 },
+        data: { businessDate: new Date(`${earlier}T00:00:00Z`) },
+      });
+      const today = await report(ops, 'sales.daily', `from=${businessDate()}&to=${businessDate()}`);
+      expect(today.totals.net).toBe('6200.00');
+      const wide = await report(ops, 'sales.daily', `from=${earlier}&to=${businessDate()}`);
+      expect(wide.rows.map((r) => r.label)).toEqual([earlier, businessDate()]);
+      expect(wide.rows[0]).toMatchObject({ net: '2000.00' });
+      expect((await ops.get('/dashboards/me')).body.sections.sales.revenue).toBe('6200.00');
+    });
+  });
+});

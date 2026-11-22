@@ -1,0 +1,228 @@
+import { useState } from 'react';
+import { NavLink, Outlet } from 'react-router';
+import { Search } from 'lucide-react';
+import { Role } from '@gdas/shared';
+import { Select } from '@/components/ui/form';
+import { Input } from '@/components/ui/input';
+import { PageHeader } from '@/components/common/common';
+import { useAuth } from '@/lib/auth';
+import { type Page, useGet } from '@/lib/query';
+import { cn } from '@/lib/utils';
+
+export interface LocationRow {
+  id: string;
+  code: string;
+  name: string;
+  type: string;
+}
+export interface ProductRow {
+  id: string;
+  sku: string;
+  name: string;
+  baseUom: string;
+  tracksBatch: boolean;
+  allowDecimalQty: boolean;
+  isActive: boolean;
+  type: string;
+  category: { id: string; name: string; kind: string };
+}
+export interface BatchOption {
+  batchId: string;
+  batchNo: string;
+  expiryDate: string | null;
+  qty: string;
+  isBlocked: boolean;
+  isExpired: boolean;
+}
+
+/** Locations the caller may work with (scoped roles get only their own; the hidden piggery location is never listed). */
+export function useLocations() {
+  const q = useGet<{ items: LocationRow[] }>('/locations');
+  return { ...q, locations: q.data?.items ?? [] };
+}
+
+export function LocationSelect({
+  id,
+  value,
+  onChange,
+  label,
+  includeAll,
+  disabled,
+}: {
+  id: string;
+  value: string;
+  onChange: (v: string) => void;
+  label: string;
+  includeAll?: string;
+  disabled?: boolean;
+}) {
+  const { locations } = useLocations();
+  return (
+    <Select
+      id={id}
+      aria-label={label}
+      value={value}
+      disabled={disabled}
+      onChange={(e) => onChange(e.target.value)}
+    >
+      {includeAll !== undefined ? (
+        <option value="">{includeAll}</option>
+      ) : (
+        <option value="">Choose…</option>
+      )}
+      {locations.map((l) => (
+        <option key={l.id} value={l.id}>
+          {l.name}
+        </option>
+      ))}
+    </Select>
+  );
+}
+
+/** Type to search products by name, SKU or barcode; pick one from the short list. */
+export function ProductPicker({
+  onPick,
+  placeholder = 'Search by name, SKU or barcode',
+}: {
+  onPick: (p: ProductRow) => void;
+  placeholder?: string;
+}) {
+  const [text, setText] = useState('');
+  const q = useGet<Page<ProductRow>>(
+    '/products',
+    { q: text.trim() || undefined, pageSize: 8 },
+    { enabled: text.trim().length >= 2 },
+  );
+  return (
+    <div className="relative">
+      <Search
+        className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground"
+        aria-hidden
+      />
+      <Input
+        aria-label="Find a product"
+        className="pl-9"
+        placeholder={placeholder}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+      />
+      {text.trim().length >= 2 && (
+        <ul
+          className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-md border bg-card shadow-lg"
+          aria-label="Matching products"
+        >
+          {q.isPending && <li className="px-3 py-2 text-sm text-muted-foreground">Searching…</li>}
+          {q.data?.items.length === 0 && (
+            <li className="px-3 py-2 text-sm text-muted-foreground">No products match.</li>
+          )}
+          {q.data?.items.map((p) => (
+            <li key={p.id}>
+              <button
+                type="button"
+                className="flex w-full flex-col items-start px-3 py-2 text-left text-sm hover:bg-accent"
+                onClick={() => {
+                  onPick(p);
+                  setText('');
+                }}
+              >
+                <span className="font-medium">{p.name}</span>
+                <span className="text-xs text-muted-foreground">
+                  {p.sku} · {p.category.name}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** Batches of a product at one location, for batch-tracked items. */
+export function BatchSelect({
+  productId,
+  locationId,
+  value,
+  onChange,
+  label = 'Batch',
+  includeEmpty = false,
+}: {
+  productId: string;
+  locationId: string;
+  value: string;
+  onChange: (v: string) => void;
+  label?: string;
+  includeEmpty?: boolean;
+}) {
+  const q = useGet<{ locations: { locationId: string; batches: BatchOption[] }[] }>(
+    `/stock/${productId}/locations`,
+    undefined,
+    { enabled: !!productId && !!locationId },
+  );
+  const batches = q.data?.locations.find((l) => l.locationId === locationId)?.batches ?? [];
+  return (
+    <Select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">
+        {q.isPending
+          ? 'Loading batches…'
+          : batches.length
+            ? 'Choose a batch…'
+            : includeEmpty
+              ? 'No batches on hand'
+              : 'No batches here'}
+      </option>
+      {batches.map((b) => (
+        <option key={b.batchId} value={b.batchId}>
+          {b.batchNo}
+          {b.expiryDate ? ` · expires ${b.expiryDate.slice(0, 10)}` : ''} · {b.qty} on hand
+          {b.isBlocked ? ' · BLOCKED' : ''}
+          {b.isExpired ? ' · EXPIRED' : ''}
+        </option>
+      ))}
+    </Select>
+  );
+}
+
+const TABS = [
+  { to: '/inventory', label: 'Stock', end: true },
+  { to: '/inventory/transfers', label: 'Transfers' },
+  { to: '/inventory/counts', label: 'Counts' },
+  { to: '/inventory/adjustments', label: 'Adjustments' },
+  { to: '/inventory/batches', label: 'Batches' },
+  { to: '/inventory/valuation', label: 'Stock value', money: true },
+];
+
+/** Section layout: a tab strip above whichever inventory page is open. */
+export function InventoryLayout() {
+  const { me } = useAuth();
+  const sees = me?.role === Role.ADMIN || me?.role === Role.OPS_MANAGER;
+  return (
+    <div>
+      <nav
+        aria-label="Inventory sections"
+        className="-mx-1 mb-5 flex gap-1 overflow-x-auto border-b px-1"
+      >
+        {TABS.filter((t) => !t.money || sees).map((t) => (
+          <NavLink
+            key={t.to}
+            to={t.to}
+            end={t.end}
+            className={({ isActive }) =>
+              cn(
+                'whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-medium',
+                isActive
+                  ? 'border-primary text-foreground'
+                  : 'border-transparent text-muted-foreground hover:text-foreground',
+              )
+            }
+          >
+            {t.label}
+          </NavLink>
+        ))}
+      </nav>
+      <Outlet />
+    </div>
+  );
+}
+
+export { PageHeader };

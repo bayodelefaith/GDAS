@@ -1,0 +1,37 @@
+{
+  "name": "gdas",
+  "private": true,
+  "version": "0.0.0",
+  "description": "GDAS Operations Platform (internal)",
+  "packageManager": "pnpm@12.14.0",
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @gdas/shared build && concurrently -k -n shared,api,worker,web -c gray,blue,magenta,green \"pnpm --filter @gdas/shared dev\" \"pnpm --filter @gdas/api dev\" \"pnpm --filter @gdas/api dev:worker\" \"pnpm --filter @gdas/web dev\"",
+    "build": "pnpm --filter @gdas/shared build && pnpm -r --filter \"!@gdas/shared\" build",
+    "lint": "pnpm --filter @gdas/shared build && eslint . --max-warnings 0",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "pnpm --filter @gdas/shared build && pnpm -r typecheck",
+    "test": "pnpm --filter @gdas/shared build && pnpm -r test",
+    "test:int": "pnpm --filter @gdas/shared build && pnpm --filter @gdas/api test:int",
+    "test:e2e": "playwright test",
+    "db:migrate": "pnpm --filter @gdas/api db:migrate",
+    "db:seed": "pnpm --filter @gdas/api db:seed",
+    "db:seed:demo": "pnpm --filter @gdas/api db:seed:demo",
+    "db:validate": "pnpm --filter @gdas/api db:validate"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.1",
+    "concurrently": "^10.0.7",
+    "eslint": "^10.15.0",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.14.0",
+    "prettier": "^3.10.1",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.73.0"
+  }
+}

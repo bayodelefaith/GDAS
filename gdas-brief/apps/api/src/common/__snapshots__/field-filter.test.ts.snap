@@ -1,0 +1,36 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`field name table > pins the money field names so removals are deliberate 1`] = `
+[
+  "accountNumber",
+  "availableCredit",
+  "avgCost",
+  "avgCostAfter",
+  "bankAccount",
+  "cogs",
+  "costPrice",
+  "creditLimit",
+  "currentPrice",
+  "customerOutstanding",
+  "grossPay",
+  "grossProfit",
+  "lastPurchasePrice",
+  "lineCost",
+  "margin",
+  "marginPct",
+  "netPay",
+  "outstanding",
+  "pricePerKg",
+  "profit",
+  "purchasePrice",
+  "salary",
+  "sellingPrice",
+  "stockValue",
+  "totalCost",
+  "unitCost",
+  "valuation",
+  "valueDelta",
+  "varianceValue",
+  "vendorPrice",
+]
+`;

@@ -1,0 +1,253 @@
+// Base seed data (docs/01 §4, docs/12 §2, docs/05 §12). Pure data, no I/O, so it is unit-testable.
+// Production-safe: contains no advisory content and nothing flagged isDemo (CLAUDE.md rule 8).
+
+export const UNITS = [
+  { code: 'CATHEDRAL', name: 'Cathedral store', type: 'STORE' },
+  { code: 'ODA', name: 'Oda store', type: 'STORE' },
+  { code: 'SUPPLY', name: 'Supply', type: 'SUPPLY' },
+  { code: 'AKURE_FARM', name: 'Akure farm', type: 'FARM' },
+  { code: 'IBADAN_FARM', name: 'Ibadan farm', type: 'FARM' },
+  { code: 'PIGGERY', name: 'Piggery', type: 'PIGGERY' },
+  { code: 'HEAD_OFFICE', name: 'Head office', type: 'HEAD_OFFICE' },
+] as const;
+
+export const LOCATIONS = [
+  { code: 'LOC-CAT', name: 'Cathedral store', type: 'STORE', unit: 'CATHEDRAL' },
+  { code: 'LOC-ODA', name: 'Oda store', type: 'STORE', unit: 'ODA' },
+  { code: 'LOC-SUP-HOLD', name: 'Supply holding', type: 'SUPPLY_HOLDING', unit: 'SUPPLY' },
+  { code: 'LOC-AKR', name: 'Akure farm store', type: 'FARM', unit: 'AKURE_FARM' },
+  { code: 'LOC-IBD', name: 'Ibadan farm store', type: 'FARM', unit: 'IBADAN_FARM' },
+  // Internal receiving point for POs delivered straight to the piggery. Hidden from pickers.
+  { code: 'LOC-PIG-RECV', name: 'Piggery receiving (internal)', type: 'PIGGERY', unit: 'PIGGERY' },
+] as const;
+
+/** Location codes that must never appear in user-facing pickers or stock reports. */
+export const HIDDEN_LOCATION_CODES: readonly string[] = ['LOC-PIG-RECV'];
+
+export const SETTINGS_EFFECTIVE_FROM = new Date('2026-01-01T00:00:00+01:00');
+
+export const SETTINGS: ReadonlyArray<readonly [string, unknown]> = [
+  ['system.timezone', 'Africa/Lagos'],
+  ['system.currency', 'NGN'],
+  ['system.goLiveDate', null],
+  ['inventory.allowNegativeStock', false],
+  ['inventory.costingMethod', 'WAC'],
+  ['inventory.reorderLookbackDays', 56],
+  ['inventory.defaultCoverDays', 14],
+  ['inventory.defaultLeadTimeDays', 7],
+  ['inventory.expiryWarnDays1', 90],
+  ['inventory.expiryWarnDays2', 30],
+  ['inventory.transferRequiresApproval', true],
+  ['inventory.blindCounts', true],
+  ['sales.attendantDiscountLimitPct', '0.0500'],
+  ['sales.refundApprovalThreshold', '20000.00'],
+  // TODO(GDAS): confirm the returns policy wording (and any time limit) printed at the foot of receipts.
+  ['sales.returnsPolicyText', 'Please keep this receipt. Goods can be returned with this receipt.'],
+  ['sales.cashVarianceTolerance', '500.00'],
+  ['sales.creditTermsDays', 30],
+  ['sales.creditPauseDaysOverdue', 30],
+  ['sales.creditAutoPauseEnabled', true],
+  ['sales.reminderDaysBeforeDue', 3],
+  ['sales.reminderRepeatDays', 7],
+  ['purchasing.poApprovalThreshold', '200000.00'],
+  ['purchasing.unsentReminderHours', 24],
+  ['purchasing.priceVariancePct', '0.0200'],
+  ['advisory.defaultKnapsackLitres', 15],
+  ['advisory.defaultSprayVolumeLPerHa', 300],
+  ['advisory.rotationWindowDays', 21],
+  ['advisory.defaultFollowUpDays', 7],
+  ['advisory.protocolReviewMonths', 12],
+  ['advisory.repeatProblemWindowDays', 30],
+  ['supply.wasteAlertPct', '0.1000'],
+  ['finance.expenseApprovalThreshold', '100000.00'],
+  ['payroll.workingDaysPerMonth', 22],
+  ['payroll.weekStartsOn', 'MONDAY'],
+  ['payroll.weeklyPayDay', 'FRIDAY'],
+  ['payroll.monthlyPayDay', 'LAST_WORKING_DAY'],
+  ['notifications.quietHoursStart', '07:00'],
+  ['notifications.quietHoursEnd', '20:00'],
+  ['notifications.smsPerHour', 300],
+  ['notifications.smsLowBalance', 1000],
+  ['notifications.smsSenderId', 'GDAS'],
+  ['notifications.emailFrom', 'GDAS <notifications@example.com>'],
+  ['reports.weeklySummaryCron', '0 18 * * 6'],
+  ['reports.weeklySummaryRecipients', 'ALL_ADMINS'],
+  ['reports.monthEndPackTime', '20:00'],
+  ['security.idleTimeoutMinutesAdminOps', 15],
+  ['security.idleTimeoutMinutesOthers', 60],
+  ['security.posLockMinutes', 5],
+  ['security.absoluteSessionHours', 12],
+  // TODO(GDAS): Q12 company details for documents (RC number, addresses, phones, email, logo, bank details).
+  ['company.legalName', 'Green Development and Agro-Allied Services Limited'],
+  ['company.rcNumber', null],
+  ['company.addresses', []],
+  ['company.phones', []],
+  ['company.email', null],
+  ['company.logoFileId', null],
+  ['company.customerBankDetails', null],
+];
+
+// docs/05 §12. Yearly reset, padding 6. Rendered as PREFIX-YYYY-NNNNNN.
+const yearly = (key: string, prefix: string) =>
+  ({ key, prefix, padding: 6, resetPolicy: 'YEARLY' }) as const;
+
+export const SEQUENCES = [
+  yearly('receipt.LOC-CAT', 'CAT-R'),
+  yearly('receipt.LOC-ODA', 'ODA-R'),
+  yearly('invoice', 'INV'),
+  yearly('customerPayment', 'RCP'),
+  yearly('saleReturn', 'RTN'),
+  yearly('purchaseOrder', 'PO'),
+  yearly('grn', 'GRN'),
+  yearly('vendorReturn', 'VRN'),
+  yearly('vendorPayment', 'VPY'),
+  yearly('transfer', 'TRF'),
+  yearly('requisition', 'REQ'),
+  yearly('piggeryIssue', 'PIG'),
+  yearly('stockCount', 'CNT'),
+  yearly('adjustment', 'ADJ'),
+  yearly('consultation', 'CON'),
+  yearly('prescription', 'RX'),
+  yearly('supplyOrder', 'SUP'),
+  yearly('trip', 'TRP'),
+  yearly('sourcePayment', 'SPY'),
+  yearly('cropCycle', 'CC'),
+  yearly('nursery', 'NUR'),
+  yearly('treatment', 'TRT'),
+  yearly('harvest', 'HRV'),
+  yearly('farmSale', 'FS'),
+  yearly('expense', 'EXP'),
+  yearly('pigSale', 'PGS'),
+  yearly('advance', 'ADV'),
+] as const;
+
+export const CATEGORIES = [
+  ['Agrochemicals', 'AGROCHEMICAL'],
+  ['Fertilizers', 'FERTILIZER'],
+  ['Seeds', 'SEED'],
+  ['Veterinary drugs', 'VET_DRUG'],
+  ['Vaccines', 'VACCINE'],
+  ['Feed', 'FEED'],
+  ['Equipment', 'EQUIPMENT'],
+  ['Kits', 'KIT'],
+  ['Growth boosters', 'GROWTH_BOOSTER'],
+  ['Produce', 'PRODUCE'],
+  ['Services', 'SERVICE'],
+  ['Other', 'OTHER'],
+] as const;
+
+export const TEMPLATES = [
+  {
+    key: 'auth.password_reset',
+    channel: 'EMAIL',
+    subject: 'Reset your GDAS password',
+    body: 'Hello {{name}},\n\nUse this link to set a new password. It expires in {{expiresInMinutes}} minutes:\n{{link}}\n\nIf you did not ask for this, ignore this email.',
+    allowedFieldClasses: ['PUBLIC', 'PERSONAL'],
+  },
+  {
+    key: 'auth.new_device',
+    channel: 'EMAIL',
+    subject: 'New sign-in to your GDAS account',
+    body: 'Hello {{name}},\n\nWe saw a sign-in from a new device on {{when}} (IP {{ip}}).\nIf this was not you, tell an Admin straight away.',
+    allowedFieldClasses: ['PUBLIC', 'PERSONAL'],
+  },
+  {
+    key: 'auth.invite',
+    channel: 'EMAIL',
+    subject: 'Your GDAS account',
+    body: 'Hello {{name}},\n\nAn account has been created for you. Sign in here and set your password:\n{{link}}',
+    allowedFieldClasses: ['PUBLIC', 'PERSONAL'],
+  },
+  {
+    key: 'approval.requested',
+    channel: 'IN_APP',
+    subject: 'Approval needed',
+    body: '{{requesterName}} asked for approval: {{summary}}',
+    allowedFieldClasses: ['PUBLIC', 'PERSONAL'],
+  },
+  {
+    key: 'approval.decided',
+    channel: 'IN_APP',
+    subject: 'Approval {{decision}}',
+    body: 'Your request "{{summary}}" was {{decision}}.',
+    allowedFieldClasses: ['PUBLIC', 'PERSONAL'],
+  },
+  // Customer messages (Phase 2). Nothing customer-facing carries more than invoice numbers, amounts due and due dates.
+  {
+    key: 'sale.receipt',
+    channel: 'EMAIL',
+    subject: 'Your receipt {{receiptNumber}} from GDAS',
+    body: 'Hello {{firstName}},\n\nThank you for shopping at GDAS {{storeName}}. Your receipt {{receiptNumber}} for {{total}} is attached.\n\n{{companyName}}',
+    allowedFieldClasses: ['PUBLIC', 'PERSONAL'],
+  },
+  {
+    key: 'sale.thank_you',
+    channel: 'SMS',
+    subject: null,
+    body: 'Thank you for shopping at GDAS {{storeName}}, {{firstName}}. We appreciate your patronage.',
+    allowedFieldClasses: ['PUBLIC', 'PERSONAL'],
+  },
+  {
+    key: 'customer.payment_receipt',
+    channel: 'EMAIL',
+    subject: 'Payment receipt {{receiptNumber}} from GDAS',
+    body: 'Hello {{firstName}},\n\nWe received your payment of {{amount}} on {{date}}. Your receipt {{receiptNumber}} is attached.\n\nWhat you still owe: {{balance}}.\n\n{{companyName}}',
+    allowedFieldClasses: ['PUBLIC', 'PERSONAL'],
+  },
+  {
+    key: 'invoice.send',
+    channel: 'EMAIL',
+    subject: 'Invoice {{invoiceNumber}} from GDAS',
+    body: 'Hello {{firstName}},\n\nInvoice {{invoiceNumber}} for {{amount}} is attached. It is due on {{dueDate}}.\n\n{{companyName}}',
+    allowedFieldClasses: ['PUBLIC', 'PERSONAL'],
+  },
+  {
+    key: 'customer.statement',
+    channel: 'EMAIL',
+    subject: 'Your GDAS statement',
+    body: 'Hello {{firstName}},\n\nYour statement is attached. What you owe now: {{balance}}.\n\n{{companyName}}',
+    allowedFieldClasses: ['PUBLIC', 'PERSONAL'],
+  },
+  {
+    key: 'customer.reminder_due',
+    channel: 'EMAIL',
+    subject: 'Payment due soon: invoice {{invoiceNumber}}',
+    body: 'Hello {{firstName}},\n\nInvoice {{invoiceNumber}} for {{amount}} is due on {{dueDate}}.\n\n{{companyName}}',
+    allowedFieldClasses: ['PUBLIC', 'PERSONAL'],
+  },
+  {
+    key: 'customer.reminder_due',
+    channel: 'SMS',
+    subject: null,
+    body: 'GDAS: invoice {{invoiceNumber}} for {{amount}} is due on {{dueDate}}.',
+    allowedFieldClasses: ['PUBLIC', 'PERSONAL'],
+  },
+  {
+    key: 'customer.reminder_overdue',
+    channel: 'EMAIL',
+    subject: 'Payment overdue: invoice {{invoiceNumber}}',
+    body: 'Hello {{firstName}},\n\nInvoice {{invoiceNumber}} for {{amount}} was due on {{dueDate}} and is still unpaid.\n\n{{companyName}}',
+    allowedFieldClasses: ['PUBLIC', 'PERSONAL'],
+  },
+  {
+    key: 'customer.reminder_overdue',
+    channel: 'SMS',
+    subject: null,
+    body: 'GDAS: invoice {{invoiceNumber}} for {{amount}} was due on {{dueDate}} and is unpaid.',
+    allowedFieldClasses: ['PUBLIC', 'PERSONAL'],
+  },
+  {
+    key: 'alert.credit_paused',
+    channel: 'EMAIL',
+    subject: 'Credit paused: {{customerName}}',
+    body: "{{customerName}}'s credit was paused because invoice {{invoiceNumber}} ({{amount}}, due {{dueDate}}) is more than {{days}} days overdue.\n\nYou can reinstate it from the customer's page once they have paid.",
+    allowedFieldClasses: ['PUBLIC', 'PERSONAL'],
+  },
+  {
+    key: 'alert.message_failed',
+    channel: 'IN_APP',
+    subject: 'A message could not be sent',
+    body: 'The {{channel}} to {{to}} failed: {{reason}}',
+    allowedFieldClasses: ['PUBLIC', 'PERSONAL'],
+  },
+] as const;
