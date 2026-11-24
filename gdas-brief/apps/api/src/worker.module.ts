@@ -14,6 +14,9 @@ import { FollowUpsService } from './advisory/follow-ups.service';
 import { FarmDigestService } from './farms/farm-digest.service';
 import { SupplyDigestService } from './supply/supply-digest.service';
 import { PurchasingAlertsService } from './purchasing/purchasing-alerts.service';
+import { ClosedPeriodService } from './finance/closed-period.service';
+import { RecurringExpensesService } from './finance/recurring-expenses.service';
+import { PayrollJobsService } from './payroll/payroll-jobs.service';
 import { JobRunsService } from './jobs/job-runs.service';
 import { JobsProcessor } from './jobs/jobs.processor';
 import { NotificationsModule } from './notifications/notifications.module';
@@ -63,6 +66,9 @@ import { ReceivablesModule } from './receivables/receivables.module';
     FollowUpsService,
     FarmDigestService,
     SupplyDigestService,
+    ClosedPeriodService,
+    RecurringExpensesService,
+    PayrollJobsService,
     JobRunsService,
   ],
 })

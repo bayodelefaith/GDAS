@@ -14,6 +14,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { MAX_ATTEMPTS } from '../queues/backoff';
 import { DocumentDataService } from './document-data.service';
 import { PDF_RENDERER, type PdfRenderer } from './pdf-renderer';
+import { encryptPdf } from './qpdf';
 import { renderTemplate } from './render';
 
 export type DocumentKind =
@@ -24,7 +25,8 @@ export type DocumentKind =
   | 'PURCHASE_ORDER'
   | 'GOODS_RECEIVED'
   | 'PRESCRIPTION'
-  | 'DELIVERY_NOTE';
+  | 'DELIVERY_NOTE'
+  | 'PAYSLIP';
 const MANAGERS: readonly string[] = [Role.ADMIN, Role.OPS_MANAGER];
 /** Documents that never change once made, so a finished PDF is reused instead of rendered again. */
 const IMMUTABLE: readonly DocumentKind[] = [
@@ -152,6 +154,25 @@ export class PdfService {
         ) {
           throw new AppError(ErrorCode.NOT_FOUND, 'Purchase order not found.');
         }
+        return;
+      }
+      case 'PAYSLIP': {
+        // A payslip is one employee's pay: only the Admin and Operations Manager, and only once the run is approved.
+        if (!MANAGERS.includes(user.role))
+          throw new AppError(
+            ErrorCode.FORBIDDEN,
+            'Payslips are for the Operations Manager and Admin.',
+          );
+        const line = await this.prisma.payrollLine.findUnique({
+          where: { id: req.entityId },
+          select: { run: { select: { status: true } } },
+        });
+        if (!line) throw new AppError(ErrorCode.NOT_FOUND, 'Payslip not found.');
+        if (!['APPROVED', 'PARTIALLY_PAID', 'PAID', 'LOCKED'].includes(line.run.status))
+          throw new AppError(
+            ErrorCode.INVALID_STATE,
+            'Payslips can be made once the run is approved.',
+          );
         return;
       }
       case 'STATEMENT': {
@@ -289,8 +310,10 @@ export class PdfService {
       data: { status: 'RENDERING', attempts },
     });
     try {
-      const { html, layout, widthMm, name } = await this.build(doc);
-      const pdf = await this.renderer.render(html, { layout, widthMm });
+      const { html, layout, widthMm, name, protectWith } = await this.build(doc);
+      let pdf = await this.renderer.render(html, { layout, widthMm });
+      // A payslip is never stored or sent unprotected: if qpdf is missing or fails, the document fails and is retried.
+      if (protectWith) pdf = await encryptPdf(pdf, protectWith, this.env.QPDF_PATH);
       const key = `documents/${doc.kind.toLowerCase()}/${doc.entityId}/${doc.id}.pdf`;
       await this.storage.put(key, pdf, 'application/pdf');
       await this.prisma.$transaction(async (tx) => {
@@ -323,6 +346,13 @@ export class PdfService {
           await tx.prescription.update({
             where: { id: doc.entityId },
             data: { pdfFileId: file.id },
+          });
+        }
+        if (doc.kind === 'PAYSLIP') {
+          await tx.payslip.upsert({
+            where: { payrollLineId: doc.entityId },
+            create: { payrollLineId: doc.entityId, pdfFileId: file.id },
+            update: { pdfFileId: file.id, generatedAt: new Date() },
           });
         }
         if (doc.kind === 'PURCHASE_ORDER') {
@@ -427,6 +457,16 @@ export class PdfService {
           layout: 'A4' as const,
           widthMm: undefined,
           name: `Prescription ${data.number}.pdf`,
+        };
+      }
+      case 'PAYSLIP': {
+        const p = await this.data.payslip(doc.entityId);
+        return {
+          html: renderTemplate('PAYSLIP', p.html),
+          layout: 'A4' as const,
+          widthMm: undefined,
+          name: p.name,
+          protectWith: p.password,
         };
       }
       case 'PURCHASE_ORDER': {

@@ -51,6 +51,7 @@ export const DOCUMENT_KINDS = [
   'GOODS_RECEIVED',
   'PRESCRIPTION',
   'DELIVERY_NOTE',
+  'PAYSLIP',
 ] as const;
 export const createDocumentSchema = z
   .object({

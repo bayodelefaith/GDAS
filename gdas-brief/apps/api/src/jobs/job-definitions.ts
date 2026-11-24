@@ -118,6 +118,36 @@ export const JOB_DEFINITIONS: readonly JobDefinition[] = [
     recordSuccess: true,
   },
   {
+    name: 'finance-recurring-expenses',
+    label: 'Recurring expenses',
+    description:
+      'Writes the approved expense for each recurring rule (rent, standing fees) that has come due. A date is never written twice, and a closed month waits for the Admin.',
+    pattern: '25 6 * * *',
+    when: 'Every morning at 06:25',
+    runNow: true,
+    recordSuccess: true,
+  },
+  {
+    name: 'payroll-unpaid-scan',
+    label: 'Approved payroll not paid',
+    description:
+      'Tells the Admin about approved payroll runs whose pay date has come and that have no payment recorded. Once a day per run.',
+    pattern: '30 8 * * *',
+    when: 'Every morning at 08:30',
+    runNow: true,
+    recordSuccess: true,
+  },
+  {
+    name: 'payroll-attendance-reminder',
+    label: 'Weekly attendance missing',
+    description:
+      'Tells the Operations Manager and Admin which weekly staff have no confirmed attendance, ahead of Friday pay day. Once a week per person.',
+    pattern: '0 12 * * 4',
+    when: 'Every Thursday at 12:00',
+    runNow: true,
+    recordSuccess: true,
+  },
+  {
     name: 'notifications-sms-balance',
     label: 'SMS balance check',
     description: 'Warns Admins by email and bell when the SMS balance is below the warning level.',

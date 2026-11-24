@@ -49,9 +49,13 @@ describe('payslip PDF encryption', () => {
       const file = join(dir, 'out.pdf');
       writeFileSync(file, out);
       // With the right password qpdf can read it; with no password or a wrong one it cannot.
-      expect(() => execFileSync(QPDF, ['--password=482913', '--check', file], { stdio: 'pipe' })).not.toThrow();
+      expect(() =>
+        execFileSync(QPDF, ['--password=482913', '--check', file], { stdio: 'pipe' }),
+      ).not.toThrow();
       expect(() => execFileSync(QPDF, ['--check', file], { stdio: 'pipe' })).toThrow();
-      expect(() => execFileSync(QPDF, ['--password=000000', '--check', file], { stdio: 'pipe' })).toThrow();
+      expect(() =>
+        execFileSync(QPDF, ['--password=000000', '--check', file], { stdio: 'pipe' }),
+      ).toThrow();
       expect(readFileSync(file).includes(Buffer.from('482913'))).toBe(false);
     } finally {
       rmSync(dir, { recursive: true, force: true });

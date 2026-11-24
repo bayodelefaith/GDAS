@@ -22,7 +22,7 @@ export default defineConfig({
           include: ['test/integration/**/*.int.test.ts'],
           environment: 'node',
           testTimeout: 120_000,
-          hookTimeout: 180_000,
+          hookTimeout: Number(process.env.TEST_HOOK_TIMEOUT ?? 180_000),
           fileParallelism: false,
         },
       },

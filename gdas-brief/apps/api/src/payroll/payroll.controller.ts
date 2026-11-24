@@ -46,6 +46,7 @@ import { assertAdmin, assertFinance } from '../finance/finance-figures.service';
 import { AdvancesService } from './advances.service';
 import { EmployeesService } from './employees.service';
 import { PayrollRunsService } from './payroll-runs.service';
+import { PayslipsService } from './payslips.service';
 import { TaxRulesService } from './tax-rules.service';
 
 class CreateEmployeeDto extends createZodDto(createEmployeeSchema) {}
@@ -86,6 +87,7 @@ export class PayrollController {
     private readonly taxRules: TaxRulesService,
     private readonly runs: PayrollRunsService,
     private readonly advances: AdvancesService,
+    private readonly payslips: PayslipsService,
   ) {}
 
   // ------------------------------------------------------------------------------------------------ employees
@@ -317,6 +319,47 @@ export class PayrollController {
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
     res.setHeader('X-Missing-Bank-Details', String(missing));
     res.send(csv);
+  }
+
+  // ------------------------------------------------------------------------------------------------ payslips
+
+  @Get('runs/:id/payslips')
+  @CheckAbility(Action.Read, RUN)
+  listPayslips(@Param('id') id: string, @Req() req: AuthedRequest) {
+    assertFinance(req.user!);
+    return this.payslips.list(id);
+  }
+  @Post('runs/:id/payslips/generate')
+  @HttpCode(200)
+  @CheckAbility(Action.Update, RUN)
+  generatePayslips(
+    @Param('id') id: string,
+    @Query('force') force: string | undefined,
+    @Req() req: AuthedRequest,
+  ) {
+    assertFinance(req.user!);
+    return this.payslips.generate(id, force === 'true', req.user!);
+  }
+  /** The Send button: nothing is emailed until a person presses it. */
+  @Post('runs/:id/payslips/send')
+  @HttpCode(200)
+  @CheckAbility(Action.Send, RUN)
+  sendPayslips(@Param('id') id: string, @Req() req: AuthedRequest) {
+    assertFinance(req.user!);
+    return this.payslips.send(id, req.user!);
+  }
+  @Post('payslips/:lineId/resend')
+  @HttpCode(200)
+  @CheckAbility(Action.Send, RUN)
+  resendPayslip(@Param('lineId') lineId: string, @Req() req: AuthedRequest) {
+    assertFinance(req.user!);
+    return this.payslips.resend(lineId, req.user!);
+  }
+  @Get('payslips/:lineId/download')
+  @CheckAbility(Action.Export, RUN)
+  downloadPayslip(@Param('lineId') lineId: string, @Req() req: AuthedRequest) {
+    assertFinance(req.user!);
+    return this.payslips.download(lineId, req.user!);
   }
 
   // ------------------------------------------------------------------------------------------------ advances

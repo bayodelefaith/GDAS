@@ -433,6 +433,19 @@ export class FinanceFiguresService {
       if (x.unit) byUnit[x.unit] = (byUnit[x.unit] ?? dec(0)).plus(m(x.v));
       else unattributed = unattributed.plus(m(x.v));
     }
+    // Pigs paid for at the sale: cash in for the piggery unit (what is paid later on the invoice is a customer payment).
+    const pigUnit = await this.prisma.unit.findFirst({
+      where: { type: 'PIGGERY' },
+      select: { id: true },
+    });
+    if (pigUnit) {
+      const pigs = await this.prisma.pigSale.aggregate({
+        where: { date: { gte: from, lte: to } },
+        _sum: { amountPaid: true },
+      });
+      if (pigs._sum.amountPaid && !m(pigs._sum.amountPaid).isZero())
+        byUnit[pigUnit.id] = (byUnit[pigUnit.id] ?? dec(0)).plus(m(pigs._sum.amountPaid));
+    }
     const out: Record<string, string> = {};
     let total = unattributed;
     for (const [k, v] of Object.entries(byUnit)) {

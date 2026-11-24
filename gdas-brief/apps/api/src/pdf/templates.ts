@@ -290,3 +290,49 @@ export const PRESCRIPTION_TEMPLATE = `<!doctype html>
 {{notes}}</p>{{/if}}
   <div class="safety">{{safetyStatement}}{{#if animalSafetyStatement}}<br>{{animalSafetyStatement}}{{/if}}</div>
 </body></html>`;
+
+/**
+ * A payslip (docs/modules/payroll.md section 8). The PDF is encrypted with the employee's payslip password, so it is for the
+ * employee only. Every figure arrives formatted from `DocumentDataService.payslip`.
+ */
+export const PAYSLIP_TEMPLATE = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Payslip {{period}}</title><style>${A4_CSS}</style></head>
+<body>
+  ${COMPANY_PARTIAL}
+  <h1>Payslip</h1>
+  <table class="meta">
+    <tr><td>Period</td><td><strong>{{period}}</strong></td></tr>
+    <tr><td>Pay date</td><td>{{payDate}}</td></tr>
+    <tr><td>Employee</td><td>{{employee.fullName}}</td></tr>
+    <tr><td>Staff code</td><td>{{employee.staffCode}}</td></tr>
+    <tr><td>Designation</td><td>{{employee.designation}}</td></tr>
+    <tr><td>Unit</td><td>{{employee.unit}}</td></tr>
+  </table>
+  <table>
+    <thead><tr><th>Earnings</th><th class="num">Amount</th></tr></thead>
+    <tbody>{{#each earnings}}<tr><td>{{label}}</td><td class="num">{{amount}}</td></tr>{{/each}}
+    <tr><td><strong>Gross pay</strong></td><td class="num"><strong>{{gross}}</strong></td></tr></tbody>
+  </table>
+  <table>
+    <thead><tr><th>Deductions</th><th class="num">Amount</th></tr></thead>
+    <tbody>{{#each deductions}}<tr><td>{{label}}{{#if note}}<div class="small">{{note}}</div>{{/if}}</td><td class="num">{{amount}}</td></tr>{{/each}}
+    <tr><td><strong>Total deductions</strong></td><td class="num"><strong>{{totalDeductions}}</strong></td></tr></tbody>
+  </table>
+  <table class="totals">
+    <tr class="grand"><td class="label">Net pay</td><td class="num">{{netPay}}</td></tr>
+    {{#if hasBroughtForward}}<tr><td class="label">Brought forward</td><td class="num">{{broughtForward}}</td></tr>{{/if}}
+    <tr><td class="label">Salary due</td><td class="num">{{salaryDue}}</td></tr>
+    <tr><td class="label">Amount paid</td><td class="num">{{amountPaid}}</td></tr>
+    <tr><td class="label">Balance retained</td><td class="num">{{balanceRetained}}</td></tr>
+  </table>
+  {{#if advanceBalance}}<p class="small">Advance still to be repaid: {{advanceBalance}}</p>{{/if}}
+  <table>
+    <thead><tr><th colspan="2">Year to date ({{year}})</th></tr></thead>
+    <tbody>
+      <tr><td>Gross pay</td><td class="num">{{ytd.gross}}</td></tr>
+      <tr><td>PAYE</td><td class="num">{{ytd.paye}}</td></tr>
+      <tr><td>Pension (employee)</td><td class="num">{{ytd.pension}}</td></tr>
+    </tbody>
+  </table>
+  <p class="note">This payslip is confidential.</p>
+</body></html>`;

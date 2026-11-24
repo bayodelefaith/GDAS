@@ -10,6 +10,9 @@ import {
 } from '@gdas/shared';
 import { AppError } from '../common/app-error';
 import { dateToBd } from '../common/business-date';
+import { decryptField } from '../common/field-crypto';
+import { APP_ENV } from '../config/app-config.module';
+import type { Env } from '../config/env';
 import { FILE_STORAGE, type FileStorage } from '../files/file-storage';
 import { PrismaService } from '../prisma/prisma.service';
 import { ReceivablesService } from '../receivables/receivables.service';
@@ -56,6 +59,7 @@ export class DocumentDataService {
     private readonly settings: SettingsService,
     private readonly receivables: ReceivablesService,
     @Inject(FILE_STORAGE) private readonly storage: FileStorage,
+    @Inject(APP_ENV) private readonly env: Env,
   ) {}
 
   private async setting<T>(key: string): Promise<T | null> {
@@ -276,6 +280,109 @@ export class DocumentDataService {
       notes: o.acceptance.notes,
       receivedBy: o.acceptance.receivedByName,
       receivedByPhone: o.acceptance.receivedByPhone,
+    };
+  }
+
+  // ------------------------------------------------------------------ payslip
+
+  /**
+   * A payslip for one payroll line, formatted for print, with the password that protects the PDF. Money here is the employee's
+   * own pay, and the PDF is encrypted before it is stored or sent (docs/modules/payroll.md section 8).
+   */
+  async payslip(lineId: string) {
+    const line = await this.prisma.payrollLine.findUnique({
+      where: { id: lineId },
+      include: { run: true, employee: { include: { unit: { select: { name: true } } } } },
+    });
+    if (!line) throw new AppError(ErrorCode.NOT_FOUND, 'Payslip not found.');
+    const e = line.employee;
+    if (!e.payslipPasswordEnc)
+      throw new AppError(
+        ErrorCode.INVALID_STATE,
+        'This employee has no payslip password. Set one first.',
+      );
+    const password = decryptField(e.payslipPasswordEnc, this.env.FIELD_ENCRYPTION_KEY);
+    const year = dateToBd(line.run.payDate).slice(0, 4);
+    const ytd = await this.prisma.payrollLine.aggregate({
+      where: {
+        employeeId: e.id,
+        run: {
+          status: { in: ['APPROVED', 'PARTIALLY_PAID', 'PAID', 'LOCKED'] },
+          payDate: { gte: new Date(`${year}-01-01T00:00:00Z`), lte: line.run.payDate },
+        },
+      },
+      _sum: { gross: true, paye: true, pensionEmployee: true },
+    });
+    const advances = await this.prisma.advance.aggregate({
+      where: { employeeId: e.id, status: 'ACTIVE' },
+      _sum: { balance: true },
+    });
+    const n = (v: { toString(): string } | null | undefined) => formatNaira((v ?? 0).toString());
+    const row = (label: string, v: { toString(): string }) =>
+      dec(v.toString()).isZero() ? null : { label, amount: n(v), note: null as string | null };
+    const other = Array.isArray(line.otherDeductions)
+      ? (line.otherDeductions as { reason: string; amount: string }[]).map((d) => ({
+          label: 'Other deduction',
+          amount: n(d.amount),
+          note: d.reason as string | null,
+        }))
+      : [];
+    const earnings = [
+      row('Basic', line.basic),
+      row('Allowances', line.allowances),
+      row('Overtime', line.overtime),
+      row('Bonus and commission', line.bonus),
+      row('Other earnings', line.otherEarnings),
+    ].filter((r) => r !== null);
+    const deductions = [
+      row('PAYE (tax)', line.paye),
+      row('Pension (employee)', line.pensionEmployee),
+      row('NHF', line.nhf),
+      row('NHIS', line.nhis),
+      row('Absence', line.absenceDeduction),
+      row('Advance repayment', line.advanceRecovery),
+    ]
+      .filter((r) => r !== null)
+      .concat(other);
+    const totalDeductions = dec(line.paye.toString())
+      .plus(line.pensionEmployee.toString())
+      .plus(line.nhf.toString())
+      .plus(line.nhis.toString())
+      .plus(line.absenceDeduction.toString())
+      .plus(line.advanceRecovery.toString())
+      .plus(line.otherDeductionsTotal.toString());
+    const owed = advances._sum.balance;
+    return {
+      password,
+      name: `Payslip ${e.staffCode} ${dateToBd(line.run.periodStart)}.pdf`,
+      html: {
+        company: await this.company(),
+        period: `${formatBusinessDate(dateToBd(line.run.periodStart))} to ${formatBusinessDate(dateToBd(line.run.periodEnd))}`,
+        payDate: formatBusinessDate(dateToBd(line.run.payDate)),
+        employee: {
+          fullName: e.fullName,
+          staffCode: e.staffCode,
+          designation: e.designation,
+          unit: e.unit.name,
+        },
+        earnings,
+        gross: n(line.gross),
+        deductions,
+        totalDeductions: formatNaira(totalDeductions.toFixed(2)),
+        netPay: n(line.netPay),
+        hasBroughtForward: !dec(line.broughtForward.toString()).isZero(),
+        broughtForward: n(line.broughtForward),
+        salaryDue: n(line.salaryDue),
+        amountPaid: n(line.amountPaid),
+        balanceRetained: n(line.balanceRetained),
+        advanceBalance: owed && !dec(owed.toString()).isZero() ? n(owed) : null,
+        year,
+        ytd: {
+          gross: n(ytd._sum.gross),
+          paye: n(ytd._sum.paye),
+          pension: n(ytd._sum.pensionEmployee),
+        },
+      },
     };
   }
 

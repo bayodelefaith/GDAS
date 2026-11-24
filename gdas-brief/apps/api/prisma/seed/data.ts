@@ -176,6 +176,13 @@ export const CATEGORIES = [
 
 export const TEMPLATES = [
   {
+    key: 'payroll.payslip',
+    channel: 'EMAIL',
+    subject: 'Your payslip for {{period}}',
+    body: 'Hello {{name}},\n\nYour payslip for {{period}} is attached.\n\nThe file is protected. Open it with the payslip password you were given in person. If you do not have it, ask the Operations Manager or Admin.\n\nThis message is confidential.',
+    allowedFieldClasses: ['PUBLIC', 'PERSONAL'],
+  },
+  {
     key: 'auth.password_reset',
     channel: 'EMAIL',
     subject: 'Reset your GDAS password',
