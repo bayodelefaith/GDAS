@@ -37,8 +37,21 @@ Started 2026-11-24. **Do not deploy to Azure until the owner says so.** Built in
 | 1 | Pure calculations with tests written first: `packages/shared/src/calc/payroll.ts` (progressive PAYE, pension, NHF, NHIS, NSITF, rent relief, absence, overtime, advance recovery, salary due and balance carried forward, run totals, remittances, payroll cost per unit; worked examples PR1 to PR4) and `calc/finance.ts` (unit P&L, consolidated P&L with the reconciliation check, period change, the Monday-to-Sunday revenue grid). 48 new shared tests; shared total 346 | Done |
 | 2 | Tables and migration `20261205000000_phase6_finance_payroll` (18 tables: employees, salary components, attendance, tax rule sets, payroll runs, lines, adjustments, advances and repayments, payslips, payments, bank schedule exports, pig sales, headcount, closed periods, recurring expense rules, weekly summary runs, dashboard preferences); the base seed adds the tax rule set, unsigned. Applied to a fresh database by the integration harness (32 tests re-run, passing) | Done |
 | 3 | Finance API under `/api/v1/finance`: revenue by week and unit with cash collected beside it; unit P&L with period comparison (Admin and Operations Manager); consolidated P&L with the reconciliation check (Admin only); cash position (Admin only); recurring expense rules and their generation (exactly once per date, audited); month close and reopen (Admin only, audited), enforced on expenses so far. Shared calcs: `recurringDueDates`. 19 integration tests (roles, figures, reconciliation, recurring, month close); shared 353 | Done |
-| 4 | Payroll API: employees, components, attendance, tax rule set editor, runs (create, adjust, submit, approve, pay, lock), advances, bank schedule, payslips | Next |
-| 5 onward | Finance and payroll screens; payroll API and screens; piggery; dashboards and the report catalogue; Saturday summary, end-of-day and month-end jobs; acceptance map | Not started |
+| 4 | Payroll API under `/api/v1/payroll`: employees (bank account and payslip password encrypted, password shown once), salary components, weekly attendance with confirm, tax rule sets (Admin edits and records the accountant's sign-off), runs (create, adjust, recalculate, comment, submit, review, Admin approve or send back, cancel, payments with carry-forward, Admin lock), advances (request, approve, cash repayment, recovery on approval), bank schedule (masked preview and audited CSV), remittances by month. Migration `20261206000000_phase6_payroll_rules` (one live run per period, database guards). Shared: run numbers, period and tax band checks, schemas; shared 363. 36 integration tests (PR1 and PR2 end to end, roles, secrets, audit) | Done |
+| 5 | Payslip PDFs (qpdf password), send and resend, payroll notifications and the Thursday attendance reminder, the scheduler for recurring expenses; basic piggery (pig sales and invoices, headcount, summary) | Next |
+| 6 onward | Finance and payroll screens; payroll API and screens; piggery; dashboards and the report catalogue; Saturday summary, end-of-day and month-end jobs; acceptance map | Not started |
+
+Assumptions made in slice 4:
+- Payroll cost reaches the P&L straight from approved runs (gross plus employer pension plus NSITF, by the unit on each line), as docs/05 section 17 defines it. No `AUTO_PAYROLL` expense rows are written, because they would count the same cost twice; the unit P&L is the single place payroll cost shows.
+- A run needs a tax rule set. If nobody has signed it off, the Admin must tick "approve anyway" to approve; the screens show it as unconfirmed. Only `ANNUALISE_52` is accepted for weekly staff.
+- Only attendance the Operations Manager or Admin has confirmed counts. A daily or hourly employee with none gets a zero line flagged `NO_ATTENDANCE`. Farm managers entering their own staff's attendance is left for the screens slice (it needs a narrow ability, not the whole employee record).
+- The Operations Manager's own line is highlighted for the Admin when the employee is linked to an Operations Manager account and the line has an adjustment, a new bank detail, no previous run, or a different net pay. A change to such a record also notifies the Admin.
+- New bank details count as a change: the Admin sees them on the review screen and approval clears the flag.
+- A cancelled run frees its period; the new run takes the number with `-R2`, `-R3` and so on. Overlapping periods for one frequency are refused.
+- An approved run applies the advance repayments the lines scheduled. If an advance changed meanwhile, approval stops and the run goes back to be recalculated.
+- Payments can be part payments. A run is PAID when every line is settled; whatever is left is carried into the next run as brought forward, and the Admin may lock a part-paid run.
+- The bank schedule CSV is the generic five-column layout; the bank's own template is still an open item. The `BankScheduleExport` table is not used yet: each export is an audit row (counts and total, never account numbers).
+- Payroll routes check the role in the service as well as the ability, so a mistake in one place does not open payroll to the wrong people.
 
 Assumptions made in slice 3:
 - Receivables and payables views already exist (Phase 2 and 3), so the finance module does not duplicate them; the month-end pack will pull from them.
@@ -54,7 +67,8 @@ Assumptions made in slice 2:
 - A payroll line keeps the employee's unit at the time of the run, so moving an employee later does not rewrite old cost allocation.
 - `Employee.bankDetailsChangedAt` marks a bank change for the Admin's review; the review itself uses the existing `BANK_DETAIL_REVIEW` approval type.
 - The seeded tax rule set has no sign-off (`approvedNote` empty). The payroll screens must show it as unconfirmed until GDAS's accountant confirms it.
-- Integration tests can run on the local Windows services by setting `TEST_PG_ADMIN_URL` (the admin database URL) and `TEST_REDIS_URL`; without them they need Docker.
+- Integration tests can run on the local Windows services by setting `TEST_PG_ADMIN_URL` (the admin database URL) and `TEST_REDIS_URL`; without them they need Docker. Use a separate Redis database for the tests (for example `redis://localhost:6379/7`): the dev worker listens on database 0 and takes the jobs the jobs tests queue. `files-s3.int.test.ts` needs Docker or `TEST_S3_ENDPOINT`.
+- Full API integration run on 2026-11-24 after slice 4: 982 of 983 tests pass locally (the 15 jobs tests pass on a separate Redis database); `files-s3` needs a container runtime and was not run.
 
 Assumptions made in slice 1:
 - The consolidated P&L is the sum of the units. The reconciliation check compares it with external revenue minus external costs

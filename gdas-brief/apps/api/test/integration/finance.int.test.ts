@@ -173,6 +173,8 @@ describe('finance: revenue, P&L, cash, recurring expenses and month close', () =
         taxRuleSetId: rules.id,
         status: 'APPROVED',
         preparedById: ops.id,
+        approvedById: admin.id,
+        approvedAt: new Date(),
       },
     });
     await t.prisma.payrollLine.create({

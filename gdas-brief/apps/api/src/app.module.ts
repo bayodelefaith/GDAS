@@ -19,6 +19,7 @@ import { PurchasingModule } from './purchasing/purchasing.module';
 import { AdvisoryModule } from './advisory/advisory.module';
 import { FarmsModule } from './farms/farms.module';
 import { FinanceModule } from './finance/finance.module';
+import { PayrollModule } from './payroll/payroll.module';
 import { SupplyModule } from './supply/supply.module';
 import { ReceivablesModule } from './receivables/receivables.module';
 import { SalesModule } from './sales/sales.module';
@@ -57,6 +58,7 @@ import { QueuesModule } from './queues/queues.module';
     AdvisoryModule,
     FarmsModule,
     FinanceModule,
+    PayrollModule,
     SupplyModule,
     CustomersModule,
     SalesModule,

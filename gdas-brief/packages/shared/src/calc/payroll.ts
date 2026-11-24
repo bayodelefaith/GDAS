@@ -1,3 +1,4 @@
+import { type BusinessDate, addBusinessDays, businessWeekday } from '../dates';
 import { type DecimalInput, MoneyDecimal, ZERO, dec, round2, toMoneyString } from '../money';
 
 /**
@@ -366,4 +367,62 @@ export function payrollRunTotals(
     },
     costByUnit,
   };
+}
+
+// ------------------------------------------------------------------------------------------------ runs and tax rules
+
+const dayOfYear = (date: BusinessDate): number => {
+  const [y, m, d] = date.split('-').map(Number) as [number, number, number];
+  return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(y, 0, 1)) / 86_400_000) + 1;
+};
+
+/**
+ * `PAY-M-2026-11` for a monthly run, `PAY-W-2026-W47` for a weekly one (docs/05 §12). The ISO week belongs to the year that holds
+ * its Thursday, so the week of 29 Dec 2025 is week 1 of 2026.
+ */
+export function payrollRunNumber(frequency: PayFrequencyCode, periodStart: BusinessDate): string {
+  if (frequency === 'MONTHLY') return `PAY-M-${periodStart.slice(0, 7)}`;
+  const thursday = addBusinessDays(periodStart, 4 - businessWeekday(periodStart));
+  const week = Math.floor((dayOfYear(thursday) - 1) / 7) + 1;
+  return `PAY-W-${thursday.slice(0, 4)}-W${String(week).padStart(2, '0')}`;
+}
+
+const lastDayOf = (month: string): BusinessDate => {
+  const [y, m] = month.split('-').map(Number) as [number, number];
+  return `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`;
+};
+
+/** A message when the dates are not a valid period for the frequency, else null. */
+export function validateRunPeriod(
+  frequency: PayFrequencyCode,
+  periodStart: BusinessDate,
+  periodEnd: BusinessDate,
+): string | null {
+  if (frequency === 'MONTHLY')
+    return periodStart.endsWith('-01') && periodEnd === lastDayOf(periodStart.slice(0, 7))
+      ? null
+      : 'A monthly run covers a whole calendar month.';
+  if (businessWeekday(periodStart) !== 1) return 'A weekly run starts on a Monday.';
+  return periodEnd === addBusinessDays(periodStart, 6)
+    ? null
+    : 'A weekly run covers seven days, Monday to Sunday.';
+}
+
+/** A message when the bands are not usable (docs/05 §18), else null. Limits are annual naira, rates are fractions. */
+export function validateTaxBands(bands: readonly TaxBand[]): string | null {
+  if (bands.length === 0) return 'Give at least one tax band.';
+  let previous = ZERO;
+  for (const [i, band] of bands.entries()) {
+    const rate = dec(band.rate);
+    if (rate.lt(0) || rate.gt(1)) return 'Each rate is a fraction between 0 and 1 (0.15 is 15%).';
+    if (band.upTo === null) {
+      if (i !== bands.length - 1) return 'Only the last band can be open ended.';
+      continue;
+    }
+    if (i === bands.length - 1) return 'The last band must be open ended (no upper limit).';
+    const upTo = dec(band.upTo);
+    if (upTo.lte(previous)) return 'The band limits must rise from one band to the next.';
+    previous = upTo;
+  }
+  return null;
 }

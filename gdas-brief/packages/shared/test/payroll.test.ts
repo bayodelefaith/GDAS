@@ -3,6 +3,9 @@ import {
   type PayrollEmployeeInput,
   type TaxRules,
   calculateLine,
+  payrollRunNumber,
+  validateRunPeriod,
+  validateTaxBands,
   payrollRunTotals,
   progressiveTax,
   recoverAdvances,
@@ -435,5 +438,92 @@ describe('run totals and remittances', () => {
       { unitId: 'cathedral', line: b },
     ]);
     expect(t.costByUnit).toEqual({ cathedral: '355200.00', akure: '22200.00' });
+  });
+});
+
+describe('payroll run numbers (docs/05 §12)', () => {
+  it('numbers a monthly run by its month and a weekly run by its ISO week', () => {
+    expect(payrollRunNumber('MONTHLY', '2026-11-01')).toBe('PAY-M-2026-11');
+    expect(payrollRunNumber('WEEKLY', '2026-11-16')).toBe('PAY-W-2026-W47');
+  });
+
+  it('puts the week that holds 1 January of the new year in the new year', () => {
+    // Monday 29 Dec 2025: its Thursday is 1 Jan 2026.
+    expect(payrollRunNumber('WEEKLY', '2025-12-29')).toBe('PAY-W-2026-W01');
+    // Monday 28 Dec 2026: its Thursday is 31 Dec 2026, week 53.
+    expect(payrollRunNumber('WEEKLY', '2026-12-28')).toBe('PAY-W-2026-W53');
+  });
+});
+
+describe('run periods', () => {
+  it('accepts a whole calendar month for a monthly run', () => {
+    expect(validateRunPeriod('MONTHLY', '2026-11-01', '2026-11-30')).toBeNull();
+    expect(validateRunPeriod('MONTHLY', '2028-02-01', '2028-02-29')).toBeNull();
+  });
+
+  it('refuses a monthly run that is not a whole month', () => {
+    expect(validateRunPeriod('MONTHLY', '2026-11-02', '2026-11-30')).toMatch(
+      /whole calendar month/i,
+    );
+    expect(validateRunPeriod('MONTHLY', '2026-11-01', '2026-11-29')).toMatch(
+      /whole calendar month/i,
+    );
+  });
+
+  it('accepts Monday to Sunday for a weekly run', () => {
+    expect(validateRunPeriod('WEEKLY', '2026-11-16', '2026-11-22')).toBeNull();
+  });
+
+  it('refuses a weekly run that does not start on a Monday or is not seven days', () => {
+    expect(validateRunPeriod('WEEKLY', '2026-11-17', '2026-11-23')).toMatch(/monday/i);
+    expect(validateRunPeriod('WEEKLY', '2026-11-16', '2026-11-21')).toMatch(/seven days|sunday/i);
+  });
+});
+
+describe('tax bands', () => {
+  const ok = [
+    { upTo: '800000', rate: '0' },
+    { upTo: '3000000', rate: '0.15' },
+    { upTo: null, rate: '0.25' },
+  ];
+
+  it('accepts bands that rise and end open', () => {
+    expect(validateTaxBands(ok)).toBeNull();
+  });
+
+  it('needs at least one band, the last one open, and no other open band', () => {
+    expect(validateTaxBands([])).toMatch(/at least one/i);
+    expect(validateTaxBands([{ upTo: '800000', rate: '0' }])).toMatch(/last band/i);
+    expect(
+      validateTaxBands([
+        { upTo: null, rate: '0' },
+        { upTo: null, rate: '0.1' },
+      ]),
+    ).toMatch(/only the last/i);
+  });
+
+  it('needs the limits to rise', () => {
+    expect(
+      validateTaxBands([
+        { upTo: '3000000', rate: '0' },
+        { upTo: '800000', rate: '0.15' },
+        { upTo: null, rate: '0.25' },
+      ]),
+    ).toMatch(/rise/i);
+  });
+
+  it('needs every rate to be a fraction between 0 and 1', () => {
+    expect(
+      validateTaxBands([
+        { upTo: '1000', rate: '15' },
+        { upTo: null, rate: '0.2' },
+      ]),
+    ).toMatch(/between 0 and 1/i);
+    expect(
+      validateTaxBands([
+        { upTo: '1000', rate: '-0.1' },
+        { upTo: null, rate: '0.2' },
+      ]),
+    ).toMatch(/between 0 and 1/i);
   });
 });

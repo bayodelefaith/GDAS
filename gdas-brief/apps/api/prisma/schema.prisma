@@ -3761,7 +3761,8 @@ model PayrollRun {
   payments    PayrollPayment[]
   bankExports BankScheduleExport[]
 
-  @@unique([frequency, periodStart])
+  // One live run per frequency and period is a partial unique index in the migration (a cancelled run does not count).
+  @@index([frequency, periodStart])
   @@index([status])
   @@map("payroll_runs")
 }
