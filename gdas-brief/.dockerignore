@@ -11,3 +11,13 @@ apps/api/src/generated
 !.env.example
 docs
 *.md
+
+.local
+.azure
+deploy
+.claude
+**/.env
+**/dist-seed
+**/*.log
+**/*.pem
+**/*.key

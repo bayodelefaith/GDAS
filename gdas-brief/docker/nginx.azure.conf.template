@@ -1,0 +1,52 @@
+# nginx for the Azure test site: Azure Container Apps ends HTTPS in front of it, so this listens on plain HTTP.
+# Variables (rendered by envsubst at start): API_UPSTREAM_URL (https://gdas-api.internal.<domain>), API_HOST (the same host
+# name; Container Apps routes by it), S3_PUBLIC_HOST (the storage host the browser uploads to and shows photos from).
+
+server {
+    listen 80;
+    server_name _;
+
+    server_tokens off;
+    client_max_body_size 12m;
+
+    add_header Strict-Transport-Security "max-age=63072000; includeSubDomains" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header Permissions-Policy "camera=(self), microphone=(), geolocation=()" always;
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://${S3_PUBLIC_HOST}; media-src 'self' blob:; font-src 'self'; connect-src 'self' https://${S3_PUBLIC_HOST}; frame-src 'self' https://${S3_PUBLIC_HOST}; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
+
+    root /usr/share/nginx/html;
+    index index.html;
+
+    gzip on;
+    gzip_types text/css application/javascript application/json image/svg+xml;
+
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 'ok';
+    }
+
+    location /api/ {
+        proxy_pass ${API_UPSTREAM_URL};
+        proxy_http_version 1.1;
+        proxy_ssl_server_name on;
+        proxy_set_header Connection "";
+        proxy_set_header Host ${API_HOST};
+        proxy_set_header X-Forwarded-For $http_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Request-Id $request_id;
+        proxy_read_timeout 60s;
+    }
+
+    location /assets/ {
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+        try_files $uri =404;
+    }
+
+    location / {
+        add_header Cache-Control "no-cache";
+        try_files $uri /index.html;
+    }
+}
