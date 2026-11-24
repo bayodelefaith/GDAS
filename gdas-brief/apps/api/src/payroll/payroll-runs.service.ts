@@ -123,6 +123,11 @@ export class PayrollRunsService {
         u.name,
       ]),
     );
+    const adjustments = await this.prisma.payrollAdjustment.findMany({
+      where: { runId: id },
+      select: { id: true, employeeId: true, kind: true, amount: true, reason: true },
+      orderBy: { createdAt: 'asc' },
+    });
     return {
       ...run,
       periodStart: dateToBd(run.periodStart),
@@ -130,6 +135,7 @@ export class PayrollRunsService {
       payDate: dateToBd(run.payDate),
       taxRuleSetName: rules?.name ?? null,
       taxRulesSignedOff: Boolean(rules?.approvedNote),
+      adjustments,
       lines: lines.map(({ calcSnapshot, employee, ...l }) => ({
         ...l,
         unitName: units.get(l.unitId) ?? '',

@@ -300,10 +300,12 @@ describe('navigation depends on the role', () => {
     ).toBeInTheDocument();
   });
 
-  it('later-phase destinations say which phase builds them, and unknown pages are friendly', async () => {
-    mockApi({ 'GET /auth/me': meOf('ADMIN'), 'GET /approvals/pending-count': { count: 0 } });
+  it('payroll and finance are closed to roles that have no ability on them', async () => {
+    mockApi({ 'GET /auth/me': meOf('STORE_ATTENDANT') });
     renderAt('/payroll');
-    expect(await screen.findByText(/planned for Phase 6/)).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'You do not have access to this page' }),
+    ).toBeInTheDocument();
   });
 
   it('shows a not-found page', async () => {

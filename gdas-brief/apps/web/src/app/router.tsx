@@ -31,7 +31,7 @@ import {
 import { PrescriptionPage, PrescriptionsPage } from '@/features/advisory/PrescriptionPages';
 import { NewProblemPage, ProblemPage, ProblemsPage } from '@/features/advisory/ProblemPages';
 import { NewProtocolPage, ProtocolPage, ProtocolsPage } from '@/features/advisory/ProtocolPages';
-import { ComingSoonPage, MorePage, NotFoundPage, RouteErrorPage } from '@/features/common/pages';
+import { MorePage, NotFoundPage, RouteErrorPage } from '@/features/common/pages';
 import { DashboardPage } from '@/features/dashboard/DashboardPage';
 import { CountDetailPage, CountsPage, NewCountPage } from '@/features/inventory/CountPages';
 import { InventoryLayout } from '@/features/inventory/shared';
@@ -106,6 +106,19 @@ import { PurchasingLayout } from '@/features/purchasing/shared';
 import { VendorStatementPage } from '@/features/purchasing/StatementPage';
 import { NewVendorPage, VendorPage, VendorsPage } from '@/features/purchasing/VendorPages';
 import { ExpenseDetailPage, ExpensesPage, NewExpensePage } from '@/features/finance/ExpensePages';
+import { CashPage, MonthClosePage, PnlPage, RevenuePage } from '@/features/finance/FinancePages';
+import { PiggeryPage } from '@/features/finance/PiggeryPage';
+import { RecurringPage } from '@/features/finance/RecurringPage';
+import { FinanceLayout } from '@/features/finance/shared';
+import { EmployeeDetailPage, EmployeesPage } from '@/features/payroll/EmployeePages';
+import {
+  AdvancesPage,
+  AttendancePage,
+  RemittancesPage,
+  TaxRulesPage,
+} from '@/features/payroll/OtherPages';
+import { RunDetailPage, RunsPage } from '@/features/payroll/RunPages';
+import { PayrollLayout } from '@/features/payroll/shared';
 import { CycleDetailPage, CyclesPage, NewCyclePage } from '@/features/farms/CyclePages';
 import { EquipmentDetailPage, EquipmentPage } from '@/features/farms/EquipmentPages';
 import { HarvestDetailPage, HarvestsPage } from '@/features/farms/HarvestPages';
@@ -134,12 +147,6 @@ import { PayingSourcesPage, SourcesPage } from '@/features/supply/SourcePages';
 import { NewTripPage, TripDetailPage, TripsPage } from '@/features/supply/TripPages';
 import { AppLayout } from './AppLayout';
 import { RequireAbility, RequireAuth } from './guards';
-
-// Destinations that later phases build (docs/10-delivery-plan.md).
-const PLACEHOLDERS: { path: string; title: string; phase: string }[] = [
-  { path: 'finance', title: 'Finance', phase: 'Phase 6' },
-  { path: 'payroll', title: 'Payroll', phase: 'Phase 6' },
-];
 
 export const routes: RouteObject[] = [
   {
@@ -404,10 +411,42 @@ export const routes: RouteObject[] = [
               { path: 'settings/jobs', element: <JobsPage /> },
             ],
           },
-          ...PLACEHOLDERS.map(({ path, title, phase }) => ({
-            path,
-            element: <ComingSoonPage title={title} phase={phase} />,
-          })),
+          {
+            path: 'finance',
+            element: <RequireAbility action="read" subject="Finance" />,
+            children: [
+              {
+                element: <FinanceLayout />,
+                children: [
+                  { index: true, element: <RevenuePage /> },
+                  { path: 'pnl', element: <PnlPage /> },
+                  { path: 'cash', element: <CashPage /> },
+                  { path: 'recurring', element: <RecurringPage /> },
+                  { path: 'months', element: <MonthClosePage /> },
+                  { path: 'piggery', element: <PiggeryPage /> },
+                ],
+              },
+            ],
+          },
+          {
+            path: 'payroll',
+            element: <RequireAbility action="read" subject="PayrollRun" />,
+            children: [
+              {
+                element: <PayrollLayout />,
+                children: [
+                  { index: true, element: <RunsPage /> },
+                  { path: 'runs/:id', element: <RunDetailPage /> },
+                  { path: 'employees', element: <EmployeesPage /> },
+                  { path: 'employees/:id', element: <EmployeeDetailPage /> },
+                  { path: 'attendance', element: <AttendancePage /> },
+                  { path: 'advances', element: <AdvancesPage /> },
+                  { path: 'remittances', element: <RemittancesPage /> },
+                  { path: 'tax-rules', element: <TaxRulesPage /> },
+                ],
+              },
+            ],
+          },
           { path: '*', element: <NotFoundPage /> },
         ],
       },
