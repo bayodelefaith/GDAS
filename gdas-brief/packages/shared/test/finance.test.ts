@@ -4,6 +4,7 @@ import {
   changePct,
   consolidate,
   monthWeeks,
+  recurringDueDates,
   revenueGrid,
   unitPnl,
 } from '../src/calc/finance';
@@ -178,5 +179,61 @@ describe('revenue grid (the old Revenue tracker sheet, computed)', () => {
       ['cathedral'],
     );
     expect(g.grandTotal).toBe('0.00');
+  });
+});
+
+describe('recurring expense due dates', () => {
+  const monthly = {
+    frequency: 'MONTHLY' as const,
+    dayOfPeriod: 5,
+    startDate: '2026-09-01',
+    endDate: null,
+  };
+  const weekly = {
+    frequency: 'WEEKLY' as const,
+    dayOfPeriod: 5,
+    startDate: '2026-11-02',
+    endDate: null,
+  };
+
+  it('gives every monthly date after the last run up to today', () => {
+    expect(recurringDueDates({ ...monthly, lastRunDate: '2026-09-05' }, '2026-11-24')).toEqual([
+      '2026-10-05',
+      '2026-11-05',
+    ]);
+  });
+
+  it('starts from the start date when it has never run, and skips a date before the start', () => {
+    expect(
+      recurringDueDates({ ...monthly, startDate: '2026-09-10', lastRunDate: null }, '2026-11-24'),
+    ).toEqual(['2026-10-05', '2026-11-05']);
+  });
+
+  it('does not run before the day of the month has come', () => {
+    expect(recurringDueDates({ ...monthly, lastRunDate: '2026-10-05' }, '2026-11-04')).toEqual([]);
+  });
+
+  it('never generates the same date twice', () => {
+    expect(recurringDueDates({ ...monthly, lastRunDate: '2026-11-05' }, '2026-11-30')).toEqual([]);
+  });
+
+  it('stops at the end date', () => {
+    expect(
+      recurringDueDates({ ...monthly, endDate: '2026-10-31', lastRunDate: null }, '2026-12-31'),
+    ).toEqual(['2026-09-05', '2026-10-05']);
+  });
+
+  it('gives each Friday for a weekly rule on day 5', () => {
+    expect(recurringDueDates({ ...weekly, lastRunDate: null }, '2026-11-24')).toEqual([
+      '2026-11-06',
+      '2026-11-13',
+      '2026-11-20',
+    ]);
+  });
+
+  it('refuses to catch up more than a year in one go', () => {
+    expect(() =>
+      recurringDueDates({ ...monthly, startDate: '2020-01-01', lastRunDate: null }, '2026-11-24'),
+    ).toThrow(/too many/i);
   });
 });

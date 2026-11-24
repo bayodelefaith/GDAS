@@ -19,6 +19,7 @@ import { Prisma } from '../generated/prisma/client';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { SequencesService } from '../settings/sequences.service';
+import { ClosedPeriodService } from './closed-period.service';
 
 type Db = Prisma.TransactionClient | PrismaService;
 
@@ -54,6 +55,7 @@ export class ExpensesService implements OnModuleInit {
     private readonly approvals: ApprovalsService,
     private readonly sequences: SequencesService,
     private readonly notifications: NotificationsService,
+    private readonly closed: ClosedPeriodService,
   ) {}
 
   onModuleInit(): void {
@@ -406,6 +408,7 @@ export class ExpensesService implements OnModuleInit {
       );
     if (input.date > businessDate())
       throw new AppError(ErrorCode.VALIDATION_FAILED, 'An expense cannot be dated in the future.');
+    await this.closed.assertOpen(input.date, user);
     const place = await this.place(input, user);
     await this.assertCategory(input.categoryId, place.unitId);
     await this.assertReceipts(input.receiptFileIds);
@@ -485,6 +488,7 @@ export class ExpensesService implements OnModuleInit {
   /** The reporter fixes what they reported, from the version they saw; a queried report goes back to waiting. */
   async update(id: string, input: UpdateExpenseInput, user: AuthUser) {
     const before = await this.load(id, user);
+    await this.closed.assertOpen(dateToBd(before.date), user);
     if (before.status !== 'SUBMITTED' && before.status !== 'QUERIED')
       throw new AppError(
         ErrorCode.INVALID_STATE,
@@ -565,6 +569,7 @@ export class ExpensesService implements OnModuleInit {
         'Only the Admin or Operations Manager can confirm an amount.',
       );
     const before = await this.load(id, user);
+    await this.closed.assertOpen(dateToBd(before.date), user);
     if (before.status !== 'SUBMITTED')
       throw new AppError(
         ErrorCode.INVALID_STATE,

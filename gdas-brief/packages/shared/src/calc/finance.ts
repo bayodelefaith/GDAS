@@ -1,4 +1,4 @@
-import { type BusinessDate, addBusinessDays, startOfBusinessWeek } from '../dates';
+import { type BusinessDate, addBusinessDays, businessWeekday, startOfBusinessWeek } from '../dates';
 import { type DecimalInput, type MoneyDecimal, ZERO, dec, round2, toMoneyString } from '../money';
 
 /**
@@ -225,4 +225,53 @@ export function revenueGrid(
   const unitTotals: Record<string, string> = {};
   for (const [u, v] of unitSums) unitTotals[u] = toMoneyString(v);
   return { weeks, unitTotals, grandTotal: toMoneyString(grand) };
+}
+
+// ------------------------------------------------------------------------------------------------ recurring expenses
+
+export interface RecurringDueInput {
+  frequency: 'MONTHLY' | 'WEEKLY';
+  /** Day of the month (1 to 28) for MONTHLY; ISO weekday (1 Monday to 7 Sunday) for WEEKLY. */
+  dayOfPeriod: number;
+  startDate: BusinessDate;
+  endDate: BusinessDate | null;
+  /** The last date this rule already generated an expense for. */
+  lastRunDate: BusinessDate | null;
+}
+
+const MAX_CATCH_UP = 60;
+
+/**
+ * The dates a recurring rule is due on, after the last one it generated and up to `asOf` (docs/modules/finance.md §2). A date
+ * is only ever returned once, because the caller records the last one it generated.
+ */
+export function recurringDueDates(rule: RecurringDueInput, asOf: BusinessDate): BusinessDate[] {
+  const first = rule.lastRunDate ? addBusinessDays(rule.lastRunDate, 1) : rule.startDate;
+  const begin = first < rule.startDate ? rule.startDate : first;
+  const end = rule.endDate && rule.endDate < asOf ? rule.endDate : asOf;
+  const due: BusinessDate[] = [];
+  if (begin > end) return due;
+
+  if (rule.frequency === 'MONTHLY') {
+    let month = begin.slice(0, 7);
+    for (;;) {
+      const date = `${month}-${String(rule.dayOfPeriod).padStart(2, '0')}`;
+      if (date > end) break;
+      if (date >= begin) due.push(date);
+      if (due.length > MAX_CATCH_UP) throw new RangeError('Too many dates to catch up at once.');
+      const [y, mo] = month.split('-').map(Number) as [number, number];
+      month = mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, '0')}`;
+    }
+    return due;
+  }
+
+  let day = begin;
+  const offset = (rule.dayOfPeriod - businessWeekday(day) + 7) % 7;
+  day = addBusinessDays(day, offset);
+  while (day <= end) {
+    due.push(day);
+    if (due.length > MAX_CATCH_UP) throw new RangeError('Too many dates to catch up at once.');
+    day = addBusinessDays(day, 7);
+  }
+  return due;
 }
