@@ -439,8 +439,16 @@ describe('reports and dashboards', () => {
         'receivables.statement',
       ])
         expect(mine).not.toContain(hidden);
-      expect(await keys(supply)).toEqual([]);
-      expect(await keys(farm)).toEqual([]);
+      // supply and farm have their own reports (Phase 5) and none of the sales ones
+      expect((await keys(supply)).sort()).toEqual([
+        'supply.deliveries',
+        'supply.waste',
+        'supply.weekly-tracker',
+      ]);
+      expect(
+        (await keys(farm)).every((k) => k.startsWith('farm.') && k !== 'farm.cycle-money'),
+      ).toBe(true);
+      expect((await keys(farm)).length).toBeGreaterThan(0);
     });
 
     it('a report you may not run is not found', async () => {
@@ -633,12 +641,13 @@ describe('reports and dashboards', () => {
       );
     });
 
-    it('supply and farm roles keep the placeholder dashboard with no sales figures', async () => {
-      for (const c of [supply, farm]) {
-        const d = (await c.get('/dashboards/me')).body;
-        expect(d.placeholder).toBe(true);
-        expect(d.sections).toEqual({});
-      }
+    it('supply and farm roles have their own cards and no sales figures', async () => {
+      const sup = (await supply.get('/dashboards/me')).body;
+      expect(sup.placeholder).toBe(false);
+      expect(Object.keys(sup.sections)).toEqual(['supply']);
+      const fm = (await farm.get('/dashboards/me')).body;
+      expect(fm.placeholder).toBe(false);
+      expect(Object.keys(fm.sections)).toEqual(['farm']);
     });
   });
 

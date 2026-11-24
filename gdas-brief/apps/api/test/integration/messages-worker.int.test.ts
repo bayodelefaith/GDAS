@@ -99,18 +99,16 @@ describe('messages through the real worker', () => {
       },
     });
     await t.prisma.$transaction((tx) =>
-      t.app
-        .get(InventoryService)
-        .post(tx, {
-          type: 'OPENING',
-          productId: p.id,
-          locationId: cat,
-          qty: '5',
-          unitCost: '1',
-          refType: 'T',
-          refId: 'seed',
-          createdById: admin.id,
-        }),
+      t.app.get(InventoryService).post(tx, {
+        type: 'OPENING',
+        productId: p.id,
+        locationId: cat,
+        qty: '5',
+        unitCost: '1',
+        refType: 'T',
+        refId: 'seed',
+        createdById: admin.id,
+      }),
     );
     const s = await att.post('/sales', { locationId: cat, customerId: c.body.id });
     await att.put(`/sales/${s.body.id}/lines`, { lines: [{ productId: p.id, qty: '2' }] });

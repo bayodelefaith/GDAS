@@ -31,6 +31,13 @@ export const FILE_PURPOSES = {
     image: true,
     access: 'OWNER_OR_MANAGER',
   },
+  'grn-photo': { mimeTypes: IMAGES, maxBytes: 15 * MB, image: true, access: 'OWNER_OR_MANAGER' },
+  'vendor-invoice': {
+    mimeTypes: [...IMAGES, ...PDF],
+    maxBytes: 15 * MB,
+    image: false,
+    access: 'OWNER_OR_MANAGER',
+  },
   'import-file': { mimeTypes: SHEETS, maxBytes: 10 * MB, image: false, access: 'OWNER_OR_MANAGER' },
   payslip: { mimeTypes: PDF, maxBytes: 5 * MB, image: false, access: 'ADMIN_ONLY' },
   // Receipts, invoices and statements rendered by the worker. Downloaded only through POST/GET /documents, which checks

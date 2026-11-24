@@ -1,0 +1,1652 @@
+ 
+
+# PROGRESS (living log — update at the end of every session)
+
+## Current phase
+
+**Phase 5 — Farms and supply: started 2026-11-23, at the owner's request.** Phases 0 to 4 are built and tested; none of Phases 1, 2,
+3 and 4 has been accepted by GDAS yet (acceptance is a people decision: someone at GDAS has to try each one). `CLAUDE.md`
+says not to start a phase before the previous one's acceptance passes; Phases 2, 3, 4 and 5 were each started as a deliberate
+exception. If GDAS finds problems in an earlier phase, fix those first.
+
+| Phase | State on 2026-11-23 |
+| ----- | ------------------- |
+| 0 Scaffold | Done |
+| 1 Foundation (auth, users, catalogue, inventory, imports) | Built and tested. **Acceptance not signed off** |
+| 2 Stores (POS, customers, receivables, returns, notifications, dashboards, reports) | Built and tested, screens included. **Acceptance not signed off** |
+| 3 Purchasing and alerts (vendors, orders, send, receiving, invoices, payments, alerts, message log, jobs) | Built and tested, screens included. **Acceptance not signed off** |
+| 4 Advisory (knowledge base, imports, consultation, prescriptions, follow-ups, reports, screens) | Built and tested, screens included; **not seen in a browser**. **Acceptance not signed off** (see the slice table below) |
+| 5 Farms and supply | Built and tested, screens included; **not seen in a browser**. **Acceptance not signed off** (see the slice table and the acceptance map below) |
+| 6 Finance and payroll, 7 Hardening | Not started |
+
+**Where the numbers are** (2026-11-23): shared unit 298, API unit 210, web 220, Playwright 29 passed and 1 skipped by design.
+API integration: 933 of 933 (56 files) in the last full run (2026-11-23, after Phase 5 slice 7); Phase 5 added 161 of them in twelve files. Lint, typecheck and Prettier clean. CI has never run (see "Not yet verified").
+**Running it** (Windows, no Docker): double-click `start-gdas.bat` (stop with `stop-gdas.bat`). The app is at
+http://localhost:5173 and emails land in Mailpit at http://localhost:8025. Demo accounts (all with the password
+`Demo-Pass-2026!`): `admin@demo.gdas.test`, `ops@demo.gdas.test` (both need a code: `pnpm --filter @gdas/api demo:code`),
+`attendant.cathedral@demo.gdas.test`, `attendant.oda@demo.gdas.test` (till PIN 1234), `farm.akure@demo.gdas.test`,
+`supply@demo.gdas.test`. `pnpm db:seed:demo` loads the demo data (once per database).
+
+### Phase 5 — Farms and supply
+
+Farm records (plots, crop cycles, nursery, treatments, harvests, farm sales, tasks, equipment), expense reports, and the supply
+business (sources, orders, sourcing, trips, waste, delivery, own-store receipt, invoices) (`docs/modules/farms.md`,
+`docs/modules/supply.md`, `docs/05` §14, §16, §19). **Farm managers and the supply officer see quantities and activities, never
+money**: every price, cost, trip cost and profit is the Admin's and the Operations Manager's.
+
+| Slice | Contents | State |
+| ----- | -------- | ----- |
+| 1 | Tables and migration for farms, expenses and supply; the base seed (the two farms, the own-farm supply sources, the expense categories); the pure calculations with their unit tests written first: supply costing S1, trip-cost sharing, yield, germination, production cost per kg (§16), cycle results | **Done and tested** (19 shared unit, 18 integration). No API or screens yet |
+| 2 | Farm structure API: farms, plots (and the `plots` import), crop cycles and their lifecycle, soil records and applications, nursery batches and transplanting (seed leaves farm stock as FARM_USE), seed lot attributes | **Done and tested** (19 integration, 2 shared unit). No screens yet |
+| 3 | Treatments (planned and done, FARM_USE, the Advisory warnings, farm-mode advisory), equipment and logs, tasks and the calendar | **Done and tested** (28 integration, 7 shared unit). No screens yet |
+| 4 | Expense reports (submit with receipts and no amount, confirm, query, approve), harvest and allocations (to store as a HARVEST_TO_STORE transfer at production cost, to supply, direct sale, waste), farm sales and their pricing | **Done and tested** (23 integration, 7 shared unit). Invoicing a farm sale waits for Phase 6. No screens yet |
+| 5 | Supply: sources, orders, sourcing, prices, trips and cost allocation, waste, delivery and acceptance, own-store receipt, holding, invoice and send, source payments | **Done and tested** (32 integration in three files, 6 shared unit). Delivery-note and invoice PDFs, sending the invoice by email, and the supply digests and jobs wait for slice 6. No screens yet |
+| 6 | Farm requisitions end to end, Issue to Piggery and its automatic expense, attendance entry for weekly farm workers (waits for employees, Phase 6), traceability, reports, dashboards, daily jobs and digests | **Done and tested** (30 integration, 3 shared unit), except attendance entry, which waits for employees (Phase 6). No screens yet |
+| 7 | All Phase 5 screens, then acceptance (`docs/09` Phase 5) | **Built and tested** (21 screen tests, 11 acceptance journey tests). **Not seen in a browser; GDAS has not signed off acceptance** |
+
+What already exists from earlier phases: `Unit`, `Location` (farm stores `LOC-AKR` and `LOC-IBD`, `LOC-SUP-HOLD`), the stock ledger
+with `FARM_USE`, `HARVEST_IN`, `SUPPLY_RECEIPT` and `ISSUE_TO_PIGGERY` movement types, `Transfer` kinds `HARVEST_TO_STORE` and
+`SUPPLY_TO_STORE`, the `Requisition` and `PiggeryIssue` tables (no services yet), seed lot attributes on `Batch`, the
+`Farm`, `SupplyOrder` and `Expense` permission subjects, the `FARM_MONEY` and `SUPPLY_MONEY` field classes, `Customer.isSupplyBuyer`,
+`Invoice` sources `SUPPLY` and `FARM_SALE`, and the number sequences for every Phase 5 document.
+
+### Phase 4 — Advisory
+
+Staff-assisted recommendations from a knowledge base that GDAS owns: **rule-based and deterministic, every recommendation
+traceable to a protocol a person entered and reviewed** (`docs/modules/advisory.md`, `docs/05` §11). **No advisory content
+is ever invented** (CLAUDE.md rule 8): the production database starts with an empty knowledge base, and demo rows are flagged
+`isDemo`, labelled "DEMO – not for use" in the screens, and never loaded outside development.
+
+| Slice | Contents | State |
+| ----- | -------- | ----- |
+| 1 | Knowledge base tables and migration; the pure calculations with their unit tests written first from the worked examples: symptom match M1, crop dose D-C1 and D-C2 (with area conversion), animal dose D-A1, option ranking (§11.4), safety warnings (§11.5) | **Done and tested** (48 shared unit, 21 integration). No API or screens yet |
+| 2 | Knowledge base API: crops, stages, species, classes, problems and hosts, symptoms and weights, ingredients, do-not-mix, protocols with revisions, flags, review queue; who may edit (Admin and Operations Manager) | **Done and tested** (20 integration, 9 shared unit). No screens yet |
+| 3 | Knowledge base imports (the eight `kb-*` templates) with validation, and the dev-only demo content | **Done and tested** (7 integration tests, 2 files of existing import tests still pass). Demo content loads with `pnpm --filter @gdas/api db:seed:demo:advisory` |
+| 4 | Consultation API: start and details, `match-problems` behind a `ProblemMatcher` interface, `options` with dose, stock here and elsewhere, substitutes and warnings; farm-mode inputs | **Done and tested** (19 integration, 8 unit; 4 more database-rule tests). History-based warnings wait for slice 5 (see log). No screens yet |
+| 5 | Prescriptions: acknowledgements, Admin confirmation for restricted products (before issue and before the sale completes), issue and number, PDF, email, add to cart as a held sale, purchased versus prescribed | **Done and tested** (18 integration, 5 unit; 2 more database-rule tests). The rotation and maximum-applications warnings now work. No screens yet |
+| 6 | Follow-ups and outcomes, repeat-problem flag, outcome statistics per protocol, advisory reports and dashboard cards | **Done and tested** (13 integration, 2 shared unit). No screens yet |
+| 7 | All Phase 4 screens (knowledge base editor with live dose preview, consultation stepper, prescriptions, follow-ups, review queue), then acceptance (`docs/09` Phase 4) | **Built and tested** (31 component tests, 5 API contract tests, 4 acceptance tests). Awaiting GDAS's own acceptance, and a browser run (see the log) |
+
+What already exists from earlier phases: the `ActiveIngredient` and `ProductIngredient` tables (to be extended with the
+mechanism-of-action fields), `Product.isRestricted`, the `Consultation` and `KnowledgeBase` permission subjects, the six
+`advisory.*` settings, `Sale.prescriptionId` and `SaleLine.prescriptionLineId` (no foreign keys yet), and the approvals
+framework that restricted-product confirmation will use.
+
+### Phase 2 — Stores
+
+Phase 2 is being built in slices (each ends with tests passing):
+
+| Slice | Contents                                                                                                                                                                                 | State                                                                                                                                                                              |
+| ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1     | Customers (CRUD, phone, consent/opt-out, duplicate check, merge, credit control) and receivables core (invoices, payments, allocation, aging, statements)                                | **Backend done and tested** (23 unit + 27 integration tests, lint and types clean). **No screens yet**: customer and receivables UI comes with the POS slice                       |
+| 2     | Shifts, sale lifecycle and completion (FEFO, payments, credit, idempotency), discounts and approvals, day close                                                                          | **Backend done and tested** (18 unit + 45 integration tests for this slice; full API and shared regression green, see the session log). **No screens yet**                         |
+| 3     | Returns and refunds, PDF service (Playwright) and templates, receipts                                                                                                                    | **Backend done and tested** (15 + 11 unit, 33 integration for this slice). **No screens yet**; receipt email waits for slice 4                                                     |
+| 4     | Notifications delivery (email, SMS, in-app bell), thank-you SMS                                                                                                                          | **Backend done and tested** (15 shared + 20 API unit, 29 integration for this slice). **No screens yet.** SES and Termii written but never run against the real services           |
+| 5     | Credit jobs (overdue, auto-pause, reminders), store and manager dashboards, sales and receivables reports                                                                                | **Backend done and tested** (14 shared unit, 42 integration for this slice). No schema change. **No screens yet**                                                                  |
+| 6     | All the Phase 2 screens: POS (tablet first), customers, receivables, shifts and day close, returns, receipts, reminders, reports, dashboard cards, the notification bell and preferences | **Screens built and tested** (68 web component tests, 4 Playwright till tests, an API-to-screen contract test). Gaps in the log below. **Phase 2 acceptance needs GDAS to try it** |
+
+**Phase 3 — Purchasing and alerts: started 2026-11-23, at the owner's request, while Phase 1 and 2 acceptance are still
+open** (the same deliberate exception as Phase 2; if GDAS finds problems in earlier phases, fix those first).
+Nothing of Phase 3 existed before this: no vendor or purchase-order tables, only a placeholder `preferredVendorId` on
+products, the `purchasing.*` settings, the `PO` document sequence, the `PO` approval type, `PURCHASE_RECEIPT` and
+`RETURN_TO_VENDOR` movement types, and the `AlertState` table.
+
+| Slice | Contents | State |
+| ----- | -------- | ----- |
+| 1 | Vendors and vendor products (effective-dated prices, one preferred vendor per product, encrypted bank details, VENDOR_PRICE and BANK_DETAILS hidden from other roles), vendor imports | **Backend done and tested** (20 integration tests). The vendor statement arrived with slice 5. **No screens yet** |
+| 2 | Reorder suggestions (R1) and draft POs grouped by vendor; PO lifecycle (submit, approve with the ₦200,000 threshold, split check, confirm, amend with revisions, cancel) | **Backend done and tested** (32 shared unit, 18 API unit, 39 integration). **No screens yet** |
+| 3 | PO PDF, Send (preview, edit, confirm; email with PDF and SMS), message tracking, resend, approved-not-sent reminder | **Backend done and tested** (5 unit, 27 integration). The approved-not-sent reminder and the revised-order SMS arrived with slice 6. **No screens yet** |
+| 4 | Goods received notes (batches, expiry, condition, partial, close short, over-receipt, no-PO), cost confirmation (`CostAdjustment`), vendor returns and credit notes, GRN PDF | **Backend done and tested** (40 integration). **No screens yet** |
+| 5 | Vendor invoices with three-way match, vendor payments and allocation, credit-note use, write-off, payables aging and vendor statement | **Backend done and tested** (21 shared unit, 46 integration). The overdue marker now runs in the slice 6 daily job. **No screens yet** |
+| 6 | Alerts (low stock event and daily scan, expiry 90/30/expired, PO late, approved-not-sent, vendor due), message log with resend, SMS balance, webhooks (SES bounces through SNS, SMS delivery reports), Jobs API with run history and run-now | **Backend done and tested** (13 unit, 108 integration). **No screens yet.** The webhooks and the SMS balance have only been run against fakes |
+| 7 | All Phase 3 screens, then acceptance (`docs/09` Phase 3) | **Screens built and tested** (81 web component tests, 2 Playwright journeys on desktop and phone, an API-to-screen contract test). Every acceptance line has an automated test (see the log). **Phase 3 acceptance needs GDAS to try it** |
+
+Phase 1 — Foundation: **built and tested; acceptance not signed off.** Every item in `docs/10` Phase 1 exists and is
+covered by tests (list below). Two things stop me calling the phase accepted: GDAS has not tried it (acceptance is a
+people decision), and CI has never run (see "Not yet verified").
+
+What exists (all verified by tests on 2026-11-20 unless noted):
+
+| Plan item                                                                       | State                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Prisma schema §1–4 and 13, migrations, append-only protection                   | Done. 2 migrations. Append-only is enforced by **database triggers** on `audit_logs`, `stock_movements`, `login_events` (blocks UPDATE, DELETE and TRUNCATE for every role, including the owner), stronger than the grant the spec describes                                                                                                                                                                     |
+| Base seed                                                                       | Done, idempotent: units, locations (hidden `LOC-PIG-RECV`), 55 settings, 27 number sequences, categories, 5 templates, first Admin. Expense categories wait for the Phase 5 table                                                                                                                                                                                                                                |
+| Auth                                                                            | Done: login by email or phone, Redis sessions with idle (15 min Admin/Ops, 60 min others) and absolute (12 h) limits, TOTP with encrypted secret and 10 hashed recovery codes (forced for Admin/Ops), PIN set/switch/unlock with 5 strikes, lockout (5 failures, 15 min, Admin alert after 2 in 24 h), password reset by single-use token, forced password change, login history, new-device notice, rate limits |
+| Users, roles, scopes, delegation                                                | Done: CRUD, role/location/flag changes (sessions revoked), deactivate/reactivate, last-admin guard (row-locked), force reset, 2FA reset, invites, delegations                                                                                                                                                                                                                                                    |
+| CASL abilities, scope filters, field-filter interceptor                         | Done. Role snapshot harness; field filter driven by `FIELD_NAME_CLASSES`, snapshot-pinned; a sweep test calls 25 GET endpoints as all 5 roles and asserts no forbidden key or secret appears                                                                                                                                                                                                                     |
+| Audit service and screen                                                        | Done: service writes in the caller's transaction, secrets redacted, screen with filters and Excel export (the export is audited). **No generic audit interceptor**: services call the audit service explicitly, which captures before/after properly                                                                                                                                                             |
+| Settings (effective-dated) and sequences                                        | Done, with screens. Gap-free numbers under concurrency, yearly reset, rollback does not burn a number                                                                                                                                                                                                                                                                                                            |
+| Approvals framework                                                             | Done: requests, inbox, remote and PIN approval, self-approval rule, delegation with PO limit, atomic claim (double click safe), cancel, expiry job. Domain modules register handlers                                                                                                                                                                                                                             |
+| Files                                                                           | Done: presigned upload, magic-byte checks, image resize + thumbnail + EXIF strip, signed download, access by purpose. **S3 adapter verified against a real RustFS server**                                                                                                                                                                                                                                       |
+| Catalogue                                                                       | Done: categories, products, packs, prices (history, future-dated), daily produce prices, reorder levels, ingredients (table only), POS lookup                                                                                                                                                                                                                                                                    |
+| Inventory core                                                                  | Done: one posting service with row locks, WAC, FEFO, batch rules, reversals; verified under concurrency (20 requests for 10 units: exactly 10 succeed)                                                                                                                                                                                                                                                           |
+| Transfers, counts, adjustments, batch block, stock views, stock card, valuation | Done, including transit-loss approval, blind counts, count-time variance, Idempotency-Key on dispatch/receive                                                                                                                                                                                                                                                                                                    |
+| Imports                                                                         | Done: categories, products, packs, prices, reorder, opening stock; templates; preview; all-or-nothing commit; idempotent re-run                                                                                                                                                                                                                                                                                  |
+| Integrity job, dashboards placeholder                                           | Done: nightly 02:00 (Africa/Lagos) check and approval expiry on the worker; per-role dashboard route                                                                                                                                                                                                                                                                                                             |
+| Web screens                                                                     | Done (see below)                                                                                                                                                                                                                                                                                                                                                                                                 |
+
+Web screens: sign-in (password, two-step, enrolment, recovery codes, forced change), forgot/reset password, profile
+(change password, PIN), role dashboard, approvals inbox, stock list, stock card, batches, valuation, transfers (list,
+new, detail with every action), counts, adjustments (with photo upload), catalogue (list, create, edit, packs, prices,
+reorder, ingredients, daily produce prices), settings hub, users, delegations, business settings, locations, document
+numbers, audit log, imports, background jobs. Navigation, pages and money columns depend on the role.
+
+Not built in Phase 1 (decided or left for later): notification **delivery** (email rows are created and stay QUEUED
+until the Phase 2 workers and providers exist, so password-reset and invite links are shown to the Admin and not yet
+emailed), template editing screen, location switcher and notification bell in the header, edit-user screen
+(role/flags/locations have API but no form), category management screen, login-history screen, requisitions and
+piggery issues (Phase 3 and 5 in the plan), demo seed (`db:seed:demo` is still a stub).
+
+Test totals: unit and component 223 (shared 53, api 129, web 41), integration 172 over 14 files against real Postgres,
+Redis and S3, Playwright 15 (desktop and phone) plus 1 skipped by design. Lint, Prettier, typecheck, build and
+`prisma validate` clean.
+
+## Next steps
+
+1. **GDAS tries Phases 1 to 4** with the demo logins (or real data) and the acceptance lists in `docs/09`; fix what they find.
+   The three open decisions that most change what staff see are under "Needs GDAS input".
+2. **Push to GitHub and make CI green** (it has never run): the `check` job runs the integration suite with Testcontainers,
+   the `e2e` job runs Playwright, the `docker` job builds the two images. Fix what the Docker build reveals.
+3. **Phase 4: a first browser run** (phone and tablet widths included), the Playwright spec for the advisory journey, and GDAS entering
+   or importing its real knowledge base (the demo content loads with `pnpm --filter @gdas/api db:seed:demo:advisory`). Then Phase 5.
+4. Before any real phone or inbox is used: Termii sender ID, SES sending domain, and the SES and SMS webhooks (Q10, Q11 and
+   the slice 6 notes).
+
+## Phase 0 checklist (docs/10-delivery-plan.md)
+
+| Item                                                                                      | State                                                                                                                                                                                                                                                  |
+| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| pnpm monorepo, strict TS, ESLint/Prettier                                                 | Done. `apps/api`, `apps/web`, `packages/shared`; zero lint warnings                                                                                                                                                                                    |
+| `docker-compose.yml` (postgres, redis, minio + bucket, mailpit)                           | Postgres 17, Redis 7 and the S3 store (RustFS) run and are used by the tests; Mailpit and the bucket-init job were started once and not used since                                                                                                     |
+| `.env.example` + Zod config that fails fast                                               | Done, tested (9 tests); fail-fast boot checked by hand                                                                                                                                                                                                 |
+| NestJS bootstrap: pino + request IDs, Helmet, CSRF, global Zod pipe, error filter, health | Done, tested through the real HTTP pipeline (supertest)                                                                                                                                                                                                |
+| Worker entrypoint, BullMQ, sample processor, Jobs stub                                    | Done. The worker now runs against real Redis in the integration tests (sample job, nightly schedules, processor)                                                                                                                                       |
+| Web shell: router, auth placeholders, layout, theme, shadcn/ui, CSRF-aware API client     | Done; 16 component/unit tests                                                                                                                                                                                                                          |
+| Shared: money/decimal, Africa/Lagos dates, enums, permission constants                    | Done; 27 tests incl. field-class matrix                                                                                                                                                                                                                |
+| Vitest, Testcontainers, Playwright with one passing smoke test each                       | All pass locally. The integration harness uses the dev Postgres/Redis when `TEST_PG_ADMIN_URL` and `TEST_REDIS_URL` are set (this machine cannot reach Docker from Windows) and **Testcontainers otherwise, which has never run** (it is what CI uses) |
+| GitHub Actions CI                                                                         | Written, **never run**                                                                                                                                                                                                                                 |
+| Dockerfiles, `docker/docker-compose.prod.yml`, nginx                                      | Written, **never built**                                                                                                                                                                                                                               |
+| Deployment runbook draft                                                                  | Below                                                                                                                                                                                                                                                  |
+| Remind GDAS of SMS sender ID, email DNS, company details, logo                            | Recorded under "Needs GDAS input"                                                                                                                                                                                                                      |
+
+## Not yet verified
+
+What has still not been run anywhere:
+
+- **CI** (`.github/workflows/ci.yml`): none of the three jobs has ever executed.
+- **The Testcontainers path** of the integration tests and of `files-s3.int.test.ts` (both fall back to starting their
+  own containers when the `TEST_*` variables are absent; locally the variables are always set).
+- **Docker builds** of `docker/api.Dockerfile` and `docker/web.Dockerfile`, and `docker compose config` on the
+  production compose file. The new dependencies (`sharp`, `@node-rs/argon2`) ship native binaries: confirm they install
+  in the Debian-based image, and that the image has the fonts and libraries `sharp` needs (it bundles libvips).
+- **`pnpm dev` all together** (shared watch + api + worker + web). The api and worker both run `nest start --watch`
+  into the same `dist/`; if the two compilers fight, switch the worker to `tsc` output plus `node --watch`.
+- **Hand testing in a real browser against the real API.** The browser tests fake the API at the network layer, and
+  the API tests use no browser. Nobody has yet clicked through sign-in, a transfer and an import with both running.
+- **SES, SMTP and SMS**: nothing is sent yet (Phase 2).
+
+**Disk space on the dev machine (2026-11-23):** the C: drive was down to about 0.1 GB free. When it fills, Redis cannot write its
+append-only file (`MISCONF Errors writing to the AOF file`), the worker's queue calls fail and the worker exits, and
+`pnpm dev` (which uses `concurrently -k`) then stops the API and the web app too. Symptom: the app suddenly does not answer
+while Postgres and Redis still show as up. Fix: free space, then run `start-gdas.bat`. Freed so far: the npx download cache
+and leftover throwaway test databases (`gdas_t_*`, left behind when a test run is killed). The largest remaining items are the
+VS Code, pnpm and Playwright caches and the Windows installer cache.
+
+Dev environment (changed 2026-11-21): **Docker is no longer used on this machine.** The services run natively with
+`powershell -ExecutionPolicy Bypass -File scripts/local/services.ps1 setup|start|stop|status` (Postgres 18 from the
+existing install, Redis 5.0.14 portable build, RustFS for S3, Mailpit; data under git-ignored `.local/`). Same ports and
+credentials as `docker-compose.yml`, so `.env` is unchanged. Caveats: Postgres 18 and Redis 5 are older/newer than the
+17 and 7 the spec and CI use, and MinIO's binaries are no longer published, hence RustFS. CI still uses containers.
+
+Older note (Docker in WSL, no longer used): Docker ran inside WSL (Debian) and **stopped when no WSL session was open**.
+To run the integration tests locally:
+`TEST_PG_ADMIN_URL=postgresql://gdas:gdas@localhost:5433/postgres TEST_REDIS_URL=redis://localhost:6379/5 pnpm test:int`
+(add `TEST_S3_ENDPOINT=http://localhost:9000` after `docker compose up -d minio` to use the running S3 store).
+The tests create and drop their own databases; the dev database holds two throwaway rows in `audit_logs` and
+`login_events` that cannot be deleted (append-only), so reset the dev volume to clear them.
+
+## Session log
+
+<!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
+
+### 2026-11-23 — Phase 5, slice 7: every Phase 5 screen, and the acceptance journey
+
+Servers were not started. Web: `apps/web/src/features/farms/`, `supply/`, `finance/ExpensePages.tsx`, `inventory/RequisitionPages.tsx` and
+`PiggeryPages.tsx`; 21 new screen tests (web is 220 in all); farm and supply cards on the dashboard; the routes replace the two Phase 5
+placeholders; the inventory tabs gain Requisitions, Issue to piggery and Expense reports. API: `farms-supply-acceptance.int.test.ts`
+(11 tests). Nothing was seen in a browser.
+
+**Screens** (the farm manager sees quantities only; the same pages show money to the Admin and Operations Manager, because the server
+sends it only to them):
+- **Farms** (`/farms`): overview; crop cycles (list, start, one page with stage changes, yield, **treatments** that are checked first and
+  need their warnings ticked, harvests, transplanting, **Get advice** into Advisory, and the cycle's cost and profit for managers);
+  tasks and the day-by-day calendar; harvests (share out to store, supply, direct sale or waste; managers set the cost; the
+  **traceability sheet** with a Print button); farm sales (record, price for managers, cancel); plots; nursery (with germination counts);
+  soil records; seed lots; equipment with its history.
+- **Requisitions** and **Issue to piggery** under Inventory; **Expense reports** (`/finance/expenses`) for every role: no amount field for
+  the farm manager, supply officer or attendant, the Admin and Operations Manager confirm, query, approve or reject.
+- **Supply** (`/supply`): orders (list, new with the credit-hold message, one page with collections from sources or from the farms,
+  holding, trips, waste, delivery and acceptance, delivery note PDF, and for managers prices, cost and profit, invoice, PDF and Send);
+  trips (start, and cost for managers); sources (bank details for managers); paying sources.
+- Reports already list every new report by role through the existing Reports page.
+
+**Phase 5 acceptance map** (`docs/09`), each item and the test that proves it:
+
+| Item | Test |
+| --- | --- |
+| Crop cycle full journey: nursery (seed FARM_USE), transplant, treatments (FARM_USE, warnings), harvest, store (HARVEST_IN at production cost), supply (own-farm sourcing), direct farm sale | `farms-supply-acceptance` "a crop cycle, from the nursery to the sale" |
+| Farm manager responses contain no money; expense report has no amount; Admin confirms and approves | the same file, the expense test and "nothing the farm manager was sent in this whole journey carried money"; `farms-money` |
+| Requisition approved, issued as transfer, received at farm | `farms-supply-acceptance` "a requisition…"; `requisitions` |
+| Supply S1 reproduced exactly | `supply-logistics` "worked example S1" (39,250.00, 57,000.00, 17,750.00, 413.16, 9.52 %) |
+| Supply to own store: SUPPLY_RECEIPT at cost per kg accepted, no invoice, excluded from revenue | `supply-logistics` (store transfer and receipt), `supply-finance` (own-store order is not invoiced) |
+| Supply officer responses contain no money; weekly tracker quantities only | `supply-orders`, `farm-supply-reports` |
+| Issue to Piggery posts ISSUE_TO_PIGGERY and an APPROVED piggery expense at WAC | `farms-supply-acceptance` "issue to the piggery"; `piggery-issues` |
+
+**Not done in Phase 5** (decided, not forgotten): attendance entry for weekly farm workers (needs employees, Phase 6); invoicing a farm
+sale (the optional invoice, Phase 6 finance); the purchase price variance expense after a goods-receipt cost confirmation; a piggery
+requisition. **No Playwright journey was added**: the end-to-end suite needs the servers, which were not started; journey 4 and 5 in
+`docs/09 §3` (farm manager, supply officer) are written as API acceptance tests instead.
+
+Next: GDAS looks at Phase 5 in a browser and signs off acceptance, then Phase 6 (finance, payroll, attendance, dashboards).
+
+### 2026-11-23 — Phase 5, slice 6: farm requisitions, Issue to Piggery, traceability, farm and supply reports, dashboards, digests
+
+Servers were not started. New: `apps/api/src/inventory/requisitions.service.ts` and `piggery-issues.service.ts` (with controllers),
+`requisition-sync.ts`; `apps/api/src/reports/farm-reports.ts` and `supply-reports.ts`; `apps/api/src/dashboards/farm-supply-cards.ts`;
+`apps/api/src/supply/supply-digest.service.ts`; traceability in `harvests.service.ts`; request shapes in
+`packages/shared/src/requisition-schemas.ts`. 30 integration tests (`requisitions`, `piggery-issues`, `farm-supply-reports`, three more
+in `supply-finance`) and 3 shared unit tests. A new permission subject, `PiggeryIssue`, and a store attendant's read and issue right on
+requisitions sent to their store changed the permission snapshots (reviewed; the only differences are those two).
+
+**Farm requisitions** (`/requisitions`). A farm manager asks a store (or the central store) for items for their own farm; quantities
+only. Draft, submit (it goes to the approvals inbox), then the **Admin or Operations Manager approves**, all as asked or less on some
+lines, or rejects with a reason; the farm can cancel until something has been issued. The store asked then **issues** some or all of what
+was approved: that creates an approved transfer of kind `REQUISITION` from the store to the farm, which the store dispatches and the farm
+receives as any transfer. The requisition goes to partly issued and then issued. **A short dispatch, or a cancelled transfer, gives the
+quantities back** so they can be issued again. Only the farm that asked, the store asked, the Admin and Operations Manager can see one.
+
+**Issue to Piggery** (`/piggery-issues`). An attendant records feed and drugs leaving their own store for the piggery; it waits for the
+Operations Manager or Admin (what they record themselves goes straight through). On issue the stock leaves **first expiry first at the
+store's average cost**, vet drugs carry their withdrawal days on the line, and **one approved expense in the piggery unit is made for each
+category** (Feed, Drugs and vaccines, Others), source `AUTO_PIGGERY_ISSUE`. **Goods bought for the piggery are issued the moment they
+are received** (the goods receipt now posts the issue and the expense in the same transaction, so the receiving place nets to zero).
+Costs are hidden from attendants.
+
+**Traceability** (`GET /harvests/:id/traceability`): plot, crop cycle, seed lots sown (with what is known about them), every treatment with
+product, lot, quantity, day, operator and whether the waiting period had passed by the harvest day (OK, too soon, or unknown when no
+protocol gives one), and where the harvest went. No money, so it can be shown to a buyer.
+
+**Reports** (`/reports`): six farm reports for the farm manager (own farm) and the managers: crop cycles and yield, yield by crop,
+treatments, where the harvests went, nursery germination, open and late tasks; **crop cycle cost, income and profit for the Admin and
+Operations Manager only**. Four supply reports: the weekly sheet (one row per collection; the price columns exist only for the managers),
+waste by stage, deliveries on time and late, and cost, revenue and profit by order (managers only). Each exports to Excel like the others.
+
+**Dashboards**: the farm manager's and supply officer's dashboards now have real cards (cycles by stage, tasks due and late, treatments
+planned, equipment due, harvested and not yet shared out, requisitions; orders by stage, deliveries due, not yet sourced, kilograms
+supplied, waste %), all counts and kilograms. The managers see both, plus what is waiting on them (expense reports to confirm,
+collections with no price, trips with no cost, delivered orders not invoiced).
+
+**Digest and documents**: job `supply-digest` (07:10): the supply officer is told what is due today and tomorrow and what is not sourced;
+the Admin and Operations Manager what is waiting on them; once a day per person. New **delivery note PDF** (kilograms, who received, no
+price; the supply officer may make it) and **supply invoice PDF** with its lines; **Send invoice** is a button a person presses
+(`/supply-orders/:id/send-invoice`), it emails the PDF and records who sent it and when. The documents route is now open to every role
+with reports, because each kind checks who may ask and a document is only given back to whoever asked (or a manager).
+
+**Decisions beyond the spec** (GDAS to review)
+- A requisition is for a farm; a requisition for the piggery waits (the piggery is served by Issue to Piggery directly).
+- Piggery issues are costed at the store's **average cost** (as the spec says) rather than each batch's own cost.
+- A cost confirmation on a goods receipt that went straight to the piggery changes stock value only; it does not change the expense
+  already made (the purchase price variance expense belongs with the finance work in Phase 6).
+- The weekly supply sheet lists collections (the spec's table), so its totals are collected, waste and good kilograms; delivered
+  kilograms are in the deliveries report.
+- Attendance entry for weekly farm workers is not built: it needs employees (Phase 6).
+
+Next: slice 7, every Phase 5 screen, then acceptance against `docs/09`.
+
+### 2026-11-23 — Phase 5, slice 5: supply (sources, orders, sourcing, trips, waste, delivery, invoice, paying sources)
+
+Servers were not started. New `apps/api/src/supply/`: `supply-sources.service.ts`, `supply-orders.service.ts` (orders and sourcing),
+`supply-logistics.service.ts` (holding, trips, waste, delivery, store transfer), `supply-finance.service.ts` (invoice, paying sources),
+`supply-result.ts` (the S1 arithmetic over loaded data), one controller; request shapes in `packages/shared/src/supply-schemas.ts`;
+32 integration tests (`supply-orders`, `supply-logistics`, `supply-finance`) and 6 shared unit tests. Changes outside supply:
+`TransfersService.receive` books a store transfer as `HARVEST_IN` (harvest) or `SUPPLY_RECEIPT` (supply) at the cost on the line and
+books no transit loss for either kind; `ReceivablesService` keeps a supply order in step with its invoice (paid, part paid, cancelled).
+
+**The supply officer works in kilograms; every price, cost, total, profit and bank detail is removed from their responses** (a test
+walks every response). **Sources**: the two farms are sources already; the officer adds outside ones, the Admin and Operations Manager
+add the bank account (stored encrypted). **Orders**: to an outside buyer (a customer marked as a supply buyer) or to our own store;
+lines are produce items in kilograms; a buyer whose credit is paused, or whose estimated order (last price charged to them, otherwise
+the store price) would pass their limit, is on **credit hold**: the officer is only told "credit hold, ask the Admin", the Admin and
+Operations Manager see the figure and can override. Change an order until produce is collected, cancel it before it goes out.
+**Sourcing**: collections from outside sources with pickup waste (good kilograms = collected less waste; the order becomes sourced when
+they cover what was asked, or when the officer says sourcing is done), or **produce a farm set aside for supply** (listed under
+"available from farms"; costed at the farm's production cost, never paid for). A collection recorded by mistake is removed with a reason
+until it has been paid for.
+**Holding, trips and waste**: produce may be held overnight at the supply holding place (`SUPPLY_RECEIPT` at its cost, `TRANSFER_OUT`
+when it goes out on a trip, `WASTE` for holding waste). A trip carries kilograms per order line; dispatching it moves the order to
+dispatched. The Admin or Operations Manager enters the trip cost and shares it **by dispatched weight, equally or by amounts that must
+add up**. Waste on the road is recorded while the order is out; above `supply.wasteAlertPct` (10 %) the Admin and Operations Manager are
+told once.
+**Delivery**: delivered and rejected kilograms per line, who received it, signature; accepted is worked out. An order to our own store
+creates a `SUPPLY_TO_STORE` transfer already dispatched, at the cost per kilogram accepted; the Admin or Operations Manager may set the
+cost until the store receives it.
+**Costing** (Admin and Operations Manager): the order shows its cost, waste and, for a buyer, revenue and profit. **Worked example S1 is
+a test and comes out exactly**: cost 39,250.00, revenue 57,000.00, profit 17,750.00, 413.16 a kilogram accepted, waste 9.52 %.
+**Money**: the Admin or Operations Manager prices the lines, then **invoices** the delivered order (an invoice of the supply unit for
+accepted kilograms times price; refused with nothing accepted or no prices); it is paid through the buyer's ordinary payments, which
+move the order to paid; cancelling the invoice releases the order to be invoiced again. **Paying sources**: payables per source (priced
+collections not yet paid in full, oldest first); a payment goes to named collections or the oldest first, never more than is owed; a
+collection that has been paid for cannot be repriced or removed.
+
+**Decisions beyond the spec** (GDAS to review)
+- A buyer who pays cash (no credit) is never held; "paused" always holds. The estimate for the hold uses the store price per kilogram
+  when the buyer has never been priced.
+- Waste at pickup is recorded on the collection and rejects on the delivery; the waste endpoint takes only transit and holding waste,
+  so nothing is counted twice.
+- Holding stock is valued at the cost of what was collected for the line so far (nothing, where a price is still to be entered).
+- A delivery ends the order's journey: kilograms dispatched but neither delivered nor recorded as waste are simply not accepted.
+  Later trips for the rest of an order are supported while it is still dispatched, but there is no "deliver part now, part later".
+- An invoice is issued at once (it has no draft stage in the receivables module); sending it by email as a PDF is slice 6.
+
+Not done in this slice (moved to slice 6): delivery note PDF (no prices), supply invoice PDF and the Send button, the supply officer's
+daily deliveries digest, the Admin and Operations Manager's missing-price, missing-trip-cost and not-yet-invoiced digests, and the
+weekly supply tracker report.
+
+Next: slice 6, farm requisitions end to end, Issue to Piggery and its automatic expense, traceability, farm and supply reports and
+dashboards, the jobs and digests (attendance waits for Phase 6 employees).
+
+### 2026-11-23 — Phase 5, slice 4: expense reports, harvests and how they are shared out, farm sales and pricing
+
+Servers were not started. New: `apps/api/src/finance/` (`expenses.service.ts`, controller, `FinanceModule`), and in `apps/api/src/farms/`
+`harvests.service.ts`, `farm-sales.service.ts`, `cycle-cost.service.ts`, `harvests.controller.ts`; request shapes in
+`packages/shared/src/farm-money-schemas.ts`; `farmSaleTotals` in the farm calculations; 23 integration tests
+(`farms-money.int.test.ts`) and 7 shared unit tests. One change outside the farms: `TransfersService.receive` (below).
+
+**Expense reports** (`/expenses`, `/expenses/categories`). A farm manager, store attendant or supply officer reports an expense
+with a date, category, what it was for and receipts, **and no amount** (sending an amount, vendor or unit is refused). It is placed
+at their own place (or a crop cycle or plot at their own farm); the category must be one used by that kind of unit. The Admin and
+Operations Manager are told in-app. They **confirm** the amount, or **query** it (the reporter answers by editing, which sends it
+back to waiting). Approval uses the existing approvals module: **up to `finance.expenseApprovalThreshold` the Operations Manager or
+Admin approves, above it only the Admin; nobody approves what they reported themselves** except the Admin. The Admin confirming an
+amount is also the approval; what the Admin enters with an amount is approved at once; what the Operations Manager enters with an
+amount goes to the Admin. A same-amount, same-vendor, same-unit entry within a week is flagged before saving. A reporter lists and
+opens only their own reports, and **the amount never reaches anyone but the Admin and Operations Manager**. The Admin edits the
+category list. Every step is audited.
+
+**Harvests** (`/crop-cycles/:id/harvests`, `/harvests`). Recorded on a growing or harvesting cycle (the first moves it to
+harvesting), not dated in the future or before the cycle began. **Sharing out** (`/harvests/:id/allocations`): the marketable part
+goes to a store, to supply, to a direct sale, or to waste, never more than was harvested (two people sharing the same harvest are
+taken one after the other).
+- **To a store**: a transfer of kind `HARVEST_TO_STORE` is created already dispatched, from the farm to the store, for the chosen
+  produce item, **valued at the farm's running production cost per kilogram** (approved expenses on the cycle, or its plot within
+  its dates, plus the cost of the stock used on it, over everything marketable harvested to date). No farm stock moves. When the
+  store **receives** it, the stock comes in as `HARVEST_IN` at that cost. A short delivery books **no transit loss** (the produce was
+  never in stock).
+- **To supply**: recorded with its cost, ready for slice 5 to link to sourcing. **Direct sale**: creates a farm sale recorded with the
+  buyer. **Waste**: counted.
+- With no cost recorded yet the cost is zero and flagged `costPending`; the Admin or Operations Manager can **set the cost** before
+  the store receives it (or, for supply, before a supply order takes it). Nothing is revalued afterwards: a later harvest is costed at
+  the new running figure and earlier allocations keep theirs.
+- A farm manager sees quantities only: unit cost, value and the pending flag are removed for them.
+
+**Farm sales** (`/farm-sales`). The farm manager records the sale (buyer, quantity, market, agent) with no price; the Admin or
+Operations Manager **prices it** and the total and what is left after the agent's fee and transport are **worked out** (price can be
+corrected, audited, until an invoice exists). A farm manager can cancel an unpriced sale of their own; a priced one only the Admin or
+Operations Manager; a sale that came from a harvest cannot be cancelled on its own.
+
+**Cycle money** (`GET /crop-cycles/:id/money`, Admin and Operations Manager only): cost (expenses and stock used), income (sales after
+agent and transport, plus produce moved to stores and supply at cost, decision D15), production cost per kg, profit and per hectare.
+
+**Decisions beyond the spec** (GDAS to review)
+- The status `CONFIRMED` is never left standing: confirming goes straight to waiting-for-approval (Operations Manager) or approved
+  (Admin).
+- An approval's requester is the person who reported the expense, so the Operations Manager who confirms a manager's report may
+  approve it within the limit; an Operations Manager's own entry always goes to the Admin.
+- Stock used on a cycle for its cost is: treatments, nursery seed and soil applications on its plot between its dates. If a plot
+  carries two cycles at once, soil applications are counted for both.
+- A direct sale from a harvest is dated the day it is shared out. An allocation, once made, is not undone (a mistake is a stock
+  correction at the store, or a cost override before receipt).
+- A farm sale is not invoiced yet (the optional invoice arrives with Phase 6 finance).
+
+Next: slice 5, supply (sources, orders, sourcing, prices, trips and cost sharing, waste, delivery acceptance, own-store receipt,
+holding, invoice and send, source payments).
+
+### 2026-11-23 — Phase 5, slice 3: treatments, advice from a crop cycle, equipment, tasks, the calendar and the morning digest
+
+Servers were not started (the project's own Postgres on 5433 had stopped by itself; it was brought back with
+`scripts/local/services.ps1 start` to run the tests). New in `apps/api/src/farms/`: `treatments.service.ts`, `equipment.service.ts`,
+`tasks.service.ts` (tasks and the calendar), `farm-digest.service.ts`; request shapes in `packages/shared`; 28 integration tests
+in `farms-activity.int.test.ts`, 7 more shared unit tests. Everything is quantities and activities: no cost, price or amount
+appears in any response (the test walks them).
+
+**Treatments** (`/crop-cycles/:id/treatments`, `/treatments`)
+- A treatment is **done** (the product leaves the farm's stock as `FARM_USE`, in the same transaction, first-expiry lot unless one
+  is named) or **planned** (nothing moves; a task appears on the calendar). Quantity is **knapsacks times the dose, converted to
+  the product's own unit** (30 ml times 10 knapsacks is 0.3 litres of a product kept in litres), or typed when there is no dose.
+- `POST .../treatments/check` shows the quantity and warnings without saving anything. The warnings are the Advisory rules, reused:
+  waiting period against the cycle's expected harvest, the most applications in a season, rotation of the way the product
+  works, products that must not be mixed on the same day, restricted product, near expiry, out of stock. Each warning that needs
+  a tick has to be ticked or the record is refused; the ticks are stored with who and when.
+- **A restricted product can be planned by a farm manager but only an Admin records it as done** (decisions log D24).
+- Done: a plan is completed (what was really used replaces the plan; the task finishes), cancelled with a reason (nothing to put
+  back), and a treatment done in error is **voided by the Admin or Operations Manager** with a reason: its stock comes back by a
+  reversing movement and it stops counting toward the season.
+- Closed or abandoned cycles take no treatments; a farm manager can only reach their own farm's cycles (other farms are "not found").
+
+**Advice from a crop cycle**: `POST /crop-cycles/:id/advice` starts a farm-mode consultation prefilled from the cycle (crop,
+variety, the plot's area, expected harvest) and the advisor carries on in Advisory. A consultation that names a crop cycle must be
+at that farm and for that crop. For a farm consultation the rotation and maximum-applications rules now read **the treatments done
+on the cycle** (`PriorUseService.forCycle`); a plan has used nothing, and a voided treatment does not count.
+
+**Equipment** (`/equipment`, `/equipment/:id/logs`): register at a farm, list, edit; logs for cleaning, service, breakdown, repair.
+A service sets the last service day (never moves it back); a breakdown puts it under repair, a repair puts it back to work;
+retired equipment takes no logs. **Next service due is worked out** from the last service and the interval. A repair's cost is an
+expense report (slice 4), so the log has no amount and refuses one.
+
+**Tasks and the calendar** (`/farm-tasks`, `/farm-calendar`): tasks with an assignee who works at the farm (or a typed name), and
+repeating tasks (every N days until a last day): marking one done makes the next. A task that comes from a planned treatment is
+finished or cancelled through the treatment. The calendar lists, for up to about three months, tasks, planned and done
+treatments, nursery batches waiting to be transplanted, expected harvests of cycles still going and equipment service due, oldest
+first, with late ones marked; a plan appears once.
+
+**Morning digest** (job `farms-task-digest`, 07:00, runnable from the Jobs screen; template `task.farm_digest`): the farm's
+manager (or every farm manager at its store when none is named) gets the tasks due today or late and the equipment due for
+service, once per person per farm per day. The email follows each person's notification choices.
+
+**Decisions beyond the spec** (GDAS to review)
+- Waiting period and the most applications come from the **active protocols for that product on that crop**; with several the
+  most careful figure is used. A product with no protocol has no such check.
+- A restricted product is recorded as done only by an Admin (not the Operations Manager), as for prescriptions.
+- A treatment's time is its day (business date); a treatment can be planned for today or later, and done on any day up to today.
+- A farm manager can register equipment and tasks at their own farm, and plan, record, complete and cancel treatments; voiding a
+  done treatment is for the Admin and Operations Manager.
+- A task cannot be dated in the past.
+
+Next: slice 4, expense reports (submitted without an amount, then confirmed, queried or approved), harvests and their allocations
+(including the store transfer at production cost), and farm sale pricing.
+
+### 2026-11-23 — Phase 5, slice 2: farms, plots, crop cycles, soil, the nursery and transplanting
+
+Servers were not started. `apps/api/src/farms/` (`farms.service.ts`, `cycles.service.ts`, one controller), 19 integration tests, plus the
+cycle lifecycle and the request shapes in `packages/shared` (2 more unit tests).
+
+**Who**: the Admin and Operations Manager see and run both farms; **a farm manager sees only the farm whose store they are assigned
+to** (another farm is "not found", not "forbidden"); store and supply staff are refused. Setting up a farm and its plots is for the
+Admin and Operations Manager (the service enforces this, since a farm manager may reach the routes). Nothing a farm manager can get
+carries money: the test walks the whole response of a cycle and a soil record looking for any cost, price, amount, profit, margin,
+revenue, income or fee, and finds none.
+
+**What it does** (`/api/v1`)
+- **Farms and plots**: list, get, edit a farm (size, water source, manager); add and edit plots (codes are upper-cased and unique on the
+  farm; area above zero; a plot with a crop growing cannot be retired). New import template **`plots`** (Admin and Operations Manager;
+  a farm is named by unit code, store code or name; re-running changes nothing).
+- **Crop cycles** (`/crop-cycles`): start (numbered `CC-YYYY-NNNNNN`) on a plot, **one crop at a time on a plot unless the plot is set up
+  for more** (the plot row is locked so two people cannot both start one), edit against a version, and move along
+  planned, nursery, growing, harvesting, closed; abandoning needs a reason; a finished cycle is frozen. The detail shows what has been
+  recorded on it and its yield so far (marketable, waste, per hectare, waste %), in quantities only.
+- **Soil records**: an observation with the fertilizer or amendment put on; each application leaves the farm's stock (`FARM_USE`) in the
+  same transaction, so a record can never exist without the stock having left and a short stock refuses the whole record.
+- **Nursery**: a sowing takes its seed (a product in the Seeds category, a named lot or first expiry first) out of the farm's stock and
+  starts a planned cycle's nursery stage; germination is recorded as a count and the **percentage is worked out, never typed**.
+- **Transplanting**: plants in all are beds times plants per bed; the first one starts the cycle growing.
+- **Seed lots**: `GET /seed-lots` lists the seed on hand where the person works, with purity, germination rate, test date, source and the
+  rest; `PATCH /batches/:id/seed-attributes` records them (only a lot of seed; a farm manager only a lot held at their own farm).
+- Every create and change is audited.
+
+**Decisions beyond the spec** (GDAS to review)
+- A farm manager may start crop cycles and record soil, nursery and transplanting at their farm; they do not set up plots.
+- Creating a nursery batch for a planned cycle moves the cycle to nursery; the first transplanting moves a planned or nursery cycle to
+  growing. Moving by hand is also allowed (growing is reachable from planned).
+- A cycle's yield uses the area of its one plot (a cycle belongs to one plot).
+- A nursery batch is not edited once sown except to record germination, its cycle, the transplant date and notes.
+
+Next: slice 3, treatments (planned and done, with the Advisory warnings), equipment and logs, tasks and the calendar.
+
+### 2026-11-23 — Phase 5, slice 1: farm, expense and supply tables, the seed, and the calculations
+
+Phase 5 started at the owner's request, as Phases 2 to 4 were, before any of Phases 1 to 4 has been accepted by GDAS. Servers were not
+started.
+
+**Tables** (migration `20261204000000_phase5_farms_supply`, applied to the development database): `farms`, `plots`, `crop_cycles`,
+`soil_records`, `soil_applications`, `nursery_batches`, `transplanting`, `treatments`, `equipment`, `equipment_logs`, `harvests`,
+`harvest_allocations`, `farm_sales`, `farm_tasks`; `expense_categories`, `expenses`; `supply_sources`, `supply_orders`,
+`supply_order_lines`, `supply_sourcings`, `delivery_trips`, `trip_orders`, `supply_waste`, `delivery_acceptances`, `source_payments`,
+`source_payment_allocations`. Where the database can hold a rule, it does (18 integration tests prove each by name): a plot has an area,
+a cycle cannot end before it starts and a finished one says when it closed, germination cannot exceed what was sown, the total
+planted is beds times plants per bed, a planned treatment has a date and a done one used something, a store allocation names the store,
+a farm sale has a buyer and the manager's record carries no price while a priced one carries who set it, **an expense reported by a
+manager has no amount, and a confirmed or approved one has an amount and says who**, an order to an outside buyer names the buyer
+and may be invoiced while one to our own store names the store and can have no invoice, accepted kilograms are delivered less
+rejected, pickup waste is part of what was collected, and no quantity or payment is negative or zero where that makes no sense.
+
+**Seed** (production-safe, idempotent): the two farms with their stores, each also a supply source of type OWN_FARM, and the 21
+expense categories with the kinds of unit they apply to (`TODO(GDAS)`: confirm which categories each kind of unit should be offered).
+
+**Calculations** (`packages/shared/src/calc/farms.ts` and `supply.ts`, 19 unit tests written first from the worked examples):
+- **S1** reproduced exactly: total cost ₦39,250, revenue ₦57,000, profit ₦17,750, cost per kg accepted ₦413.16 (stock would arrive at
+  ₦413.1579), waste 9.52%, with the trip's ₦6,000 shared 100/150 as ₦4,000.
+- Trip cost shared by weight, equally or by hand; the shares always add up to the cost to the kobo (the last takes the remainder);
+  by hand they must add up or it is refused.
+- An order to our own store has no revenue or profit; a buyer who rejects everything leaves a loss and no cost per kilogram.
+- Yield per hectare and waste %, germination % (stored to four decimals, never typed), total plants, kilograms of product a treatment uses,
+  the production cost per kg of §16 (cost to date over everything harvested to date; nothing spent yet is zero and flagged "cost
+  pending"), what an allocation is worth, whether a harvest is over-allocated, cycle profit and per hectare, equipment service due,
+  and the next date of a repeating task.
+
+**Decisions beyond the spec** (GDAS to review)
+- Delivery cost is shared by the kilograms each order carried on the trip, stored on the trip's link to the order (`TripOrder.dispatchedKg`,
+  a column the data model did not list).
+- Waste is pickup, transit, holding and what the buyer rejected, as a percentage of what was collected (S1 gives 9.52%).
+- One active cycle per plot (unless the plot allows more) will be enforced in the service, because it depends on the plot's setting.
+- Attendance for weekly-paid farm workers needs employees, which arrive with payroll in Phase 6, so it is not in the Phase 5 slices.
+
+Next: slice 2, the farm structure API.
+
+### 2026-11-23 — Phase 4, slice 7: the screens, and the acceptance run
+
+Servers were not started and nothing was run in a browser. The screens are tested with the real components against a faked API
+(31 tests), and against the real API with a contract test that checks every field they read (5 tests, including that a farm manager
+is sent no selling prices and a prescription carries none).
+
+**Where things are** (`apps/web/src/features/advisory/`, route `/advisory`, a tab strip per role)
+- **Overview**: follow-ups due, the review queue count for editors, your open consultations, a New consultation button.
+- **Consultation stepper** (`/advisory/consultations/:id`, five steps): details (crop and farm size or animals; customer; planned harvest) →
+  symptoms (search, tick, free text, severity, spread) → problem (ranked suggestions with a percentage, or search for any problem for the
+  crop; "these are suggestions, you decide") → options (ranked cards: dose in words, stock here and elsewhere, substitutes, price of
+  the treatment, warnings; tick the ones to prescribe, change applications, packs and wording) → prescription (every WARNING has a
+  tick before it can be saved; a restricted product says it goes to the Admin). The dose is never worked out on the screen: the
+  server does it, and changes are sent to the server. Close without a prescription, or cancel, ask for a reason. A repeat-problem note
+  shows when the customer was treated for the same problem lately.
+- **Prescriptions**: the list, and the page for one: dose in words, bought against prescribed per line, issue, confirm (Admin),
+  print or download the PDF, email, add to cart (goes to the till), cancel.
+- **Follow-ups**: late, due today, due this week, done, skipped; ring the customer, record the outcome or skip with a reason.
+- **Knowledge base**: protocols (list with overdue and restricted marks; the editor with an example calculation that updates as figures are
+  typed, using the server's calculations; earlier versions; outcomes; mark reviewed; "something looks wrong"), problems (hosts, symptoms
+  with strengths 1 to 5), symptoms, crops and stages, animals and classes, ingredients with their group, and pairs never to mix.
+  Advisors read all of it; only the Admin and Operations Manager change it. Demonstration rows are marked "DEMO: not for use" everywhere.
+- **Review queue** (editors): protocols past their review date and flags waiting, to mark reviewed or answer. **Import** (editors,
+  Operations Manager too): the eight knowledge base templates, using the same upload, preview and commit screen as Settings.
+- **Reports** need no new screen: the advisory reports appear in the Reports page for the roles that may run them. **Dashboard**: the
+  advisory card and attention items.
+
+**Not done**
+- **Farm mode screens.** The API supports a consultation at a farm (no customer, stock read at the farm) and the stepper opens one, but
+  the "Get advice" button on a crop cycle and recording the result as a treatment belong to the Farms phase (Phase 5), as planned.
+- **A Playwright end-to-end spec** for the advisory journey was not written, because it needs the servers running. Do it with the first
+  browser run.
+- **Nothing here has been seen in a browser** at phone or tablet width. The layout follows the other screens' patterns.
+
+**Phase 4 acceptance** (`docs/09`), each line against the tests that prove it. GDAS still has to run its own acceptance on real content.
+
+| Acceptance item | Proved by |
+|---|---|
+| Knowledge base import validates and commits; protocol edit creates revision | `kb-imports.int.test.ts` (7), `knowledge-base.int.test.ts` (revisions) |
+| Symptom match per M1; manual problem pick available | `advisory-acceptance.int.test.ts` (M1 = 80%), `consultations.int.test.ts` (manual confirm), stepper tests |
+| Options ranked per §11.4; out-of-stock option shows other store stock and in-stock substitutes | `options.test.ts`, `consultations.int.test.ts`, stepper test |
+| Dose results per D-C1, D-C2, D-A1 | `advisory-acceptance.int.test.ts` (all three through the API), shared calculation tests |
+| Warnings (pre-harvest, rotation, maximum applications, do-not-mix) appear and require acknowledgement | `prescriptions.int.test.ts`, stepper test (cannot save until ticked) |
+| Restricted product needs the Admin before issue and before the sale completes | `prescriptions.int.test.ts` (held, confirm, refuse, sale blocked), stepper and prescription page tests |
+| Prescription PDF, email, add to cart; linked to the sale; follow-up created and recorded | `prescriptions.int.test.ts`, `follow-ups.int.test.ts`, prescription and follow-up page tests |
+| Production seed contains zero demo rows; demo rows labelled in the UI | `knowledge-base.int.test.ts` (base seed is empty of advisory content), "DEMO: not for use" badges (tests) |
+
+Next: GDAS enters or imports its real knowledge base and tries Phase 4 with the demo logins (the demo content loads with
+`pnpm --filter @gdas/api db:seed:demo:advisory`); the first browser run, including the Playwright spec; then Phase 5.
+
+### 2026-11-23 — Phase 4, slice 6: follow-ups, outcomes, the repeat-problem hint and the advisory reports
+
+Servers were not started. Migration `20261203000000_phase4_follow_ups` (applied to the development database) adds `follow_ups`, one per
+issued prescription (existing issued prescriptions get theirs), with the rule in the database: a follow-up still due has no outcome and
+nobody recorded it, a finished one says what happened, who recorded it and when, and a skipped one says why.
+
+**Follow-ups** (`follow-ups.service.ts`, `/api/v1/advisory/follow-ups`)
+- Issuing a prescription creates its follow-up, due on the date asked for. `GET ?due=today|week|overdue` lists those still due (today means
+  due today or late, week due within seven days or late, overdue late); `?status=` and `?customerId=` filter, so the till can show a returning
+  customer's open ones first. Advisors see those at their own places; Admin and Operations Manager see all; farm managers can read theirs.
+- `POST :id/record {outcome, notes?}` (resolved, improved, no change, worse) records once, with who and when; `POST :id/skip {reason}` closes
+  one that cannot be done. Cancelling a prescription skips its follow-up. Both are audited.
+- **Daily reminder**: the new job `advisory-follow-up-scan` (06:30, also "Run now") puts one bell message per advisor per store per day: how
+  many are due and how many late. A second run, or a second worker, tells nobody twice.
+
+**Outcomes per protocol**: the protocol view (`GET advisory/protocols/:id`) now carries `outcomes`: prescribed, resolved, improved, no change,
+worse, skipped, outcomes recorded, and the percentages (the rule is `outcomeRates` in the shared calculations, with unit tests). Percentages
+are of outcomes recorded; nothing recorded shows no percentage, not 0%. An outcome belongs to the whole prescription, so every product on it
+shares it.
+
+**Repeat problem**: a consultation carries `repeatProblem` once its problem is confirmed (on the `get` and on the confirm response):
+"Same problem treated on 12 Nov 2026 with Spray A." when the same customer was prescribed something for the same problem within
+`advisory.repeatProblemWindowDays` (30). A hint, never a block.
+
+**Reports** (under `/api/v1/reports`, with Excel export like the others): `advisory.problems` (most common first, with last seven days against
+the average of the four weeks before, for stocking), `advisory.products` (prescribed and how much was bought afterwards),
+`advisory.conversion` (by place: consultations, prescriptions, how many led to a completed sale, the sales at selling prices),
+`advisory.outcomes` and `advisory.review` (protocols overdue and open flags; managers only). Attendants run the first three for their own
+store only; farm managers none.
+
+**Dashboards**: Admin and Operations Manager get an advisory card (consultations, conversion, top problems with trend, follow-ups due and
+late, protocols overdue for review, open flags) and attention items for late follow-ups, overdue reviews and open flags. An advisor at a
+store gets their store's follow-ups due this week and late, and their five latest prescriptions.
+
+**Decisions beyond the spec** (GDAS to review)
+- A follow-up is recorded once and not before it can be done; there is no way to change a recorded outcome (a wrong one would need a note
+  to the Admin). Say if you want corrections.
+- The trend compares the last seven days with a weekly average of the 28 days before them; "Up" means strictly more.
+- A consultation counts in the reports on the day it was started and a prescription on the day it was issued (Lagos time); cancelled
+  consultations do not count.
+- "Led to a sale" means at least one completed sale is linked to the prescription (a return does not undo it).
+
+Next: slice 7, all the Phase 4 screens (knowledge base, imports, consultation stepper, prescription, follow-ups, reports, farm mode hooks) and
+the Phase 4 acceptance run.
+
+### 2026-11-23 — Phase 4, slice 5: prescriptions
+
+Servers were not started. Migration `20261202000000_phase4_prescriptions` (applied to the development database) adds `prescriptions`
+and `prescription_lines` and gives `sales.prescriptionId` and `sale_lines.prescriptionLineId` (plain text until now) real foreign keys.
+The database holds the rules: only an issued prescription has a number, issue date and issuer; one that needs an Admin cannot be issued
+unconfirmed; a cancelled one says who, when and why; lines have rounds, packs and quantities above zero; and **once issued, its lines
+and its number, date, issuer and safety wording cannot be changed or removed (triggers)**.
+
+**The flow, under `/api/v1/advisory`** (`prescriptions.service.ts`)
+- `POST consultations/:id/prescription-preview` and `POST consultations/:id/prescription`: the advisor sends only which protocols,
+  optionally the pack, rounds, packs to buy and wording. **The server works every dose out again** from the knowledge base and the stock
+  now. The preview lists each warning and which need a tick; saving without a tick for every WARNING is refused with the list of what is
+  missing. A do-not-mix pair across two lines adds a warning to both. Writing again replaces the draft.
+- **Restricted products** (CRITICAL): the prescription becomes `AWAITING_CONFIRMATION` and an Admin gets a `RESTRICTED_PRODUCT` approval
+  (in the approvals inbox, or `POST prescriptions/:id/confirm-restricted`). It cannot be issued or put in a cart until confirmed. Refused:
+  it is cancelled with the Admin's reason and the consultation stays open for a new one. An Admin who writes one confirms it in the
+  same step. A sale linked to a prescription that is waiting, or cancelled, cannot be completed (the sale's own restricted-product
+  approval is unchanged and still applies).
+- `POST prescriptions/:id/issue`: numbers it `RX-YYYY-NNNNNN`, closes the consultation as prescribed, copies the safety wording, and keeps a
+  snapshot of each protocol (all dose and safety fields, version, the dose worked out). Editing the protocol later does not change it.
+  Follow-up date: the advisor's, else the shortest protocol interval, else `advisory.defaultFollowUpDays`; never in the past.
+- `GET prescriptions/:id/pdf` (asks the worker; poll `/documents/:id`), `POST prescriptions/:id/email` (a person's decision; template
+  `prescription.send`; records when), `POST prescriptions/:id/cancel` (not once something has been sold), `GET prescriptions` and `:id`.
+  The PDF carries the problem, the crop or animal details, each product's dose in plain words, instructions, cautions, follow-up date and
+  the safety statements, and **no prices**. Development demo content prints a "DEMO – NOT FOR USE" banner.
+- `POST prescriptions/:id/to-cart`: a held cart at this store for the prescription's customer, with each line at its default pack and
+  linked back to the prescription line. Calling it again returns the open cart (another cashier's open cart is refused), after a partial
+  purchase it holds only what is left, and when everything is bought it says so. The till can rebuild the cart without losing the link
+  (lines are re-linked by product).
+- **Purchased against prescribed** is read from completed sales that point at each line: packs purchased and packs remaining per line,
+  and NONE, PARTIAL or ALL for the prescription.
+- Every draft, redraft, confirmation, refusal, issue, cancel, email and cart is audited.
+
+**Also done here**: `PriorUseService` now reads the customer's issued prescriptions for the same crop or species, so `ROTATION_SAME_MOA`
+(same scheme and group as anything prescribed within `advisory.rotationWindowDays`) and `MAX_APPLICATIONS` (rounds added up within
+`advisory.applicationsWindowDays`) fire through the API, tested end to end. A farm consultation has no prescription (it is recorded as
+a treatment in the Farms phase), so farm history is still to come.
+
+**Decisions beyond the spec** (GDAS to review the first two)
+- New setting `advisory.applicationsWindowDays` = 120: how far back earlier prescriptions count towards the maximum applications per
+  season (the spec says "season" without a length). `TODO(GDAS)`.
+- The safety statements are settings (`advisory.safetyStatement`, `advisory.animalSafetyStatement`) with the wording in `advisory.md` §8,
+  copied onto each prescription when issued. They are editable by the Admin like any setting. `TODO(GDAS)`: confirm the wording.
+- A prescription of a refused restricted product is cancelled, and the same record is reused if the advisor writes another for that consultation.
+- Maximum applications are counted per product (the spec also says "or same AI"; counting by active ingredient can be added if wanted).
+- The advisor may buy fewer or more packs than the dose needs; the dose result is kept beside what was chosen.
+- No prices are printed on a prescription.
+- Follow-up rows, outcomes and the repeat-problem flag are slice 6; the prescription already carries the follow-up date they will use.
+
+Next: slice 6, follow-ups, outcomes, outcome statistics per protocol and the advisory reports.
+
+### 2026-11-23 — Phase 4, slice 4: the consultation API
+
+Servers were not started. Migration `20261201000000_phase4_consultations` (applied to the development database) adds the
+`consultations` table with its rules in the database: a crop consultation has a crop and no animal details and an animal one the
+reverse, a farm size has its unit and a plot its size, sizes and counts above zero, spread 0 to 100, and a consultation closed or
+cancelled says why. Numbers `CON-YYYY-NNNNNN` come from the existing `consultation` sequence.
+
+**The flow, under `/api/v1/advisory/consultations`** (`consultations.service.ts`): start (`POST`), edit (`PATCH`, against a version),
+list and get, `match-problems`, `confirm-problem`, `options`, `close` (with a reason), `cancel`. Also `POST /advisory/calc/dose`, the
+stateless calculator named in `docs/06` (the same as the protocol editor's preview).
+- **Who.** Advisors (and Admin and Operations Manager) may use it. A store attendant or farm manager works only at their own places:
+  starting one elsewhere is refused, and one at another place is reported as not found. A non-advisor and the supply officer are refused.
+- **Matching** (docs/05 §11.1) sits behind a `ProblemMatcher` interface with the rule-based implementation, so an AI matcher can be
+  added later and still only suggest. It offers only active problems that list this crop or species; the symptoms ticked and what was
+  suggested are saved on the consultation. The advisor may confirm any active problem for the host, suggested or not. Production never
+  offers `isDemo` problems or protocols.
+- **Options** (§11.2 to §11.5, built by pure, unit-tested functions in `options.ts`): every active protocol for the confirmed problem and
+  host whose stage (or animal class) fits and whose product is active, each with the dose for this farm or group (D-C1 and D-A1 pass
+  through the API), the stock at this place and at other places, substitutes (other active inputs with exactly the same ingredients,
+  in stock here, that are not already options), the pack and treatment price at selling price, and the warnings. Ranked by the exact
+  §11.4 tuple. A protocol whose dose cannot be worked out (for example a dose per kilogram with no weight entered) is listed under
+  `skipped` with the reason, and the others are still returned.
+- **Farm mode.** A consultation at a farm location has no customer and reads stock at the farm. Farm managers do not see
+  `packPrice` or `treatmentPrice` (route-level selling-price class, D12); store roles do.
+- Every start, edit, match, confirmation, close and cancel is audited.
+
+**Not yet possible, by design (slice 5 fills it)**: the rotation warning (`ROTATION_SAME_MOA`) and the maximum-applications warning
+(`MAX_APPLICATIONS`) look at what the customer has already been prescribed, and no prescription exists until slice 5.
+`PriorUseService` returns no history for now (marked `TODO(slice 5)`), so neither warning can fire through the API yet; the rules
+themselves are tested in `options.test.ts` with history supplied. The same applies to the "same problem treated on {date}" flag on a
+repeat visit (slice 6), and to rotation and maximum applications from farm treatment history (Farms phase). `farmId` and
+`cropCycleId` are stored as plain text until the Farms tables exist.
+
+**Decisions beyond the spec** (GDAS to review)
+- Choosing no stage (or class) rules nothing out: protocols for named stages are still offered, marked as not stage-specific.
+- A withdrawal period not on the protocol falls back to the product's own (docs/05 §11.3). The earliest sale date warned about is the
+  latest of meat, milk and eggs.
+- Matching or confirming a problem increases the consultation's version, so an advisor who edits details in another window is told
+  to reload rather than overwrite.
+- Substitutes leave out products that are already shown as options, to avoid listing a product twice.
+- The consultation's place must be a store or a farm.
+
+Next: slice 5, prescriptions (acknowledgements, Admin confirmation for restricted products, PDF and email, add to cart, purchased
+versus prescribed), which also supplies the history for the two warnings above.
+
+### 2026-11-23 — Phase 4, slice 3: knowledge base imports and development-only demo content
+
+Servers were not started. Tested on its own database (7 integration tests; the existing imports tests still pass).
+
+**Imports** (`apps/api/src/imports/kb-imports.ts`, registered with the others; Admin and Operations Manager only): the eight
+templates from `docs/08`: `kb-crops`, `kb-species`, `kb-active-ingredients`, `kb-product-ingredients`, `kb-problems`,
+`kb-symptoms`, `kb-protocols`, `kb-do-not-mix`. Each has a downloadable template, a preview with row-level errors, an
+all-or-nothing commit, and is idempotent (a second run of the same file skips every row).
+- Imports **add and update; they never remove** (a stage, class, host or symptom link is removed on its own page, where the protocols
+  that depend on it are visible). Imported rows are real content, so `isDemo` is never set by an import.
+- `kb-protocols` applies the same rules as the API: the shared field rules, the problem lists that host, stages and classes
+  belong to it, the product is an active farm input, every dose unit converts to the product's unit, a source reference and a
+  review date (not in the future) are required. The review date sets the next review (`advisory.protocolReviewMonths`).
+  Re-importing a changed row is a new version with a revision ("Changed by an import"); a row identical but for a newer review
+  date moves the review only; an identical row is skipped.
+- A fix to the shared template builder: Excel sheet names are limited to 31 characters and cannot contain `: \ / ? * [ ]`, so the
+  sheet takes a tidied form of the import's label.
+
+**Demo content** (`apps/api/prisma/seed/demo-advisory.ts`, development only, refuses to run in production, safe to run twice): two
+crops with stages, two species with classes, five ingredients (two share a group, one do-not-mix pair), five products dosed in ml or
+g with stock at the Cathedral store (one restricted, one with no stock), four problems, seven symptoms with weights, six
+protocols. Everything is named "DEMO", the figures are round placeholders, every source says "DEMO DATA: made-up figures, not a real
+recommendation", and every row is flagged `isDemo`. It goes through the same services as the API, so versions, review dates and
+audit rows are real. It runs at the end of `pnpm db:seed:demo`, and alone on a database that already has the demo data. It has been
+loaded into this machine's development database. The integration test proves the production (base) seed leaves the knowledge base empty.
+
+**Finding for GDAS (added under "Needs GDAS input")**: a dose is worked out in the product's *base unit*, so a product that is dosed
+must have a measurable base unit (ml or g, with a pack of, say, 250 ml). The existing demo products sold "per bottle" have a base unit
+of BOTTLE and cannot be dosed (a protocol in ml for them is refused with a clear message). Real products need their base unit set this way.
+
+### 2026-11-23 — Phase 4, slice 2: the knowledge base API
+
+Everything an editor needs to build the knowledge base through the API, under `/api/v1/advisory/...` (module `apps/api/src/advisory/`,
+request shapes in `packages/shared/src/advisory-schemas.ts`). Servers were not started; tested on its own database (20 integration
+tests, plus 9 unit tests for the shared field rules).
+
+**What it does**
+- Crops and their stages, animal species and their classes, symptoms, active ingredients (with mechanism-of-action scheme and
+  group), do-not-mix pairs (stored once whichever way round they are entered), problems (with hosts, photos, and symptom weights
+  1 to 5 that replace the whole list), protocols, flags, and a review queue.
+- **Protocols.** One function (`protocolProblems`, shared) holds the field rules, used by the request check and again after an
+  edit is merged: one host, a dose of the right kind with its unit, nothing belonging to the other kind. The service adds what needs
+  the database: the problem is active, of the right kind and lists that host; stages belong to that crop and classes to that species;
+  the product is an active farm input; every dose unit converts to the product's own unit (a clear 400 otherwise); no second
+  protocol for the same problem, host, product and stages (409 with the existing protocol's id). A source reference is required.
+- **Versions and history.** A new protocol is version 1, reviewed today, next review due in `advisory.protocolReviewMonths` (12).
+  An edit must carry the version it started from; a stale one is refused (409 `VERSION_CONFLICT`). Every edit stores what the
+  protocol was as a revision (append-only in the database), switching one off or on is an edit too, and "Mark reviewed" moves the
+  review date only (no new version).
+- **Dose preview** (`POST /advisory/protocols/dose-preview`): works out knapsacks, quantity and packs for a farm size or a group of
+  animals from a saved protocol or from fields typed but not yet saved, using the slice 1 calculations. D-C1 and D-A1 are tested through
+  the API. It says which defaults it assumed (15 L knapsack, 300 L/ha from settings, one round).
+- **Flags and review queue.** Anyone who can read the knowledge base can raise a flag on a protocol or problem; only editors list
+  and close them (a note is required). The queue lists active protocols past their review date and open flags.
+- **Who.** Admin and Operations Manager create, edit and delete; advisors (a store attendant or farm manager with the advisor tick)
+  gained **read** on the knowledge base so they can see protocols and raise flags (role snapshot updated; this is the only change
+  to `abilities.ts`). Everyone else, and signed-out callers, are refused.
+- Every create, edit, deletion, review, flag and resolution writes an audit row, in the same transaction as the change.
+
+**Decisions beyond the spec** (GDAS to review)
+- An edit to a protocol does **not** reset its review date; reviewing is a separate, deliberate act.
+- A stage or class that a protocol uses cannot be deleted, and a host that a protocol uses cannot be removed from its problem.
+  Crops, species, symptoms and problems are switched off, not deleted.
+- A protocol for an animal problem may only use symptoms and hosts of its own kind; likewise for crops.
+- The existing product-ingredient endpoints (`/products/:id/ingredients`) are unchanged; ingredients are created or renamed here and
+  linked to products there.
+- The dose preview picks the product's default sale pack (otherwise its smallest active pack, otherwise one base unit).
+
+Next: slice 3, the knowledge base imports (eight `kb-*` templates) and the clearly flagged development-only demo content.
+
+### 2026-11-23 — Phase 4, slice 1: the knowledge base tables and the advisory calculations
+
+Started Phase 4 at the owner's request (see "Current phase"). Slice 1 is the foundation: the tables, and the pure rules, with
+the tests written first from the worked examples in `docs/05` §11.
+
+**Calculations** (`packages/shared/src/calc/advisory.ts`, no I/O, 48 unit tests):
+- Symptom matching (§11.1): M1 gives 80%; sorted by score, then symptoms matched, then name; top five; a selection is a set.
+- Crop dose (§11.2): D-C1 gives 10 knapsacks, 300 ml an application, 900 ml, 4 bottles; D-C2 (2 acres, 0.8093712 ha) gives 2
+  packs. Animal dose (§11.3): D-A1 gives 80 ml, 2 bottles, earliest sale 29 Dec. Farm sizes in hectares, acres, square metres
+  and plots; doses in the protocol's unit are converted to the product's own unit (volume and mass only).
+- Option ranking (§11.4) as the exact tuple: stock here, no rotation conflict, first line, efficacy, stage-specific, cost per
+  treatment, name. The warnings (§11.5) as small functions plus `buildWarnings`; only a WARNING needs the advisor's tick,
+  CRITICAL needs an Admin.
+- Dates: review due after N months (31 Jan plus a month is 28 Feb), follow-up date, last dose date.
+
+**Tables** (migration `phase4_knowledge_base`, enums `ProblemKind`, `MoaScheme`, `AdvisorySubject`, `FlagStatus`): crops and
+stages, animal species and classes, problems and their hosts, symptoms and weights, do-not-mix pairs, protocols, protocol
+revisions, protocol flags; `ActiveIngredient` gained its mechanism-of-action fields. Every table carries `isDemo`. **Nothing
+is seeded**: the production knowledge base starts empty. The database holds the rules itself (21 integration tests prove each by
+name): a host is a crop or a species, never both; a crop protocol has a crop and a crop dose, an animal protocol a species and an
+animal dose; a dose always has its unit; doses and sizes above zero; efficacy 1 to 5, weights 1 to 5; ranges in order; a flag
+once closed says who and when; revisions are append-only (a trigger, like the audit log).
+
+Decisions beyond the spec (GDAS to review the first three):
+- **Pack counts are worked out from the exact total**, not the three-decimal figure shown (stock is held to three decimals), so
+  rounding for display can never leave a farmer one pack short.
+- **The rotation warning needs a known group.** An ingredient with no group, or a scheme of OTHER, never triggers it (an unknown
+  is not a conflict). Same scheme and same group within `advisory.rotationWindowDays` is.
+- **A pre-harvest conflict means the last spray would fall after the planned harvest**; ending exactly on the harvest day is allowed.
+- Do-not-mix applies between different lines of a prescription, not between two ingredients inside one product.
+- A treatment with no selling price known ranks after those with one. NEAR_EXPIRY ignores stock that has already expired.
+- Crop stages and animal classes on a protocol are lists of ids without foreign keys (the spec's shape); the API will check them.
+  A crop protocol may not list animal classes and an animal protocol may not list stages (a database rule).
+- The consultation, prescription and follow-up tables come with their own slices (4, 5 and 6).
+
+### 2026-11-23 — Phase 3, slice 7: the screens, demo data, and the servers running
+
+**Screens** (all under Purchasing for Admin and Operations Manager; store and farm staff reach ordering and receiving from
+the Inventory tabs, and see quantities only):
+- **Overview**: tiles for orders waiting for approval, approved but not sent, deliveries on the way, what is owed (and how
+  much of it is late) and invoices that do not match; each opens the right list.
+- **Vendors**: list, new (checked with the same rules as the server before anything is sent), the vendor page with what they
+  sell and their price history, new price, preferred vendor, deactivate; the **statement** with a running balance and credit
+  from returns that can be used on open invoices.
+- **Orders**: list, new, change a draft, **amend after sending** (new revision, reason needed), and the detail page with
+  every action for the status and the role: fill prices, approve (a confirmation says approving does not send), send for
+  approval, confirm, cancel, close short. Above ₦200,000 an Operations Manager is told an Admin must approve and send.
+- **The Send screen**: exactly what the vendor will get (recipients, who is copied, subject, message, text with a character
+  count, the PDF), editable, and a confirmation before anything leaves. Only wording the sender changed is sent as an
+  override. A cancellation notice has its own wording and no PDF.
+- **Reorder list**: suggested packs (editable), tick what to buy, one draft order per vendor and place; an attendant sees no
+  vendor or price, only whether a vendor is set up; items skipped for want of a vendor are explained.
+- **Receiving**: expected deliveries, receive against an order (quantities default to what is still to come, batch and
+  expiry required where tracked, "nothing arrived" needs a condition and a note, photos, more than ordered blocked for
+  storekeepers and needs a reason from a manager), receive without an order (managers: vendor, place, price per pack), the
+  receipt page with **confirm the cost** and a link to return goods.
+- **Returns**, **Invoices** (three-way match explained item by item, optional item lines started from the received items,
+  scan upload), **Payments** (oldest due first, or choose; money left stays on account and can be put on invoices later; an
+  invoice that does not match is paid only after the payer ticks a confirmation), **Who we owe** (aging by vendor).
+- **Settings**: the **message log** (filters, full text, attachments, send again with a reason, the SMS balance) and the
+  **background jobs** page (every job with its schedule in words, last and next run, failures this week, history, Run now).
+
+**Start and stop** (Windows, no Docker): double-click `start-gdas.bat` (starts the supporting services, applies pending database
+changes, starts the API, worker and web app in their own window, waits until they answer, opens the browser; its output goes to
+`.local/app.log`) and `stop-gdas.bat` (add `-All` to stop Postgres, Redis, S3 and Mailpit too). Found while writing them: the
+shared package's watcher emptied its own `dist` just as the API compiled, so the API sometimes failed to compile and then
+waited for ever; the watcher no longer cleans in watch mode.
+
+**Demo data** (`pnpm db:seed:demo`, development only; `pnpm demo:code` prints the two-step codes): six people, one per role
+and store, with one password (`Demo-Pass-2026!`) and PIN `1234` for the attendants; 14 products with packs, barcodes and
+prices; stock in batches (one batch about to expire, one expired, some below their reorder level); four customers with
+credit and six sales including an overdue credit invoice; a transfer waiting for approval; three vendors with price lists;
+seven purchase orders at every stage (a part-received one, an over-limit one that is late, an approved one nobody has
+sent, a split-flagged one, two store drafts, a settled one), invoices (one 6% over the agreed price), payments, a return
+and its credit note, and the alerts all of this raises. It goes through the real services, so stock is in the ledger and the
+audit log is real. It refuses to run in production and refuses to run twice. The seed is compiled with `tsc` (like the API)
+and run with Node, because `tsx` cannot give Nest the decorator metadata it needs.
+
+**Bugs the new tests and the seed found, now fixed:**
+- A draft **vendor return** and a draft **goods received note** have no number until they are sent for approval or posted.
+  The screens assumed a number and would have shown a blank heading. They now say "Draft return" and "Draft receipt".
+- The money filter removes any field called `total` for staff who may not see prices, and that also removed the **count of
+  a page of orders** (`{ items, total }`) for an attendant. A page's own count (a plain number next to a list) now survives.
+  Found by signing in as the demo attendant; pinned by a unit test and the contract test.
+
+**Acceptance (docs/09 Phase 3), each with an automated test:** reorder suggestion R1 and one draft per preferred vendor;
+attendant drafts without prices in the response (contract test); ₦150,000 approved and sent by Ops, ₦250,000 refused with
+`THRESHOLD_EXCEEDED`; split flag and Admin alert; approve never sends, the Send preview matches what is queued, the email has
+the PDF, the message log is updated; amend makes revision R1 and needs sending again; receipt cost W1 and W4 and partial
+receipt; three-way match flags more than 2%; low-stock fires once and resolves, expiry at 90 and 30 days; a failed SMS
+retries five times then fails and alerts Admin. **GDAS still has to try it** before the phase is accepted.
+
+**Tests added:** web 81 (orders, Send, reorder, receiving, vendors, returns, payables, payments, statement, message log, jobs,
+overview); 2 Playwright journeys (attendant drafts from the reorder list and sees no price; Operations Manager approves and
+then sends as a separate step, checked at desktop and phone width); API contract test (9) replaying the purchasing flow as
+the people who do it and checking every field the screens read, including that store staff never get a price; 1 unit test
+for the page-count fix.
+
+**Full regression, end of Phase 3:** typecheck, ESLint (zero warnings) and Prettier clean on the whole repo; shared unit 195 of
+195; API unit 196 of 196; web 168 of 168; Playwright 29 passed and 1 skipped by design; API integration 659 of 659 (37 files; run with the dev servers stopped, because the suite runs out of memory on this machine when they are up).
+The real-S3 file test needs `TEST_S3_ENDPOINT=http://localhost:9000` on this machine (without it the test tries to start a
+container and fails).
+
+Decisions beyond the spec (GDAS to review):
+- **Store staff reach ordering and receiving from the Inventory tabs**, not from a Purchasing link, because the Purchasing
+  link is for Admin and Operations Manager.
+- **No separate list of open alerts**: the bell and email carry them, and each links to the right screen. The alert's
+  "Create draft PO" and "Write off" shortcuts (docs/modules/inventory §11) are not built.
+- The purchasing reports of `docs/modules/purchasing.md` §6 (spend by vendor, vendor performance, price changes) belong to
+  the reports phase and are not built; the vendor statement and the aging are.
+- **A vendor statement PDF** is not built.
+
+Not verified, still waiting on GDAS: SES and Termii against the real services, the SES notification subscription, and
+Termii's delivery-report field names (`TODO(GDAS)` in `webhooks.service.ts`).
+
+### 2026-11-23 — Phase 3, slice 6: alerts, message log, webhooks, jobs (backend)
+
+Done, API only (screens are slice 7). New migration `phase3_alerts_jobs`: `alert_states.notifiedAt`, `alert_dispatches`
+(one row per alert already sent for a reason and a day), `job_runs` (history of every scheduled run), an index to find a
+message by the provider's id, and checks (a failed run always has an error; a run never finishes before it starts).
+
+- **Low stock** fires when a stock write crosses the minimum. The ledger (`InventoryService.post`) updates the alert row in
+  the same transaction, so a rolled-back sale leaves nothing behind; the existing unique index (one open alert per product,
+  place and batch, from the first migrations) makes two sales at once fire one alert. It resolves when stock rises above the
+  minimum. Nothing is sent from inside the stock write: a separate dispatcher (every minute, and at the end of each scan)
+  claims each alert before announcing it, so two workers never announce one twice, and a failed send releases the claim.
+  The 06:00 scan raises alerts that were missed (a level set while stock was already low, a product with no stock row) and
+  closes ones that no longer hold (level lowered or removed, product switched off).
+- **Who is told**: Admin and Operations Manager everywhere, and attendants and farm managers at their own place only; in the
+  bell and by email, honouring each person's preferences. The text carries quantities only, never a cost.
+- **Expiry** (06:05): one alert per threshold, batch and place. A batch gets the most urgent threshold that applies, so a lot
+  that arrives with three weeks left raises the 30-day alert only; when it later expires the warnings close and an EXPIRED
+  alert (critical) opens; alerts close when the batch is used up. Announced as one message per kind and place listing the
+  batches (at most 25 lines).
+- **Orders** (06:15): late orders (sent, confirmed or part delivered, promised date, else expected date, before today) are
+  flagged once a day to Admin and Ops; approved orders nobody has sent for 24 hours (`purchasing.unsentReminderHours`) go to
+  the people who may send them: Admin always, Ops only within the ₦200,000 limit. **Vendor payments** (06:20): marks invoices
+  overdue, then one message per person lists invoices due within 3 days (`purchasing.vendorDueWarnDays`, new setting),
+  due today and overdue, with what is still owed. Every one is once per reason and day, enforced by a unique key, and a failed
+  send releases the key.
+- **SMS balance** (08:00): below `notifications.smsLowBalance` every Admin is told once a day by bell and email. If Termii
+  cannot be reached the job fails, so the Jobs screen shows it.
+- **Message log** (Admin only): list with filters (channel, status, template, vendor, customer, what it was about, text
+  search, business-day range), one message with its full text and attachments, and **resend**, which makes a new message with
+  the same wording, recipients and attachments (reason required, audited, shown on the original). A message still waiting, and
+  payslips, cannot be resent from here. The revised-order SMS now has its own wording (`po.revised_notice`).
+- **Webhooks**: `POST /webhooks/ses` takes the events Amazon SNS posts, after checking the SNS signature (certificate only
+  from an Amazon address, topic must match `SES_WEBHOOK_TOPIC_ARN`) and confirming the subscription; delivered, bounced
+  (permanent only) and complaints update the message and tell Admin once, however often Amazon repeats. `POST /webhooks/sms`
+  takes the gateway's delivery reports, proved by a shared secret (`SMS_WEBHOOK_SECRET`, header or `?token=`). Both are
+  switched off (404) until configured and are rate limited.
+- **Jobs**: every job is defined in one file (`job-definitions.ts`) that drives both the schedules and the screen. `GET /jobs`
+  lists each with its schedule in words, last run, next run and failures in the last 7 days; `GET /jobs/:name/runs` is the
+  history; `POST /jobs/:name/run` queues a run now for any job that can safely run twice (not the two per-minute ones; not while
+  one is queued or running; audited). The processor records every run (queued, running, succeeded or failed with the reason);
+  the per-minute jobs record only failures. A schedule that is no longer defined is removed when a worker starts.
+
+Tests added: 13 API unit (SNS signature, certificate and event reading) and 108 integration: `stock-alerts` (25),
+`purchasing-alerts` (25), `messages-log` (17), `webhooks` (26), `jobs` (15). They cover firing once, resolving, concurrency
+and rollback, role-safe text, claim and release on failure, once-a-day dedupe, the threshold rule for who may send, forged
+and mis-signed webhooks changing nothing, repeated events, and Run now going through a real worker.
+
+Decisions beyond the spec (GDAS to review the first three):
+- **Vendor payments due are one message per person per scan**, listing the invoices new that day, not one message per
+  invoice; and the window is a setting (`purchasing.vendorDueWarnDays`, default 3, the spec's "due in 3 days").
+- **A permanent bounce marks the message BOUNCED; a spam complaint only records and alerts**: no address is blocked from
+  future mail yet.
+- **Admin can press Run now on every job except the two per-minute ones**, not only report jobs (there are none yet); they
+  are all safe to repeat.
+- Job names are dash-case (`alerts-low-stock-scan`), not the dotted names in `notifications-jobs.md`; the times are as
+  specified. The Jobs run history and `alert_dispatches` are not pruned yet (a weekly cleanup job is Phase 7).
+- The stock check stays at 02:00 (the spec says 03:00).
+
+Needs GDAS input / not verified: the SES notification topic must be created and subscribed to the webhook address; the
+Termii delivery-report field names are from its public description and unconfirmed (marked `TODO(GDAS)`), and Termii must be
+able to send our secret; the SMS balance check has only run against a fake provider.
+
+### 2026-11-23 — Phase 3, slice 5: vendor invoices, payments, payables (backend)
+
+Done, API only (screens are slice 7). New migrations: `phase3_payables` (vendor invoices and their lines, links to the
+orders and receipts they bill, vendor payments and their allocations, credit-note allocations) and
+`phase3_payables_writeoff_date`. The database holds the money rules even if the code were wrong: an invoice is never paid
+and written off for more than it is worth, a due date is never before the invoice date, a cancelled invoice always has a
+reason, a written-off one too, and a payment never has more on account than its own amount.
+
+- **Invoices**: Admin and Ops record an invoice with its number, dates, total, optional VAT and withholding tax, the orders
+  and receipts it bills, an optional scan, and optional lines. The same number from the same vendor is refused (409); another
+  vendor may reuse it. Lines must add up to the total less VAT. The due date defaults to the invoice date plus the vendor's
+  payment terms. Edits check the version and re-run the match; a match can also be run again on demand.
+- **Three-way match** (docs/05 §13): with lines, each billed item's quantity must equal what arrived and its price must be
+  within 2% (`purchasing.priceVariancePct`) of the agreed one; a quantity problem wins over a price problem and every issue
+  is listed. Without lines the goods total (invoice less VAT) is compared with what arrived at the agreed prices. With
+  nothing received it is UNMATCHED. A price or quantity variance alerts Admin and the other Ops Managers (not the person who
+  entered it) with `alert.invoice_variance`.
+- **Paying**: a payment goes to the oldest due invoices first, or to the ones named; what is left stays on account and can be
+  put against invoices later. A transfer or cheque needs a reference; a payment cannot be dated in the future. An invoice
+  with a variance is paid only when the payer confirms (`acknowledgeVariance`); the confirmation is stored on the invoice
+  and audited. Payments need an Idempotency-Key, and invoices are locked while paying, so two payments at once cannot both
+  pay the same balance (tested).
+- **Credit notes** from vendor returns are applied to the same vendor's invoices, never for more than is left on the note.
+- **Cancel and write off**: an invoice with no payment on it can be cancelled with a reason and drops out of everything.
+  Writing off what is still owed is Admin only (the Ops Manager gets 403), needs a reason and shows on the statement.
+- **Payables aging**: open balances in current, 1-30, 31-60, 61-90 and over 90 days, per vendor and in total, with money
+  paid on account and unused credit shown beside each vendor. **Vendor statement**: invoices, payments, credit notes and
+  write-offs in date order with a running balance, an opening balance for any period, overdue total, and the orders and
+  receipts listed for reference.
+- All money fields are `VENDOR_PRICE` class in the response filter, so only Admin and Ops ever receive them.
+
+Tests added: 21 shared unit (match, balance, status) and 46 integration (`vendor-invoices.int.test.ts`: who can use it,
+every match outcome including 1.5% inside and 5% outside the tolerance, duplicates, payment order, on-account money,
+acknowledgement, idempotency, concurrency, credit notes, cancel and write-off, aging buckets, statements, and the database
+constraints by name). Typecheck, ESLint (zero warnings) and Prettier are clean on everything touched. **I have not rerun the
+whole regression after this slice** (only the new file, which passes); the last full run is the one logged under slice 4.
+
+Decisions beyond the spec (GDAS to review):
+- **The match compares the goods amount (invoice less VAT)**, not the invoice total, so VAT never causes a false variance.
+- **Invoice lines are optional.** Without them only totals are compared; with them quantities are compared too.
+- **Writing off a vendor invoice reuses the customer write-off permission** (Admin only) instead of a new one.
+- **Credit notes are applied through their own allocation table**, so the payment history and the credit history stay apart.
+- **Statement write-offs appear on the day of the write-off** (`writtenOffAt`), not the invoice date.
+- VAT and withholding tax are recorded only; nothing is posted or reported from them yet (open item).
+- Slice 6's daily job calls `PayablesService.markOverdue` and raises the "vendor payment due" alert (done).
+
+### 2026-11-24 — Phase 3, slices 1 to 4: vendors, purchase orders, sending, goods received (backend)
+
+Done, API only (no screens yet; they are slice 7). New migrations: `phase3_vendors`, `phase3_purchase_orders`,
+`phase3_po_messages`, `phase3_goods_receipts`, with database-level checks on the money and state rules (a price is never
+zero or negative, goods go to a place or the piggery and never both, a cancelled order always has a reason, a posted note
+always has its number, credit notes never exceed their amount, exactly one preferred pack per product).
+
+- **Vendors**: create and edit with a version check, duplicate names refused whatever the capitals, phones kept as E.164,
+  the bank account number encrypted (AES-256-GCM) and shown only to Admin and Ops; an Ops Manager changing bank details is
+  audited and every Admin gets an alert. Vendor products are a pack plus a price history; one preferred (vendor, pack) per
+  product, enforced by a partial unique index as well as in code, mirrored on the product. Deactivating a vendor stops new
+  orders and takes away its preferred status. Imports: `vendors` and `vendor-products` (bank details are deliberately not
+  importable).
+- **Reorder list and drafts**: items at or below their minimum, with the suggested quantity from the worked example R1
+  (112 sold in 56 days, 10 on hand: 3 cartons of 12), counting what is already on open orders. An attendant sees what to
+  order but never a vendor or a price; drafting from the list makes one order per vendor and delivery place.
+- **Purchase orders**: attendants draft quantities only; Admin and Ops price (from the vendor list or by hand), approve and
+  send. ₦150,000: Ops approves and sends; ₦250,000: Ops gets `THRESHOLD_EXCEEDED` and an Admin acts; exactly ₦200,000 stays
+  with Ops. The same rule applies to amend, cancel and send, and to approval through the inbox. Split orders to one vendor
+  on one day are flagged to the Admin (example P1). Amending after sending keeps the old state as a revision (R1, R2…),
+  returns the order to approved, and sends an Admin a request if an Ops Manager's change takes it above the threshold. A
+  delivered line cannot be removed or cut below what arrived.
+- **Send**: a separate button, never part of approval. A preview shows the recipients, who is copied (every Admin and the
+  sender), the wording and the PDF; the sender can change the wording. One email with the PDF goes to every address chosen
+  and one SMS to each number; the order becomes SENT when the email is queued, and each message's status is tracked. Re-send
+  is allowed and logged; a revised order uses the "Revised" wording; a cancellation notice can be sent for an order that had
+  gone out. Needs an Idempotency-Key, so a retry never sends twice.
+- **Goods received**: a storekeeper (or farm manager) receives at their own place against an order and never sees or types a
+  price: cost comes from the order's price over the pack size (W4: ₦108,000 for 6,000 ml is ₦18 a ml; W1: average moves from
+  ₦1,000 to ₦1,100). Batches are made or reused and need expiry where the product expires; stock already expired cannot be
+  received as good. More than ordered is refused for a storekeeper and needs a reason from Ops or Admin. "Nothing arrived"
+  is recorded with a condition and a note. Posting is one transaction and idempotent; the order becomes partly or fully
+  received; what is still owed on a part-delivered order is closed short with a reason. Admin and Ops can receive without an
+  order (vendor, place and price needed) and for the piggery.
+- **Cost confirmation**: the invoice price replaces the order's price; the difference is spread over stock still on hand
+  (average cost moves: 30 at ₦1,100 plus ₦1,000 is ₦1,133.3333) and the part for goods already sold is recorded as a price
+  variance. The ledger is untouched (a value change, not a quantity change), once per note.
+- **Vendor returns**: a manager drafts and submits; a different manager (or an Admin) approves, which takes the stock out at
+  its own cost and makes a credit note (default: what the goods cost on the note they came in on; Admin and Ops can change
+  it). The credit note is applied against vendor invoices in slice 5.
+- **GRN and PO PDFs**: the order PDF carries the agreed prices and is for Admin and Ops only; the note PDF never shows a price.
+- Settings and templates: five message templates added (`po.send`, `po.revised`, `po.cancelled`, `po.send_notice` in SMS,
+  `po.cancelled` in SMS), editable in Settings; abilities now include a goods-receipt subject (attendants and farm managers
+  create and read at their own place); the role snapshot was updated and reviewed.
+
+Tests added: 32 shared unit (suggested quantity, totals, split check, cost, variance), 18 + 5 API unit (state machine, PO
+PDF), 126 integration.
+
+**Full regression, end of slice 4:** typecheck, ESLint and `prisma validate` clean on the whole repo; shared unit 174 of 174;
+web 87 of 87; API unit 183 of 183; Playwright 25 passed and 1 skipped by design. API integration was 494 of 496 on the
+full run: two older tests failed because of my changes, and both were expectations that legitimately moved. The notifications
+test pins the exact list of SMS templates (the two new purchase order SMS templates are now in it), and the approvals
+test used a made-up purchase order, so it now replaces the purchase order handler with a recorder, as it already did for
+transfers. I reran those two files after fixing them (43 of 43) and did not rerun the whole suite. Prettier flagged the
+seed file I edited; it is fixed.
+
+Decisions beyond the spec (GDAS to review the first four):
+- **A draft order does not count as "on order"**, so two drafts for the same item are not netted against each other; only
+  orders that are waiting for approval or beyond count.
+- **The split check counts only orders that are approved or beyond**, so the order that pushes the day over ₦200,000 is the
+  one flagged (the spec's example P1 reads that way). A draft is a thought, not a commitment.
+- **An Ops Manager cannot approve their own vendor return**; an Admin can. (The spec says Ops or Admin approve.)
+- **A part-delivered order cannot be cancelled**; the rest is closed short with a reason.
+- Vendor prices are a history table (`vendor_product_prices`) rather than columns on the vendor product, so changing a price
+  never loses the old one. A new price cannot start in the past.
+- The vendor statement is slice 5 (it needs invoices and payments). The "Revised PO" SMS and the approved-but-not-sent
+  reminder are slice 6.
+- A person who holds an Admin's delegation but is not an Operations Manager cannot use the direct Approve button (the
+  ability check refuses them) and approves through the approvals inbox, where delegation limits are applied.
+
+### 2026-11-23 — Phase 1 and 2 leftovers closed
+
+Went through `docs/10-delivery-plan.md` end to end and finished what no later phase owns.
+
+**Built**
+- **Edit a user** (Settings > Users > Edit): name, email, phone, role, advisor, discount limit, stores, with a reason
+  that is required when the change signs the person out. Uses the existing API.
+- **Sign-in history**: your own (Profile) and, for the Admin, anyone's (Users > Sign-ins). Failures show in words.
+- **Categories** screen: add, rename, switch off or on.
+- **Message templates**: new API (`GET /notification-templates`, `POST …/:key/preview`, `PUT …/:key`) and screen. An edit
+  adds a version (old versions and the wording of messages already sent are untouched), needs a reason, is audited, is
+  refused if another admin saved in the meantime, and is refused if it would show a field the template may not carry
+  (a cost, for example). Admin only. 8 integration tests.
+- **Till quick picks**: new table `pos_favourites` (migration `20261123000000_phase2_pos_favourites`), `GET /pos/favourites`
+  (selling roles, own store) and `PUT /pos/favourites` (Admin, up to 24 items, audited), a grid on the till shown before
+  anything is searched, and an Admin screen to choose and order the items. 5 integration tests.
+- **Produce weight keypad** on the till for items sold by weight: three decimals, exact total, no zero.
+- **Camera barcode scan** (ZXing, loaded only when Scan is pressed). The keyboard scanner works as before.
+- **PDF buttons** for invoices, statements and receipts (asks the worker, waits, opens the file). Invoice and statement
+  PDFs are for managers, as the server already enforces.
+- Contract test extended to the new screens; one Playwright test for the keypad.
+
+**Left to later phases, on purpose** (the plan gives them an owner): the demo seed (Phase 4), expense categories
+(Phase 5), requisitions and piggery issues (Phase 5), report PDFs and the produce-source report (Phase 6), SES and Termii
+live checks and a real tablet and printer (Phase 7). Docker images are not being built (machine capacity).
+
+**Still not verified:** the camera scan has only been run against a fake reader, because there is no camera in the test
+environment; try it on the real tablet. Nothing is committed and CI has never run.
+
+### 2026-11-22 — Phase 2, slice 6: the screens (web)
+
+Done: every Phase 2 screen, on the existing stack. No API change except the dashboard links (below).
+
+- **Till (`/sales`)**: open the shift with the float; search by name, SKU or barcode (a scanner typing a code adds the single
+  match); pack choice; quantity stepper and typed quantity (decimals for produce); line and whole-bill discounts; the
+  "manager must approve" banner with PIN or remote request; customer search or quick-add with SMS consent; hold, list and
+  resume carts; "prices changed" banner; payment with split tenders, live change, a reason when credit is off and a
+  credit-exception request; completion with an Idempotency-Key; receipt screen (print 58 or 80 mm, email, new sale);
+  close shift with the expected cash shown. F2 focuses search, F9 opens payment.
+- **Sales history and detail** (`/sales/history`, `/sales/:id`), returns (create then submit, says when a manager must
+  approve), receipt print, reprint with a reason, email.
+- **Tills and day close** (`/sales/shifts`, managers): every till with short or over in words; approve a count; close a
+  till left open.
+- **Customers** (`/customers`): list, new, profile, edit, consent, credit control (Admin: approve, change limit, pause,
+  reinstate, each with a reason), merge (Admin), record payment with optional invoice allocation, open invoices with the
+  Send button, statement with email; **Who owes us** (aging and invoices).
+- **Payment reminders** (`/customers/reminders`): Admin approves or rejects the morning's batch; nothing is sent first.
+- **Reports** (`/reports`): any report the role may run, filters from the server's catalogue, Excel download.
+- **Dashboard**: period tabs, needs-attention list, sales, by-store, receivables and till cards. Profit shows only when
+  the server sent it.
+- **Bell and notification settings** (`/notifications`, `/notifications/preferences`); mandatory alerts cannot be
+  switched off.
+
+Found by testing, and fixed: the till overflowed sideways on a phone by 14 px (the cart control row now wraps); the
+customer payments endpoint returns a bare array and the screen assumed `{ items }` (caught by the new contract test
+`web-contract.int.test.ts`, which replays the till against the real API and checks every field the screens read);
+a completed sale was offered "Void" although the API only voids held carts (completed sales go through returns, so the
+button is now "Discard this cart" on held carts only); the server's dashboard links pointed at routes that do not exist
+in the web app (`/stock`, `/pos`, `/messages`), now corrected in `dashboards.service.ts`.
+
+Decisions beyond the spec: the bell is a link to a notifications page with an unread count (no dropdown); the till
+reads the receipt HTML only when Print is pressed, because that fetch is what counts as the free first print.
+
+**Not built at the end of slice 6** (all since built, see the 2026-11-23 entry above): camera scan, favourites, the
+produce weight keypad, the invoice and statement PDF buttons, edit-user. Still open: PDF output of reports (Phase 6). Not verified in a real browser against the real API: only the faked-API
+Playwright run and the contract test. A real tablet and a receipt printer have not been tried.
+
+### 2026-11-22 — Phase 2, slice 5: credit jobs, reminders, dashboards, reports (backend)
+
+Done (no schema change; it all uses tables that already exist): the daily credit routine, payment reminders with Admin
+approval, the dashboards, and nine reports with Excel export. Shared: the reminder rules (`calc/credit.ts`), the
+dashboard period and its comparison period (`calc/periods.ts`), report and dashboard request schemas. API:
+`CreditJobsService` (06:10 Lagos daily), `RemindersService` and `/reminders/*`, `DashboardsService` (replacing Phase 1's
+placeholder), `ReportsModule`. One new email template (`alert.credit_paused`).
+
+Tests added: 14 shared unit (when a reminder is due and the once-a-week rule, dashboard periods) and 42 integration
+(`credit-jobs.int.test.ts` 16, `reports-dashboards.int.test.ts` 26). The reports test uses four sales, two returns and a
+void with figures worked out by hand (sales, discounts, returns, takings by method, profit and margin after returns),
+and they match to the kobo. One test runs the scheduled job inside the worker's own dependency graph, which proves the
+worker can actually start it.
+
+**Full regression, end of slice 5** (shared and API; the web app was not touched and its tests were not rerun). This is also
+the first complete run since slice 3, so it covers slice 4 too. API and shared type checks clean; shared unit 142 of 142;
+API unit 160 of 160; API integration 347 of 348 in 24 files. The one failure was Phase 1's dashboard test, which asserted
+that every role's dashboard is a placeholder; it is now false for the roles that sell, so the test was updated (supply and
+farm stay placeholders). I reran only the two affected files after the fix (34 of 34), not the whole suite again. Lint and
+Prettier clean on every changed file. The integration run took 11 minutes with the machine quiet (it took 46 to 58 minutes
+when the dev servers were running alongside).
+
+How it works (decisions beyond the spec, GDAS to review the first three):
+
+- **A reinstated customer who is still overdue is paused again by the next morning's scan.** Reinstating does not forgive
+  the debt. If the Admin wants a grace period, that is a new rule to add.
+- **Reminders are drafted every morning and nothing goes out until the Admin approves the batch.** One message per invoice
+  per channel (so a customer with three late invoices gets three), only to a channel the customer agreed to, and only
+  the invoice number, the amount due and the due date. At approval each invoice is checked again: one paid since the
+  draft is skipped, and the amount is what is owed then. A day's unapproved draft is replaced by the next day's. An
+  invoice is reminded at most once every 7 days. This uses its own approve button (`POST /reminders/batches/:id/approve`)
+  and not the approvals inbox, so the `REMINDER_BATCH` approval type is unused; the Admin is told by a bell alert.
+- **Profit is worked out after returns:** a refund comes off revenue; goods put back on the shelf give their cost back;
+  goods written off as damaged do not, so that loss stays in the figures. It is the same calculation on the dashboard
+  and in the report, so they cannot disagree.
+- Dashboards are worked out when asked for, not read from summary tables, and carry `updatedAt`. Fine at this size;
+  revisit if they get slow. "This week" is Monday to today, compared with the same days of last week; "this month" with
+  the same days of last month.
+- Reports: an attendant sees only their own store and never cost or profit; profit, discounts/voids/returns and the
+  receivables reports are for the Admin and Operations Manager; a report you may not run is "not found". Returns are
+  credited to whoever processed them in the by-cashier view, and to the original sale's store and product in profit.
+  Every export is written to the audit log.
+- `GET /dashboards/me` keeps `tiles` and `placeholder` exactly as Phase 1 had them (so the Phase 1 screen still works)
+  and adds `period`, `range`, `attention` (what needs doing, most urgent first), `sections` and `updatedAt`.
+- New endpoints beyond `docs/06`: `GET /reports`, `GET /reports/:key`, `GET /reports/:key/export.xlsx`,
+  `POST /reminders/batches/:id/reject`, `GET /reminders/batches/:id`.
+
+Not built: `sales.by-produce-source` (needs the farm and supply sources of stock, Phases 4 and 5), PDF output of reports
+(Excel only), the Admin's per-role card settings and users' reordering (`DashboardPreference`), a "run now" button for
+the daily scan, and every screen (slice 6).
+
+### 2026-11-22 — Phase 2, slice 4: notifications delivery (backend)
+
+Done: migration `20261122000000_phase2_notifications` (the `thank_you_logs` table whose unique customer-and-day pair is
+the once-a-day guarantee, two indexes, two CHECKs). Email providers behind an interface: SMTP (Mailpit in development)
+and Amazon SES v2 (raw MIME, so attachments work). SMS providers: the development log provider and Termii. A delivery
+service and the `EmailProcessor` and `SmsProcessor` in the worker, a one-minute sweep, default templates seeded
+(receipt, thank-you, payment receipt, invoice, statement, both reminders, message-failed), a template renderer with a
+field-class guard, the bell API, notification preferences, the thank-you SMS, and the emailed receipt, payment receipt,
+invoice Send button and statement. New dependencies: `nodemailer` and `@aws-sdk/client-sesv2` (and `@types/nodemailer`).
+
+**Phase 1's emails are now delivered.** Password-reset, invitation and new-device emails were only stored as QUEUED until
+now; they go out through the same worker (in development, into Mailpit at http://localhost:8025).
+
+Tests added: 15 shared unit (quiet hours, preferences), 20 API unit (renderer and its guard, every provider with fakes),
+and 29 integration (`notifications.int.test.ts` 28, `messages-worker.int.test.ts` 1). The last is end to end with nothing
+faked on the worker side: a real worker module takes the jobs off Redis, renders the PDF in Chromium, sends real SMTP into
+the running Mailpit, and the test reads the mailbox back (right subject, right text, the PDF attached).
+
+How it works (decisions beyond the spec, GDAS to review the first two):
+
+- **The thank-you SMS** goes only to a customer who has a phone, agreed to SMS and has not opted out; once per customer per
+  business day (the log row is inserted first, in the same transaction that queues the message, so two sales at the same
+  instant send one); and not during quiet hours: outside 07:00–20:00 Lagos it is held until 07:00. It can never fail or
+  slow a sale: any problem is logged and the cashier never sees it.
+- **Every rule is checked again at the moment of sending**, not only when queued: a customer who opts out in between is not
+  sent it (recorded as SUPPRESSED with the reason), quiet hours and the hourly limit (`notifications.smsPerHour`, 300) hold
+  a message back, and in staging only numbers on `SMS_ALLOWLIST` are sent to. Email reminders (not receipts or invoices
+  the customer asked for) also need email consent and no opt-out.
+- **Nothing is lost between saving and queueing:** a message is written first and queued second, and a sweep every minute
+  queues any that were missed. The job id is the message id, so queueing twice is harmless.
+- **PDFs for emails are rendered by the email worker just before sending**, so the web request never waits for Chromium;
+  once rendered the attachment is stored, so a resend does not render it again.
+- A refused address or number fails at once; anything else is retried five times with the standard backoff, then fails and
+  the Admin gets a bell alert showing the recipient and the reason (Admin only, never the customer).
+- A template that names a field it may not carry (for example `{{unitCost}}`) is refused and nothing is sent.
+- Preferences: everything is on by default; approvals for approvers, payroll approval and the weekly summary for the Admin,
+  and security alerts for everyone cannot be switched off.
+- Endpoints beyond `docs/06`: `POST /sales/:id/receipt/email`, `POST /customer-payments/:id/receipt/email`,
+  `POST /invoices/:id/send`, `POST /customers/:id/statement/email`, `GET /notifications`, `GET /notifications/unread-count`,
+  `POST /notifications/:id/read`, `POST /notifications/read-all`, `GET` and `PUT /notifications/preferences`.
+
+**Not verified:** the SES and Termii providers have only been run against fakes. Termii was written from its public API
+description. Both wait on GDAS (an SES-verified sending domain with SPF/DKIM/DMARC, and the Termii account and registered
+"GDAS" sender ID; already under "Needs GDAS input"). The Docker image's Chromium is also still untested.
+
+Not built in this slice: bounce and delivery-report webhooks, the message log screen and resend, the SMS balance check
+(all Phase 3 in the plan), the template editing screen, digest emails (the preference is stored but no job sends digests),
+"approval pending more than an hour" emails, and the bell in the web header.
+
+### 2026-11-21 — Phase 2, slice 3: returns, receipts, PDF service (backend)
+
+Done: migration `20261121000200_phase2_returns_documents` (returns and their lines, receipt reprints, generated
+documents, `sales.receiptPrintedAt`, CHECKs such as "a completed return's money plus credit note equals the refund" and
+"a credit note pays no money"), refund maths in `packages/shared/src/calc/returns.ts`, `ReturnsService`, credit notes in
+`ReceivablesService`, cash refunds now subtract from a shift's expected cash, and a `pdf` module: Handlebars templates
+(receipt 58/80 mm, payment receipt, invoice, statement), a Playwright/Chromium renderer, `PdfService`, a `PdfProcessor` in
+the worker, `POST /documents` and `GET /documents/:id`. New dependency: `playwright-core` 1.65.1 (same version as the
+e2e runner). New setting `sales.returnsPolicyText`; new file purpose `document-pdf`; new `SaleReturn` permission.
+
+Tests added: 15 unit (refund per line with exact remainder, cash vs credit note split, threshold, batch allocation), 11
+unit (templates: everything a receipt must carry, no cost words, markup escaped, optional parts, 58/80 mm, REPRINT) and
+33 integration (`returns.int.test.ts` 22, `receipts-documents.int.test.ts` 10, `documents-worker.int.test.ts` 1). The
+last one is end to end with nothing faked: the API queues a receipt, a real worker module renders it in Chromium and
+stores it in S3, and the signed link serves a one-page PDF.
+
+**Full regression, end of slice 3** (shared and API; the web app was not touched and its tests were not rerun): API and
+shared type checks clean, shared unit 113 of 113, API unit 140 of 140, API integration 277 of 277 in 20 files (Phase 1's
+172 plus Phase 2's 105). Lint and Prettier clean on every changed file. The integration run took 58 minutes here.
+
+How it works (decisions beyond the spec, GDAS to review the first three):
+
+- **Refunds pay money back only for what was paid at the till.** On a credit sale the unpaid part is not refunded in
+  cash; it comes off what the customer owes (a credit note, applied first to that sale's invoice, any excess kept on
+  account). Choosing "credit note" refunds no cash at all. A credit note is stored as a customer payment with method
+  CREDIT, which only returns can create.
+- **A refund above ₦20,000 needs an Ops Manager or Admin, and approval does not hand over money:** the cashier then
+  presses Complete, so the cash comes out of their own open shift. Managers refund without approval.
+- **The first receipt print is free; every later copy is a logged reprint with a reason**, marked REPRINT #n. The free
+  copy is claimed atomically, so two tablets cannot both get it.
+- Goods not restocked come back on the books and are written off as damaged in the same step, at their original cost,
+  so the loss shows with its value. Restocked goods return to the batches they were sold from, in order.
+- A refund is the returned share of what the customer paid for the line after discounts, with the last unit taking the
+  remainder so the refunds add up exactly.
+- The receipt's "balance owed" is the customer's balance when it is printed or reprinted, not when the sale was made.
+- Receipts and payment receipts are rendered once and reused. Invoices and statements are rendered fresh each time, as
+  they change with every payment.
+- Endpoints beyond `docs/06`: `POST /documents`, `GET /documents/:id` (the one way to get any PDF), `GET /sales/:id/ receipt-print` (till HTML), `POST /sale-returns/:id/approve|reject` as thin wrappers over the approvals inbox.
+  `submit` completes a return at once when no approval is needed.
+
+Found while testing: a `@Header('Content-Type', 'text/html')` decorator also labelled the JSON error of a failed print as
+HTML (the browser could not have read it); the type is now set only on success and a test pins it.
+
+Not built in this slice: emailing a receipt or invoice (needs the delivery providers, slice 4), `POST /invoices/:id/send`,
+clean-up of old generated documents, uploading the company logo (the setting and the inlining exist), receipt and return
+screens. Not verified: the Docker image has never been built, so that it carries a Chromium matching Playwright 1.65.1
+(and `PLAYWRIGHT_BROWSERS_PATH`) is untested.
+
+### 2026-11-21 — Phase 2, slice 2: shifts, sales, approvals, day close (backend)
+
+Done: migration `20261121000100_phase2_shifts_sales` (shifts, store days, sales, sale lines, sale-line batches, sale
+payments; a partial unique index for "one open shift per person per store"; CHECKs including "a completed sale has its
+receipt number and its payments add up to the total"), pure sales maths in `packages/shared/src/calc/sales.ts`,
+`ShiftsService`, `SalesService`, `Shift` permission subject, and slice 1's cash customer payments now join the cashier's
+shift.
+
+Tests added: 18 unit (cart pricing and bill-discount proration, 5% discount limit, below cost, payment split with
+change, expected cash D1) and 45 integration (`shifts.int.test.ts` 12, `sales.int.test.ts` 33): packs and produce by
+weight, FEFO batches and expired never sold, every short item listed with nothing written, price change forces a
+reprice, idempotent completion (same key, no key, three simultaneous completes), two cashiers racing for the last
+item, discount approval by PIN or inbox and its invalidation when the cart changes, below-cost, restricted products
+(Admin only), credit within limit with a 30-day invoice, over limit, Admin exception, paused customers, D1 cash close,
+variance approval and rejection, force close, stale shift, day close and its lock.
+
+How it works (decisions beyond the spec, GDAS to review the first four):
+
+- **An approval is tied to a fingerprint of the cart** (customer, lines, prices, discounts, total). Change anything
+  after approval and it stops counting, so a manager approves exactly what is sold.
+- **A store day closes when its last shift closes, and a closed day takes no new shift**, for anyone, that day.
+  `docs/05` §10 says the day is locked but not who may reopen it; I did not build the Admin `CLOSED_DAY_EDIT` reopen.
+  Consequence: if the only open shift is closed at 3 pm, nobody can open another that day. Needs GDAS's answer.
+- **Closing a shift needs all held carts completed or voided first**; a manager's force-close voids them.
+- **A difference over ₦500 puts the shift in a new state, `PENDING_VARIANCE`** (not in the data model). The cashier
+  cannot sell or open another shift until a manager approves it; a rejection reopens the shift for a recount.
+- Attendants see "needs manager approval" on a line, never the cost behind it; below-cost is re-checked at completion
+  because the average cost can move. Admin cashiers need no restricted-product approval; Ops cashiers still do.
+- Only the cashier edits a cart; an Ops Manager or Admin may step in. Stock is taken in product order so two sales do
+  not wait on each other in opposite directions, and a short line is rolled back with a savepoint so the cashier is
+  told every short item at once.
+- Credit exceptions only cover going over the limit, not unapproved or paused credit, and need the credit amount when
+  asked for.
+- Endpoints beyond `docs/06`: `POST /sales/:id/reprice`, `POST /sales/:id/approvals` (one route for discount,
+  restricted product and credit exception instead of `/discount-approval`), `PATCH /sales/:id` (parked-cart label),
+  `POST /shifts/:id/force-close`, `GET /shifts/store-days`.
+
+**Full regression, end of slice 2** (shared + API only; the web app was not touched and its tests were not rerun):
+shared unit 98 of 98, API unit 129 of 129, API integration 244 of 244 in 17 files (Phase 1's 172 plus Phase 2's 72),
+lint and Prettier clean on every changed file, types clean. The API integration run took 46 minutes on this machine.
+One Phase 1 unit test (`image.test.ts`, a 12-megapixel resize) timed out at vitest's 5 s default on this slow machine,
+even alone; it now has a 60 s allowance. Its assertions never failed.
+
+Found while testing: the Redis 5.0.14 build warns that BullMQ recommends 6.2 or newer (everything passes, but it is
+noise and a risk). When a native Redis 6.2+ for Windows is available, switch to it in `scripts/local/services.ps1`.
+
+Not yet built in this slice: the receipt number's PDF, email and print view, the thank-you SMS, cash refunds in expected
+cash (arrive with returns), the end-of-day summary job, prescription linking (Phase 4), and every screen.
+
+### 2026-11-21 — Phase 2, slice 1: customers and receivables (backend)
+
+Done: migration `20261121000000_phase2_customers_receivables` (5 enums, 5 tables, money CHECK constraints), pure credit
+rules in `packages/shared/src/calc/credit.ts`, `customers` and `receivables` API modules, new `CustomerPayment`
+permission subject, `scripts/local/services.ps1` (native services, no Docker).
+
+Tests added: 23 unit (credit: examples C1 and C2, due dates, aging buckets, status, auto-pause) and 27 integration
+(`customers.int.test.ts`: phone and duplicates, role views, credit control and audit trail, payment allocation incl. C2
+against a real database, three simultaneous payments never overpay, store scoping, cancel and write-off, aging,
+statement, consent, merge). The field-visibility sweep now also covers 7 customer and receivables endpoints.
+
+Found while testing (all fixed or explained):
+
+- My own merge code would have broken the new `cash-only has no limit` CHECK; fixed (the retired record gets limit 0).
+- **Concurrency test flaked on this machine.** One of 20 parallel sales failed with Prisma `P2028` ("unable to start a
+  transaction"), a connection-wait timeout while the CPU was at 100%, not an oversell (exactly 10 sold in every run).
+  The two concurrency tests now allow a long wait for a connection (`POOL_PATIENT`). Worth knowing: under heavy load the
+  API itself can return that error, not only the tests.
+
+Decisions beyond the spec (GDAS to review the first two):
+
+- **Credit changes are four endpoints** (`/customers/:id/credit/approve|limit|pause|reinstate`) instead of one
+  `POST /customers/:id/credit`, because each has different rules. Merge is `POST /customers/:id/merge`, write-off is
+  `POST /invoices/:id/write-off` (as in docs/06). Both are ADMIN only, through the `Credit` subject.
+- **A customer who still owes money cannot be deactivated**, and a merged duplicate is retired (inactive, phone freed,
+  `mergedIntoId` set), never deleted.
+- Attendants see a customer's status, balance and available credit but **not the credit limit** (docs/03 §4 says
+  "available credit and status only"); the supply officer sees only supply buyers and only name and contact details.
+- Payments: an attendant must name their own store; cash always needs a store; `CREDIT` is rejected as a payment
+  method. A payment can be allocated to an invoice once; the remainder stays on the payment for later allocation.
+- `customerOutstanding` and `outstanding` joined the field-name table (customer balances are `SELLING_PRICE_STORE`).
+- Not yet built in this slice: `POST /invoices/:id/send` (needs notifications and PDFs), the overdue job and auto-pause
+  job (slice 5; `ReceivablesService.markOverdue` and `CustomersService.autoPause` exist for them), statement PDF, and
+  adding sales and prescriptions to the merge when those tables exist.
+
+### 2026-11-20 — Phase 1 foundation
+
+Done: everything in the Phase 1 table above, API and screens. 172 integration tests (real Postgres, Redis, S3), 223
+unit and component tests, 15 browser tests. Phase 0's integration smoke test now also passes, through the shared
+harness.
+
+Defects found by the tests while building (all fixed):
+
+- **Double dispatch.** Two simultaneous dispatches of one transfer both read it as APPROVED and both moved stock. Every
+  workflow action now locks the document row first (`SELECT … FOR UPDATE`). The same pattern is used for counts and
+  adjustments.
+- **Ops could create locations.** The matrix gives units and locations to Admin only; Ops now read only.
+- **Download file names.** The `Content-Disposition` sanitiser had `\\r` instead of `\r`, so it replaced the letter "r"
+  and let a carriage return through. Found only by running against a real S3 server.
+- **Audit redaction hid `viaPin`.** The pattern `pin$` matched any key ending in "Pin". Now only a key named `pin`.
+- **Decrypting an empty value failed**, and the in-memory test stand-in for approvals hid that real handlers
+  refuse requests for documents that do not exist (tests now use a type with no handler where the document is fake).
+- CASL 7's default matcher ignores `$or`, so "transfer into or out of my location" is two rules, not one.
+- Prisma serialises `Decimal` without trailing zeros (`"1100"`, not `"1100.0000"`), so screens format money and
+  quantities with `formatNaira` and `qty()` instead of trusting the string.
+
+Decisions that go beyond the spec (also listed under Assumptions): see below. The ones GDAS should look at first are
+the transit-loss accounting, blind counts and the PIN switch restriction.
+
+### 2026-11-20 — Phase 0 scaffold
+
+Done: everything in the checklist above. 77 unit/component tests (shared 27, api 34, web 16) + 8 Playwright smoke
+tests, all passing; lint, format, typecheck, build and `prisma validate` clean.
+
+Defects found by the tests while building (fixed):
+
+- CSRF rejections carried `requestId: "unknown"` because the CSRF middleware ran before pino assigned the ID.
+  A `requestIdMiddleware` now runs first.
+- The sidebar `<nav>` had no accessible name and two navs shared one label. Now "Main navigation" and "Quick navigation".
+- The dashboard would have shown "Server: Not working" when only the database was down (503 body ignored). Fixed.
+- BullMQ 6 no longer exposes the raw Redis client, so the Redis health check uses a queue round trip (`isPaused()`).
+
+What exists beyond the checklist because later phases depend on it: `AppError` + error codes/statuses in shared,
+`createZodDto`, the retry/backoff schedule from `02` §5 (30 s, 2 m, 10 m, 30 m, 2 h) with tests, `RolesGuard`,
+field-class visibility table transcribed from `03` §4 and pinned by tests.
+
+Not done on purpose: no Prisma models (Phase 1), no login (Phase 1), no rate limiting (belongs with auth), no Sentry
+(no DSN yet; add with the first deployed environment), no Recharts / TanStack Table (add when first screen needs them),
+no route-level code splitting (web bundle is 564 kB / 179 kB gzip; do it when real screens land).
+
+## Assumptions made
+
+- Phase 1 schema: relations to tables from later phases (vendor, employee, expense, supply order, harvest, invoice)
+  are plain nullable String columns; the FKs are added by the phase that creates the target table.
+- Actor columns (createdById, approvedById, requestedById ...) are indexed plain Strings holding a User id, not
+  FKs (users are never deleted; avoids dozens of named relations).
+- `ActiveIngredient` is a minimal table (id, name) so `ProductIngredient` exists now; Phase 4 extends it.
+- Expense categories are not seeded yet: that table belongs to Phase 5 (data-model §11).
+- Seed is create-if-missing, so re-running it never overwrites an Admin's change. Seeded admin has `mustChangePassword = true`.
+
+Phase 1 decisions (GDAS to review the first three):
+
+- **Transit loss.** If a transfer arrives short, only what arrived is booked in at the destination. The shortfall is
+  neither at the source nor the destination until an Ops Manager or Admin approves the loss; then it is brought in at
+  cost and written off as WASTE in one step (so the loss is visible with its value). `docs/modules/inventory` §3 says
+  "WASTE at the destination after review"; this is how I made the ledger add up in the meantime. Receiving more than
+  was sent is refused.
+- **Counts.** A line is compared with the books **as they were when it was counted** (ledger up to that moment), so a
+  sale after counting is not blamed on the counter. Lines left uncounted are skipped, not treated as zero. Attendants
+  and farm managers never see expected quantities (setting `inventory.blindCounts`, default true).
+- **PIN switch** only opens accounts that do not need two-step verification (not Admin, not Ops). Admin and Ops use
+  their PIN for on-the-spot approval instead.
+- A rejected transfer goes back to DRAFT (there is no REJECTED status) so its author can fix and resubmit it.
+- Admin and Ops transfers skip approval. Adjustments need approval from someone else, except an Admin approving their
+  own (`docs/03` §3).
+- Imports run inside the request (up to 5,000 rows) rather than on the worker queue; if real files are larger, move the
+  validate step onto the `imports` queue. An import can add and update but cannot change opening stock that was already
+  imported with a different quantity (use an adjustment).
+- Opening stock refuses a location once it has any non-OPENING movement; the movement date is `system.goLiveDate` when set.
+- Selling prices cannot be back-dated through the screens (a past price would rewrite what earlier sales should have
+  charged); the importer may use past dates for go-live prices. Settings cannot be back-dated at all.
+- A product's SKU, base unit, type and batch tracking freeze once any stock has moved. A pack's size freezes too.
+- Reversing a receipt that has since been sold fails (INSUFFICIENT_STOCK) instead of going negative.
+- Password deny-list is a ~100 entry stand-in; the policy asks for the top 10,000. Replace `common-passwords.ts`
+  (one array, no other change needed).
+- `SESSION_SECRET` is currently unused: sessions are random ids in Redis, not signed cookies. It stays in the config so
+  adding signed cookies later needs no new secret.
+- Audit "grants" in `docs/03` §6 are replaced by triggers (see the table above). A real separate low-privilege database
+  role for the app is still worth doing at deployment time.
+- Not built, on purpose: `AlertState` rows and alert emails (Phase 3 notifications), reorder-list and draft POs
+  (Phase 3), requisitions and piggery issues.
+- API additions beyond `docs/06`: `POST /users/:id/resend-invite`, `POST /stock-counts/:id/items`,
+  `GET /approvals/pending-count`, `GET /dashboards/me`, `/imports/*`, `/files/*`, `/jobs/integrity-check/{run,last}`.
+
+<!-- spec ambiguities resolved by the developer, with reasoning; GDAS to review -->
+
+- **Repo root is `gdas-brief/`**, not its parent. `docs/02` §3 shows the repo root containing `docs/` and `CLAUDE.md`,
+  which matches that folder. A second `CLAUDE.md` sits in the parent `GDAS/`; it is a copy and was left alone.
+- **Pinned versions where the newest breaks something:** TypeScript 5.9 (typescript-eslint supports `<6.1`; `latest`
+  resolved to 7.0); Vitest 4 (Vitest 5 needs Node ≥ 22.12); Prisma **7.10.1** (npm's `latest` tag points at an 8.0 release
+  candidate); `@types/node` 20; happy-dom instead of jsdom (jsdom pulls undici 8, which needs newer Node).
+  Revisit when the dev machine moves to Node 24.
+- **Node:** spec says Active LTS (24 in Nov 2026). `.nvmrc` = 24, Docker and CI use 24, `engines` stays `>=20.19` so
+  the current dev machine can still install and run unit tests. Node 20 reached end of life in April 2026; upgrade it.
+- **Prisma 7 conventions:** `prisma.config.ts` holds the datasource URL, the client is generated to
+  `apps/api/src/generated/prisma` (gitignored, regenerated by `build`, `typecheck`, `test`, `test:int`) and the
+  `PrismaService` uses the `@prisma/adapter-pg` driver adapter.
+- **`@gdas/shared` is built (tsup, ESM + CJS) and consumed from `dist/`.** Root scripts build it first. `pnpm dev`
+  keeps it rebuilding in watch mode.
+- **Bull Board not added.** Phase 0 allows "Bull board protected (ADMIN) or Jobs screen stub". Built the stub:
+  `GET /api/v1/jobs/status`, ADMIN only. Until Phase 1 builds login it answers 401 to everyone, by design.
+- **`RolesGuard` is a stand-in** for CASL (Phase 1). It reads `req.user`, which nothing sets yet.
+- **Health returns 503 when degraded** (same JSON body) so an uptime monitor alerts without parsing it. Queue lag is
+  "degraded" above 1,000 waiting jobs.
+- **CSRF** is double-submit with an HMAC-signed token in the readable `gdas_csrf` cookie (not `csurf`, which is
+  deprecated). `GET /api/v1/csrf` returns it for the SPA. Webhook paths under `/api/v1/webhooks/` skip CSRF and must
+  verify provider signatures instead.
+- **`.env.example` placeholders** (`change-me…`) now satisfy the length rules so a fresh clone boots. The config
+  schema **rejects them when `NODE_ENV=production`**, and production also requires `EMAIL_PROVIDER=ses` and
+  `SMS_PROVIDER=termii`. A local `.env` (copied from the example, gitignored) was created for development.
+- **nginx config is `docker/nginx.conf.template`** (not `nginx.conf` as `02` §3 lists) because the official image
+  renders templates with `SERVER_NAME` and `API_UPSTREAM`. Compose file is `docker/docker-compose.prod.yml`
+  (`02` §3 path; `10` Phase 0 says `docker-compose.prod.yml` without the folder).
+- **Theme** follows the device by default (`07` §1) with a per-device override stored in localStorage (try/catch).
+- **No git repository exists yet.** Nothing has been committed. Run `git init` and commit when ready; suggested first
+  commits: `chore: scaffold monorepo`, `feat(api): bootstrap`, `feat(web): shell`, `ci: workflows and docker`.
+
+## Needs GDAS input
+
+<!-- copy items from docs/12-open-items.md as they become relevant; add new questions -->
+
+- Q10 SMS sender ID registration (start now; long lead time). Needed: a Termii account and the "GDAS" sender ID
+  registered for Nigerian networks. Nothing can be sent to real phones until this is approved.
+- Q11 Email domain DNS access. Needed: the domain GDAS will send from and someone who can add SPF, DKIM and DMARC
+  records (Amazon SES gives the values). Required before receipts, POs and payslips can be emailed.
+- Q12 Company details and logo for documents: legal name, RC number, addresses, phones, email, logo, bank details for
+  customer payments. Receipts, invoices and POs use placeholders until then.
+- Q21 Hosting region and data-residency expectations (NDPA). Default AWS af-south-1. Needed before the production
+  runbook below is executed.
+- **Returns policy on receipts.** The foot of every receipt prints `sales.returnsPolicyText` ("Please keep this receipt.
+  Goods can be returned with this receipt."). What is GDAS's actual policy and is there a time limit? Should the system
+  also refuse returns after N days? Interim default: no limit, and the wording above.
+- **Day close and a late shift.** The day closes when the last open shift closes, and then no shift can be opened that
+  day (docs/05 §10 says the day is locked). If an attendant closes at 3 pm and a colleague arrives at 4 pm, the colleague
+  cannot sell until tomorrow. Should an Admin be able to reopen a closed day (the spec's `CLOSED_DAY_EDIT`), or should
+  the day only close at an agreed time? Interim default: no reopening.
+- Q22 Second Admin account / recovery owner. The system refuses to remove the last Admin; a second person avoids a lockout.
+- Q01 Confirm weighted average cost (default used everywhere; the cost of stock sold, transferred and written off
+  depends on it).
+- Confirm the Phase 1 decisions under "Assumptions made" that change what staff see: how a transfer shortfall is
+  booked (transit loss after approval), blind counts for attendants, and that Admin and Ops cannot use PIN switch.
+- How do staff without an email address get their sign-in link? Today the Admin sees a one-time link on screen and
+  hands it over; password reset by email only works for people who have an email.
+- Which phone numbers receive sign-in alerts? Not needed until SMS exists (Phase 2).
+- Also needed before go-live, not now: a domain name for the web app (`SERVER_NAME`), and an AWS account for S3, SES
+  and the managed PostgreSQL.
+
+- **Advisory content (Q19, Q20).** GDAS must supply the real knowledge base: which crops and animals, which problems and
+  symptoms, and every protocol (product, dose, schedule, pre-harvest and withdrawal periods, protective equipment), each with a
+  source such as the product label. The system will not ship any dosage of its own; the import templates are ready in
+  `docs/08`. Someone at GDAS (Admin or Operations Manager) must own it and review each protocol at least yearly
+  (`advisory.protocolReviewMonths`). Also needed: **which products are restricted** (Admin sets the flag per product) and the
+  wording of the two safety statements on screens and prescriptions (`docs/modules/advisory.md` §8).
+- **Units of dosed products (found in Phase 4, slice 3).** A dose is worked out in the product's base unit, so every product that
+  is dosed needs a measurable base unit (ml or g) with a pack such as 250 ml. A product recorded "per bottle" (base unit BOTTLE)
+  cannot be given a dose in ml. Before go-live, set the base unit of each agro-chemical and veterinary product this way, or
+  tell us a different convention (for example a "ml per bottle" field).
+- **How long is a "season" for the maximum-applications warning?** We count a customer's prescribed applications of a product over
+  the last 120 days (`advisory.applicationsWindowDays`). Tell us the right length, and whether applications of the same active
+  ingredient (not only the same product) should count.
+- **Who may issue a prescription.** The spec makes Admin, Operations Manager and store attendants advisors by default
+  (decision D05). Confirm that every attendant should be one, or name who is.
+
+## Conflicts found in the spec
+
+<!-- document, section, conflict, resolution chosen -->
+
+| Documents                                                   | Conflict                                                                                                                   | Resolution                                                                |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `.env.example` vs `02` §2 (AES-256-GCM key)                 | The example's `FIELD_ENCRYPTION_KEY=base64:change-me` decodes to 9 bytes, so a copied file could never pass key validation | Example changed to a valid 32-byte dev placeholder; production rejects it |
+| `02` §3 vs `10` Phase 0                                     | `docker-compose.prod.yml` location (`docker/` vs root)                                                                     | Used `docker/`                                                            |
+| `CLAUDE.md` ("Node.js Active LTS") vs dev machine (Node 20) | Cannot run Testcontainers locally                                                                                          | See "Not yet verified"                                                    |
+
+## Runbook
+
+<!-- deployment, backup, restore test, rotation of secrets -->
+
+Draft for Phase 7. Untested; nothing has been deployed. Region and sizing per `docs/02` §6 and open item Q21.
+
+### One-time server setup
+
+1. Linux VM, 2 vCPU / 4 GB RAM minimum (4 GB+ recommended: Chromium). Firewall: only 80 and 443 public; SSH restricted
+   by IP or via SSM; the database is never public.
+2. Install Docker Engine and the compose plugin. Create a deploy user in the `docker` group. Enable unattended security updates.
+3. Provision: managed PostgreSQL (automated daily backups and point-in-time recovery **on**), a private S3 bucket
+   (`S3_BUCKET`) with the lifecycle rule from `02` §6, an SES identity for the sending domain, and a second bucket or
+   account for off-site dumps.
+4. Clone the repo to `/opt/gdas`. Create `/opt/gdas/.env.production` from `.env.example`:
+   real `SESSION_SECRET` (64 random chars), `CSRF_SECRET` (32+), `FIELD_ENCRYPTION_KEY` (`openssl rand -base64 32`,
+   prefixed `base64:`), `DATABASE_URL` (managed Postgres, `sslmode=require`), `EMAIL_PROVIDER=ses`,
+   `SMS_PROVIDER=termii`, `SMS_ALLOWLIST` empty, plus `SERVER_NAME`, `IMAGE_TAG`, `REDIS_PASSWORD`.
+   `chmod 600`. **Back up the three secrets in a password manager: losing `FIELD_ENCRYPTION_KEY` makes encrypted bank
+   details and 2FA secrets unrecoverable.** The app refuses to start in production with any `change-me` placeholder.
+5. Point DNS for `SERVER_NAME` at the VM.
+
+### TLS (first boot)
+
+nginx cannot start without certificates, so issue them first:
+
+```
+docker run --rm -p 80:80 -v gdas_letsencrypt:/etc/letsencrypt certbot/certbot certonly \
+  --standalone -d "$SERVER_NAME" -m <ops-email> --agree-tos --no-eff-email
+```
+
+The `certbot` service then renews every 12 hours using the shared `certbot-www` webroot. Reload nginx after renewal
+(`docker compose ... exec nginx nginx -s reload`, or schedule it weekly).
+
+### Deploy a release
+
+```
+cd /opt/gdas && git pull
+export IMAGE_TAG=$(git rev-parse --short HEAD)
+docker compose -f docker/docker-compose.prod.yml --env-file .env.production build
+docker compose -f docker/docker-compose.prod.yml --env-file .env.production --profile tools run --rm migrate
+docker compose -f docker/docker-compose.prod.yml --env-file .env.production up -d
+curl -fsS https://$SERVER_NAME/api/v1/health
+```
+
+Take a manual database snapshot before any release that contains a migration. Migrations are forward-only; to roll
+back code, redeploy the previous `IMAGE_TAG` (only safe if the migration was additive).
+
+### Backups
+
+- Managed Postgres: automated daily backups + point-in-time recovery.
+- Nightly encrypted `pg_dump` to the separate bucket/account, retained 35 days, monthly dumps kept 12 months (cron on
+  the VM or a scheduled job; script to be added in Phase 7).
+- S3 files bucket: versioning on.
+
+### Restore test (quarterly)
+
+Restore the latest dump into a scratch database, run `prisma migrate status`, boot the api against it and run the
+health check. Record date, dump used, time taken and result here:
+
+| Date | Dump | Result            | Notes |
+| ---- | ---- | ----------------- | ----- |
+| —    | —    | not yet performed | —     |
+
+### Monitoring
+
+Uptime monitor on `/api/v1/health` (returns 503 when the database, Redis or queues are unhealthy), disk and CPU
+alarms, Sentry (to be wired), BullMQ failed-job alert to Admin (Phase 3).
+
+### Secret rotation
+
+| Secret                                | Effect of rotating                                              | Procedure                                                                                                                                                                                                                                                                                                                                                                                    |
+| ------------------------------------- | --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SESSION_SECRET`                      | Signs out everyone                                              | Change, redeploy                                                                                                                                                                                                                                                                                                                                                                             |
+| `CSRF_SECRET`                         | Browsers fetch a new token automatically on the next request    | Change, redeploy                                                                                                                                                                                                                                                                                                                                                                             |
+| `FIELD_ENCRYPTION_KEY`                | Existing encrypted values become unreadable unless re-encrypted | Take a database snapshot. Run `OLD_FIELD_ENCRYPTION_KEY=<old> FIELD_ENCRYPTION_KEY=<new> pnpm --filter @gdas/api db:reencrypt --dry-run`, then without `--dry-run`; it rewrites everything in one transaction or nothing. Update `.env.production` and redeploy straight after. Add each new encrypted column to `COLUMNS` in `apps/api/scripts/reencrypt-fields.ts` when its table is built |
+| Database, SES, Termii, S3 credentials | Service stops until updated                                     | Change in provider, update `.env.production`, redeploy                                                                                                                                                                                                                                                                                                                                       |

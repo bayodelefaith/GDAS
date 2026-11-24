@@ -41,6 +41,8 @@ export interface RequestOptions {
   signal?: AbortSignal;
   /** Required by the API on sale complete, payments, GRN post, PO send, etc. (docs/06 §1). */
   idempotencyKey?: string;
+  /** `text` for endpoints that return HTML (till-roll receipts), `blob` for file downloads (Excel exports). */
+  parse?: 'json' | 'text' | 'blob';
 }
 
 function buildUrl(path: string, query?: RequestOptions['query']): string {
@@ -84,7 +86,14 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
   const unsafe = UNSAFE_METHODS.has(method);
 
   const attempt = async (csrfToken?: string): Promise<Response> => {
-    const headers: Record<string, string> = { Accept: 'application/json' };
+    const headers: Record<string, string> = {
+      Accept:
+        options.parse === 'text'
+          ? 'text/html'
+          : options.parse === 'blob'
+            ? '*/*'
+            : 'application/json',
+    };
     if (options.body !== undefined) headers['Content-Type'] = 'application/json';
     if (csrfToken) headers[CSRF_HEADER] = csrfToken;
     if (options.idempotencyKey) headers['Idempotency-Key'] = options.idempotencyKey;
@@ -111,5 +120,7 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
 
   if (!res.ok) throw await toApiError(res);
   if (res.status === 204) return undefined as T;
+  if (options.parse === 'text') return (await res.text()) as T;
+  if (options.parse === 'blob') return (await res.blob()) as T;
   return (await res.json()) as T;
 }

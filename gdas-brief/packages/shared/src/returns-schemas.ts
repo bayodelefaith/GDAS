@@ -42,7 +42,16 @@ export const reprintReceiptSchema = z
   .strict();
 
 // Documents (PDF jobs)
-export const DOCUMENT_KINDS = ['RECEIPT', 'PAYMENT_RECEIPT', 'INVOICE', 'STATEMENT'] as const;
+export const DOCUMENT_KINDS = [
+  'RECEIPT',
+  'PAYMENT_RECEIPT',
+  'INVOICE',
+  'STATEMENT',
+  'PURCHASE_ORDER',
+  'GOODS_RECEIVED',
+  'PRESCRIPTION',
+  'DELIVERY_NOTE',
+] as const;
 export const createDocumentSchema = z
   .object({
     kind: z.enum(DOCUMENT_KINDS),

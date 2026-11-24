@@ -14,6 +14,22 @@ export const REPORT_KEYS = [
   'sales.cash-reconciliation',
   'receivables.aging',
   'receivables.statement',
+  'advisory.problems',
+  'advisory.products',
+  'advisory.conversion',
+  'advisory.outcomes',
+  'advisory.review',
+  'farm.cycle-summary',
+  'farm.yield',
+  'farm.treatments',
+  'farm.harvest-destinations',
+  'farm.germination',
+  'farm.tasks',
+  'farm.cycle-money',
+  'supply.weekly-tracker',
+  'supply.waste',
+  'supply.deliveries',
+  'supply.order-profit',
 ] as const;
 export type ReportKey = (typeof REPORT_KEYS)[number];
 

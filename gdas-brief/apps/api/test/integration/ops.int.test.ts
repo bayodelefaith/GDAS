@@ -231,13 +231,13 @@ describe('integrity check, scheduled jobs, dashboards', () => {
 
   describe('dashboards', () => {
     it('every role has its own dashboard with the tiles that exist today', async () => {
-      // Roles that sell have real sales cards since Phase 2; supply and farm are still placeholders until their modules.
+      // Every role has real cards: sales since Phase 2, farm and supply since Phase 5.
       const expectations: [Role, string, boolean][] = [
         [Role.ADMIN, 'Admin dashboard', false],
         [Role.OPS_MANAGER, 'Operations dashboard', false],
         [Role.STORE_ATTENDANT, 'Store dashboard', false],
-        [Role.SUPPLY_OFFICER, 'Supply dashboard', true],
-        [Role.FARM_MANAGER, 'Farm dashboard', true],
+        [Role.SUPPLY_OFFICER, 'Supply dashboard', false],
+        [Role.FARM_MANAGER, 'Farm dashboard', false],
       ];
       const loc: Record<string, string[] | undefined> = {
         STORE_ATTENDANT: ['LOC-CAT'],

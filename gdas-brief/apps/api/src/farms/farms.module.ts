@@ -1,0 +1,41 @@
+import { Module } from '@nestjs/common';
+import { AdvisoryModule } from '../advisory/advisory.module';
+import { CyclesService } from './cycles.service';
+import { EquipmentService } from './equipment.service';
+import { FarmDigestService } from './farm-digest.service';
+import { CycleCostService } from './cycle-cost.service';
+import { FarmSalesService } from './farm-sales.service';
+import { FarmsController } from './farms.controller';
+import { FarmsService } from './farms.service';
+import { HarvestsController } from './harvests.controller';
+import { HarvestsService } from './harvests.service';
+import { TasksService } from './tasks.service';
+import { TreatmentsService } from './treatments.service';
+
+@Module({
+  imports: [AdvisoryModule],
+  controllers: [FarmsController, HarvestsController],
+  providers: [
+    FarmsService,
+    CyclesService,
+    TreatmentsService,
+    EquipmentService,
+    TasksService,
+    FarmDigestService,
+    CycleCostService,
+    FarmSalesService,
+    HarvestsService,
+  ],
+  exports: [
+    FarmsService,
+    CyclesService,
+    TreatmentsService,
+    EquipmentService,
+    TasksService,
+    FarmDigestService,
+    CycleCostService,
+    FarmSalesService,
+    HarvestsService,
+  ],
+})
+export class FarmsModule {}

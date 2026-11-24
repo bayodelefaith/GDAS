@@ -4,12 +4,19 @@ import type { Env } from '../config/env';
 import { CustomerMessagesController } from './customer-messages.controller';
 import { CustomerMessagesService } from './customer-messages.service';
 import { MessageDeliveryService } from './message-delivery.service';
+import { MessagesLogController } from './messages-log.controller';
+import { MessagesLogService } from './messages-log.service';
 import { NotificationsController } from './notifications.controller';
 import { NotificationsService } from './notifications.service';
 import { EMAIL_PROVIDER, SMS_PROVIDER } from './providers/providers';
 import { SesEmailProvider } from './providers/ses-email.provider';
 import { LogSmsProvider, TermiiSmsProvider } from './providers/sms.providers';
 import { SmtpEmailProvider } from './providers/smtp-email.provider';
+import { SmsBalanceService } from './sms-balance.service';
+import { TemplatesController } from './templates.controller';
+import { TemplatesService } from './templates.service';
+import { WebhooksController } from './webhooks/webhooks.controller';
+import { WebhooksService } from './webhooks/webhooks.service';
 
 /**
  * Notifications. The API queues messages; the worker (which adds `EmailProcessor` and `SmsProcessor`) delivers them.
@@ -18,11 +25,21 @@ import { SmtpEmailProvider } from './providers/smtp-email.provider';
  */
 @Global()
 @Module({
-  controllers: [NotificationsController, CustomerMessagesController],
+  controllers: [
+    NotificationsController,
+    CustomerMessagesController,
+    TemplatesController,
+    MessagesLogController,
+    WebhooksController,
+  ],
   providers: [
     NotificationsService,
     MessageDeliveryService,
     CustomerMessagesService,
+    TemplatesService,
+    MessagesLogService,
+    WebhooksService,
+    SmsBalanceService,
     {
       provide: EMAIL_PROVIDER,
       inject: [APP_ENV],
@@ -53,6 +70,7 @@ import { SmtpEmailProvider } from './providers/smtp-email.provider';
     NotificationsService,
     MessageDeliveryService,
     CustomerMessagesService,
+    SmsBalanceService,
     EMAIL_PROVIDER,
     SMS_PROVIDER,
   ],

@@ -1,0 +1,681 @@
+import { useState } from 'react';
+import { Link } from 'react-router';
+import { ErrorNote } from '@/components/common/common';
+import { Button } from '@/components/ui/button';
+import { Field, Select, Table, Td, Th } from '@/components/ui/form';
+import { Input } from '@/components/ui/input';
+import { date, dateTime, label, naira, qty } from '@/lib/format';
+import { useAction, useGet } from '@/lib/query';
+import { DocumentButton } from '../common/DocumentButton';
+import { Facts, Panel } from '../farms/shared';
+import { type Order, type OrderLine, SourceSelect, useIsManager } from './shared';
+
+const today = () => new Date().toISOString().slice(0, 10);
+const refresh = { invalidate: ['/supply-orders', '/delivery-trips', '/invoices', '/harvests'] };
+
+// ------------------------------------------------------------------------------------------------ sourcing
+
+interface Available {
+  allocationId: string;
+  harvestNumber: string;
+  farmName: string;
+  cropName: string;
+  qtyKg: string;
+}
+
+function AddCollection({ order, line }: { order: Order; line: OrderLine }) {
+  const manager = useIsManager();
+  const [from, setFrom] = useState<'source' | 'farm'>('source');
+  const [sourceId, setSourceId] = useState('');
+  const [allocationId, setAllocationId] = useState('');
+  const [kg, setKg] = useState('');
+  const [waste, setWaste] = useState('');
+  const [grade, setGrade] = useState('');
+  const [price, setPrice] = useState('');
+  const avail = useGet<{ items: Available[] }>('/supply-orders/available-from-farms', undefined, {
+    enabled: from === 'farm',
+  });
+  const add = useAction(
+    () => ({
+      path: `/supply-orders/${order.id}/lines/${line.id}/sourcings`,
+      body:
+        from === 'farm'
+          ? { harvestAllocationId: allocationId, collectedAt: today() }
+          : {
+              sourceId,
+              collectedAt: today(),
+              qtyCollectedKg: kg,
+              wasteAtPickupKg: waste || '0',
+              ...(grade.trim() ? { grade: grade.trim() } : {}),
+              ...(manager && price ? { purchasePricePerKg: price } : {}),
+            },
+    }),
+    {
+      ...refresh,
+      onSuccess: () => {
+        setKg('');
+        setWaste('');
+        setGrade('');
+        setPrice('');
+        setAllocationId('');
+      },
+    },
+  );
+  const valid = from === 'farm' ? !!allocationId : !!sourceId && !!kg && Number(kg) > 0;
+  return (
+    <form
+      className="mt-3 grid items-end gap-3 border-t pt-3 sm:grid-cols-6"
+      onSubmit={(e) => {
+        e.preventDefault();
+        add.mutate();
+      }}
+    >
+      <Field label="Collected from" htmlFor={`f-${line.id}`}>
+        <Select
+          id={`f-${line.id}`}
+          value={from}
+          onChange={(e) => setFrom(e.target.value as typeof from)}
+        >
+          <option value="source">A source</option>
+          <option value="farm">Our farms</option>
+        </Select>
+      </Field>
+      {from === 'source' ? (
+        <>
+          <Field label="Source" htmlFor={`s-${line.id}`}>
+            <SourceSelect id={`s-${line.id}`} value={sourceId} onChange={setSourceId} />
+          </Field>
+          <Field label="Kilograms" htmlFor={`k-${line.id}`}>
+            <Input
+              id={`k-${line.id}`}
+              inputMode="decimal"
+              value={kg}
+              onChange={(e) => setKg(e.target.value)}
+            />
+          </Field>
+          <Field label="Sorted out (kg)" htmlFor={`w-${line.id}`}>
+            <Input
+              id={`w-${line.id}`}
+              inputMode="decimal"
+              value={waste}
+              onChange={(e) => setWaste(e.target.value)}
+            />
+          </Field>
+          {manager ? (
+            <Field label="Price per kg (₦)" htmlFor={`p-${line.id}`}>
+              <Input
+                id={`p-${line.id}`}
+                inputMode="decimal"
+                value={price}
+                onChange={(e) => setPrice(e.target.value)}
+              />
+            </Field>
+          ) : (
+            <Field label="Grade" htmlFor={`g-${line.id}`}>
+              <Input id={`g-${line.id}`} value={grade} onChange={(e) => setGrade(e.target.value)} />
+            </Field>
+          )}
+        </>
+      ) : (
+        <Field label="Set aside by a farm" htmlFor={`a-${line.id}`} className="sm:col-span-3">
+          <Select
+            id={`a-${line.id}`}
+            value={allocationId}
+            onChange={(e) => setAllocationId(e.target.value)}
+          >
+            <option value="">
+              {avail.data?.items.length === 0 ? 'Nothing is available' : 'Choose…'}
+            </option>
+            {avail.data?.items.map((a) => (
+              <option key={a.allocationId} value={a.allocationId}>
+                {a.farmName}, {a.cropName}: {qty(a.qtyKg)} kg ({a.harvestNumber})
+              </option>
+            ))}
+          </Select>
+        </Field>
+      )}
+      <Button type="submit" disabled={!valid || add.isPending}>
+        Add collection
+      </Button>
+      <div className="sm:col-span-6">
+        <ErrorNote error={add.error} />
+      </div>
+    </form>
+  );
+}
+
+export function SourcingPanel({ order }: { order: Order }) {
+  const manager = useIsManager();
+  const early = order.status === 'ORDERED' || order.status === 'SOURCED';
+  const [pricing, setPricing] = useState<Record<string, string>>({});
+  const remove = useAction<unknown, string>(
+    (sid) => ({ path: `/supply-sourcings/${sid}/remove`, body: { reason: 'Recorded by mistake' } }),
+    refresh,
+  );
+  const setPrice = useAction<unknown, string>(
+    (sid) => ({
+      path: `/supply-sourcings/${sid}/price`,
+      method: 'PATCH',
+      body: { purchasePricePerKg: pricing[sid] },
+    }),
+    refresh,
+  );
+  return (
+    <Panel title="What was asked for, and what has been collected">
+      {order.lines.map((l) => (
+        <div key={l.id} className="mb-5">
+          <p className="mb-2 text-sm font-medium">
+            {l.productName}: {qty(l.qtyRequestedKg)} kg asked for, {qty(l.qtySourcedKg)} kg good so
+            far
+          </p>
+          {l.sourcings.length > 0 && (
+            <Table>
+              <thead>
+                <tr>
+                  <Th>Source</Th>
+                  <Th>Day</Th>
+                  <Th>Collected (kg)</Th>
+                  <Th>Sorted out (kg)</Th>
+                  <Th>Good (kg)</Th>
+                  {manager && <Th>Price per kg</Th>}
+                  {manager && <Th>Cost</Th>}
+                  <Th />
+                </tr>
+              </thead>
+              <tbody>
+                {l.sourcings.map((s) => (
+                  <tr key={s.id}>
+                    <Td>
+                      {s.sourceName}
+                      {s.sourceType === 'OWN_FARM' && (
+                        <span className="text-xs text-muted-foreground"> (our farm)</span>
+                      )}
+                    </Td>
+                    <Td>{date(s.collectedAt)}</Td>
+                    <Td>{qty(s.qtyCollectedKg)}</Td>
+                    <Td>{qty(s.wasteAtPickupKg)}</Td>
+                    <Td>{qty(s.goodKg)}</Td>
+                    {manager && (
+                      <Td>
+                        {s.purchasePricePerKg ? (
+                          naira(s.purchasePricePerKg)
+                        ) : (
+                          <span className="inline-flex items-center gap-1">
+                            <Input
+                              aria-label={`Price per kg for ${s.sourceName}`}
+                              className="h-8 w-24"
+                              inputMode="decimal"
+                              value={pricing[s.id] ?? ''}
+                              onChange={(e) =>
+                                setPricing((p) => ({ ...p, [s.id]: e.target.value }))
+                              }
+                            />
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={!pricing[s.id]}
+                              onClick={() => setPrice.mutate(s.id)}
+                            >
+                              Set
+                            </Button>
+                          </span>
+                        )}
+                      </Td>
+                    )}
+                    {manager && <Td>{s.totalPurchaseCost ? naira(s.totalPurchaseCost) : '—'}</Td>}
+                    <Td className="text-right">
+                      {early && (
+                        <Button size="sm" variant="ghost" onClick={() => remove.mutate(s.id)}>
+                          Remove
+                        </Button>
+                      )}
+                    </Td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          )}
+          {early && <AddCollection order={order} line={l} />}
+        </div>
+      ))}
+      <ErrorNote error={remove.error ?? setPrice.error} />
+    </Panel>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ holding, trips and waste
+
+export function TransportPanel({ order }: { order: Order }) {
+  const [lineId, setLineId] = useState('');
+  const [kg, setKg] = useState('');
+  const [stage, setStage] = useState('TRANSIT');
+  const [wasteKg, setWasteKg] = useState('');
+  const [reason, setReason] = useState('');
+  const hold = useAction(
+    () => ({ path: `/supply-orders/${order.id}/hold`, body: { lines: [{ lineId, kg }] } }),
+    { ...refresh, onSuccess: () => setKg('') },
+  );
+  const waste = useAction(
+    () => ({
+      path: `/supply-orders/${order.id}/waste`,
+      body: { lineId, stage, qtyKg: wasteKg, reason: reason.trim() },
+    }),
+    {
+      ...refresh,
+      onSuccess: () => {
+        setWasteKg('');
+        setReason('');
+      },
+    },
+  );
+  const open = ['ORDERED', 'SOURCED', 'DISPATCHED'].includes(order.status);
+  if (order.status === 'CANCELLED') return null;
+  return (
+    <Panel
+      title="Holding, trips and waste"
+      actions={
+        (order.status === 'SOURCED' || order.status === 'DISPATCHED') && (
+          <Button asChild size="sm">
+            <Link to={`/supply/trips/new?order=${order.id}`}>Start a trip</Link>
+          </Button>
+        )
+      }
+    >
+      {order.trips.length === 0 ? (
+        <p className="mb-3 text-sm text-muted-foreground">Nothing has gone out yet.</p>
+      ) : (
+        <ul className="mb-3 text-sm">
+          {order.trips.map((t) => (
+            <li key={t.id}>
+              <Link className="underline" to={`/supply/trips/${t.id}`}>
+                {t.tripNumber}
+              </Link>{' '}
+              on {date(t.tripDate)}: {qty(t.dispatchedKg)} kg
+            </li>
+          ))}
+        </ul>
+      )}
+      {order.waste.length > 0 && (
+        <p className="mb-3 text-sm text-muted-foreground">
+          Waste recorded:{' '}
+          {order.waste.map((w) => `${label(w.stage).toLowerCase()} ${qty(w.qtyKg)} kg`).join(', ')}
+        </p>
+      )}
+      {open && (
+        <div className="grid gap-4 border-t pt-3 lg:grid-cols-2">
+          <form
+            className="grid items-end gap-3 sm:grid-cols-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              hold.mutate();
+            }}
+          >
+            <Field label="Keep overnight" htmlFor="h-line">
+              <Select id="h-line" value={lineId} onChange={(e) => setLineId(e.target.value)}>
+                <option value="">Which produce…</option>
+                {order.lines.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.productName}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Kilograms" htmlFor="h-kg">
+              <Input
+                id="h-kg"
+                inputMode="decimal"
+                value={kg}
+                onChange={(e) => setKg(e.target.value)}
+              />
+            </Field>
+            <Button type="submit" variant="outline" disabled={!lineId || !kg || hold.isPending}>
+              Put in holding
+            </Button>
+            <div className="sm:col-span-3">
+              <ErrorNote error={hold.error} />
+            </div>
+          </form>
+          <form
+            className="grid items-end gap-3 sm:grid-cols-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              waste.mutate();
+            }}
+          >
+            <Field label="Waste" htmlFor="w-stage">
+              <Select id="w-stage" value={stage} onChange={(e) => setStage(e.target.value)}>
+                <option value="TRANSIT">On the road</option>
+                <option value="HOLDING">In holding</option>
+              </Select>
+            </Field>
+            <Field label="Kilograms" htmlFor="w-kg">
+              <Input
+                id="w-kg"
+                inputMode="decimal"
+                value={wasteKg}
+                onChange={(e) => setWasteKg(e.target.value)}
+              />
+            </Field>
+            <Field label="Why" htmlFor="w-why">
+              <Input id="w-why" value={reason} onChange={(e) => setReason(e.target.value)} />
+            </Field>
+            <Button
+              type="submit"
+              variant="outline"
+              disabled={!lineId || !wasteKg || !reason.trim() || waste.isPending}
+            >
+              Record waste
+            </Button>
+            <div className="sm:col-span-4">
+              <p className="text-xs text-muted-foreground">Uses the produce chosen on the left.</p>
+              <ErrorNote error={waste.error} />
+            </div>
+          </form>
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ delivery
+
+export function DeliveryPanel({ order }: { order: Order }) {
+  const [rows, setRows] = useState<Record<string, { delivered: string; rejected: string }>>({});
+  const [who, setWho] = useState('');
+  const [phone, setPhone] = useState('');
+  const [notes, setNotes] = useState('');
+  const deliver = useAction(
+    () => ({
+      path: `/supply-orders/${order.id}/delivery`,
+      body: {
+        receivedByName: who.trim(),
+        ...(phone.trim() ? { receivedByPhone: phone.trim() } : {}),
+        ...(notes.trim() ? { notes: notes.trim() } : {}),
+        lines: order.lines
+          .filter((l) => Number(l.qtyDispatchedKg) > 0)
+          .map((l) => ({
+            lineId: l.id,
+            qtyDeliveredKg: rows[l.id]?.delivered || '0',
+            qtyRejectedKg: rows[l.id]?.rejected || '0',
+          })),
+      },
+    }),
+    refresh,
+  );
+  if (order.acceptance)
+    return (
+      <Panel title="Delivered">
+        <Facts
+          items={[
+            [
+              'Received by',
+              `${order.acceptance.receivedByName}${order.acceptance.receivedByPhone ? `, ${order.acceptance.receivedByPhone}` : ''}`,
+            ],
+            ['When', dateTime(order.acceptance.deliveredAt)],
+            ...order.lines.map(
+              (l) =>
+                [
+                  l.productName,
+                  `${qty(l.qtyDeliveredKg ?? '0')} kg delivered, ${qty(l.qtyRejectedKg ?? '0')} turned away, ${qty(l.qtyAcceptedKg ?? '0')} accepted`,
+                ] as [string, string],
+            ),
+          ]}
+        />
+        {order.acceptance.notes && (
+          <p className="mt-2 text-sm text-muted-foreground">{order.acceptance.notes}</p>
+        )}
+      </Panel>
+    );
+  if (order.status !== 'DISPATCHED') return null;
+  const sent = order.lines.filter((l) => Number(l.qtyDispatchedKg) > 0);
+  return (
+    <Panel title="Record the delivery">
+      <form
+        className="grid gap-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          deliver.mutate();
+        }}
+      >
+        <Table>
+          <thead>
+            <tr>
+              <Th>Produce</Th>
+              <Th>Sent (kg)</Th>
+              <Th>Delivered (kg)</Th>
+              <Th>Turned away (kg)</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {sent.map((l) => (
+              <tr key={l.id}>
+                <Td>{l.productName}</Td>
+                <Td>{qty(l.qtyDispatchedKg)}</Td>
+                <Td>
+                  <Input
+                    aria-label={`Delivered of ${l.productName}`}
+                    className="w-28"
+                    inputMode="decimal"
+                    value={rows[l.id]?.delivered ?? ''}
+                    onChange={(e) =>
+                      setRows((r) => ({
+                        ...r,
+                        [l.id]: { delivered: e.target.value, rejected: r[l.id]?.rejected ?? '' },
+                      }))
+                    }
+                  />
+                </Td>
+                <Td>
+                  <Input
+                    aria-label={`Turned away of ${l.productName}`}
+                    className="w-28"
+                    inputMode="decimal"
+                    value={rows[l.id]?.rejected ?? ''}
+                    onChange={(e) =>
+                      setRows((r) => ({
+                        ...r,
+                        [l.id]: { delivered: r[l.id]?.delivered ?? '', rejected: e.target.value },
+                      }))
+                    }
+                  />
+                </Td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Field label="Received by" htmlFor="d-who">
+            <Input id="d-who" value={who} onChange={(e) => setWho(e.target.value)} />
+          </Field>
+          <Field label="Their phone" htmlFor="d-phone">
+            <Input id="d-phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
+          </Field>
+          <Field label="Notes" htmlFor="d-notes">
+            <Input id="d-notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
+          </Field>
+        </div>
+        <ErrorNote error={deliver.error} />
+        <div>
+          <Button
+            type="submit"
+            disabled={!who.trim() || sent.some((l) => !rows[l.id]?.delivered) || deliver.isPending}
+          >
+            Record delivery
+          </Button>
+        </div>
+      </form>
+    </Panel>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ money (Admin and Operations Manager)
+
+export function MoneyPanel({ order }: { order: Order }) {
+  const [prices, setPrices] = useState<Record<string, string>>({});
+  const [email, setEmail] = useState('');
+  const [storeCosts, setStoreCosts] = useState<Record<string, string>>({});
+  const setAll = useAction(
+    () => ({
+      path: `/supply-orders/${order.id}/prices`,
+      body: {
+        lines: Object.entries(prices)
+          .filter(([, v]) => v)
+          .map(([lineId, pricePerKg]) => ({ lineId, pricePerKg })),
+      },
+    }),
+    { ...refresh, onSuccess: () => setPrices({}) },
+  );
+  const send = useAction(
+    () => ({
+      path: `/supply-orders/${order.id}/send-invoice`,
+      body: email.trim() ? { email: email.trim() } : {},
+    }),
+    refresh,
+  );
+  const store = useAction(
+    () => ({
+      path: `/supply-orders/${order.id}/store-cost`,
+      body: {
+        reason: 'Cost set by the office',
+        lines: Object.entries(storeCosts)
+          .filter(([, v]) => v)
+          .map(([lineId, unitCost]) => ({ lineId, unitCost })),
+      },
+    }),
+    refresh,
+  );
+  const r = order.result;
+  const external = order.destinationType === 'EXTERNAL_BUYER';
+  const invoiced = order.status === 'INVOICED' || order.status === 'PAID';
+  return (
+    <Panel title="Money">
+      {external && !invoiced && order.status !== 'CANCELLED' && (
+        <form
+          className="mb-4 grid gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setAll.mutate();
+          }}
+        >
+          <p className="text-sm font-medium">What the buyer pays per kilogram</p>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {order.lines.map((l) => (
+              <Field key={l.id} label={`${l.productName} (₦ per kg)`} htmlFor={`pp-${l.id}`}>
+                <Input
+                  id={`pp-${l.id}`}
+                  inputMode="decimal"
+                  placeholder={l.pricePerKg ? naira(l.pricePerKg) : ''}
+                  value={prices[l.id] ?? ''}
+                  onChange={(e) => setPrices((p) => ({ ...p, [l.id]: e.target.value }))}
+                />
+              </Field>
+            ))}
+          </div>
+          <ErrorNote error={setAll.error} />
+          <div>
+            <Button
+              type="submit"
+              variant="outline"
+              disabled={!Object.values(prices).some(Boolean) || setAll.isPending}
+            >
+              Save prices
+            </Button>
+          </div>
+        </form>
+      )}
+      {r && (
+        <Facts
+          items={[
+            ['Bought', naira(r.purchaseCost)],
+            ['Delivery', naira(r.deliveryCost)],
+            ['Total cost', naira(r.totalCost)],
+            ['Accepted', `${qty(r.acceptedKg)} kg`],
+            ['Cost per kg accepted', r.costPerKgAccepted ? naira(r.costPerKgAccepted) : null],
+            ['Waste', `${qty(r.wasteKg)} kg${r.wastePct ? ` (${r.wastePct}%)` : ''}`],
+            ...(external
+              ? ([
+                  ['Revenue', r.revenue ? naira(r.revenue) : null],
+                  ['Profit', r.profit ? naira(r.profit) : null],
+                ] as [string, string | null][])
+              : []),
+          ]}
+        />
+      )}
+      {order.trips.length > 0 && (
+        <p className="mt-3 text-sm text-muted-foreground">
+          Trip cost is entered on the trip.{' '}
+          {order.trips.map((t) => (
+            <Link key={t.id} className="underline" to={`/supply/trips/${t.id}`}>
+              {t.tripNumber}{' '}
+            </Link>
+          ))}
+        </p>
+      )}
+      {invoiced && order.invoiceId && (
+        <div className="mt-4 grid gap-3 border-t pt-3">
+          <div className="flex flex-wrap items-end gap-3">
+            <DocumentButton kind="INVOICE" entityId={order.invoiceId}>
+              Invoice PDF
+            </DocumentButton>
+            <Field
+              label="Send to (email)"
+              htmlFor="inv-email"
+              hint="Leave empty to use the buyer's email."
+            >
+              <Input
+                id="inv-email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            </Field>
+            <Button onClick={() => send.mutate()} disabled={send.isPending}>
+              {send.isPending ? 'Sending…' : 'Send the invoice'}
+            </Button>
+          </div>
+          {send.isSuccess && (
+            <p role="status" className="text-sm text-green-700">
+              The invoice has been queued to send.
+            </p>
+          )}
+          <ErrorNote error={send.error} />
+        </div>
+      )}
+      {!external && order.transferId && order.status === 'DELIVERED' && (
+        <form
+          className="mt-4 grid gap-3 border-t pt-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            store.mutate();
+          }}
+        >
+          <p className="text-sm font-medium">
+            Cost per kilogram the store receives it at (until the store has received it)
+          </p>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {order.lines.map((l) => (
+              <Field key={l.id} label={`${l.productName} (₦ per kg)`} htmlFor={`sc-${l.id}`}>
+                <Input
+                  id={`sc-${l.id}`}
+                  inputMode="decimal"
+                  value={storeCosts[l.id] ?? ''}
+                  onChange={(e) => setStoreCosts((s) => ({ ...s, [l.id]: e.target.value }))}
+                />
+              </Field>
+            ))}
+          </div>
+          <ErrorNote error={store.error} />
+          <div>
+            <Button
+              type="submit"
+              variant="outline"
+              disabled={!Object.values(storeCosts).some(Boolean) || store.isPending}
+            >
+              Save cost
+            </Button>
+          </div>
+        </form>
+      )}
+    </Panel>
+  );
+}

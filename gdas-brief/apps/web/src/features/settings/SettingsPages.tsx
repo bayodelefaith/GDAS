@@ -13,6 +13,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge, Field, Select, Table, Td, Textarea, Th } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/lib/auth';
+import { UserEditor } from './UserEditor';
 import { date, dateTime, label } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
 
@@ -42,6 +43,21 @@ const SECTIONS = [
     title: 'Document numbers',
     text: 'Numbering for receipts, transfers, counts and more.',
   },
+  {
+    to: '/settings/categories',
+    title: 'Categories',
+    text: 'Product groups. Add, rename or switch one off.',
+  },
+  {
+    to: '/settings/favourites',
+    title: 'Till quick picks',
+    text: 'The one-tap items on each store’s till.',
+  },
+  {
+    to: '/settings/templates',
+    title: 'Message templates',
+    text: 'The wording of receipts, reminders and alerts.',
+  },
   { to: '/settings/audit', title: 'Audit log', text: 'Who did what, and when. Export to Excel.' },
   {
     to: '/settings/imports',
@@ -49,9 +65,14 @@ const SECTIONS = [
     text: 'Load products, prices and opening stock from a spreadsheet.',
   },
   {
+    to: '/settings/messages',
+    title: 'Message log',
+    text: 'Every email and text sent, whether it arrived, and send it again.',
+  },
+  {
     to: '/settings/jobs',
     title: 'Background jobs',
-    text: 'Nightly checks and their latest results.',
+    text: 'What runs by itself, when, how it went, and Run now.',
   },
 ];
 
@@ -106,6 +127,7 @@ export function UsersPage() {
   const [status, setStatus] = useState('');
   const [page, setPage] = useState(1);
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
   const [acting, setActing] = useState<{
     user: UserRow;
     action: 'deactivate' | 'reactivate' | 'force-password-reset' | 'reset-2fa';
@@ -234,6 +256,12 @@ export function UsersPage() {
                       </Button>
                     ) : (
                       <>
+                        <Button size="sm" variant="outline" onClick={() => setEditing(u.id)}>
+                          Edit
+                        </Button>
+                        <Button size="sm" variant="outline" asChild>
+                          <Link to={`/settings/users/${u.id}/history`}>Sign-ins</Link>
+                        </Button>
                         <Button
                           size="sm"
                           variant="outline"
@@ -270,6 +298,13 @@ export function UsersPage() {
         <Pagination page={page} pageSize={25} total={list.data.total} onPage={setPage} />
       )}
 
+      {editing && (
+        <UserEditor
+          userId={editing}
+          locations={locations.data?.items ?? []}
+          onClose={() => setEditing(null)}
+        />
+      )}
       {adding && (
         <AddUser
           locations={locations.data?.items ?? []}
@@ -1193,90 +1228,6 @@ export function AuditLogPage() {
       )}
       {list.data && (
         <Pagination page={page} pageSize={50} total={list.data.total} onPage={setPage} />
-      )}
-    </section>
-  );
-}
-
-interface QueueStatus {
-  name: string;
-  counts: Record<string, number>;
-}
-interface LastRun {
-  at: string;
-  ok: boolean;
-  summary: { issueCount?: number; checked?: { balances: number } };
-}
-
-export function JobsPage() {
-  const status = useGet<{ queues: QueueStatus[] }>('/jobs/status');
-  const last = useGet<LastRun | null>('/jobs/integrity-check/last');
-  const run = useAction<{ issues: unknown[] }>(() => ({ path: '/jobs/integrity-check/run' }), {
-    invalidate: ['/jobs'],
-  });
-  return (
-    <section className="mx-auto max-w-3xl">
-      <PageHeader title="Background jobs" back={{ to: '/settings', label: 'Settings' }} />
-      <Card className="mb-6">
-        <CardHeader>
-          <CardTitle className="text-base">Stock check</CardTitle>
-          <CardDescription>
-            Runs every night at 02:00. It confirms that the stock numbers add up to the movement
-            ledger and warns Admins if not.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-3">
-          {last.data ? (
-            <p className="text-sm">
-              Last run {dateTime(last.data.at)}:{' '}
-              {last.data.ok ? (
-                <Badge tone="good">All numbers add up</Badge>
-              ) : (
-                <Badge tone="bad">{last.data.summary.issueCount} problem(s) found</Badge>
-              )}
-            </p>
-          ) : (
-            <p className="text-sm text-muted-foreground">It has not run yet.</p>
-          )}
-          <ErrorNote error={run.error} />
-          {run.data && (
-            <p role="status" className="text-sm">
-              {run.data.issues.length === 0
-                ? 'Checked now: everything adds up.'
-                : `Checked now: ${run.data.issues.length} problem(s). See the audit log.`}
-            </p>
-          )}
-          <div>
-            <Button variant="outline" onClick={() => run.mutate()} disabled={run.isPending}>
-              {run.isPending ? 'Checking…' : 'Check now'}
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
-      {status.isPending && <Loading />}
-      {status.data && (
-        <Table>
-          <thead>
-            <tr>
-              <Th>Queue</Th>
-              <Th className="text-right">Waiting</Th>
-              <Th className="text-right">Running</Th>
-              <Th className="text-right">Delayed</Th>
-              <Th className="text-right">Failed</Th>
-            </tr>
-          </thead>
-          <tbody>
-            {status.data.queues.map((q) => (
-              <tr key={q.name}>
-                <Td>{q.name}</Td>
-                <Td className="text-right tabular-nums">{q.counts.waiting ?? 0}</Td>
-                <Td className="text-right tabular-nums">{q.counts.active ?? 0}</Td>
-                <Td className="text-right tabular-nums">{q.counts.delayed ?? 0}</Td>
-                <Td className="text-right tabular-nums">{q.counts.failed ?? 0}</Td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
       )}
     </section>
   );

@@ -16,7 +16,9 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:seed": "tsx prisma/seed/seed.ts",
-    "db:seed:demo": "echo \"Demo seed arrives in Phase 1\""
+    "db:seed:demo": "tsc -p tsconfig.seed.json && node dist-seed/prisma/seed/demo.js",
+    "db:seed:demo:advisory": "tsc -p tsconfig.seed.json && node dist-seed/prisma/seed/demo-advisory.js",
+    "demo:code": "tsx prisma/seed/demo-code.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1172.0",

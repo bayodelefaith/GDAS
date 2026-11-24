@@ -8,6 +8,8 @@ export default tseslint.config(
   {
     ignores: [
       '**/dist/**',
+      '**/dist-seed/**',
+      '.local/**',
       '**/build/**',
       '**/coverage/**',
       '**/node_modules/**',

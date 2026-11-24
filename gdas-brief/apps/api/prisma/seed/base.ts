@@ -2,6 +2,8 @@ import { hashSecret } from '../../src/auth/password';
 import { Prisma, type PrismaClient } from '../../src/generated/prisma/client';
 import {
   CATEGORIES,
+  EXPENSE_CATEGORIES,
+  FARMS,
   LOCATIONS,
   SEQUENCES,
   SETTINGS,
@@ -33,6 +35,28 @@ export async function runBaseSeed(
       where: { code: l.code },
       update: {},
       create: { code: l.code, name: l.name, type: l.type, unitId: units.get(l.unit)! },
+    });
+  }
+
+  // The two farms and the supply sources that are the farms themselves.
+  for (const f of FARMS) {
+    const location = await prisma.location.findUniqueOrThrow({ where: { code: f.location } });
+    await prisma.farm.upsert({
+      where: { unitId: units.get(f.unit)! },
+      update: {},
+      create: { unitId: units.get(f.unit)!, locationId: location.id, name: f.name },
+    });
+    await prisma.supplySource.upsert({
+      where: { name: f.name },
+      update: {},
+      create: { name: f.name, type: 'OWN_FARM', unitId: units.get(f.unit)! },
+    });
+  }
+  for (const c of EXPENSE_CATEGORIES) {
+    await prisma.expenseCategory.upsert({
+      where: { name: c.name },
+      update: {},
+      create: { name: c.name, unitTypes: [...c.unitTypes] as never },
     });
   }
 

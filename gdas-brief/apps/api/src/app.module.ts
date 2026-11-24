@@ -15,6 +15,11 @@ import { CatalogueModule } from './catalogue/catalogue.module';
 import { InventoryModule } from './inventory/inventory.module';
 import { ImportsModule } from './imports/imports.module';
 import { CustomersModule } from './customers/customers.module';
+import { PurchasingModule } from './purchasing/purchasing.module';
+import { AdvisoryModule } from './advisory/advisory.module';
+import { FarmsModule } from './farms/farms.module';
+import { FinanceModule } from './finance/finance.module';
+import { SupplyModule } from './supply/supply.module';
 import { ReceivablesModule } from './receivables/receivables.module';
 import { SalesModule } from './sales/sales.module';
 import { PdfModule } from './pdf/pdf.module';
@@ -48,6 +53,11 @@ import { QueuesModule } from './queues/queues.module';
     CatalogueModule,
     InventoryModule,
     ReceivablesModule,
+    PurchasingModule,
+    AdvisoryModule,
+    FarmsModule,
+    FinanceModule,
+    SupplyModule,
     CustomersModule,
     SalesModule,
     PdfModule,

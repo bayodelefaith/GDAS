@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist-seed/
 build/
 coverage/
 .env
@@ -15,3 +16,14 @@ apps/api/src/generated/
 
 # Native (no-Docker) dev services live here: scripts/local/services.ps1
 .local/
+
+# Keys, certificates, cloud deployment state (also ignored by the repository root)
+*.pem
+*.key
+*.pfx
+.azure/
+*.tfstate
+.env.*
+!.env.example
+test-results/
+.claude/settings.local.json

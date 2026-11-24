@@ -1,3 +1,4 @@
+import { AlertStateService } from './alert-state.service';
 import { Injectable } from '@nestjs/common';
 import {
   ErrorCode,
@@ -81,6 +82,7 @@ export class InventoryService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly settings: SettingsService,
+    private readonly alerts: AlertStateService,
   ) {}
 
   /** The single entry point that writes the stock ledger. Always call inside a transaction. */
@@ -257,6 +259,13 @@ export class InventoryService {
         data: { qty: new Prisma.Decimal(batchRow.qty).plus(qty.toFixed(3)).toFixed(3) },
       });
     }
+    // Low-stock alert rows follow the stock in the same transaction; nobody is told from here (see AlertStateService).
+    await this.alerts.onBalanceChanged(
+      tx,
+      input.productId,
+      input.locationId,
+      after.qtyOnHand.toFixed(3),
+    );
     return movement;
   }
 

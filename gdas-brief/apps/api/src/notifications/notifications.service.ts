@@ -12,7 +12,7 @@ import {
 import type { Queue } from 'bullmq';
 import { AppError } from '../common/app-error';
 import type { AuthUser } from '../common/request-context';
-import type { Prisma } from '../generated/prisma/client';
+import type { OutboundMessage, Prisma } from '../generated/prisma/client';
 import { PdfService, type DocumentRequest } from '../pdf/pdf.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { renderMessage } from './render';
@@ -36,9 +36,17 @@ export interface InAppInput {
 export interface EmailInput {
   templateKey: string;
   to: string;
+  /** Further people the same email is addressed to. */
+  toMore?: string[];
+  /** Copied in (an Admin and the sender, on a purchase order). */
+  cc?: string[];
   toName?: string;
   userId?: string;
   customerId?: string;
+  vendorId?: string;
+  /** Wording the sender changed on the Send screen. The template still decides the version and the key. */
+  subjectOverride?: string | null;
+  bodyOverride?: string | null;
   vars: Record<string, unknown>;
   entityType?: string;
   entityId?: string;
@@ -53,6 +61,8 @@ export interface SmsInput {
   to: string;
   vars: Record<string, unknown>;
   customerId?: string;
+  vendorId?: string;
+  bodyOverride?: string | null;
   entityType?: string;
   entityId?: string;
   triggeredById?: string;
@@ -136,6 +146,15 @@ export class NotificationsService {
     }
   }
 
+  /** What a template would say with these values, without sending or storing anything. Null when there is no template. */
+  previewTemplate(
+    key: string,
+    channel: Channel,
+    vars: Record<string, unknown>,
+  ): Promise<{ version: number; subject: string | null; body: string } | null> {
+    return this.render(this.prisma, key, channel, vars);
+  }
+
   private async enqueue(
     queue: Queue,
     messageId: string,
@@ -173,13 +192,16 @@ export class NotificationsService {
         templateKey: input.templateKey,
         templateVersion: out.version,
         toAddress: input.to,
+        toMore: input.toMore ?? [],
+        ccAddresses: input.cc ?? [],
         toName: input.toName ?? null,
         userId: input.userId ?? null,
         customerId: input.customerId ?? null,
+        vendorId: input.vendorId ?? null,
         entityType: input.entityType ?? null,
         entityId: input.entityId ?? null,
-        subject: out.subject,
-        body: out.body,
+        subject: input.subjectOverride ?? out.subject,
+        body: input.bodyOverride ?? out.body,
         attachmentFileIds: markers,
         triggeredById: input.triggeredById ?? null,
         status: 'QUEUED',
@@ -205,9 +227,10 @@ export class NotificationsService {
         templateVersion: out.version,
         toAddress: input.to,
         customerId: input.customerId ?? null,
+        vendorId: input.vendorId ?? null,
         entityType: input.entityType ?? null,
         entityId: input.entityId ?? null,
-        body: out.body,
+        body: input.bodyOverride ?? out.body,
         attachmentFileIds: [],
         triggeredById: input.triggeredById ?? null,
         scheduledFor: input.scheduledFor ?? null,
@@ -217,6 +240,37 @@ export class NotificationsService {
     const wait = input.scheduledFor ? input.scheduledFor.getTime() - Date.now() : 0;
     await this.enqueue(this.smsQueue, msg.id, wait);
     return msg.id;
+  }
+
+  /**
+   * Sends a message again: a new row with the same wording, recipients and attachments, queued for delivery. The original
+   * stays as it was, so the log shows both. Returns the new message's id.
+   */
+  async requeueCopy(original: OutboundMessage, triggeredById: string): Promise<string> {
+    const copy = await this.prisma.outboundMessage.create({
+      data: {
+        channel: original.channel,
+        templateKey: original.templateKey,
+        templateVersion: original.templateVersion,
+        toAddress: original.toAddress,
+        toMore: original.toMore,
+        ccAddresses: original.ccAddresses,
+        toName: original.toName,
+        customerId: original.customerId,
+        vendorId: original.vendorId,
+        employeeId: original.employeeId,
+        userId: original.userId,
+        entityType: original.entityType,
+        entityId: original.entityId,
+        subject: original.subject,
+        body: original.body,
+        attachmentFileIds: original.attachmentFileIds,
+        triggeredById,
+        status: 'QUEUED',
+      },
+    });
+    await this.enqueue(original.channel === 'EMAIL' ? this.emailQueue : this.smsQueue, copy.id);
+    return copy.id;
   }
 
   /**

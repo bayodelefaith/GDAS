@@ -1,0 +1,457 @@
+import { useState } from 'react';
+import { useNavigate } from 'react-router';
+import { useQuery } from '@tanstack/react-query';
+import { ErrorNote, Loading } from '@/components/common/common';
+import { Button } from '@/components/ui/button';
+import { Badge, Field, Textarea } from '@/components/ui/form';
+import { Input } from '@/components/ui/input';
+import { apiFetch } from '@/lib/api-client';
+import { naira, qty } from '@/lib/format';
+import { useAction } from '@/lib/query';
+import type { Consultation } from './ConsultationForm';
+import { DemoBadge, SEVERITY_WORD, Status, type Warning } from './shared';
+
+/** What the advisor has chosen from the options so far. Empty rounds or packs mean "as worked out". */
+export interface Chosen {
+  protocolId: string;
+  rounds: string;
+  packsToBuy: string;
+  instructions: string;
+}
+
+interface Dose {
+  kind: 'CROP' | 'ANIMAL';
+  assumed: { rounds?: number; durationDays?: number };
+  knapsacksPerApplication?: number | null;
+  qtyPerApplicationBase?: string;
+  perDayBase?: string;
+  totalQtyBase: string;
+  packsToBuy: number;
+  baseUom: string;
+  earliestSaleDates?: { meat: string | null; milk: string | null; eggs: string | null };
+}
+interface OptionCard {
+  protocolId: string;
+  productName: string;
+  productSku: string;
+  packName: string | null;
+  isDemo: boolean;
+  efficacyRating: number;
+  isFirstLine: boolean;
+  stageSpecific: boolean;
+  dose: Dose;
+  stock: {
+    status: string;
+    onHand: string;
+    baseUom: string;
+    otherLocations: { locationId: string; name: string; qtyOnHand: string }[];
+  };
+  substitutes: { productId: string; name: string; qtyOnHand: string; baseUom: string }[];
+  packPrice?: string | null;
+  treatmentPrice?: string | null;
+  warnings: Warning[];
+  safety: { method: string | null; ppe: string | null; sourceRef: string | null };
+  rank: number;
+}
+interface OptionsResult {
+  options: OptionCard[];
+  skipped: { protocolId: string; productName: string; reason: string }[];
+}
+
+/** "10 knapsacks each time (300 ml), 3 applications. Buy 4 × 250 ml." */
+export function doseSummary(o: Pick<OptionCard, 'dose' | 'packName'>, rounds?: number): string {
+  const d = o.dose;
+  const unit = d.baseUom.toLowerCase();
+  const pack = `${d.packsToBuy} × ${o.packName ?? unit}`;
+  if (d.kind === 'CROP') {
+    const each = d.knapsacksPerApplication
+      ? `${d.knapsacksPerApplication} knapsacks each time (${qty(d.qtyPerApplicationBase, unit)})`
+      : `${qty(d.qtyPerApplicationBase, unit)} each time`;
+    const n = rounds ?? d.assumed.rounds ?? 1;
+    return `${each}, ${n} application${n === 1 ? '' : 's'}. Total ${qty(d.totalQtyBase, unit)}. Buy ${pack}.`;
+  }
+  return `${qty(d.perDayBase, unit)} a day for ${d.assumed.durationDays ?? 1} day${(d.assumed.durationDays ?? 1) === 1 ? '' : 's'}. Total ${qty(d.totalQtyBase, unit)}. Buy ${pack}.`;
+}
+
+const tone = (s: Warning['severity']) =>
+  s === 'CRITICAL' ? 'bad' : s === 'WARNING' ? 'warn' : 'neutral';
+
+export const WarningList = ({ warnings }: { warnings: Warning[] }) =>
+  warnings.length === 0 ? null : (
+    <ul className="grid gap-1" aria-label="Warnings">
+      {warnings.map((w) => (
+        <li key={w.code} className="flex flex-wrap items-start gap-2 text-sm">
+          <Badge tone={tone(w.severity)}>{SEVERITY_WORD[w.severity]}</Badge>
+          <span>{w.message}</span>
+        </li>
+      ))}
+    </ul>
+  );
+
+// ------------------------------------------------------------------------------------------------ step 4: options
+
+export function OptionsStep({
+  c,
+  chosen,
+  setChosen,
+  onNext,
+}: {
+  c: Consultation;
+  chosen: Chosen[];
+  setChosen: (c: Chosen[]) => void;
+  onNext: () => void;
+}) {
+  const q = useQuery({
+    queryKey: ['/advisory/consultations', c.id, 'options', c.version],
+    queryFn: () =>
+      apiFetch<OptionsResult>(`/advisory/consultations/${c.id}/options`, {
+        method: 'POST',
+        body: {},
+      }),
+    enabled: Boolean(c.confirmedProblemId),
+  });
+  if (!c.confirmedProblemId)
+    return (
+      <p className="text-sm text-muted-foreground">
+        Confirm the problem on the previous step first.
+      </p>
+    );
+  if (q.isPending) return <Loading label="Working out the options…" />;
+  if (q.error || !q.data) return <ErrorNote error={q.error} />;
+  const { options, skipped } = q.data;
+  const has = (id: string) => chosen.find((x) => x.protocolId === id);
+  const patch = (id: string, p: Partial<Chosen>) =>
+    setChosen(chosen.map((x) => (x.protocolId === id ? { ...x, ...p } : x)));
+
+  return (
+    <div className="grid max-w-4xl gap-4">
+      {options.length === 0 && (
+        <p className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">
+          The knowledge base has no protocol for this problem on this{' '}
+          {c.subject === 'CROP' ? 'crop' : 'animal'} yet. You can close the consultation and tell an
+          editor, or go back and choose a different problem.
+        </p>
+      )}
+      {skipped.length > 0 && (
+        <ul
+          className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm"
+          aria-label="Options that could not be worked out"
+        >
+          {skipped.map((s) => (
+            <li key={s.protocolId}>
+              <strong>{s.productName}</strong> could not be worked out: {s.reason}
+            </li>
+          ))}
+        </ul>
+      )}
+      <ol className="grid gap-3" aria-label="Options">
+        {options.map((o) => {
+          const picked = has(o.protocolId);
+          return (
+            <li
+              key={o.protocolId}
+              className={`rounded-lg border p-4 ${picked ? 'border-primary bg-primary/5' : ''}`}
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h3 className="font-semibold">
+                    {o.rank}. {o.productName} <DemoBadge show={o.isDemo} />
+                  </h3>
+                  <p className="text-sm text-muted-foreground">
+                    Works {o.efficacyRating} of 5{o.isFirstLine ? ' · first choice' : ''}
+                    {o.stageSpecific ? ' · for this stage' : ''}
+                  </p>
+                </div>
+                <label className="flex items-center gap-2 text-sm font-medium">
+                  <input
+                    type="checkbox"
+                    className="size-4"
+                    checked={Boolean(picked)}
+                    onChange={(e) =>
+                      setChosen(
+                        e.target.checked
+                          ? [
+                              ...chosen,
+                              {
+                                protocolId: o.protocolId,
+                                rounds: '',
+                                packsToBuy: '',
+                                instructions: '',
+                              },
+                            ]
+                          : chosen.filter((x) => x.protocolId !== o.protocolId),
+                      )
+                    }
+                  />
+                  Prescribe {o.productName}
+                </label>
+              </div>
+              <p className="mt-2 text-sm">{doseSummary(o)}</p>
+              <p className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+                <Status value={o.stock.status} />
+                <span>
+                  {qty(o.stock.onHand, o.stock.baseUom)} here
+                  {o.stock.otherLocations.length > 0 && (
+                    <>
+                      . Also at{' '}
+                      {o.stock.otherLocations
+                        .map((l) => `${l.name} (${qty(l.qtyOnHand, o.stock.baseUom)})`)
+                        .join(', ')}
+                    </>
+                  )}
+                </span>
+                {o.treatmentPrice !== null && o.treatmentPrice !== undefined && (
+                  <span className="text-muted-foreground">
+                    · {naira(o.treatmentPrice)} for the treatment
+                  </span>
+                )}
+              </p>
+              {o.substitutes.length > 0 && (
+                <p className="mt-1 text-sm text-muted-foreground">
+                  In stock with the same ingredients:{' '}
+                  {o.substitutes
+                    .map((s) => `${s.name} (${qty(s.qtyOnHand, s.baseUom)})`)
+                    .join(', ')}
+                </p>
+              )}
+              <div className="mt-2">
+                <WarningList warnings={o.warnings} />
+              </div>
+              {picked && (
+                <div className="mt-3 grid gap-3 border-t pt-3 sm:grid-cols-3">
+                  {c.subject === 'CROP' && (
+                    <Field
+                      label="Applications"
+                      htmlFor={`rounds-${o.protocolId}`}
+                      hint="Blank: as recommended."
+                    >
+                      <Input
+                        id={`rounds-${o.protocolId}`}
+                        inputMode="numeric"
+                        value={picked.rounds}
+                        onChange={(e) => patch(o.protocolId, { rounds: e.target.value })}
+                      />
+                    </Field>
+                  )}
+                  <Field
+                    label="Packs to buy"
+                    htmlFor={`packs-${o.protocolId}`}
+                    hint={`Blank: ${o.dose.packsToBuy}.`}
+                  >
+                    <Input
+                      id={`packs-${o.protocolId}`}
+                      inputMode="numeric"
+                      value={picked.packsToBuy}
+                      onChange={(e) => patch(o.protocolId, { packsToBuy: e.target.value })}
+                    />
+                  </Field>
+                  <Field
+                    label="Extra instructions"
+                    htmlFor={`ins-${o.protocolId}`}
+                    className="sm:col-span-3"
+                  >
+                    <Input
+                      id={`ins-${o.protocolId}`}
+                      value={picked.instructions}
+                      onChange={(e) => patch(o.protocolId, { instructions: e.target.value })}
+                    />
+                  </Field>
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+      <div>
+        <Button onClick={onNext} disabled={chosen.length === 0}>
+          Review the prescription ({chosen.length} chosen)
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ step 5: the prescription
+
+interface PreviewLine {
+  protocolId: string;
+  productName: string;
+  packName: string | null;
+  rounds: number;
+  packsToBuy: number;
+  dose: Dose;
+  warnings: (Warning & { needsTick: boolean })[];
+  doseText: string[];
+}
+interface Preview {
+  followUpDate: string;
+  requiresAdminConfirmation: boolean;
+  lines: PreviewLine[];
+}
+
+const lineBody = (x: Chosen) => ({
+  protocolId: x.protocolId,
+  ...(x.rounds.trim() ? { rounds: Number(x.rounds) } : {}),
+  ...(x.packsToBuy.trim() ? { packsToBuy: Number(x.packsToBuy) } : {}),
+  ...(x.instructions.trim() ? { instructions: x.instructions.trim() } : {}),
+});
+
+export function PrescriptionStep({
+  c,
+  chosen,
+  onBack,
+}: {
+  c: Consultation;
+  chosen: Chosen[];
+  onBack: () => void;
+}) {
+  const nav = useNavigate();
+  const lines = chosen.map(lineBody);
+  const blocked = c.mode === 'FARM' || !c.customerId;
+  const q = useQuery({
+    queryKey: ['/advisory/consultations', c.id, 'preview', c.version, JSON.stringify(lines)],
+    queryFn: () =>
+      apiFetch<Preview>(`/advisory/consultations/${c.id}/prescription-preview`, {
+        method: 'POST',
+        body: { lines },
+      }),
+    enabled: !blocked && lines.length > 0,
+  });
+  const [ticks, setTicks] = useState<string[]>([]);
+  const [followUp, setFollowUp] = useState('');
+  const [notes, setNotes] = useState('');
+  // The follow-up date shown is the advisor's, or else the one the server worked out.
+  const followUpValue = followUp || q.data?.followUpDate || '';
+  const key = (l: { protocolId: string }, w: Warning) => `${l.protocolId}|${w.code}`;
+  const needed = (q.data?.lines ?? []).flatMap((l) =>
+    l.warnings.filter((w) => w.needsTick).map((w) => key(l, w)),
+  );
+  const allTicked = needed.every((k) => ticks.includes(k));
+
+  const save = useAction<{ id: string }, void>(
+    () => ({
+      path: `/advisory/consultations/${c.id}/prescription`,
+      body: {
+        lines,
+        acknowledgements: ticks.map((t) => ({
+          protocolId: t.split('|')[0],
+          code: t.split('|')[1],
+        })),
+        ...(followUpValue ? { followUpDate: followUpValue } : {}),
+        ...(notes.trim() ? { notes: notes.trim() } : {}),
+      },
+    }),
+    { invalidate: ['/advisory'], onSuccess: (r) => nav(`/advisory/prescriptions/${r.id}`) },
+  );
+
+  if (c.mode === 'FARM')
+    return (
+      <p className="text-sm text-muted-foreground">
+        A farm consultation has no prescription. Record what was applied as a treatment on the farm
+        (coming with the Farms screens).
+      </p>
+    );
+  if (!c.customerId)
+    return (
+      <p className="text-sm text-muted-foreground">
+        A prescription is for a customer. Go back to the details and choose one.
+      </p>
+    );
+  if (lines.length === 0)
+    return (
+      <p className="text-sm text-muted-foreground">
+        Choose at least one product on the options step.
+      </p>
+    );
+  if (q.isPending) return <Loading label="Checking the prescription…" />;
+  if (q.error || !q.data) return <ErrorNote error={q.error} />;
+  const p = q.data;
+
+  return (
+    <div className="grid max-w-3xl gap-5">
+      {p.requiresAdminConfirmation && (
+        <p
+          role="note"
+          className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm"
+        >
+          This prescription includes a restricted product. An Admin has to confirm it before it can
+          be issued or sold.
+        </p>
+      )}
+      <ol className="grid gap-3" aria-label="Prescription lines">
+        {p.lines.map((l) => (
+          <li key={l.protocolId} className="rounded-lg border p-4">
+            <h3 className="font-semibold">{l.productName}</h3>
+            <ul className="mt-1 list-disc pl-5 text-sm">
+              {l.doseText.map((t) => (
+                <li key={t}>{t}</li>
+              ))}
+            </ul>
+            {l.warnings.length > 0 && (
+              <ul className="mt-3 grid gap-2" aria-label={`Warnings for ${l.productName}`}>
+                {l.warnings.map((w) => (
+                  <li key={w.code} className="flex flex-wrap items-start gap-2 text-sm">
+                    <Badge tone={tone(w.severity)}>{SEVERITY_WORD[w.severity]}</Badge>
+                    {w.needsTick ? (
+                      <label className="flex items-start gap-2">
+                        <input
+                          type="checkbox"
+                          className="mt-0.5 size-4"
+                          checked={ticks.includes(key(l, w))}
+                          onChange={(e) =>
+                            setTicks(
+                              e.target.checked
+                                ? [...ticks, key(l, w)]
+                                : ticks.filter((t) => t !== key(l, w)),
+                            )
+                          }
+                        />
+                        <span>
+                          {w.message}{' '}
+                          <span className="text-muted-foreground">(I have read this)</span>
+                        </span>
+                      </label>
+                    ) : (
+                      <span>{w.message}</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </li>
+        ))}
+      </ol>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Follow-up date" htmlFor="rx-follow" hint="When someone will ask how it went.">
+          <Input
+            id="rx-follow"
+            type="date"
+            value={followUpValue}
+            onChange={(e) => setFollowUp(e.target.value)}
+          />
+        </Field>
+        <Field label="Notes (optional)" htmlFor="rx-notes" className="sm:col-span-2">
+          <Textarea id="rx-notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
+        </Field>
+      </div>
+      <ErrorNote error={save.error} />
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="outline" onClick={onBack}>
+          Back to the options
+        </Button>
+        <Button onClick={() => save.mutate()} disabled={!allTicked || save.isPending}>
+          {save.isPending
+            ? 'Saving…'
+            : p.requiresAdminConfirmation
+              ? 'Send for Admin confirmation'
+              : 'Save prescription'}
+        </Button>
+        {!allTicked && (
+          <span className="text-sm text-muted-foreground">
+            Tick each warning to say you have read it.
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}

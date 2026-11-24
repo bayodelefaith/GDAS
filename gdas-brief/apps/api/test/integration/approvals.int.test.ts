@@ -16,6 +16,11 @@ describe('approvals framework', () => {
       onRejected: async (_tx, r) => void seen.push(`rejected:${r.entityId}`),
       onCancelled: async (_tx, r) => void seen.push(`cancelled:${r.entityId}`),
     });
+    // This file tests the framework's rules (who may decide, at what amount), not purchasing, so purchase order requests
+    // here use a recorder like transfers do. The real handler is covered in purchase-orders.int.test.ts.
+    approvals.register('PO', {
+      onApproved: async (_tx, r) => void seen.push(`approved:${r.entityId}`),
+    });
   });
   afterAll(async () => {
     await t?.close();

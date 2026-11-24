@@ -119,3 +119,14 @@ export const saleListQuerySchema = z
   .strict();
 
 export const heldSalesQuerySchema = z.object({ locationId: idStr.optional() }).strict();
+
+// Quick-pick grid on the till (Admin sets it per store; docs/07 §3.1 suggests 12 to 24 items).
+export const MAX_FAVOURITES = 24;
+export const favouritesQuerySchema = z.object({ locationId: idStr }).strict();
+export const setFavouritesSchema = z
+  .object({
+    locationId: idStr,
+    productIds: z.array(idStr).max(MAX_FAVOURITES, `At most ${MAX_FAVOURITES} items`),
+  })
+  .strict()
+  .refine((v) => new Set(v.productIds).size === v.productIds.length, 'An item is listed twice');

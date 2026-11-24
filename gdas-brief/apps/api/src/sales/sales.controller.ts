@@ -25,7 +25,9 @@ import {
   holdLabelSchema,
   openShiftSchema,
   receiptPrintQuerySchema,
+  favouritesQuerySchema,
   reprintReceiptSchema,
+  setFavouritesSchema,
   requestSaleApprovalSchema,
   saleListQuerySchema,
   setSaleCustomerSchema,
@@ -37,6 +39,7 @@ import { z } from 'zod';
 import type { AuthedRequest } from '../auth/auth.guard';
 import { CheckAbility } from '../auth/decorators';
 import { IdempotencyInterceptor } from '../common/idempotency';
+import { FavouritesService } from './favourites.service';
 import { createZodDto } from '../common/zod';
 import { PdfService } from '../pdf/pdf.service';
 import { SalesService } from './sales.service';
@@ -65,6 +68,8 @@ class SaleListDto extends createZodDto(saleListQuerySchema) {}
 class HeldDto extends createZodDto(heldSalesQuerySchema) {}
 class PrintDto extends createZodDto(receiptPrintQuerySchema) {}
 class ReprintDto extends createZodDto(reprintReceiptSchema) {}
+class FavouritesQueryDto extends createZodDto(favouritesQuerySchema) {}
+class SetFavouritesDto extends createZodDto(setFavouritesSchema) {}
 
 /** Shifts and day close (docs/06 §Sales and POS). Attendants work their own store; Ops and Admin see everything. */
 @Controller('shifts')
@@ -244,5 +249,23 @@ export class SalesController {
   @CheckAbility(Action.Void, Subject.Sale)
   void(@Param('id') id: string, @Body() body: VoidDto, @Req() req: AuthedRequest) {
     return this.sales.void(req.user!, id, body.reason);
+  }
+}
+
+/** The till's quick-pick grid. Selling roles read it; only the Admin changes it. */
+@Controller('pos/favourites')
+export class FavouritesController {
+  constructor(private readonly favourites: FavouritesService) {}
+
+  @Get()
+  @CheckAbility(Action.Read, Subject.Sale)
+  list(@Query() q: FavouritesQueryDto, @Req() req: AuthedRequest) {
+    return this.favourites.list(req.user!, q.locationId);
+  }
+
+  @Put()
+  @CheckAbility(Action.Update, Subject.Setting)
+  set(@Body() body: SetFavouritesDto, @Req() req: AuthedRequest) {
+    return this.favourites.set(req.user!, body);
   }
 }

@@ -16,10 +16,24 @@ import { DocumentDataService } from './document-data.service';
 import { PDF_RENDERER, type PdfRenderer } from './pdf-renderer';
 import { renderTemplate } from './render';
 
-export type DocumentKind = 'RECEIPT' | 'PAYMENT_RECEIPT' | 'INVOICE' | 'STATEMENT';
+export type DocumentKind =
+  | 'RECEIPT'
+  | 'PAYMENT_RECEIPT'
+  | 'INVOICE'
+  | 'STATEMENT'
+  | 'PURCHASE_ORDER'
+  | 'GOODS_RECEIVED'
+  | 'PRESCRIPTION'
+  | 'DELIVERY_NOTE';
 const MANAGERS: readonly string[] = [Role.ADMIN, Role.OPS_MANAGER];
 /** Documents that never change once made, so a finished PDF is reused instead of rendered again. */
-const IMMUTABLE: readonly DocumentKind[] = ['RECEIPT', 'PAYMENT_RECEIPT'];
+const IMMUTABLE: readonly DocumentKind[] = [
+  'RECEIPT',
+  'PAYMENT_RECEIPT',
+  'GOODS_RECEIVED',
+  'PRESCRIPTION',
+  'DELIVERY_NOTE',
+];
 const DOWNLOAD_TTL_SECONDS = 300;
 
 export interface DocumentRequest {
@@ -86,6 +100,57 @@ export class PdfService {
           }))
         ) {
           throw new AppError(ErrorCode.NOT_FOUND, 'Invoice not found.');
+        }
+        return;
+      }
+      case 'GOODS_RECEIVED': {
+        const grn = await this.prisma.goodsReceipt.findUnique({
+          where: { id: req.entityId },
+          select: { locationId: true, status: true },
+        });
+        if (!grn || grn.status !== 'POSTED')
+          throw new AppError(ErrorCode.NOT_FOUND, 'Goods received note not found.');
+        this.assertLocation(user, grn.locationId);
+        return;
+      }
+      case 'DELIVERY_NOTE': {
+        // For the buyer: no prices on it, so the supply officer may make it as well as the managers.
+        if (!MANAGERS.includes(user.role) && user.role !== Role.SUPPLY_OFFICER)
+          throw new AppError(
+            ErrorCode.FORBIDDEN,
+            'Delivery notes are for the supply officer, the Operations Manager and Admin.',
+          );
+        const o = await this.prisma.supplyOrder.findUnique({
+          where: { id: req.entityId },
+          select: { acceptance: { select: { id: true } } },
+        });
+        if (!o?.acceptance) throw new AppError(ErrorCode.NOT_FOUND, 'Delivery note not found.');
+        return;
+      }
+      case 'PRESCRIPTION': {
+        const rx = await this.prisma.prescription.findUnique({
+          where: { id: req.entityId },
+          select: { status: true, consultation: { select: { locationId: true } } },
+        });
+        if (!rx || rx.status !== 'ISSUED')
+          throw new AppError(ErrorCode.NOT_FOUND, 'Prescription not found.');
+        this.assertLocation(user, rx.consultation.locationId);
+        return;
+      }
+      case 'PURCHASE_ORDER': {
+        // The order carries the agreed prices, so only the people who may see vendor prices may make it.
+        if (!MANAGERS.includes(user.role))
+          throw new AppError(
+            ErrorCode.FORBIDDEN,
+            'Purchase orders are for the Operations Manager and Admin.',
+          );
+        if (
+          !(await this.prisma.purchaseOrder.findUnique({
+            where: { id: req.entityId },
+            select: { id: true },
+          }))
+        ) {
+          throw new AppError(ErrorCode.NOT_FOUND, 'Purchase order not found.');
         }
         return;
       }
@@ -248,6 +313,24 @@ export class PdfService {
             data: { receiptPdfFileId: file.id },
           });
         }
+        if (doc.kind === 'GOODS_RECEIVED') {
+          await tx.goodsReceipt.update({
+            where: { id: doc.entityId },
+            data: { pdfFileId: file.id },
+          });
+        }
+        if (doc.kind === 'PRESCRIPTION') {
+          await tx.prescription.update({
+            where: { id: doc.entityId },
+            data: { pdfFileId: file.id },
+          });
+        }
+        if (doc.kind === 'PURCHASE_ORDER') {
+          await tx.purchaseOrder.update({
+            where: { id: doc.entityId },
+            data: { pdfFileId: file.id },
+          });
+        }
         await tx.generatedDocument.update({
           where: { id: doc.id },
           data: { status: 'READY', fileId: file.id, error: null, completedAt: new Date() },
@@ -317,6 +400,42 @@ export class PdfService {
           layout: 'A4' as const,
           widthMm: undefined,
           name: `Statement ${data.customer.name}.pdf`,
+        };
+      }
+      case 'GOODS_RECEIVED': {
+        const data = await this.data.goodsReceived(doc.entityId);
+        return {
+          html: renderTemplate('GOODS_RECEIVED', data),
+          layout: 'A4' as const,
+          widthMm: undefined,
+          name: `Goods received ${data.number}.pdf`,
+        };
+      }
+      case 'DELIVERY_NOTE': {
+        const data = await this.data.deliveryNote(doc.entityId);
+        return {
+          html: renderTemplate('DELIVERY_NOTE', data),
+          layout: 'A4' as const,
+          widthMm: undefined,
+          name: `Delivery note ${data.number}.pdf`,
+        };
+      }
+      case 'PRESCRIPTION': {
+        const data = await this.data.prescription(doc.entityId);
+        return {
+          html: renderTemplate('PRESCRIPTION', data),
+          layout: 'A4' as const,
+          widthMm: undefined,
+          name: `Prescription ${data.number}.pdf`,
+        };
+      }
+      case 'PURCHASE_ORDER': {
+        const data = await this.data.purchaseOrder(doc.entityId);
+        return {
+          html: renderTemplate('PURCHASE_ORDER', data),
+          layout: 'A4' as const,
+          widthMm: undefined,
+          name: `Purchase order ${data.number.replace('/', ' ')}.pdf`,
         };
       }
       default:

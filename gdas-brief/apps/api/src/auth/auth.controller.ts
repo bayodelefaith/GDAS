@@ -52,7 +52,8 @@ export class AuthController {
     const opts: CookieOptions = {
       httpOnly: true,
       sameSite: 'lax',
-      secure: this.env.NODE_ENV === 'production',
+      // Any deployment served over HTTPS marks its cookies secure, not only production (a test site on Azure is HTTPS too).
+      secure: this.env.NODE_ENV === 'production' || this.env.APP_URL.startsWith('https://'),
       path: '/',
     };
     res.cookie(SESSION_COOKIE, sessionId, opts);

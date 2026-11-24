@@ -99,6 +99,8 @@ model Unit {
   locations Location[]
   userUnits UserUnit[]
   invoices  Invoice[]
+  farm      Farm?
+  expenses  Expense[]
 
   @@map("units")
 }
@@ -116,15 +118,22 @@ model Location {
   createdAt DateTime     @default(now())
   updatedAt DateTime     @updatedAt
 
-  userLocations   UserLocation[]
-  stockBalances   StockBalance[]
-  batchBalances   BatchBalance[]
-  stockMovements  StockMovement[]
-  reorderSettings ReorderSetting[]
+  userLocations    UserLocation[]
+  stockBalances    StockBalance[]
+  batchBalances    BatchBalance[]
+  stockMovements   StockMovement[]
+  purchaseOrders   PurchaseOrder[]
+  goodsReceipts    GoodsReceipt[]
+  vendorReturns    VendorReturn[]
+  costAdjustments  CostAdjustment[]
+  reorderSettings  ReorderSetting[]
   invoices         Invoice[]
   customerPayments CustomerPayment[]
   shifts           Shift[]
   storeDays        StoreDay[]
+  posFavourites    PosFavourite[]
+  consultations    Consultation[]
+  farm             Farm?
   sales            Sale[]
   saleReturns      SaleReturn[]
 
@@ -382,57 +391,77 @@ model Category {
 
 /// Minimal table so ProductIngredient can exist now; the knowledge base is built in Phase 4.
 model ActiveIngredient {
-  id        String   @id @default(cuid())
-  name      String   @unique
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id        String    @id @default(cuid())
+  name      String    @unique
+  /// How it works, for the rotation rule: same scheme and same group means the same mechanism of action.
+  moaScheme MoaScheme @default(OTHER)
+  moaGroup  String? // for example "3A" or "M5"; unknown groups never trigger the rotation warning
+  notes     String?
+  isDemo    Boolean   @default(false)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
 
   products ProductIngredient[]
+  mixesAsA DoNotMix[]          @relation("MixA")
+  mixesAsB DoNotMix[]          @relation("MixB")
 
   @@map("active_ingredients")
 }
 
 model Product {
-  id                 String      @id @default(cuid())
-  sku                String      @unique
-  barcode            String?     @unique
+  invoiceLines       VendorInvoiceLine[]
+  id                 String              @id @default(cuid())
+  sku                String              @unique
+  barcode            String?             @unique
   name               String
   categoryId         String
-  category           Category    @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  category           Category            @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   type               ProductType
   baseUom            Uom
-  allowDecimalQty    Boolean     @default(false)
+  allowDecimalQty    Boolean             @default(false)
   brand              String?
   formulation        String?
   nafdacNo           String?
   description        String?
   photoFileId        String?
-  isRestricted       Boolean     @default(false)
-  tracksBatch        Boolean     @default(false)
-  tracksExpiry       Boolean     @default(false)
-  sellAtStore        Boolean     @default(true)
-  useOnFarm          Boolean     @default(false)
-  isFeedOrVet        Boolean     @default(false)
+  isRestricted       Boolean             @default(false)
+  tracksBatch        Boolean             @default(false)
+  tracksExpiry       Boolean             @default(false)
+  sellAtStore        Boolean             @default(true)
+  useOnFarm          Boolean             @default(false)
+  isFeedOrVet        Boolean             @default(false)
   withdrawalDaysMeat Int?
   withdrawalDaysMilk Int?
   withdrawalDaysEggs Int?
   sellWithinDays     Int?
-  preferredVendorId  String? // Vendor arrives in the purchasing phase
-  isActive           Boolean     @default(true)
+  preferredVendorId  String?
+  preferredVendor    Vendor?             @relation("PreferredVendor", fields: [preferredVendorId], references: [id], onDelete: SetNull)
+  isActive           Boolean             @default(true)
   notes              String?
-  version            Int         @default(1)
+  version            Int                 @default(1)
   createdById        String?
-  createdAt          DateTime    @default(now())
-  updatedAt          DateTime    @updatedAt
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
 
-  packs           ProductPack[]
-  prices          ProductPrice[]
-  ingredients     ProductIngredient[]
-  reorderSettings ReorderSetting[]
-  stockBalances StockBalance[]
-  batches         Batch[]
-  stockMovements  StockMovement[]
-  saleLines       SaleLine[]
+  packs             ProductPack[]
+  prices            ProductPrice[]
+  ingredients       ProductIngredient[]
+  reorderSettings   ReorderSetting[]
+  stockBalances     StockBalance[]
+  batches           Batch[]
+  stockMovements    StockMovement[]
+  saleLines         SaleLine[]
+  posFavourites     PosFavourite[]
+  vendorProducts    VendorProduct[]
+  poLines           PurchaseOrderLine[]
+  grnLines          GoodsReceiptLine[]
+  vendorReturnLines VendorReturnLine[]
+  costAdjustments   CostAdjustment[]
+  protocols         Protocol[]
+  prescriptionLines PrescriptionLine[]
+  soilApplications  SoilApplication[]
+  treatments        Treatment[]
+  supplyOrderLines  SupplyOrderLine[]
 
   @@index([categoryId])
   @@index([type])
@@ -442,22 +471,27 @@ model Product {
 }
 
 model ProductPack {
-  id            String   @id @default(cuid())
+  invoiceLines  VendorInvoiceLine[]
+  id            String              @id @default(cuid())
   productId     String
-  product       Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+  product       Product             @relation(fields: [productId], references: [id], onDelete: Restrict)
   name          String
   uom           Uom
-  unitsPerPack  Decimal  @db.Decimal(18, 3) // in base uom
-  barcode       String?  @unique
-  isSellable    Boolean  @default(true)
-  isPurchasable Boolean  @default(true)
-  isDefaultSale Boolean  @default(false)
-  isActive      Boolean  @default(true)
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  unitsPerPack  Decimal             @db.Decimal(18, 3) // in base uom
+  barcode       String?             @unique
+  isSellable    Boolean             @default(true)
+  isPurchasable Boolean             @default(true)
+  isDefaultSale Boolean             @default(false)
+  isActive      Boolean             @default(true)
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
 
-  prices    ProductPrice[]
-  saleLines SaleLine[]
+  prices            ProductPrice[]
+  saleLines         SaleLine[]
+  prescriptionLines PrescriptionLine[]
+  vendorProducts    VendorProduct[]
+  poLines           PurchaseOrderLine[]
+  grnLines          GoodsReceiptLine[]
 
   @@index([productId])
   @@map("product_packs")
@@ -651,9 +685,11 @@ model Batch {
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
-  balances  BatchBalance[]
-  movements StockMovement[]
-  saleLines SaleLineBatch[]
+  balances    BatchBalance[]
+  movements   StockMovement[]
+  saleLines   SaleLineBatch[]
+  grnLines    GoodsReceiptLine[]
+  returnLines VendorReturnLine[]
 
   @@unique([productId, batchNo])
   @@index([expiryDate])
@@ -926,6 +962,8 @@ model AlertState {
   locationId String
   batchId    String?
   firedAt    DateTime  @default(now())
+  /// When people were told. Null until the dispatcher has sent it, so the stock write that fired it never waits on email.
+  notifiedAt DateTime?
   resolvedAt DateTime?
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
@@ -933,6 +971,1300 @@ model AlertState {
   @@index([productId, locationId])
   @@index([resolvedAt])
   @@map("alert_states")
+}
+
+/// One row per alert already sent for a reason and a day (for example `po_late:<id>:2026-11-23`). The unique key is what
+/// stops a scan that runs twice, or on two workers, from telling people twice.
+model AlertDispatch {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@map("alert_dispatches")
+}
+
+enum JobTrigger {
+  SCHEDULE
+  MANUAL
+}
+
+enum JobRunStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+/// Every run of a scheduled job, for the Jobs screen: when it last ran, whether it worked, and why not.
+model JobRun {
+  id            String       @id @default(cuid())
+  name          String
+  trigger       JobTrigger
+  status        JobRunStatus @default(QUEUED)
+  triggeredById String?
+  queuedAt      DateTime     @default(now())
+  startedAt     DateTime?
+  finishedAt    DateTime?
+  result        Json?
+  error         String?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  @@index([name, queuedAt])
+  @@index([status])
+  @@map("job_runs")
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// 14. Advisory knowledge base (docs/04 section 7, docs/modules/advisory.md). Content is entered by GDAS and never
+// invented here (CLAUDE.md rule 8): rows flagged isDemo exist only in development seeds.
+// ---------------------------------------------------------------------------------------------------------------
+
+enum ProblemKind {
+  PEST
+  DISEASE
+  WEED
+  DEFICIENCY
+  ANIMAL_DISEASE
+  PARASITE
+  OTHER
+}
+
+enum MoaScheme {
+  IRAC
+  FRAC
+  HRAC
+  ANTHELMINTIC
+  ANTIBIOTIC
+  ANTIPROTOZOAL
+  OTHER
+}
+
+enum AdvisorySubject {
+  CROP
+  ANIMAL
+}
+
+enum FlagStatus {
+  OPEN
+  RESOLVED
+  DISMISSED
+}
+
+model Crop {
+  id            String   @id @default(cuid())
+  name          String   @unique
+  botanicalName String?
+  isActive      Boolean  @default(true)
+  isDemo        Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  stages        CropStage[]
+  hosts         ProblemHost[]
+  protocols     Protocol[]
+  consultations Consultation[]
+  cropCycles    CropCycle[]
+
+  @@map("crops")
+}
+
+model CropStage {
+  id        String   @id @default(cuid())
+  cropId    String
+  crop      Crop     @relation(fields: [cropId], references: [id], onDelete: Restrict)
+  name      String
+  sortOrder Int      @default(0)
+  isDemo    Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  consultations Consultation[]
+
+  @@unique([cropId, name])
+  @@map("crop_stages")
+}
+
+model AnimalSpecies {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  isActive  Boolean  @default(true)
+  isDemo    Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  classes       AnimalClass[]
+  hosts         ProblemHost[]
+  protocols     Protocol[]
+  consultations Consultation[]
+
+  @@map("animal_species")
+}
+
+model AnimalClass {
+  id          String        @id @default(cuid())
+  speciesId   String
+  species     AnimalSpecies @relation(fields: [speciesId], references: [id], onDelete: Restrict)
+  name        String
+  minWeightKg Decimal?      @db.Decimal(18, 3)
+  maxWeightKg Decimal?      @db.Decimal(18, 3)
+  minAgeDays  Int?
+  maxAgeDays  Int?
+  isDemo      Boolean       @default(false)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  consultations Consultation[]
+
+  @@unique([speciesId, name])
+  @@map("animal_classes")
+}
+
+model Problem {
+  id           String          @id @default(cuid())
+  name         String
+  kind         ProblemKind
+  subject      AdvisorySubject
+  description  String?
+  photoFileIds String[]
+  isActive     Boolean         @default(true)
+  isDemo       Boolean         @default(false)
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  hosts         ProblemHost[]
+  symptoms      ProblemSymptom[]
+  protocols     Protocol[]
+  flags         ProtocolFlag[]
+  consultations Consultation[]
+
+  @@unique([name, subject])
+  @@index([subject, isActive])
+  @@map("problems")
+}
+
+/// Which crop or animal species a problem affects. Exactly one of the two is set (a check in the migration).
+model ProblemHost {
+  id        String         @id @default(cuid())
+  problemId String
+  problem   Problem        @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  cropId    String?
+  crop      Crop?          @relation(fields: [cropId], references: [id], onDelete: Restrict)
+  speciesId String?
+  species   AnimalSpecies? @relation(fields: [speciesId], references: [id], onDelete: Restrict)
+  createdAt DateTime       @default(now())
+
+  @@index([problemId])
+  @@index([cropId])
+  @@index([speciesId])
+  @@map("problem_hosts")
+}
+
+model Symptom {
+  id          String          @id @default(cuid())
+  description String
+  subject     AdvisorySubject
+  isActive    Boolean         @default(true)
+  isDemo      Boolean         @default(false)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  problems ProblemSymptom[]
+
+  @@unique([description, subject])
+  @@map("symptoms")
+}
+
+model ProblemSymptom {
+  id        String   @id @default(cuid())
+  problemId String
+  problem   Problem  @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  symptomId String
+  symptom   Symptom  @relation(fields: [symptomId], references: [id], onDelete: Restrict)
+  /// How strongly this symptom points to the problem, 1 (weak) to 5 (strong).
+  weight    Int      @default(1)
+  createdAt DateTime @default(now())
+
+  @@unique([problemId, symptomId])
+  @@index([symptomId])
+  @@map("problem_symptoms")
+}
+
+/// Two ingredients that must not be mixed in one tank. The pair is stored once, smaller id first (a check in the migration).
+model DoNotMix {
+  id            String           @id @default(cuid())
+  ingredientAId String
+  ingredientA   ActiveIngredient @relation("MixA", fields: [ingredientAId], references: [id], onDelete: Restrict)
+  ingredientBId String
+  ingredientB   ActiveIngredient @relation("MixB", fields: [ingredientBId], references: [id], onDelete: Restrict)
+  note          String?
+  createdAt     DateTime         @default(now())
+
+  @@unique([ingredientAId, ingredientBId])
+  @@index([ingredientBId])
+  @@map("do_not_mix")
+}
+
+/// One recommendation: this product, at this dose and schedule, for this problem on this crop or animal. Everything a
+/// prescription needs to calculate and to warn is here; GDAS enters and reviews it, and `sourceRef` says where it came from.
+model Protocol {
+  id             String          @id @default(cuid())
+  problemId      String
+  problem        Problem         @relation(fields: [problemId], references: [id], onDelete: Restrict)
+  subject        AdvisorySubject
+  cropId         String?
+  crop           Crop?           @relation(fields: [cropId], references: [id], onDelete: Restrict)
+  speciesId      String?
+  species        AnimalSpecies?  @relation(fields: [speciesId], references: [id], onDelete: Restrict)
+  /// Crop stage ids, or animal class ids; empty means any.
+  stageIds       String[]
+  animalClassIds String[]
+  productId      String
+  product        Product         @relation(fields: [productId], references: [id], onDelete: Restrict)
+  efficacyRating Int
+  isFirstLine    Boolean         @default(false)
+
+  // Crop dosing
+  dosePerKnapsack        Decimal? @db.Decimal(18, 3)
+  dosePerKnapsackUom     Uom?
+  knapsackLitres         Decimal? @db.Decimal(18, 3)
+  sprayVolumeLitresPerHa Decimal? @db.Decimal(18, 3)
+  dosePerHa              Decimal? @db.Decimal(18, 3)
+  dosePerHaUom           Uom?
+
+  // Animal dosing
+  dosePerKgBw    Decimal? @db.Decimal(18, 3)
+  dosePerKgBwUom Uom?
+  dosePerHead    Decimal? @db.Decimal(18, 3)
+  dosePerHeadUom Uom?
+  route          String?
+  durationDays   Int?
+
+  // Schedule and safety
+  intervalDays             Int?
+  roundsRecommended        Int?
+  maxApplicationsPerSeason Int?
+  phiDays                  Int?
+  reiHours                 Int?
+  withdrawalDaysMeat       Int?
+  withdrawalDaysMilk       Int?
+  withdrawalDaysEggs       Int?
+  method                   String?
+  ppe                      String?
+  warnings                 String?
+  notes                    String?
+  /// Where the figures came from (a product label, a NAFDAC leaflet). The import insists on it.
+  sourceRef                String?
+
+  isActive      Boolean   @default(true)
+  isDemo        Boolean   @default(false)
+  reviewedAt    DateTime? @db.Date
+  reviewedById  String?
+  nextReviewDue DateTime? @db.Date
+  version       Int       @default(1)
+  createdById   String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  revisions         ProtocolRevision[]
+  flags             ProtocolFlag[]
+  prescriptionLines PrescriptionLine[]
+
+  @@index([problemId, isActive])
+  @@index([productId])
+  @@index([cropId])
+  @@index([speciesId])
+  @@index([isActive, nextReviewDue])
+  @@map("protocols")
+}
+
+/// What a protocol looked like before each edit. Append-only (a trigger in the migration): history never changes.
+model ProtocolRevision {
+  id          String   @id @default(cuid())
+  protocolId  String
+  protocol    Protocol @relation(fields: [protocolId], references: [id], onDelete: Restrict)
+  version     Int
+  snapshot    Json
+  changedById String
+  changedAt   DateTime @default(now())
+  changeNote  String?
+
+  @@unique([protocolId, version])
+  @@map("protocol_revisions")
+}
+
+/// Someone who is not an editor saying "this dose looks wrong" or "a product is missing". Editors work through them.
+model ProtocolFlag {
+  id             String     @id @default(cuid())
+  protocolId     String?
+  protocol       Protocol?  @relation(fields: [protocolId], references: [id], onDelete: Restrict)
+  problemId      String?
+  problem        Problem?   @relation(fields: [problemId], references: [id], onDelete: Restrict)
+  raisedById     String
+  message        String
+  status         FlagStatus @default(OPEN)
+  resolvedById   String?
+  resolvedAt     DateTime?
+  resolutionNote String?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  @@index([status])
+  @@index([protocolId])
+  @@index([problemId])
+  @@map("protocol_flags")
+}
+
+enum ConsultationStatus {
+  DRAFT
+  PRESCRIBED
+  CLOSED_NO_PRESCRIPTION
+  CANCELLED
+}
+
+enum FarmSizeUom {
+  HA
+  ACRE
+  M2
+  PLOT
+}
+
+enum ProblemSeverity {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+/// One conversation with a farmer (or a farm manager, in farm mode) about a crop or animal problem. The advisor decides;
+/// the system suggests problems and ranks options. A crop consultation carries a crop and farm size, an animal one a species
+/// and a count. `farmId` and `cropCycleId` belong to the Farms phase and have no foreign key yet.
+model Consultation {
+  id                     String             @id @default(cuid())
+  number                 String             @unique
+  customerId             String?
+  customer               Customer?          @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  locationId             String
+  location               Location           @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  advisorId              String
+  subject                AdvisorySubject
+  farmId                 String?
+  cropCycleId            String?
+  cropId                 String?
+  crop                   Crop?              @relation(fields: [cropId], references: [id], onDelete: Restrict)
+  stageId                String?
+  stage                  CropStage?         @relation(fields: [stageId], references: [id], onDelete: Restrict)
+  varietyText            String?
+  farmSize               Decimal?           @db.Decimal(18, 3)
+  farmSizeUom            FarmSizeUom?
+  plotSizeM2             Decimal?           @db.Decimal(18, 3)
+  speciesId              String?
+  species                AnimalSpecies?     @relation(fields: [speciesId], references: [id], onDelete: Restrict)
+  animalClassId          String?
+  animalClass            AnimalClass?       @relation(fields: [animalClassId], references: [id], onDelete: Restrict)
+  animalCount            Int?
+  avgWeightKg            Decimal?           @db.Decimal(18, 3)
+  ageText                String?
+  symptomIds             String[]
+  extraSymptomsText      String?
+  photoFileIds           String[]
+  severity               ProblemSeverity?
+  spreadPct              Int?
+  previousTreatmentsText String?
+  plannedHarvestDate     DateTime?          @db.Date
+  /// The ranked problems last suggested, as shown to the advisor (a snapshot: later edits to the knowledge base do not change it).
+  suggestedProblems      Json               @default("[]")
+  confirmedProblemId     String?
+  confirmedProblem       Problem?           @relation(fields: [confirmedProblemId], references: [id], onDelete: Restrict)
+  prescription           Prescription?
+  status                 ConsultationStatus @default(DRAFT)
+  closeReason            String?
+  notes                  String?
+  version                Int                @default(1)
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
+
+  @@index([locationId, status])
+  @@index([customerId])
+  @@index([advisorId])
+  @@index([createdAt])
+  @@map("consultations")
+}
+
+enum PrescriptionStatus {
+  DRAFT
+  AWAITING_CONFIRMATION
+  ISSUED
+  CANCELLED
+}
+
+/// What the advisor recommends to a customer after a consultation. Written as a draft, held for an Admin when it contains a
+/// restricted product, issued (and numbered) by the advisor, and never changed after that: each line keeps a snapshot of the
+/// protocol it came from, so later edits to the knowledge base do not rewrite what was prescribed.
+model Prescription {
+  id                        String             @id @default(cuid())
+  number                    String?            @unique
+  consultationId            String             @unique
+  consultation              Consultation       @relation(fields: [consultationId], references: [id], onDelete: Restrict)
+  createdById               String
+  status                    PrescriptionStatus @default(DRAFT)
+  requiresAdminConfirmation Boolean            @default(false)
+  confirmedById             String?
+  confirmedAt               DateTime?
+  issuedById                String?
+  issuedAt                  DateTime?
+  followUpDate              DateTime?          @db.Date
+  /// The safety wording in force when it was issued, copied so the document never changes.
+  safetyStatement           String
+  animalSafetyStatement     String?
+  notes                     String?
+  emailedAt                 DateTime?
+  pdfFileId                 String?
+  /// The most recent cart made from it; what was bought is read from the sales that point back here.
+  saleId                    String?
+  cancelledAt               DateTime?
+  cancelledById             String?
+  cancelReason              String?
+  version                   Int                @default(1)
+  createdAt                 DateTime           @default(now())
+  updatedAt                 DateTime           @updatedAt
+
+  lines    PrescriptionLine[]
+  sales    Sale[]
+  followUp FollowUp?
+
+  @@index([status])
+  @@index([createdById])
+  @@map("prescriptions")
+}
+
+model PrescriptionLine {
+  id                    String       @id @default(cuid())
+  prescriptionId        String
+  prescription          Prescription @relation(fields: [prescriptionId], references: [id], onDelete: Restrict)
+  protocolId            String
+  protocol              Protocol     @relation(fields: [protocolId], references: [id], onDelete: Restrict)
+  productId             String
+  product               Product      @relation(fields: [productId], references: [id], onDelete: Restrict)
+  packId                String?
+  pack                  ProductPack? @relation(fields: [packId], references: [id], onDelete: Restrict)
+  /// Every dose and safety field of the protocol as it was, with the dose worked out.
+  doseSnapshot          Json
+  qtyPerApplicationBase Decimal      @db.Decimal(18, 3)
+  rounds                Int
+  totalQtyBase          Decimal      @db.Decimal(18, 3)
+  packsToBuy            Int
+  instructions          String       @default("")
+  /// Each warning with who acknowledged it and when.
+  warnings              Json         @default("[]")
+  sortOrder             Int
+
+  saleLines SaleLine[]
+
+  @@unique([prescriptionId, protocolId])
+  @@index([productId])
+  @@map("prescription_lines")
+}
+
+enum FollowUpStatus {
+  DUE
+  DONE
+  SKIPPED
+}
+
+enum Outcome {
+  NOT_RECORDED
+  RESOLVED
+  IMPROVED
+  NO_CHANGE
+  WORSE
+}
+
+/// The call-back a prescription asks for: on the due date someone asks how it went and records the outcome. One per issued
+/// prescription, made when it is issued.
+model FollowUp {
+  id             String         @id @default(cuid())
+  prescriptionId String         @unique
+  prescription   Prescription   @relation(fields: [prescriptionId], references: [id], onDelete: Restrict)
+  dueDate        DateTime       @db.Date
+  status         FollowUpStatus @default(DUE)
+  outcome        Outcome        @default(NOT_RECORDED)
+  /// What the customer said; for a skipped follow-up, why it was skipped.
+  notes          String?
+  recordedById   String?
+  recordedAt     DateTime?
+  version        Int            @default(1)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@index([status, dueDate])
+  @@map("follow_ups")
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// 15. Farms (docs/04 section 10, docs/modules/farms.md). Farm managers see quantities and activities, never money.
+// ---------------------------------------------------------------------------------------------------------------
+
+enum PlotType {
+  OPEN_FIELD
+  GREENHOUSE
+  GARDEN
+  NURSERY_AREA
+}
+
+enum PlotStatus {
+  ACTIVE
+  FALLOW
+  RETIRED
+}
+
+enum CropCycleStatus {
+  PLANNED
+  NURSERY
+  GROWING
+  HARVESTING
+  CLOSED
+  ABANDONED
+}
+
+enum TreatmentKind {
+  FOLIAR
+  FERTILIZER_PELLET
+  FUNGICIDE
+  INSECTICIDE
+  HERBICIDE
+  NEMATICIDE
+  GROWTH_BOOSTER
+  OTHER
+}
+
+enum TreatmentStatus {
+  PLANNED
+  DONE
+  CANCELLED
+}
+
+enum EquipmentStatus {
+  ACTIVE
+  UNDER_REPAIR
+  RETIRED
+}
+
+enum EquipmentLogKind {
+  CLEANING
+  SERVICE
+  BREAKDOWN
+  REPAIR
+}
+
+enum HarvestDestination {
+  STORE
+  SUPPLY
+  DIRECT_SALE
+  WASTE
+}
+
+enum FarmSaleStatus {
+  RECORDED
+  PRICED
+  CANCELLED
+}
+
+enum FarmTaskType {
+  SPRAY
+  FERTILIZE
+  TRANSPLANT
+  HARVEST
+  WEED
+  SERVICE
+  CLEAN
+  OTHER
+}
+
+enum FarmTaskStatus {
+  OPEN
+  DONE
+  CANCELLED
+}
+
+/// One per farm unit (Akure, Ibadan), with the farm's own stock location.
+model Farm {
+  id            String   @id @default(cuid())
+  unitId        String   @unique
+  unit          Unit     @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  locationId    String   @unique
+  location      Location @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  name          String
+  address       String?
+  sizeHa        Decimal? @db.Decimal(18, 3)
+  waterSource   String?
+  managerUserId String?
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  plots     Plot[]
+  cycles    CropCycle[]
+  equipment Equipment[]
+  tasks     FarmTask[]
+  soil      SoilRecord[]
+  nurseries NurseryBatch[]
+  farmSales FarmSale[]
+
+  @@map("farms")
+}
+
+model Plot {
+  id                  String     @id @default(cuid())
+  farmId              String
+  farm                Farm       @relation(fields: [farmId], references: [id], onDelete: Restrict)
+  code                String
+  name                String?
+  areaM2              Decimal    @db.Decimal(18, 3)
+  type                PlotType   @default(OPEN_FIELD)
+  beds                Int?
+  status              PlotStatus @default(ACTIVE)
+  /// Intercropping: more than one active cycle on the plot at once.
+  allowMultipleCycles Boolean    @default(false)
+  notes               String?
+  createdAt           DateTime   @default(now())
+  updatedAt           DateTime   @updatedAt
+
+  cycles CropCycle[]
+  soil   SoilRecord[]
+
+  @@unique([farmId, code])
+  @@map("plots")
+}
+
+model CropCycle {
+  id                  String          @id @default(cuid())
+  number              String          @unique
+  farmId              String
+  farm                Farm            @relation(fields: [farmId], references: [id], onDelete: Restrict)
+  plotId              String
+  plot                Plot            @relation(fields: [plotId], references: [id], onDelete: Restrict)
+  cropId              String
+  crop                Crop            @relation(fields: [cropId], references: [id], onDelete: Restrict)
+  varietyText         String?
+  botanicalName       String?
+  startDate           DateTime        @db.Date
+  expectedHarvestDate DateTime?       @db.Date
+  status              CropCycleStatus @default(PLANNED)
+  closedAt            DateTime?
+  notes               String?
+  version             Int             @default(1)
+  createdById         String
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+
+  nurseries     NurseryBatch[]
+  transplanting Transplanting[]
+  treatments    Treatment[]
+  harvests      Harvest[]
+  tasks         FarmTask[]
+
+  @@index([farmId, status])
+  @@index([plotId, status])
+  @@map("crop_cycles")
+}
+
+model SoilRecord {
+  id                String   @id @default(cuid())
+  farmId            String
+  farm              Farm     @relation(fields: [farmId], references: [id], onDelete: Restrict)
+  plotId            String
+  plot              Plot     @relation(fields: [plotId], references: [id], onDelete: Restrict)
+  date              DateTime @db.Date
+  observation       String
+  testResultFileIds String[]
+  operatorId        String?
+  operatorName      String?
+  notes             String?
+  createdById       String
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  applications SoilApplication[]
+
+  @@index([plotId, date])
+  @@map("soil_records")
+}
+
+/// A fertilizer or amendment applied to the soil. Takes the product out of the farm's stock (FARM_USE).
+model SoilApplication {
+  id              String     @id @default(cuid())
+  soilRecordId    String
+  soilRecord      SoilRecord @relation(fields: [soilRecordId], references: [id], onDelete: Restrict)
+  productId       String
+  product         Product    @relation(fields: [productId], references: [id], onDelete: Restrict)
+  batchId         String?
+  qtyBase         Decimal    @db.Decimal(18, 3)
+  method          String?
+  equipment       String?
+  stockMovementId String?
+  createdAt       DateTime   @default(now())
+
+  @@index([soilRecordId])
+  @@index([productId])
+  @@map("soil_applications")
+}
+
+model NurseryBatch {
+  id                     String     @id @default(cuid())
+  number                 String     @unique
+  farmId                 String
+  farm                   Farm       @relation(fields: [farmId], references: [id], onDelete: Restrict)
+  cropCycleId            String?
+  cropCycle              CropCycle? @relation(fields: [cropCycleId], references: [id], onDelete: Restrict)
+  cropId                 String
+  varietyText            String?
+  sowDate                DateTime   @db.Date
+  /// The seed lot used (a batch of a SEED product); its quantity leaves the farm's stock (FARM_USE).
+  seedBatchId            String?
+  seedProductId          String?
+  seedQtyBase            Decimal?   @db.Decimal(18, 3)
+  stockMovementId        String?
+  qtySown                Int
+  numberGerminated       Int?
+  /// Worked out from germinated over sown, never typed.
+  germinationPct         Decimal?   @db.Decimal(7, 4)
+  expectedTransplantDate DateTime?  @db.Date
+  notes                  String?
+  createdById            String
+  createdAt              DateTime   @default(now())
+  updatedAt              DateTime   @updatedAt
+
+  transplanting Transplanting[]
+
+  @@index([farmId, sowDate])
+  @@map("nursery_batches")
+}
+
+model Transplanting {
+  id               String        @id @default(cuid())
+  cropCycleId      String
+  cropCycle        CropCycle     @relation(fields: [cropCycleId], references: [id], onDelete: Restrict)
+  nurseryBatchId   String?
+  nurseryBatch     NurseryBatch? @relation(fields: [nurseryBatchId], references: [id], onDelete: Restrict)
+  date             DateTime      @db.Date
+  noOfBeds         Int?
+  bedSpacing       String?
+  populationPerBed Int?
+  /// Beds times population per bed, never typed.
+  totalPopulation  Int?
+  observations     String?
+  photoFileIds     String[]
+  createdById      String
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  @@index([cropCycleId])
+  @@map("transplanting")
+}
+
+model Treatment {
+  id                  String           @id @default(cuid())
+  number              String           @unique
+  cropCycleId         String
+  cropCycle           CropCycle        @relation(fields: [cropCycleId], references: [id], onDelete: Restrict)
+  plotIds             String[]
+  appliedAt           DateTime
+  kind                TreatmentKind
+  productId           String
+  product             Product          @relation(fields: [productId], references: [id], onDelete: Restrict)
+  batchId             String?
+  dosePerKnapsack     Decimal?         @db.Decimal(18, 3)
+  dosePerKnapsackUom  Uom?
+  knapsacks           Decimal?         @db.Decimal(18, 3)
+  /// In the product's base unit. For a planned treatment, what is expected to be used.
+  qtyUsedBase         Decimal          @db.Decimal(18, 3)
+  problemId           String?
+  problemText         String?
+  infestationSeverity ProblemSeverity?
+  operatorId          String?
+  operatorName        String?
+  consultationId      String?
+  /// The warnings shown when it was recorded, each with who acknowledged it.
+  warnings            Json             @default("[]")
+  notes               String?
+  stockMovementId     String?
+  isPlanned           Boolean          @default(false)
+  plannedFor          DateTime?
+  status              TreatmentStatus  @default(DONE)
+  createdById         String
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+
+  @@index([cropCycleId, status])
+  @@index([productId])
+  @@map("treatments")
+}
+
+model Equipment {
+  id                  String          @id @default(cuid())
+  farmId              String?
+  farm                Farm?           @relation(fields: [farmId], references: [id], onDelete: Restrict)
+  locationId          String?
+  name                String
+  type                String
+  serialNo            String?
+  status              EquipmentStatus @default(ACTIVE)
+  serviceIntervalDays Int?
+  lastServicedAt      DateTime?       @db.Date
+  notes               String?
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+
+  logs  EquipmentLog[]
+  tasks FarmTask[]
+
+  @@map("equipment")
+}
+
+model EquipmentLog {
+  id           String           @id @default(cuid())
+  equipmentId  String
+  equipment    Equipment        @relation(fields: [equipmentId], references: [id], onDelete: Restrict)
+  date         DateTime         @db.Date
+  kind         EquipmentLogKind
+  byName       String?
+  byUserId     String?
+  notes        String?
+  /// A repair's cost is an expense report linked here; the log itself has no amount.
+  expenseId    String?
+  photoFileIds String[]
+  createdAt    DateTime         @default(now())
+
+  @@index([equipmentId, date])
+  @@map("equipment_logs")
+}
+
+model Harvest {
+  id             String    @id @default(cuid())
+  number         String    @unique
+  cropCycleId    String
+  cropCycle      CropCycle @relation(fields: [cropCycleId], references: [id], onDelete: Restrict)
+  date           DateTime  @db.Date
+  marketableQty  Decimal   @db.Decimal(18, 3)
+  uom            Uom       @default(KG)
+  wasteQty       Decimal   @default(0) @db.Decimal(18, 3)
+  plantMortality Int?
+  notes          String?
+  recordedById   String
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  allocations HarvestAllocation[]
+
+  @@index([cropCycleId, date])
+  @@map("harvests")
+}
+
+model HarvestAllocation {
+  id               String             @id @default(cuid())
+  harvestId        String
+  harvest          Harvest            @relation(fields: [harvestId], references: [id], onDelete: Restrict)
+  destination      HarvestDestination
+  qty              Decimal            @db.Decimal(18, 3)
+  locationId       String?
+  transferId       String?            @unique
+  supplySourcingId String?            @unique
+  farmSaleId       String?            @unique
+  /// The farm's running production cost per kg when allocated (docs/05 section 16); an Admin may override before it is received.
+  unitCost         Decimal?           @db.Decimal(18, 4)
+  /// No cost was known when it was allocated (nothing spent yet on the cycle).
+  costPending      Boolean            @default(false)
+  createdById      String
+  createdAt        DateTime           @default(now())
+
+  @@index([harvestId])
+  @@map("harvest_allocations")
+}
+
+model FarmSale {
+  id                String         @id @default(cuid())
+  number            String         @unique
+  farmId            String
+  farm              Farm           @relation(fields: [farmId], references: [id], onDelete: Restrict)
+  harvestId         String?
+  date              DateTime       @db.Date
+  cropId            String?
+  productId         String?
+  qtySold           Decimal        @db.Decimal(18, 3)
+  uom               Uom            @default(KG)
+  customerId        String?
+  customer          Customer?      @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  buyerName         String?
+  marketDestination String?
+  agentName         String?
+  status            FarmSaleStatus @default(RECORDED)
+  recordedById      String
+  // Money: set by the Admin or Operations Manager, never by the farm manager.
+  unitPrice         Decimal?       @db.Decimal(18, 2)
+  total             Decimal?       @db.Decimal(18, 2)
+  agentFee          Decimal?       @db.Decimal(18, 2)
+  logisticsCost     Decimal?       @db.Decimal(18, 2)
+  net               Decimal?       @db.Decimal(18, 2)
+  pricedById        String?
+  pricedAt          DateTime?
+  invoiceId         String?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  @@index([farmId, date])
+  @@map("farm_sales")
+}
+
+model FarmTask {
+  id               String         @id @default(cuid())
+  farmId           String
+  farm             Farm           @relation(fields: [farmId], references: [id], onDelete: Restrict)
+  plotId           String?
+  cropCycleId      String?
+  cropCycle        CropCycle?     @relation(fields: [cropCycleId], references: [id], onDelete: Restrict)
+  equipmentId      String?
+  equipment        Equipment?     @relation(fields: [equipmentId], references: [id], onDelete: Restrict)
+  title            String
+  type             FarmTaskType   @default(OTHER)
+  dueDate          DateTime       @db.Date
+  assignedToUserId String?
+  assignedToName   String?
+  status           FarmTaskStatus @default(OPEN)
+  completedAt      DateTime?
+  completedById    String?
+  /// {"everyDays": 7, "until": "2026-12-31"}: when one is done, the next is made.
+  recurrence       Json?
+  sourceType       String?
+  sourceId         String?
+  createdById      String
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  @@index([farmId, status, dueDate])
+  @@map("farm_tasks")
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// 16. Expenses (docs/04 section 11, docs/05 section 19). A manager reports an expense with receipts and no amount; the
+// Admin or Operations Manager confirms the amount and approves it. Only approved expenses count in any result.
+// ---------------------------------------------------------------------------------------------------------------
+
+enum ExpenseStatus {
+  SUBMITTED
+  QUERIED
+  CONFIRMED
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+}
+
+enum ExpenseSource {
+  MANUAL
+  AUTO_STOCK
+  AUTO_PAYROLL
+  AUTO_PIGGERY_ISSUE
+  AUTO_REPAIR
+  RECURRING
+}
+
+model ExpenseCategory {
+  id        String     @id @default(cuid())
+  name      String     @unique
+  unitTypes UnitType[]
+  isActive  Boolean    @default(true)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  expenses Expense[]
+
+  @@map("expense_categories")
+}
+
+model Expense {
+  id              String          @id @default(cuid())
+  number          String          @unique
+  unitId          String
+  unit            Unit            @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  locationId      String?
+  farmId          String?
+  cropCycleId     String?
+  plotId          String?
+  date            DateTime        @db.Date
+  categoryId      String
+  category        ExpenseCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  description     String
+  /// Empty until an Admin or Operations Manager confirms it.
+  amount          Decimal?        @db.Decimal(18, 2)
+  vendorId        String?
+  receiptFileIds  String[]
+  status          ExpenseStatus   @default(SUBMITTED)
+  source          ExpenseSource   @default(MANUAL)
+  sourceRefType   String?
+  sourceRefId     String?
+  submittedById   String
+  confirmedById   String?
+  confirmedAt     DateTime?
+  approvedById    String?
+  approvedAt      DateTime?
+  queryNote       String?
+  recurringRuleId String?
+  version         Int             @default(1)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  @@index([unitId, date])
+  @@index([status])
+  @@index([cropCycleId])
+  @@map("expenses")
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// 17. Supply (docs/04 section 9, docs/modules/supply.md). The supply officer sees quantities and activities only.
+// ---------------------------------------------------------------------------------------------------------------
+
+enum SupplySourceType {
+  OWN_FARM
+  EXTERNAL
+}
+
+enum SupplyStatus {
+  ORDERED
+  SOURCED
+  DISPATCHED
+  DELIVERED
+  INVOICED
+  PAID
+  CANCELLED
+}
+
+enum SupplyDestination {
+  EXTERNAL_BUYER
+  OWN_STORE
+}
+
+enum SourcingPaymentStatus {
+  UNPAID
+  PART_PAID
+  PAID
+  NOT_APPLICABLE
+}
+
+enum AllocationBasis {
+  WEIGHT
+  EQUAL
+  MANUAL
+}
+
+enum SupplyWasteStage {
+  PICKUP
+  TRANSIT
+  DELIVERY_REJECT
+  HOLDING
+}
+
+model SupplySource {
+  id               String           @id @default(cuid())
+  name             String           @unique
+  type             SupplySourceType
+  unitId           String?
+  contactPerson    String?
+  phone            String?
+  location         String?
+  bankName         String?
+  bankAccountNoEnc String?
+  bankAccountName  String?
+  produceSupplied  String?
+  notes            String?
+  isActive         Boolean          @default(true)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  sourcings SupplySourcing[]
+  payments  SourcePayment[]
+
+  @@map("supply_sources")
+}
+
+model SupplyOrder {
+  id                    String            @id @default(cuid())
+  number                String            @unique
+  destinationType       SupplyDestination
+  customerId            String?
+  customer              Customer?         @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  destinationLocationId String?
+  orderDate             DateTime          @db.Date
+  requiredDate          DateTime?         @db.Date
+  deliveryAddress       String?
+  instructions          String?
+  status                SupplyStatus      @default(ORDERED)
+  createdById           String
+  cancelledReason       String?
+  invoiceId             String?           @unique
+  transferId            String?           @unique
+  version               Int               @default(1)
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+
+  lines      SupplyOrderLine[]
+  trips      TripOrder[]
+  waste      SupplyWaste[]
+  acceptance DeliveryAcceptance?
+
+  @@index([status])
+  @@index([customerId])
+  @@map("supply_orders")
+}
+
+model SupplyOrderLine {
+  id              String      @id @default(cuid())
+  supplyOrderId   String
+  supplyOrder     SupplyOrder @relation(fields: [supplyOrderId], references: [id], onDelete: Restrict)
+  productId       String
+  product         Product     @relation(fields: [productId], references: [id], onDelete: Restrict)
+  qtyRequestedKg  Decimal     @db.Decimal(18, 3)
+  qtySourcedKg    Decimal     @default(0) @db.Decimal(18, 3)
+  qtyDispatchedKg Decimal     @default(0) @db.Decimal(18, 3)
+  qtyDeliveredKg  Decimal?    @db.Decimal(18, 3)
+  qtyAcceptedKg   Decimal?    @db.Decimal(18, 3)
+  qtyRejectedKg   Decimal?    @db.Decimal(18, 3)
+  /// Money, Admin and Operations Manager only; external buyers only.
+  pricePerKg      Decimal?    @db.Decimal(18, 2)
+  lineTotal       Decimal?    @db.Decimal(18, 2)
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  sourcings SupplySourcing[]
+  waste     SupplyWaste[]
+
+  @@index([supplyOrderId])
+  @@map("supply_order_lines")
+}
+
+model SupplySourcing {
+  id                 String                @id @default(cuid())
+  supplyOrderLineId  String
+  line               SupplyOrderLine       @relation(fields: [supplyOrderLineId], references: [id], onDelete: Restrict)
+  sourceId           String
+  source             SupplySource          @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+  harvestId          String?
+  collectedAt        DateTime
+  qtyCollectedKg     Decimal               @db.Decimal(18, 3)
+  qtyWeighedKg       Decimal               @db.Decimal(18, 3)
+  grade              String?
+  wasteAtPickupKg    Decimal               @default(0) @db.Decimal(18, 3)
+  /// Money. External sources: entered by an Admin or Operations Manager. Own farm: the farm's production cost per kg.
+  purchasePricePerKg Decimal?              @db.Decimal(18, 4)
+  totalPurchaseCost  Decimal?              @db.Decimal(18, 2)
+  paymentStatus      SourcingPaymentStatus @default(UNPAID)
+  photoFileIds       String[]
+  recordedById       String
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
+
+  paymentAllocations SourcePaymentAllocation[]
+
+  @@index([supplyOrderLineId])
+  @@index([sourceId])
+  @@map("supply_sourcings")
+}
+
+model DeliveryTrip {
+  id              String          @id @default(cuid())
+  number          String          @unique
+  tripDate        DateTime        @db.Date
+  vehicle         String?
+  driverName      String?
+  departedAt      DateTime?
+  arrivedAt       DateTime?
+  routeNote       String?
+  distanceKm      Decimal?        @db.Decimal(18, 3)
+  /// Money, Admin and Operations Manager only.
+  cost            Decimal?        @db.Decimal(18, 2)
+  allocationBasis AllocationBasis @default(WEIGHT)
+  receiptFileIds  String[]
+  recordedById    String
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  orders TripOrder[]
+
+  @@map("delivery_trips")
+}
+
+model TripOrder {
+  id            String       @id @default(cuid())
+  tripId        String
+  trip          DeliveryTrip @relation(fields: [tripId], references: [id], onDelete: Restrict)
+  supplyOrderId String
+  supplyOrder   SupplyOrder  @relation(fields: [supplyOrderId], references: [id], onDelete: Restrict)
+  /// Kilograms this trip carried for the order: what the cost is shared by.
+  dispatchedKg  Decimal      @default(0) @db.Decimal(18, 3)
+  allocatedCost Decimal?     @db.Decimal(18, 2)
+
+  @@unique([tripId, supplyOrderId])
+  @@map("trip_orders")
+}
+
+model SupplyWaste {
+  id                String           @id @default(cuid())
+  supplyOrderId     String
+  supplyOrder       SupplyOrder      @relation(fields: [supplyOrderId], references: [id], onDelete: Restrict)
+  supplyOrderLineId String?
+  line              SupplyOrderLine? @relation(fields: [supplyOrderLineId], references: [id], onDelete: Restrict)
+  stage             SupplyWasteStage
+  qtyKg             Decimal          @db.Decimal(18, 3)
+  reason            String
+  photoFileIds      String[]
+  recordedById      String
+  at                DateTime         @default(now())
+
+  @@index([supplyOrderId])
+  @@map("supply_waste")
+}
+
+model DeliveryAcceptance {
+  id              String      @id @default(cuid())
+  supplyOrderId   String      @unique
+  supplyOrder     SupplyOrder @relation(fields: [supplyOrderId], references: [id], onDelete: Restrict)
+  deliveredAt     DateTime
+  receivedByName  String
+  receivedByPhone String?
+  signatureFileId String?
+  notes           String?
+  recordedById    String
+  createdAt       DateTime    @default(now())
+
+  @@map("delivery_acceptances")
+}
+
+model SourcePayment {
+  id           String              @id @default(cuid())
+  number       String              @unique
+  sourceId     String
+  source       SupplySource        @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+  paidAt       DateTime            @db.Date
+  amount       Decimal             @db.Decimal(18, 2)
+  method       VendorPaymentMethod
+  reference    String?
+  recordedById String
+  createdAt    DateTime            @default(now())
+
+  allocations SourcePaymentAllocation[]
+
+  @@map("source_payments")
+}
+
+model SourcePaymentAllocation {
+  id         String         @id @default(cuid())
+  paymentId  String
+  payment    SourcePayment  @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  sourcingId String
+  sourcing   SupplySourcing @relation(fields: [sourcingId], references: [id], onDelete: Restrict)
+  amount     Decimal        @db.Decimal(18, 2)
+
+  @@unique([paymentId, sourcingId])
+  @@map("source_payment_allocations")
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1000,6 +2332,9 @@ model OutboundMessage {
   templateKey       String
   templateVersion   Int
   toAddress         String
+  /// Further people the same email is addressed to (a purchase order goes to every address chosen on the Send screen).
+  toMore            String[]      @default([])
+  ccAddresses       String[]      @default([])
   toName            String?
   customerId        String?
   vendorId          String?
@@ -1026,6 +2361,7 @@ model OutboundMessage {
   @@index([entityType, entityId])
   @@index([userId])
   @@index([customerId])
+  @@index([providerMessageId])
   @@map("outbound_messages")
 }
 
@@ -1154,39 +2490,42 @@ enum PaymentMethod {
 }
 
 model Customer {
-  id                 String       @id @default(cuid())
-  name               String
-  phone              String?      @unique // E.164
-  email              String?
-  address            String?
-  farmLocation       String?
-  type               CustomerType @default(FARMER)
-  isSupplyBuyer      Boolean      @default(false)
-  creditStatus       CreditStatus @default(CASH_ONLY)
-  creditLimit        Decimal      @default(0) @db.Decimal(18, 2)
-  creditApprovedById String?
-  creditApprovedAt   DateTime?
-  pausedAt           DateTime?
-  pausedReason       String?
-  consentSms         Boolean      @default(false)
-  consentEmail       Boolean      @default(false)
-  consentCapturedAt  DateTime?
+  id                  String       @id @default(cuid())
+  name                String
+  phone               String?      @unique // E.164
+  email               String?
+  address             String?
+  farmLocation        String?
+  type                CustomerType @default(FARMER)
+  isSupplyBuyer       Boolean      @default(false)
+  creditStatus        CreditStatus @default(CASH_ONLY)
+  creditLimit         Decimal      @default(0) @db.Decimal(18, 2)
+  creditApprovedById  String?
+  creditApprovedAt    DateTime?
+  pausedAt            DateTime?
+  pausedReason        String?
+  consentSms          Boolean      @default(false)
+  consentEmail        Boolean      @default(false)
+  consentCapturedAt   DateTime?
   consentCapturedById String?
-  optedOutSmsAt      DateTime?
-  optedOutEmailAt    DateTime?
-  notes              String?
-  isActive           Boolean      @default(true)
-  mergedIntoId       String? // set when this record was merged into another and deactivated
-  version            Int          @default(1)
-  createdById        String?
-  createdAt          DateTime     @default(now())
-  updatedAt          DateTime     @updatedAt
+  optedOutSmsAt       DateTime?
+  optedOutEmailAt     DateTime?
+  notes               String?
+  isActive            Boolean      @default(true)
+  mergedIntoId        String? // set when this record was merged into another and deactivated
+  version             Int          @default(1)
+  createdById         String?
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
 
-  invoices        Invoice[]
-  payments        CustomerPayment[]
+  invoices         Invoice[]
+  payments         CustomerPayment[]
   creditExceptions CreditException[]
   sales            Sale[]
   thankYouLogs     ThankYouLog[]
+  consultations    Consultation[]
+  supplyOrders     SupplyOrder[]
+  farmSales        FarmSale[]
 
   @@index([name])
   @@index([creditStatus])
@@ -1195,35 +2534,35 @@ model Customer {
 }
 
 model Invoice {
-  id            String        @id @default(cuid())
-  number        String        @unique
-  source        InvoiceSource
-  customerId    String
-  customer      Customer      @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  unitId        String
-  unit          Unit          @relation(fields: [unitId], references: [id], onDelete: Restrict)
-  locationId    String?
-  location      Location?     @relation(fields: [locationId], references: [id], onDelete: Restrict)
-  saleId        String?       @unique
-  supplyOrderId String?       @unique
-  farmSaleId    String?       @unique
-  pigSaleId     String?       @unique
-  issueDate     DateTime      @db.Date
-  dueDate       DateTime      @db.Date
-  amount        Decimal       @db.Decimal(18, 2)
-  amountPaid    Decimal       @default(0) @db.Decimal(18, 2)
-  status        InvoiceStatus @default(ISSUED)
-  sentAt        DateTime?
-  sentById      String?
-  cancelledReason String?
-  writtenOffById  String?
-  writtenOffAt    DateTime?
+  id               String        @id @default(cuid())
+  number           String        @unique
+  source           InvoiceSource
+  customerId       String
+  customer         Customer      @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  unitId           String
+  unit             Unit          @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  locationId       String?
+  location         Location?     @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  saleId           String?       @unique
+  supplyOrderId    String?       @unique
+  farmSaleId       String?       @unique
+  pigSaleId        String?       @unique
+  issueDate        DateTime      @db.Date
+  dueDate          DateTime      @db.Date
+  amount           Decimal       @db.Decimal(18, 2)
+  amountPaid       Decimal       @default(0) @db.Decimal(18, 2)
+  status           InvoiceStatus @default(ISSUED)
+  sentAt           DateTime?
+  sentById         String?
+  cancelledReason  String?
+  writtenOffById   String?
+  writtenOffAt     DateTime?
   writtenOffReason String?
-  pdfFileId     String?
-  version       Int           @default(1)
-  createdById   String?
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
+  pdfFileId        String?
+  version          Int           @default(1)
+  createdById      String?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
 
   allocations PaymentAllocation[]
 
@@ -1274,14 +2613,14 @@ model PaymentAllocation {
 }
 
 model CreditException {
-  id                String    @id @default(cuid())
+  id                String   @id @default(cuid())
   customerId        String
-  customer          Customer  @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  customer          Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
   saleId            String?
-  amountOverLimit   Decimal   @db.Decimal(18, 2)
+  amountOverLimit   Decimal  @db.Decimal(18, 2)
   approvalRequestId String
   approvedById      String?
-  createdAt         DateTime  @default(now())
+  createdAt         DateTime @default(now())
 
   @@index([customerId])
   @@map("credit_exceptions")
@@ -1306,31 +2645,46 @@ enum SaleStatus {
 }
 
 model Shift {
-  id             String      @id @default(cuid())
-  locationId     String
-  location       Location    @relation(fields: [locationId], references: [id], onDelete: Restrict)
-  userId         String
-  openedAt       DateTime    @default(now())
-  businessDate   DateTime    @db.Date
-  openingFloat   Decimal     @db.Decimal(18, 2)
-  closedAt       DateTime?
-  countedCash    Decimal?    @db.Decimal(18, 2)
-  expectedCash   Decimal?    @db.Decimal(18, 2)
-  variance       Decimal?    @db.Decimal(18, 2)
-  status         ShiftStatus @default(OPEN)
-  approvedById   String?
-  varianceNote   String?
+  id              String      @id @default(cuid())
+  locationId      String
+  location        Location    @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  userId          String
+  openedAt        DateTime    @default(now())
+  businessDate    DateTime    @db.Date
+  openingFloat    Decimal     @db.Decimal(18, 2)
+  closedAt        DateTime?
+  countedCash     Decimal?    @db.Decimal(18, 2)
+  expectedCash    Decimal?    @db.Decimal(18, 2)
+  variance        Decimal?    @db.Decimal(18, 2)
+  status          ShiftStatus @default(OPEN)
+  approvedById    String?
+  varianceNote    String?
   forceClosedById String?
-  lockedAt       DateTime?
-  summary        Json?
-  createdAt      DateTime    @default(now())
-  updatedAt      DateTime    @updatedAt
+  lockedAt        DateTime?
+  summary         Json?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
 
   sales Sale[]
 
   @@index([locationId, businessDate])
   @@index([userId, status])
   @@map("shifts")
+}
+
+/// The quick-pick grid on a store's till, set by the Admin. Order is `position`.
+model PosFavourite {
+  id         String   @id @default(cuid())
+  locationId String
+  location   Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  productId  String
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  position   Int
+  createdAt  DateTime @default(now())
+
+  @@unique([locationId, productId])
+  @@index([locationId, position])
+  @@map("pos_favourites")
 }
 
 model StoreDay {
@@ -1348,37 +2702,38 @@ model StoreDay {
 }
 
 model Sale {
-  id             String     @id @default(cuid())
-  number         String?    @unique // receipt number, given at completion
-  locationId     String
-  location       Location   @relation(fields: [locationId], references: [id], onDelete: Restrict)
-  shiftId        String
-  shift          Shift      @relation(fields: [shiftId], references: [id], onDelete: Restrict)
-  customerId     String?
-  customer       Customer?  @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  cashierId      String
-  status         SaleStatus @default(HELD)
-  subtotal       Decimal    @default(0) @db.Decimal(18, 2)
-  discountTotal  Decimal    @default(0) @db.Decimal(18, 2)
-  total          Decimal    @default(0) @db.Decimal(18, 2)
-  paidNow        Decimal    @default(0) @db.Decimal(18, 2)
-  creditAmount   Decimal    @default(0) @db.Decimal(18, 2)
-  changeGiven    Decimal    @default(0) @db.Decimal(18, 2)
-  billDiscount   Json? // { kind, value } as entered, so the cart can be repriced
-  prescriptionId String? // advisory arrives in Phase 4
-  heldLabel      String?
-  completedAt    DateTime?
-  businessDate   DateTime?  @db.Date
-  voidedAt       DateTime?
-  voidedById     String?
-  voidReason     String?
+  id               String        @id @default(cuid())
+  number           String?       @unique // receipt number, given at completion
+  locationId       String
+  location         Location      @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  shiftId          String
+  shift            Shift         @relation(fields: [shiftId], references: [id], onDelete: Restrict)
+  customerId       String?
+  customer         Customer?     @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  cashierId        String
+  status           SaleStatus    @default(HELD)
+  subtotal         Decimal       @default(0) @db.Decimal(18, 2)
+  discountTotal    Decimal       @default(0) @db.Decimal(18, 2)
+  total            Decimal       @default(0) @db.Decimal(18, 2)
+  paidNow          Decimal       @default(0) @db.Decimal(18, 2)
+  creditAmount     Decimal       @default(0) @db.Decimal(18, 2)
+  changeGiven      Decimal       @default(0) @db.Decimal(18, 2)
+  billDiscount     Json? // { kind, value } as entered, so the cart can be repriced
+  prescriptionId   String?
+  prescription     Prescription? @relation(fields: [prescriptionId], references: [id], onDelete: Restrict)
+  heldLabel        String?
+  completedAt      DateTime?
+  businessDate     DateTime?     @db.Date
+  voidedAt         DateTime?
+  voidedById       String?
+  voidReason       String?
   receiptEmailedAt DateTime?
   receiptPrintedAt DateTime? // the first print is free; every later copy is a logged reprint with a reason
   receiptPdfFileId String?
-  idempotencyKey String?    @unique
-  version        Int        @default(1)
-  createdAt      DateTime   @default(now())
-  updatedAt      DateTime   @updatedAt
+  idempotencyKey   String?       @unique
+  version          Int           @default(1)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
 
   lines    SaleLine[]
   payments SalePayment[]
@@ -1390,38 +2745,41 @@ model Sale {
   @@index([status])
   @@index([shiftId])
   @@index([cashierId, status])
+  @@index([prescriptionId])
   @@map("sales")
 }
 
 model SaleLine {
-  id                 String   @id @default(cuid())
+  id                 String            @id @default(cuid())
   saleId             String
-  sale               Sale     @relation(fields: [saleId], references: [id], onDelete: Restrict)
+  sale               Sale              @relation(fields: [saleId], references: [id], onDelete: Restrict)
   lineNo             Int
   productId          String
-  product            Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+  product            Product           @relation(fields: [productId], references: [id], onDelete: Restrict)
   productName        String // snapshot for receipts
   packId             String?
-  pack               ProductPack? @relation(fields: [packId], references: [id], onDelete: Restrict)
+  pack               ProductPack?      @relation(fields: [packId], references: [id], onDelete: Restrict)
   packName           String?
-  qty                Decimal  @db.Decimal(18, 3) // in pack units when packId is set, else base units
-  qtyBase            Decimal  @db.Decimal(18, 3)
-  unitPrice          Decimal  @db.Decimal(18, 2)
+  qty                Decimal           @db.Decimal(18, 3) // in pack units when packId is set, else base units
+  qtyBase            Decimal           @db.Decimal(18, 3)
+  unitPrice          Decimal           @db.Decimal(18, 2)
   discountKind       String? // as entered: AMOUNT | PCT
-  discountValue      Decimal? @db.Decimal(18, 2)
-  discountAmount     Decimal  @default(0) @db.Decimal(18, 2) // own discount plus share of the bill discount
+  discountValue      Decimal?          @db.Decimal(18, 2)
+  discountAmount     Decimal           @default(0) @db.Decimal(18, 2) // own discount plus share of the bill discount
   discountApprovalId String?
-  lineTotal          Decimal  @db.Decimal(18, 2)
-  belowCost          Boolean  @default(false) // never shown to attendants as a number; only drives "needs approval"
-  unitCost           Decimal  @default(0) @db.Decimal(18, 4) // WAC snapshot per base unit, set at completion
-  lineCost           Decimal  @default(0) @db.Decimal(18, 2)
+  lineTotal          Decimal           @db.Decimal(18, 2)
+  belowCost          Boolean           @default(false) // never shown to attendants as a number; only drives "needs approval"
+  unitCost           Decimal           @default(0) @db.Decimal(18, 4) // WAC snapshot per base unit, set at completion
+  lineCost           Decimal           @default(0) @db.Decimal(18, 2)
   prescriptionLineId String?
+  prescriptionLine   PrescriptionLine? @relation(fields: [prescriptionLineId], references: [id], onDelete: Restrict)
 
   batches     SaleLineBatch[]
   returnLines SaleReturnLine[]
 
   @@unique([saleId, lineNo])
   @@index([productId])
+  @@index([prescriptionLineId])
   @@map("sale_lines")
 }
 
@@ -1535,7 +2893,9 @@ model ReceiptReprint {
   @@map("receipt_reprints")
 }
 
-/** One request to render a document to PDF. The API creates it, the worker fills it in (docs/02: PDFs are rendered in the worker). */
+/**
+ * One request to render a document to PDF. The API creates it, the worker fills it in (docs/02: PDFs are rendered in the worker).
+ */
 model GeneratedDocument {
   id            String         @id @default(cuid())
   kind          String // RECEIPT | PAYMENT_RECEIPT | INVOICE | STATEMENT
@@ -1571,4 +2931,489 @@ model ThankYouLog {
 
   @@unique([customerId, businessDate])
   @@map("thank_you_logs")
+}
+
+// ---------------------------------------------------------------------------------------------- purchasing (Phase 3)
+
+model Vendor {
+  payments         VendorPayment[]
+  invoices         VendorInvoice[]
+  id               String          @id @default(cuid())
+  name             String          @unique
+  contactPerson    String?
+  phones           String[]
+  emails           String[]
+  address          String?
+  categoryKinds    CategoryKind[]
+  paymentTermsDays Int             @default(0)
+  paymentTermsText String?
+  bankName         String?
+  bankAccountNoEnc String? // AES-256-GCM, shown only to Admin and Ops
+  bankAccountName  String?
+  taxId            String?
+  notes            String?
+  isActive         Boolean         @default(true)
+  version          Int             @default(1)
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  products       VendorProduct[]
+  preferredFor   Product[]          @relation("PreferredVendor")
+  purchaseOrders PurchaseOrder[]
+  goodsReceipts  GoodsReceipt[]
+  vendorReturns  VendorReturn[]
+  creditNotes    VendorCreditNote[]
+
+  @@map("vendors")
+}
+
+/// A product a vendor can supply, in one purchase pack. Its prices are history rows; the newest one that has started is current.
+model VendorProduct {
+  id           String      @id @default(cuid())
+  vendorId     String
+  vendor       Vendor      @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  productId    String
+  product      Product     @relation(fields: [productId], references: [id], onDelete: Restrict)
+  packId       String
+  pack         ProductPack @relation(fields: [packId], references: [id], onDelete: Restrict)
+  leadTimeDays Int?
+  minOrderQty  Decimal?    @db.Decimal(18, 3) // in packs
+  isPreferred  Boolean     @default(false)
+  rank         Int         @default(1)
+  isActive     Boolean     @default(true)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  prices VendorProductPrice[]
+
+  @@unique([vendorId, productId, packId])
+  @@index([productId])
+  @@map("vendor_products")
+}
+
+model VendorProductPrice {
+  id              String        @id @default(cuid())
+  vendorProductId String
+  vendorProduct   VendorProduct @relation(fields: [vendorProductId], references: [id], onDelete: Cascade)
+  price           Decimal       @db.Decimal(18, 2) // per pack
+  effectiveFrom   DateTime      @db.Date
+  setById         String
+  createdAt       DateTime      @default(now())
+
+  @@unique([vendorProductId, effectiveFrom])
+  @@map("vendor_product_prices")
+}
+
+enum PoStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  SENT
+  CONFIRMED
+  PARTIALLY_RECEIVED
+  RECEIVED
+  CLOSED
+  CANCELLED
+}
+
+model PurchaseOrder {
+  invoiceLinks       VendorInvoicePo[]
+  id                 String            @id @default(cuid())
+  number             String            @unique // PO-2026-000001; the revision is shown as /R1
+  revision           Int               @default(0)
+  vendorId           String
+  vendor             Vendor            @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  deliveryLocationId String?
+  deliveryLocation   Location?         @relation(fields: [deliveryLocationId], references: [id], onDelete: Restrict)
+  deliverToPiggery   Boolean           @default(false)
+  status             PoStatus          @default(DRAFT)
+  orderDate          DateTime          @db.Date
+  expectedDate       DateTime?         @db.Date
+  promisedDate       DateTime?         @db.Date
+  notes              String?
+  subtotal           Decimal           @default(0) @db.Decimal(18, 2)
+  total              Decimal           @default(0) @db.Decimal(18, 2)
+  createdById        String
+  approvedById       String?
+  approvedAt         DateTime?
+  sentById           String?
+  sentAt             DateTime?
+  confirmedById      String?
+  confirmedAt        DateTime?
+  cancelledById      String?
+  cancelledAt        DateTime?
+  cancelReason       String?
+  splitFlagged       Boolean           @default(false)
+  pdfFileId          String?
+  version            Int               @default(1)
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  lines         PurchaseOrderLine[]
+  revisions     PoRevision[]
+  goodsReceipts GoodsReceipt[]
+
+  @@index([vendorId, orderDate])
+  @@index([status])
+  @@index([deliveryLocationId])
+  @@index([createdById])
+  @@map("purchase_orders")
+}
+
+model PurchaseOrderLine {
+  id              String             @id @default(cuid())
+  poId            String
+  po              PurchaseOrder      @relation(fields: [poId], references: [id], onDelete: Cascade)
+  lineNo          Int
+  productId       String
+  product         Product            @relation(fields: [productId], references: [id], onDelete: Restrict)
+  packId          String
+  pack            ProductPack        @relation(fields: [packId], references: [id], onDelete: Restrict)
+  qtyPacks        Decimal            @db.Decimal(18, 3)
+  unitPrice       Decimal?           @db.Decimal(18, 2) // per pack; empty until an Admin or Ops Manager prices the draft
+  lineTotal       Decimal?           @db.Decimal(18, 2)
+  qtyReceivedBase Decimal            @default(0) @db.Decimal(18, 3)
+  note            String?
+  grnLines        GoodsReceiptLine[]
+
+  @@unique([poId, lineNo])
+  @@index([productId])
+  @@map("purchase_order_lines")
+}
+
+model PoRevision {
+  id          String        @id @default(cuid())
+  poId        String
+  po          PurchaseOrder @relation(fields: [poId], references: [id], onDelete: Cascade)
+  revision    Int // the revision this snapshot is the state BEFORE
+  snapshot    Json
+  changedById String
+  changedAt   DateTime      @default(now())
+  reason      String
+
+  @@unique([poId, revision])
+  @@map("po_revisions")
+}
+
+enum GrnStatus {
+  DRAFT
+  POSTED
+  CANCELLED
+}
+
+enum GrnCondition {
+  OK
+  SHORT
+  DAMAGED
+  WRONG_ITEM
+  EXPIRED
+}
+
+enum VendorReturnStatus {
+  DRAFT
+  PENDING_APPROVAL
+  COMPLETED
+  CANCELLED
+}
+
+model GoodsReceipt {
+  invoiceLinks      VendorInvoiceGrn[]
+  id                String             @id @default(cuid())
+  number            String?            @unique // given when it is posted, so numbers have no gaps
+  poId              String?
+  po                PurchaseOrder?     @relation(fields: [poId], references: [id], onDelete: Restrict)
+  vendorId          String
+  vendor            Vendor             @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  locationId        String?
+  location          Location?          @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  toPiggery         Boolean            @default(false)
+  status            GrnStatus          @default(DRAFT)
+  receivedById      String
+  receivedAt        DateTime?
+  businessDate      DateTime?          @db.Date
+  vendorInvoiceNo   String?
+  deliveryNoteNo    String?
+  notes             String?
+  overReceiptReason String?
+  costConfirmed     Boolean            @default(false)
+  costConfirmedById String?
+  costConfirmedAt   DateTime?
+  pdfFileId         String?
+  version           Int                @default(1)
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  lines GoodsReceiptLine[]
+
+  @@index([poId])
+  @@index([vendorId])
+  @@index([locationId, businessDate])
+  @@index([status])
+  @@map("goods_receipts")
+}
+
+model GoodsReceiptLine {
+  id              String             @id @default(cuid())
+  grnId           String
+  grn             GoodsReceipt       @relation(fields: [grnId], references: [id], onDelete: Cascade)
+  lineNo          Int
+  poLineId        String?
+  poLine          PurchaseOrderLine? @relation(fields: [poLineId], references: [id], onDelete: Restrict)
+  productId       String
+  product         Product            @relation(fields: [productId], references: [id], onDelete: Restrict)
+  packId          String
+  pack            ProductPack        @relation(fields: [packId], references: [id], onDelete: Restrict)
+  qtyPacks        Decimal            @db.Decimal(18, 3)
+  qtyBase         Decimal            @db.Decimal(18, 3)
+  batchNo         String?
+  expiryDate      DateTime?          @db.Date
+  batchId         String?
+  batch           Batch?             @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  unitCostPerBase Decimal?           @db.Decimal(18, 4)
+  condition       GrnCondition       @default(OK)
+  note            String?
+  photoFileIds    String[]
+  movementId      String?
+
+  @@unique([grnId, lineNo])
+  @@index([productId])
+  @@map("goods_receipt_lines")
+}
+
+model VendorReturn {
+  id           String             @id @default(cuid())
+  number       String?            @unique // given when it is submitted
+  vendorId     String
+  vendor       Vendor             @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  grnId        String?
+  locationId   String
+  location     Location           @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  status       VendorReturnStatus @default(DRAFT)
+  reason       String
+  creditAmount Decimal?           @db.Decimal(18, 2)
+  createdById  String
+  approvedById String?
+  approvedAt   DateTime?
+  completedAt  DateTime?
+  version      Int                @default(1)
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  lines       VendorReturnLine[]
+  creditNotes VendorCreditNote[]
+
+  @@index([vendorId])
+  @@index([status])
+  @@map("vendor_returns")
+}
+
+model VendorReturnLine {
+  id         String       @id @default(cuid())
+  returnId   String
+  ret        VendorReturn @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  productId  String
+  product    Product      @relation(fields: [productId], references: [id], onDelete: Restrict)
+  batchId    String?
+  batch      Batch?       @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  qtyBase    Decimal      @db.Decimal(18, 3)
+  /// What the vendor is credited per base unit: the received cost unless an Admin or Ops Manager changes it.
+  unitCost   Decimal?     @db.Decimal(18, 4)
+  movementId String?
+
+  @@map("vendor_return_lines")
+}
+
+/// Money the vendor owes back, applied against their invoices (slice 5).
+model VendorCreditNote {
+  allocations    VendorCreditAllocation[]
+  id             String                   @id @default(cuid())
+  vendorId       String
+  vendor         Vendor                   @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  vendorReturnId String?
+  vendorReturn   VendorReturn?            @relation(fields: [vendorReturnId], references: [id], onDelete: Restrict)
+  amount         Decimal                  @db.Decimal(18, 2)
+  appliedAmount  Decimal                  @default(0) @db.Decimal(18, 2)
+  note           String?
+  createdById    String
+  createdAt      DateTime                 @default(now())
+
+  @@index([vendorId])
+  @@map("vendor_credit_notes")
+}
+
+/// A change to the value of stock without a change in quantity (docs/modules/purchasing §3 cost confirmation).
+model CostAdjustment {
+  id                String   @id @default(cuid())
+  productId         String
+  product           Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+  locationId        String
+  location          Location @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  grnLineId         String?
+  amount            Decimal  @db.Decimal(18, 2) // the part spread over stock still on hand
+  qtyOnHandAtAdjust Decimal  @db.Decimal(18, 3)
+  avgBefore         Decimal  @db.Decimal(18, 4)
+  avgAfter          Decimal  @db.Decimal(18, 4)
+  /// The part for goods already sold: a purchase price variance, not stock value.
+  varianceAmount    Decimal  @default(0) @db.Decimal(18, 2)
+  reason            String
+  createdById       String
+  at                DateTime @default(now())
+
+  @@index([productId, locationId])
+  @@map("cost_adjustments")
+}
+
+// -------------------------------------------------------------------------------------- payables (Phase 3, slice 5)
+
+enum VendorInvoiceStatus {
+  UNPAID
+  PART_PAID
+  PAID
+  OVERDUE
+  CANCELLED
+  WRITTEN_OFF
+}
+
+enum MatchStatus {
+  MATCHED
+  PRICE_VARIANCE
+  QTY_VARIANCE
+  UNMATCHED
+}
+
+enum VendorPaymentMethod {
+  TRANSFER
+  CASH
+  CHEQUE
+  OTHER
+}
+
+model VendorInvoice {
+  id                       String              @id @default(cuid())
+  vendorId                 String
+  vendor                   Vendor              @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  invoiceNo                String // the vendor's own number
+  invoiceDate              DateTime            @db.Date
+  dueDate                  DateTime            @db.Date
+  amount                   Decimal             @db.Decimal(18, 2)
+  vatAmount                Decimal?            @db.Decimal(18, 2) // VAT and WHT are recorded only (open item, docs/12)
+  whtAmount                Decimal?            @db.Decimal(18, 2)
+  /// Payments and credit notes applied.
+  amountPaid               Decimal             @default(0) @db.Decimal(18, 2)
+  writtenOffAmount         Decimal             @default(0) @db.Decimal(18, 2)
+  status                   VendorInvoiceStatus @default(UNPAID)
+  matchStatus              MatchStatus         @default(UNMATCHED)
+  /// What the match found, line by line, so the screen can say exactly what is wrong.
+  matchDetail              Json?
+  fileId                   String?
+  notes                    String?
+  enteredById              String
+  varianceAcknowledgedById String?
+  varianceAcknowledgedAt   DateTime?
+  cancelledAt              DateTime?
+  cancelReason             String?
+  writeOffReason           String?
+  writtenOffAt             DateTime?
+  version                  Int                 @default(1)
+  createdAt                DateTime            @default(now())
+  updatedAt                DateTime            @updatedAt
+
+  lines             VendorInvoiceLine[]
+  pos               VendorInvoicePo[]
+  grns              VendorInvoiceGrn[]
+  allocations       VendorPaymentAllocation[]
+  creditAllocations VendorCreditAllocation[]
+
+  @@unique([vendorId, invoiceNo])
+  @@index([status, dueDate])
+  @@index([vendorId, dueDate])
+  @@map("vendor_invoices")
+}
+
+/// What the vendor billed, item by item. Optional: an invoice can be entered with just its total.
+model VendorInvoiceLine {
+  id        String        @id @default(cuid())
+  invoiceId String
+  invoice   VendorInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  lineNo    Int
+  productId String
+  product   Product       @relation(fields: [productId], references: [id], onDelete: Restrict)
+  packId    String
+  pack      ProductPack   @relation(fields: [packId], references: [id], onDelete: Restrict)
+  qtyPacks  Decimal       @db.Decimal(18, 3)
+  unitPrice Decimal       @db.Decimal(18, 2)
+
+  @@unique([invoiceId, lineNo])
+  @@map("vendor_invoice_lines")
+}
+
+model VendorInvoicePo {
+  invoiceId String
+  invoice   VendorInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  poId      String
+  po        PurchaseOrder @relation(fields: [poId], references: [id], onDelete: Restrict)
+
+  @@id([invoiceId, poId])
+  @@map("vendor_invoice_pos")
+}
+
+model VendorInvoiceGrn {
+  invoiceId String
+  invoice   VendorInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  grnId     String
+  grn       GoodsReceipt  @relation(fields: [grnId], references: [id], onDelete: Restrict)
+
+  @@id([invoiceId, grnId])
+  @@map("vendor_invoice_grns")
+}
+
+model VendorPayment {
+  id           String              @id @default(cuid())
+  number       String              @unique
+  vendorId     String
+  vendor       Vendor              @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  paidAt       DateTime            @db.Date
+  amount       Decimal             @db.Decimal(18, 2)
+  method       VendorPaymentMethod
+  reference    String?
+  notes        String?
+  recordedById String
+  /// Paid on account: not yet applied to an invoice.
+  unallocated  Decimal             @default(0) @db.Decimal(18, 2)
+  createdAt    DateTime            @default(now())
+
+  allocations VendorPaymentAllocation[]
+
+  @@index([vendorId, paidAt])
+  @@map("vendor_payments")
+}
+
+model VendorPaymentAllocation {
+  id        String        @id @default(cuid())
+  paymentId String
+  payment   VendorPayment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  invoiceId String
+  invoice   VendorInvoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  amount    Decimal       @db.Decimal(18, 2)
+  createdAt DateTime      @default(now())
+
+  @@index([invoiceId])
+  @@index([paymentId])
+  @@map("vendor_payment_allocations")
+}
+
+/// A credit note used to settle (part of) an invoice.
+model VendorCreditAllocation {
+  id           String           @id @default(cuid())
+  creditNoteId String
+  creditNote   VendorCreditNote @relation(fields: [creditNoteId], references: [id], onDelete: Restrict)
+  invoiceId    String
+  invoice      VendorInvoice    @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  amount       Decimal          @db.Decimal(18, 2)
+  createdById  String
+  createdAt    DateTime         @default(now())
+
+  @@index([invoiceId])
+  @@index([creditNoteId])
+  @@map("vendor_credit_allocations")
 }

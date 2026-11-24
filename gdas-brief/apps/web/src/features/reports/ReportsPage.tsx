@@ -1,0 +1,237 @@
+import { useState } from 'react';
+import { Download } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Field, Select, Table, Td, Th } from '@/components/ui/form';
+import { Input } from '@/components/ui/input';
+import { Empty, ErrorNote, Loading, PageHeader } from '@/components/common/common';
+import { LocationSelect } from '@/features/inventory/shared';
+import { CustomerPicker } from '@/features/sales/CustomerPicker';
+import { date, label, naira, qty } from '@/lib/format';
+import { useAction, useGet } from '@/lib/query';
+
+interface Def {
+  key: string;
+  title: string;
+  module: string;
+  filters: string[];
+  groups: string[] | null;
+  defaultGroup: string | null;
+}
+interface Column {
+  key: string;
+  label: string;
+  type: 'text' | 'money' | 'qty' | 'int' | 'date' | 'percent';
+}
+type Cell = string | number | null;
+interface Result {
+  title: string;
+  from?: string;
+  to?: string;
+  columns: Column[];
+  rows: Record<string, Cell>[];
+  totals?: Record<string, Cell>;
+  note?: string;
+}
+
+function cell(v: Cell | undefined, type: Column['type']): string {
+  if (v === null || v === undefined || v === '') return '';
+  const s = String(v);
+  switch (type) {
+    case 'money':
+      return naira(s);
+    case 'qty':
+      return qty(s);
+    case 'date':
+      return date(s);
+    case 'percent':
+      return `${s}%`;
+    default:
+      return s;
+  }
+}
+const numeric = (t: Column['type']) =>
+  t === 'money' || t === 'qty' || t === 'int' || t === 'percent';
+
+export function ReportsPage() {
+  const defs = useGet<{ items: Def[] }>('/reports');
+  const [key, setKey] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [locationId, setLocationId] = useState('');
+  const [groupBy, setGroupBy] = useState('');
+  const [customer, setCustomer] = useState<{ id: string; name: string } | null>(null);
+  const [choosing, setChoosing] = useState(false);
+
+  const items = defs.data?.items ?? [];
+  const def = items.find((d) => d.key === key) ?? items[0];
+  const has = (f: string) => def?.filters.includes(f) ?? false;
+  const needsCustomer = def?.key === 'receivables.statement';
+  const query = {
+    from: has('period') ? from || undefined : undefined,
+    to: has('period') ? to || undefined : undefined,
+    locationId: has('store') ? locationId || undefined : undefined,
+    groupBy: has('groupBy') ? groupBy || undefined : undefined,
+    customerId: has('customer') ? customer?.id : undefined,
+  };
+  const run = useGet<Result>(`/reports/${def?.key ?? ''}`, query, {
+    enabled: Boolean(def) && (!needsCustomer || Boolean(customer)),
+  });
+  const download = useAction<Blob, void>(
+    () => ({ path: `/reports/${def?.key}/export.xlsx`, method: 'GET', query, parse: 'blob' }),
+    {
+      onSuccess: (blob) => {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${def?.key ?? 'report'}.xlsx`;
+        a.click();
+        URL.revokeObjectURL(url);
+      },
+    },
+  );
+
+  if (defs.isLoading) return <Loading />;
+  if (!def) return <Empty title="No reports are available to you" />;
+  const r = run.data;
+  return (
+    <div className="grid gap-4">
+      <PageHeader
+        title="Reports"
+        actions={
+          <Button
+            variant="outline"
+            disabled={!r || download.isPending}
+            onClick={() => download.mutate()}
+          >
+            <Download aria-hidden /> Download Excel
+          </Button>
+        }
+      />
+      <div className="flex flex-wrap items-end gap-3">
+        <Field label="Report" htmlFor="rep-key">
+          <Select
+            id="rep-key"
+            value={def.key}
+            onChange={(e) => {
+              setKey(e.target.value);
+              setGroupBy('');
+            }}
+          >
+            {items.map((d) => (
+              <option key={d.key} value={d.key}>
+                {d.title}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        {has('period') && (
+          <>
+            <Field label="From" htmlFor="rep-from">
+              <Input
+                id="rep-from"
+                type="date"
+                value={from}
+                onChange={(e) => setFrom(e.target.value)}
+              />
+            </Field>
+            <Field label="To" htmlFor="rep-to">
+              <Input id="rep-to" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+            </Field>
+          </>
+        )}
+        {has('store') && (
+          <Field label="Store" htmlFor="rep-store">
+            <LocationSelect
+              id="rep-store"
+              label="Store"
+              value={locationId}
+              onChange={setLocationId}
+              includeAll="All stores"
+            />
+          </Field>
+        )}
+        {has('groupBy') && def.groups && (
+          <Field label="Group by" htmlFor="rep-group">
+            <Select
+              id="rep-group"
+              value={groupBy || def.defaultGroup || ''}
+              onChange={(e) => setGroupBy(e.target.value)}
+            >
+              {def.groups.map((g) => (
+                <option key={g} value={g}>
+                  {label(g)}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        )}
+        {has('customer') && (
+          <Button variant="outline" onClick={() => setChoosing((v) => !v)}>
+            {customer ? customer.name : 'Choose a customer'}
+          </Button>
+        )}
+      </div>
+      {choosing && (
+        <div className="max-w-md rounded-lg border bg-card p-4">
+          <CustomerPicker
+            onPick={(c) => {
+              setCustomer({ id: c.id, name: c.name });
+              setChoosing(false);
+            }}
+            onCancel={() => setChoosing(false)}
+          />
+        </div>
+      )}
+      <ErrorNote error={run.error ?? download.error} />
+      {needsCustomer && !customer ? (
+        <Empty title="Choose a customer" hint="A statement is for one customer." />
+      ) : run.isLoading ? (
+        <Loading />
+      ) : r ? (
+        <section aria-label={r.title} className="grid gap-2">
+          <p className="text-sm text-muted-foreground">
+            {r.from && r.to ? `${date(r.from)} to ${date(r.to)}` : ''}
+            {r.note ? ` ${r.note}` : ''}
+          </p>
+          {r.rows.length === 0 ? (
+            <Empty title="Nothing to show" hint="Try a wider period or a different store." />
+          ) : (
+            <Table>
+              <thead>
+                <tr>
+                  {r.columns.map((c) => (
+                    <Th key={c.key} className={numeric(c.type) ? 'text-right' : undefined}>
+                      {c.label}
+                    </Th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {r.rows.map((row, i) => (
+                  <tr key={i}>
+                    {r.columns.map((c) => (
+                      <Td key={c.key} className={numeric(c.type) ? 'text-right' : undefined}>
+                        {cell(row[c.key], c.type)}
+                      </Td>
+                    ))}
+                  </tr>
+                ))}
+                {r.totals && (
+                  <tr className="font-semibold">
+                    {r.columns.map((c, n) => (
+                      <Td key={c.key} className={numeric(c.type) ? 'text-right' : undefined}>
+                        {n === 0 && r.totals![c.key] === undefined
+                          ? 'Total'
+                          : cell(r.totals![c.key], c.type)}
+                      </Td>
+                    ))}
+                  </tr>
+                )}
+              </tbody>
+            </Table>
+          )}
+        </section>
+      ) : null}
+    </div>
+  );
+}

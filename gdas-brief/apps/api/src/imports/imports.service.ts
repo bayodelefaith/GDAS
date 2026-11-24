@@ -58,7 +58,13 @@ export class ImportsService {
   async template(user: AuthUser, key: string): Promise<Buffer> {
     const t = this.type(user, key);
     const wb = new ExcelJS.Workbook();
-    const ws = wb.addWorksheet(t.label);
+    // Excel allows 31 characters and no : \ / ? * [ ] in a sheet name; labels are written for people, so tidy them here.
+    const ws = wb.addWorksheet(
+      t.label
+        .replace(/[:\\?*/[\]]/g, '')
+        .slice(0, 31)
+        .trim(),
+    );
     ws.columns = t.columns.map((c) => ({
       header: c.name,
       key: c.name,

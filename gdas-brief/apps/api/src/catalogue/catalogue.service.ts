@@ -915,6 +915,30 @@ export class CatalogueService {
         ingredients: { include: { activeIngredient: true } },
       },
     });
+    return { items: await this.lookupRows(rows, locationId, matchedPackId) };
+  }
+
+  /** The same rows search returns (price, packs, stock here), for products picked by id, in the order given. */
+  async lookupByIds(productIds: string[], locationId: string) {
+    if (productIds.length === 0) return [];
+    const rows = await this.prisma.product.findMany({
+      where: { id: { in: productIds }, isActive: true, sellAtStore: true },
+      include: {
+        category: true,
+        packs: { where: { isActive: true, isSellable: true }, orderBy: { createdAt: 'asc' } },
+        ingredients: { include: { activeIngredient: true } },
+      },
+    });
+    const order = new Map(productIds.map((id, i) => [id, i]));
+    rows.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+    return this.lookupRows(rows, locationId, null);
+  }
+
+  private async lookupRows(
+    rows: Parameters<CatalogueService['toDto']>[0][],
+    locationId: string | undefined,
+    matchedPackId: string | null,
+  ) {
     const prices = await this.currentPrices(rows.map((r) => r.id));
     const balances = locationId
       ? await this.prisma.stockBalance.findMany({
@@ -922,14 +946,12 @@ export class CatalogueService {
         })
       : [];
     const qtyOf = new Map(balances.map((b) => [b.productId, b.qtyOnHand]));
-    return {
-      items: rows.map((r) => ({
-        ...this.toDto(r, prices.get(r.id)),
-        matchedPackId:
-          matchedPackId && r.packs.some((k) => k.id === matchedPackId) ? matchedPackId : null,
-        locationId: locationId ?? null,
-        qtyOnHand: locationId ? (qtyOf.get(r.id) ?? new Prisma.Decimal(0)) : null,
-      })),
-    };
+    return rows.map((r) => ({
+      ...this.toDto(r, prices.get(r.id)),
+      matchedPackId:
+        matchedPackId && r.packs.some((k) => k.id === matchedPackId) ? matchedPackId : null,
+      locationId: locationId ?? null,
+      qtyOnHand: locationId ? (qtyOf.get(r.id) ?? new Prisma.Decimal(0)) : null,
+    }));
   }
 }

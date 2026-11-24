@@ -16,6 +16,8 @@ import type { AuthUser } from '../common/request-context';
 import { StockService } from '../inventory/stock.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { COUNTED_STATUSES, ReceivablesService } from '../receivables/receivables.service';
+import { conversionReport, problemsReport } from '../reports/advisory-reports';
+import { farmCard, supplyCard } from './farm-supply-cards';
 import { periodTotals, profitBy, salesBy, type SalesScope } from '../reports/sales-reports';
 import { ShiftsService } from '../sales/shifts.service';
 
@@ -91,13 +93,13 @@ export class DashboardsService {
         key: 'lowStock',
         label: 'Items at or below reorder level',
         value: low.total,
-        link: '/stock?lowOnly=true',
+        link: '/inventory?lowOnly=true',
       },
       {
         key: 'expiredBatches',
         label: 'Expired batches still on the shelf',
         value: expired.total,
-        link: '/stock/batches?expired=true',
+        link: '/inventory/batches?expired=true',
       },
     ];
     const attention: Attention[] = [];
@@ -115,7 +117,7 @@ export class DashboardsService {
         key: 'expiredBatches',
         label: 'Expired batches on the shelf',
         count: expired.total,
-        link: '/stock/batches?expired=true',
+        link: '/inventory/batches?expired=true',
         severity: 'critical',
       });
     if (low.total > 0)
@@ -123,7 +125,7 @@ export class DashboardsService {
         key: 'lowStock',
         label: 'Items at or below reorder level',
         count: low.total,
-        link: '/stock?lowOnly=true',
+        link: '/inventory?lowOnly=true',
         severity: 'warning',
       });
 
@@ -173,7 +175,7 @@ export class DashboardsService {
             key: 'cashVariance',
             label: 'Tills waiting for a cash difference to be approved',
             count: shifts.waitingForApproval,
-            link: '/shifts',
+            link: '/approvals',
             severity: 'warning',
           });
         if (user.role === Role.ADMIN && reminders > 0)
@@ -181,7 +183,7 @@ export class DashboardsService {
             key: 'reminders',
             label: 'Payment reminders waiting for you to approve',
             count: reminders,
-            link: '/reminders',
+            link: '/customers/reminders',
             severity: 'warning',
           });
         if (recv.overdueCustomers > 0)
@@ -189,7 +191,7 @@ export class DashboardsService {
             key: 'overdue',
             label: 'Customers with overdue invoices',
             count: recv.overdueCustomers,
-            link: '/receivables',
+            link: '/customers/receivables',
             severity: 'warning',
           });
         if (paused > 0)
@@ -205,7 +207,7 @@ export class DashboardsService {
             key: 'failedMessages',
             label: 'Messages that could not be sent in the last 24 hours',
             count: failed,
-            link: '/messages',
+            link: '/notifications',
             severity: 'critical',
           });
       } else {
@@ -231,7 +233,7 @@ export class DashboardsService {
             key: 'heldCarts',
             label: 'Held carts waiting to be completed',
             count: held,
-            link: '/pos',
+            link: '/sales',
             severity: 'info',
           });
         if (!shift)
@@ -239,10 +241,62 @@ export class DashboardsService {
             key: 'noShift',
             label: 'You have no shift open',
             count: 1,
-            link: '/shifts/open',
+            link: '/sales',
             severity: 'info',
           });
       }
+    }
+
+    if (isManager || (user.role === Role.STORE_ATTENDANT && user.isAdvisor)) {
+      const advisory = await this.advisoryCard(user, isManager, range, locationIds, today);
+      sections.advisory = advisory;
+      if (advisory.followUpsOverdue > 0)
+        attention.push({
+          key: 'followUpsOverdue',
+          label: 'Customer follow-ups that are late',
+          count: advisory.followUpsOverdue,
+          link: '/advisory/follow-ups?due=overdue',
+          severity: 'warning',
+        });
+      if (isManager && (advisory.protocolsOverdueReview ?? 0) > 0)
+        attention.push({
+          key: 'protocolsOverdueReview',
+          label: 'Advisory protocols past their review date',
+          count: advisory.protocolsOverdueReview!,
+          link: '/advisory/review',
+          severity: 'info',
+        });
+      if (isManager && (advisory.openFlags ?? 0) > 0)
+        attention.push({
+          key: 'openFlags',
+          label: 'Advisory flags waiting for an answer',
+          count: advisory.openFlags!,
+          link: '/advisory/review',
+          severity: 'info',
+        });
+    }
+
+    if (isManager || user.role === Role.FARM_MANAGER) {
+      const f = await farmCard(this.prisma, {
+        locationIds,
+        managers: isManager,
+        userId: user.id,
+        from: range.from,
+        to: range.to,
+        today,
+      });
+      sections.farm = f.card;
+      attention.push(...f.attention);
+    }
+    if (isManager || user.role === Role.SUPPLY_OFFICER) {
+      const sp = await supplyCard(this.prisma, {
+        managers: isManager,
+        from: range.from,
+        to: range.to,
+        today,
+      });
+      sections.supply = sp.card;
+      attention.push(...sp.attention);
     }
 
     const rank: Record<Severity, number> = { critical: 0, warning: 1, info: 2 };
@@ -250,7 +304,7 @@ export class DashboardsService {
     return {
       role: user.role,
       title: TITLES[user.role],
-      placeholder: !sells, // supply and farm tiles arrive with their modules
+      placeholder: !sells && !sections.farm && !sections.supply,
       period: q.period,
       range,
       tiles,
@@ -261,6 +315,78 @@ export class DashboardsService {
   }
 
   // ------------------------------------------------------------------ pieces
+
+  /**
+   * Advisory numbers (docs/modules/dashboards-reports §2). Managers see the period's consultations, how many prescriptions
+   * led to a sale, the top problems and what needs an editor; an advisor at a store sees their follow-ups and own prescriptions.
+   */
+  private async advisoryCard(
+    user: AuthUser,
+    isManager: boolean,
+    range: { from: string; to: string },
+    locationIds: string[] | null,
+    today: string,
+  ) {
+    const place = locationIds
+      ? { prescription: { consultation: { locationId: { in: locationIds } } } }
+      : {};
+    const weekEnd = new Date(bdToDate(today).getTime() + 6 * 86_400_000);
+    const [dueThisWeek, overdue] = await Promise.all([
+      this.prisma.followUp.count({
+        where: { status: 'DUE', dueDate: { lte: weekEnd }, ...place },
+      }),
+      this.prisma.followUp.count({
+        where: { status: 'DUE', dueDate: { lt: bdToDate(today) }, ...place },
+      }),
+    ]);
+    if (!isManager) {
+      const mine = await this.prisma.prescription.findMany({
+        where: { issuedById: user.id, status: 'ISSUED' },
+        orderBy: { issuedAt: 'desc' },
+        take: 5,
+        select: {
+          id: true,
+          number: true,
+          issuedAt: true,
+          consultation: { select: { customer: { select: { name: true } } } },
+        },
+      });
+      return {
+        followUpsDueThisWeek: dueThisWeek,
+        followUpsOverdue: overdue,
+        recentPrescriptions: mine.map((p) => ({
+          id: p.id,
+          number: p.number,
+          issuedOn: dateToBd(p.issuedAt!),
+          customerName: p.consultation.customer?.name ?? null,
+        })),
+      };
+    }
+    const scope = { from: range.from, to: range.to, locationIds };
+    const [conv, top, review, flags] = await Promise.all([
+      conversionReport(this.prisma, scope),
+      problemsReport(this.prisma, scope, 5),
+      this.prisma.protocol.count({
+        where: { isActive: true, nextReviewDue: { lt: bdToDate(today) } },
+      }),
+      this.prisma.protocolFlag.count({ where: { status: 'OPEN' } }),
+    ]);
+    return {
+      consultations: conv.totals?.consultations ?? 0,
+      prescriptions: conv.totals?.prescriptions ?? 0,
+      conversionPct: conv.totals?.conversionPct ?? null,
+      topProblems: top.rows.map((r) => ({
+        problem: r.problem,
+        host: r.host,
+        consultations: r.consultations,
+        trend: r.trend,
+      })),
+      followUpsDueThisWeek: dueThisWeek,
+      followUpsOverdue: overdue,
+      protocolsOverdueReview: review,
+      openFlags: flags,
+    };
+  }
 
   /** Receivables for a manager: what is owed, how late it is, and how many customers are overdue. */
   private async receivablesCard() {

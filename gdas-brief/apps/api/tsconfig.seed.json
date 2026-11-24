@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "outDir": "./dist-seed",
+    "incremental": true,
+    "tsBuildInfoFile": "./dist-seed/.tsbuildinfo"
+  },
+  "include": ["src", "prisma/seed"],
+  "exclude": ["node_modules", "dist", "dist-seed", "**/*.test.ts"]
+}

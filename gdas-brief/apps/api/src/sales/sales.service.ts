@@ -40,6 +40,8 @@ interface LineSpec {
   packId?: string | undefined;
   qty: string;
   discount?: { kind: 'AMOUNT' | 'PCT'; value: string } | undefined;
+  /** Set when the line comes from a prescription, so what was bought can be shown against what was prescribed. */
+  prescriptionLineId?: string | undefined;
 }
 
 export interface SetLinesInput {
@@ -257,6 +259,7 @@ export class SalesService {
           productId: l.productId,
           packId: l.packId ?? undefined,
           qty: l.qty.toString(),
+          prescriptionLineId: l.prescriptionLineId ?? undefined,
           discount:
             l.discountKind && l.discountValue
               ? { kind: l.discountKind as 'AMOUNT' | 'PCT', value: l.discountValue.toString() }
@@ -272,8 +275,20 @@ export class SalesService {
 
   private async writeLines(tx: Tx, sale: SaleFull, input: SetLinesInput): Promise<void> {
     // The same product and pack added twice is one line with the quantities added up.
+    // A cart made from a prescription keeps each line linked to it, even when the till rebuilds the whole cart.
+    const linked = new Map<string, string>();
+    if (sale.prescriptionId) {
+      const rx = await tx.prescriptionLine.findMany({
+        where: { prescriptionId: sale.prescriptionId },
+        select: { id: true, productId: true },
+      });
+      for (const r of rx) linked.set(r.productId, r.id);
+    }
     const merged = new Map<string, LineSpec>();
-    for (const l of input.lines) {
+    for (const l of input.lines.map((x) => ({
+      ...x,
+      prescriptionLineId: x.prescriptionLineId ?? linked.get(x.productId),
+    }))) {
       const key = `${l.productId}|${l.packId ?? ''}`;
       const prev = merged.get(key);
       merged.set(
@@ -388,6 +403,7 @@ export class SalesService {
           discountValue: r.s.discount ? r.s.discount.value : null,
           discountAmount: p.discountAmount.toFixed(2),
           lineTotal: p.net.toFixed(2),
+          prescriptionLineId: r.s.prescriptionLineId ?? null,
           belowCost:
             r.product.type !== 'SERVICE' &&
             Boolean(cost) &&
@@ -806,6 +822,24 @@ export class SalesService {
             throw new AppError(ErrorCode.VALIDATION_FAILED, 'The cart is empty.');
           if (sale.total.lte(0)) {
             throw new AppError(ErrorCode.VALIDATION_FAILED, 'A sale for zero cannot be completed.');
+          }
+          if (sale.prescriptionId) {
+            // A prescription held for an Admin's confirmation, or cancelled, cannot be sold against (docs/05 §11.5).
+            const rx = await tx.prescription.findUnique({
+              where: { id: sale.prescriptionId },
+              select: { status: true },
+            });
+            if (rx?.status === 'AWAITING_CONFIRMATION')
+              throw new AppError(
+                ErrorCode.APPROVAL_REQUIRED,
+                'The Admin has to confirm the prescription before it can be sold.',
+                { type: 'RESTRICTED_PRODUCT' },
+              );
+            if (rx?.status !== 'ISSUED')
+              throw new AppError(
+                ErrorCode.INVALID_STATE,
+                'The prescription for this cart is not issued, so it cannot be sold against.',
+              );
           }
 
           // 1. Prices must be the ones the customer was shown.

@@ -1,0 +1,194 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { ErrorCode } from '@gdas/shared';
+import { AppError } from '../../common/app-error';
+import { APP_ENV } from '../../config/app-config.module';
+import type { Env } from '../../config/env';
+import { PrismaService } from '../../prisma/prisma.service';
+import { MessageDeliveryService } from '../message-delivery.service';
+import {
+  isTrustedSnsUrl,
+  isTrustedSubscribeUrl,
+  parseSesEvent,
+  verifySnsSignature,
+  type SnsMessage,
+} from './sns';
+
+const TYPES = ['Notification', 'SubscriptionConfirmation', 'UnsubscribeConfirmation'];
+const REQUIRED = [
+  'MessageId',
+  'TopicArn',
+  'Message',
+  'Timestamp',
+  'SignatureVersion',
+  'Signature',
+  'SigningCertURL',
+];
+const FETCH_TIMEOUT_MS = 5000;
+const MAX_CACHED_CERTS = 10;
+
+/**
+ * What the mail and SMS providers tell us after sending: delivered, bounced, failed (docs/modules/notifications §6).
+ * These routes are open to the internet, so each call proves where it came from: SES events through the signature SNS puts
+ * on them, SMS delivery reports through a shared secret. A call that fails the proof changes nothing.
+ */
+@Injectable()
+export class WebhooksService {
+  private readonly logger = new Logger(WebhooksService.name);
+  private readonly certs = new Map<string, string>();
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly delivery: MessageDeliveryService,
+    @Inject(APP_ENV) private readonly env: Env,
+  ) {}
+
+  private async fetchText(url: string): Promise<string> {
+    const res = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+    if (!res.ok) throw new Error(`${url} answered ${res.status}`);
+    return res.text();
+  }
+
+  private async certificate(url: string): Promise<string> {
+    const known = this.certs.get(url);
+    if (known) return known;
+    const pem = await this.fetchText(url);
+    if (this.certs.size >= MAX_CACHED_CERTS) this.certs.clear();
+    this.certs.set(url, pem);
+    return pem;
+  }
+
+  // ------------------------------------------------------------------------------------------------ SES through SNS
+
+  private parseSns(raw: unknown): SnsMessage {
+    let body: unknown = raw;
+    if (typeof raw === 'string') {
+      try {
+        body = JSON.parse(raw);
+      } catch {
+        throw new AppError(ErrorCode.VALIDATION_FAILED, 'Not a notification.');
+      }
+    }
+    const m = body as Record<string, unknown> | null;
+    if (
+      !m ||
+      typeof m !== 'object' ||
+      !TYPES.includes(String(m.Type)) ||
+      REQUIRED.some((k) => typeof m[k] !== 'string')
+    )
+      throw new AppError(ErrorCode.VALIDATION_FAILED, 'Not a notification.');
+    return m as unknown as SnsMessage;
+  }
+
+  async handleSes(raw: unknown): Promise<{ ok: true; handled?: string; confirmed?: boolean }> {
+    const topic = this.env.SES_WEBHOOK_TOPIC_ARN;
+    // Not set up: behave as if the route does not exist.
+    if (!topic) throw new AppError(ErrorCode.NOT_FOUND, 'Not found.');
+    const m = this.parseSns(raw);
+    if (m.TopicArn !== topic || !isTrustedSnsUrl(m.SigningCertURL))
+      throw new AppError(ErrorCode.FORBIDDEN, 'Not accepted.');
+    let pem: string;
+    try {
+      pem = await this.certificate(m.SigningCertURL);
+    } catch (e) {
+      this.logger.warn(`Could not fetch the SNS certificate: ${(e as Error).message}`);
+      throw new AppError(ErrorCode.FORBIDDEN, 'Not accepted.');
+    }
+    if (!verifySnsSignature(m, pem)) throw new AppError(ErrorCode.FORBIDDEN, 'Not accepted.');
+
+    if (m.Type === 'SubscriptionConfirmation') {
+      if (!m.SubscribeURL || !isTrustedSubscribeUrl(m.SubscribeURL))
+        throw new AppError(ErrorCode.FORBIDDEN, 'Not accepted.');
+      await this.fetchText(m.SubscribeURL);
+      this.logger.log('Confirmed the SES notification subscription.');
+      return { ok: true, confirmed: true };
+    }
+    if (m.Type !== 'Notification') return { ok: true };
+
+    const event = parseSesEvent(m.Message);
+    if (!event) return { ok: true, handled: 'ignored' };
+    const msg = await this.prisma.outboundMessage.findFirst({
+      where: { providerMessageId: event.providerMessageId, channel: 'EMAIL' },
+    });
+    if (!msg) return { ok: true, handled: 'unknown message' };
+
+    if (event.kind === 'DELIVERED') {
+      const r = await this.prisma.outboundMessage.updateMany({
+        where: { id: msg.id, status: 'SENT' },
+        data: { status: 'DELIVERED', deliveredAt: event.at ?? new Date() },
+      });
+      return { ok: true, handled: r.count > 0 ? 'delivered' : 'already known' };
+    }
+    if (event.kind === 'BOUNCED') {
+      // A temporary bounce (full mailbox) is retried by SES itself; only a permanent one means the address is bad.
+      if (!event.permanent) return { ok: true, handled: 'temporary bounce' };
+      const reason = `Bounced: ${event.reason}`.slice(0, 500);
+      const r = await this.prisma.outboundMessage.updateMany({
+        where: { id: msg.id, status: { in: ['SENT', 'DELIVERED'] } },
+        data: { status: 'BOUNCED', lastError: reason },
+      });
+      if (r.count > 0) await this.delivery.reportFailure(msg, reason);
+      return { ok: true, handled: r.count > 0 ? 'bounced' : 'already known' };
+    }
+    const reason = 'The recipient marked this email as spam.';
+    const r = await this.prisma.outboundMessage.updateMany({
+      where: { id: msg.id, OR: [{ lastError: null }, { lastError: { not: reason } }] },
+      data: { lastError: reason },
+    });
+    if (r.count > 0) await this.delivery.reportFailure(msg, reason);
+    return { ok: true, handled: r.count > 0 ? 'complaint' : 'already known' };
+  }
+
+  // ------------------------------------------------------------------------------------------------ SMS delivery reports
+
+  private sameSecret(given: string | undefined, expected: string): boolean {
+    if (!given) return false;
+    const a = createHash('sha256').update(given).digest();
+    const b = createHash('sha256').update(expected).digest();
+    return timingSafeEqual(a, b);
+  }
+
+  /**
+   * A delivery report from the SMS gateway. TODO(GDAS): the field names below follow Termii's public description and have
+   * not been checked against a live account; confirm them (and that Termii can send our secret) when the account exists.
+   */
+  async handleSms(
+    secret: string | undefined,
+    body: Record<string, unknown>,
+  ): Promise<{ ok: true; handled?: string }> {
+    const expected = this.env.SMS_WEBHOOK_SECRET;
+    if (!expected) throw new AppError(ErrorCode.NOT_FOUND, 'Not found.');
+    if (!this.sameSecret(secret, expected))
+      throw new AppError(ErrorCode.FORBIDDEN, 'Not accepted.');
+
+    const id = [body.message_id, body.messageId, body.id, body.request_id].find(
+      (v): v is string => typeof v === 'string' && v.length > 0,
+    );
+    const status = String(body.status ?? '').toLowerCase();
+    if (!id || !status) return { ok: true, handled: 'ignored' };
+    const msg = await this.prisma.outboundMessage.findFirst({
+      where: { providerMessageId: id, channel: 'SMS' },
+    });
+    if (!msg) return { ok: true, handled: 'unknown message' };
+
+    const failed = /(fail|reject|undeliver|not deliver|expire|block)/.test(status);
+    const delivered = !failed && /deliver/.test(status);
+    if (delivered) {
+      const r = await this.prisma.outboundMessage.updateMany({
+        where: { id: msg.id, status: 'SENT' },
+        data: { status: 'DELIVERED', deliveredAt: new Date() },
+      });
+      return { ok: true, handled: r.count > 0 ? 'delivered' : 'already known' };
+    }
+    if (failed) {
+      const reason = `The network did not deliver the SMS (${status})`.slice(0, 500);
+      const r = await this.prisma.outboundMessage.updateMany({
+        where: { id: msg.id, status: { in: ['SENT', 'DELIVERED'] } },
+        data: { status: 'FAILED', lastError: reason },
+      });
+      if (r.count > 0) await this.delivery.reportFailure(msg, reason);
+      return { ok: true, handled: r.count > 0 ? 'failed' : 'already known' };
+    }
+    return { ok: true, handled: 'ignored' };
+  }
+}

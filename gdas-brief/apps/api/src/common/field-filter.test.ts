@@ -64,6 +64,27 @@ describe('filterFields', () => {
     expect(out).toEqual({});
   });
 
+  it('a page of results keeps its count even when the route hides a money field called total', () => {
+    const order = { number: 'PO-1', total: '150000.00' };
+    const page = { items: [order, order], page: 1, pageSize: 25, total: 2 };
+    const map = { total: FieldClass.VENDOR_PRICE };
+    // A storekeeper may not see the order's total, but must still be told there are 2 orders.
+    expect(filterFields(page, Role.STORE_ATTENDANT, map)).toEqual({
+      items: [{ number: 'PO-1' }, { number: 'PO-1' }],
+      page: 1,
+      pageSize: 25,
+      total: 2,
+    });
+    // A manager sees both.
+    expect(filterFields(page, Role.OPS_MANAGER, map)).toEqual(page);
+    // A single order, whose total is money (a string), is still hidden from the storekeeper.
+    expect(filterFields(order, Role.STORE_ATTENDANT, map)).toEqual({ number: 'PO-1' });
+    // And so is a money total that sits next to a list of lines.
+    expect(filterFields({ lines: [], total: '5.00' }, Role.STORE_ATTENDANT, map)).toEqual({
+      lines: [],
+    });
+  });
+
   it('handles null, primitives and empty arrays', () => {
     expect(filterFields(null, Role.ADMIN)).toBeNull();
     expect(filterFields('x', Role.ADMIN)).toBe('x');

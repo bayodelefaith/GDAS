@@ -120,18 +120,16 @@ describe('notifications: delivery, thank-you SMS, bell and preferences', () => {
       },
     });
     await t.prisma.$transaction((tx) =>
-      t.app
-        .get(InventoryService)
-        .post(tx, {
-          type: 'OPENING',
-          productId: p.id,
-          locationId: cat,
-          qty: '100',
-          unitCost: '1',
-          refType: 'T',
-          refId: 'seed',
-          createdById: adminId,
-        }),
+      t.app.get(InventoryService).post(tx, {
+        type: 'OPENING',
+        productId: p.id,
+        locationId: cat,
+        qty: '100',
+        unitCost: '1',
+        refType: 'T',
+        refId: 'seed',
+        createdById: adminId,
+      }),
     );
     return p;
   };
@@ -626,6 +624,9 @@ describe('notifications: delivery, thank-you SMS, bell and preferences', () => {
       expect(sms.map((x) => x.key).sort()).toEqual([
         'customer.reminder_due',
         'customer.reminder_overdue',
+        'po.cancelled',
+        'po.revised_notice',
+        'po.send_notice',
         'sale.thank_you',
       ]);
     });

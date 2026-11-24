@@ -29,7 +29,9 @@ export const apiError = (
  * Stubs `fetch` with route handlers keyed `"GET /auth/me"`. Anything not listed fails the test loudly, so a screen
  * that calls an endpoint nobody planned for is caught. Returns the recorded calls.
  */
-export function mockApi(routes: Routes) {
+export function mockApi(given: Routes) {
+  // Every screen shows the bell, so its poll is answered unless a test says otherwise.
+  const routes: Routes = { 'GET /notifications/unread-count': { unread: 0 }, ...given };
   const calls: { method: string; path: string; body: unknown; headers: Record<string, string> }[] =
     [];
   vi.stubGlobal(
@@ -102,11 +104,41 @@ export function meOf(role: Me['role'], over: Partial<Me> = {}): Me {
       { action: 'read', subject: 'Stock' },
       { action: 'read', subject: 'Dashboard' },
       { action: ['create', 'read'], subject: 'Approval' },
+      { action: ['create', 'read', 'update', 'void'], subject: 'Sale' },
+      { action: ['create', 'read', 'update'], subject: 'Shift' },
+      { action: ['create', 'read', 'update'], subject: 'Customer' },
+      { action: ['create', 'read'], subject: 'SaleReturn' },
+      { action: ['read', 'create'], subject: 'CustomerPayment' },
+      { action: 'read', subject: 'Credit' },
+      { action: 'read', subject: 'Report' },
+      // Attendants draft orders (quantities only) and receive goods at their own store.
+      { action: ['create', 'read', 'update'], subject: 'PurchaseOrder' },
+      { action: ['create', 'read', 'update'], subject: 'GoodsReceipt' },
+      { action: ['create', 'read'], subject: 'Expense' },
+      { action: ['read', 'update'], subject: 'Requisition' },
+      { action: ['create', 'read', 'update'], subject: 'PiggeryIssue' },
+      // An advisor (the default in these tests) advises, and reads the knowledge base.
+      { action: ['create', 'read', 'update'], subject: 'Consultation' },
+      { action: 'read', subject: 'KnowledgeBase' },
     ],
-    SUPPLY_OFFICER: [{ action: 'read', subject: 'Dashboard' }],
-    FARM_MANAGER: [{ action: 'read', subject: 'Dashboard' }],
+    SUPPLY_OFFICER: [
+      { action: 'read', subject: 'Dashboard' },
+      { action: 'read', subject: 'Report' },
+      { action: ['create', 'read', 'update'], subject: 'SupplyOrder' },
+      { action: ['create', 'read'], subject: 'Expense' },
+    ],
+    FARM_MANAGER: [
+      { action: 'read', subject: 'Dashboard' },
+      { action: 'read', subject: 'Report' },
+      { action: ['create', 'read', 'update'], subject: 'GoodsReceipt' },
+      { action: ['create', 'read', 'update'], subject: 'Farm' },
+      { action: ['create', 'read'], subject: 'Expense' },
+      { action: ['create', 'read', 'update'], subject: 'Requisition' },
+    ],
   };
-  return { ...base, abilityRules: rules[role], ...over };
+  // Everyone may read and mark their own notifications (the server grants this to every role).
+  const own = { action: ['read', 'update'], subject: 'Notification' };
+  return { ...base, abilityRules: [...rules[role], own], ...over };
 }
 
 export const emptyDashboard = (title = 'Store dashboard') => ({

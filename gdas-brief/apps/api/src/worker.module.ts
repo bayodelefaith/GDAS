@@ -6,7 +6,15 @@ import type { Env } from './config/env';
 import { ApprovalExpiryService } from './approvals/approval-expiry.service';
 import { AuditModule } from './audit/audit.module';
 import { CustomersModule } from './customers/customers.module';
+import { AlertStateService } from './inventory/alert-state.service';
 import { IntegrityService } from './inventory/integrity.service';
+import { StockAlertsService } from './inventory/stock-alerts.service';
+import { PayablesService } from './purchasing/payables.service';
+import { FollowUpsService } from './advisory/follow-ups.service';
+import { FarmDigestService } from './farms/farm-digest.service';
+import { SupplyDigestService } from './supply/supply-digest.service';
+import { PurchasingAlertsService } from './purchasing/purchasing-alerts.service';
+import { JobRunsService } from './jobs/job-runs.service';
 import { JobsProcessor } from './jobs/jobs.processor';
 import { NotificationsModule } from './notifications/notifications.module';
 import { EmailProcessor, SmsProcessor } from './notifications/notifications.processors';
@@ -48,6 +56,14 @@ import { ReceivablesModule } from './receivables/receivables.module';
     SmsProcessor,
     IntegrityService,
     ApprovalExpiryService,
+    AlertStateService,
+    StockAlertsService,
+    PayablesService,
+    PurchasingAlertsService,
+    FollowUpsService,
+    FarmDigestService,
+    SupplyDigestService,
+    JobRunsService,
   ],
 })
 export class WorkerModule {}

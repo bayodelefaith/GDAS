@@ -94,7 +94,7 @@ export class MessageDeliveryService {
         where: { id: msg.id },
         data: { lastError: why, status: final ? 'FAILED' : 'QUEUED' },
       });
-      if (final) await this.alertFailure(msg, why);
+      if (final) await this.reportFailure(msg, why);
       // A refused address or number, or the last attempt, ends the job; anything else gets the queue's backoff.
       if (final) throw new UnrecoverableError(why);
       throw e;
@@ -161,7 +161,8 @@ export class MessageDeliveryService {
   private async sendEmail(msg: OutboundMessage) {
     const attachments = await this.attachments(msg);
     return this.email.send({
-      to: [msg.toAddress],
+      to: [msg.toAddress, ...msg.toMore],
+      ...(msg.ccAddresses.length > 0 ? { cc: msg.ccAddresses } : {}),
       subject: msg.subject ?? '(no subject)',
       text: msg.body,
       html: textToHtml(msg.body),
@@ -217,7 +218,7 @@ export class MessageDeliveryService {
   }
 
   /** Every failure that is final goes to the Admin's bell, so a message that never arrived is not a silent loss. */
-  private async alertFailure(msg: OutboundMessage, reason: string): Promise<void> {
+  async reportFailure(msg: OutboundMessage, reason: string): Promise<void> {
     try {
       await this.notifications.inAppToAdmins({
         type: 'alert.message_failed',

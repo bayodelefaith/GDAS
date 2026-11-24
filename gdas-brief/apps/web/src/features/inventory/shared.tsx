@@ -183,18 +183,30 @@ export function BatchSelect({
   );
 }
 
-const TABS = [
+const TABS: {
+  to: string;
+  label: string;
+  end?: boolean;
+  money?: boolean;
+  ability?: [string, string];
+}[] = [
   { to: '/inventory', label: 'Stock', end: true },
   { to: '/inventory/transfers', label: 'Transfers' },
   { to: '/inventory/counts', label: 'Counts' },
   { to: '/inventory/adjustments', label: 'Adjustments' },
   { to: '/inventory/batches', label: 'Batches' },
   { to: '/inventory/valuation', label: 'Stock value', money: true },
+  { to: '/inventory/requisitions', label: 'Requisitions', ability: ['read', 'Requisition'] },
+  { to: '/inventory/piggery', label: 'Issue to piggery', ability: ['read', 'PiggeryIssue'] },
+  { to: '/finance/expenses', label: 'Expense reports', ability: ['read', 'Expense'] },
+  // Ordering and receiving live under Purchasing; store and farm staff reach them from here.
+  { to: '/purchasing/reorder', label: 'Reorder list', ability: ['create', 'PurchaseOrder'] },
+  { to: '/purchasing/receiving', label: 'Receive goods', ability: ['read', 'GoodsReceipt'] },
 ];
 
 /** Section layout: a tab strip above whichever inventory page is open. */
 export function InventoryLayout() {
-  const { me } = useAuth();
+  const { me, can } = useAuth();
   const sees = me?.role === Role.ADMIN || me?.role === Role.OPS_MANAGER;
   return (
     <div>
@@ -202,7 +214,7 @@ export function InventoryLayout() {
         aria-label="Inventory sections"
         className="-mx-1 mb-5 flex gap-1 overflow-x-auto border-b px-1"
       >
-        {TABS.filter((t) => !t.money || sees).map((t) => (
+        {TABS.filter((t) => (!t.money || sees) && (!t.ability || can(...t.ability))).map((t) => (
           <NavLink
             key={t.to}
             to={t.to}

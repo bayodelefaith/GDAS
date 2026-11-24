@@ -171,3 +171,122 @@ export const STATEMENT_TEMPLATE = `<!doctype html>
   </table>
   {{/if}}
 </body></html>`;
+
+/**
+ * The order a vendor receives. It carries the agreed prices, because the vendor needs them; it is only ever made for
+ * Admin and Operations Manager, and the copy staff see at the store (the goods received note) has no prices.
+ */
+export const PURCHASE_ORDER_TEMPLATE = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Purchase order {{number}}</title><style>${A4_CSS}</style></head>
+<body>
+  ${COMPANY_PARTIAL}
+  <h1>Purchase order</h1>
+  <table class="meta">
+    <tr><td>Order no.</td><td><strong>{{number}}</strong>{{#if revised}} (revised){{/if}}</td></tr>
+    <tr><td>Date</td><td>{{orderDate}}</td></tr>
+    <tr><td>Vendor</td><td>{{vendor.name}}</td></tr>
+    {{#if vendor.address}}<tr><td></td><td>{{vendor.address}}</td></tr>{{/if}}
+    {{#if vendor.contact}}<tr><td>Attention</td><td>{{vendor.contact}}</td></tr>{{/if}}
+    <tr><td>Deliver to</td><td>{{deliverTo}}</td></tr>
+    {{#if expectedDate}}<tr><td>Delivery wanted by</td><td>{{expectedDate}}</td></tr>{{/if}}
+    {{#if paymentTerms}}<tr><td>Payment terms</td><td>{{paymentTerms}}</td></tr>{{/if}}
+  </table>
+  <table>
+    <thead><tr><th>#</th><th>Item</th><th>Pack</th><th class="num">Qty</th><th class="num">Price per pack</th><th class="num">Total</th></tr></thead>
+    <tbody>{{#each lines}}<tr><td>{{lineNo}}</td><td>{{name}}{{#if note}}<div class="small">{{note}}</div>{{/if}}</td><td>{{pack}}</td><td class="num">{{qty}}</td><td class="num">{{unitPrice}}</td><td class="num">{{total}}</td></tr>{{/each}}</tbody>
+  </table>
+  <table class="totals"><tr class="grand"><td class="label">Order total</td><td class="num">{{total}}</td></tr></table>
+  {{#if notes}}<p class="note"><strong>Notes</strong>
+{{notes}}</p>{{/if}}
+  <p class="small">Authorised by {{approvedBy}}{{#if approvedOn}} on {{approvedOn}}{{/if}}. Please quote the order number on your delivery note and invoice.</p>
+</body></html>`;
+
+/**
+ * The goods received note kept at the store: what arrived, in what condition. It never shows a price or a cost, so the
+ * copy a storekeeper prints or files is safe for anyone to read (docs/07 §4).
+ */
+export const GOODS_RECEIVED_TEMPLATE = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Goods received {{number}}</title><style>${A4_CSS}</style></head>
+<body>
+  ${COMPANY_PARTIAL}
+  <h1>Goods received note</h1>
+  <table class="meta">
+    <tr><td>Note no.</td><td><strong>{{number}}</strong></td></tr>
+    <tr><td>Received</td><td>{{receivedOn}}</td></tr>
+    <tr><td>Received at</td><td>{{receivedAt}}</td></tr>
+    <tr><td>Vendor</td><td>{{vendor}}</td></tr>
+    {{#if order}}<tr><td>Purchase order</td><td>{{order}}</td></tr>{{/if}}
+    {{#if deliveryNoteNo}}<tr><td>Delivery note</td><td>{{deliveryNoteNo}}</td></tr>{{/if}}
+    {{#if vendorInvoiceNo}}<tr><td>Vendor invoice</td><td>{{vendorInvoiceNo}}</td></tr>{{/if}}
+    <tr><td>Received by</td><td>{{receivedBy}}</td></tr>
+  </table>
+  <table>
+    <thead><tr><th>#</th><th>Item</th><th>Pack</th><th class="num">Qty</th><th>Batch</th><th>Expiry</th><th>Condition</th></tr></thead>
+    <tbody>{{#each lines}}<tr><td>{{lineNo}}</td><td>{{name}}{{#if note}}<div class="small">{{note}}</div>{{/if}}</td><td>{{pack}}</td><td class="num">{{qty}}</td><td>{{batchNo}}</td><td>{{expiry}}</td><td>{{condition}}</td></tr>{{/each}}</tbody>
+  </table>
+  {{#if notes}}<p class="note"><strong>Notes</strong>
+{{notes}}</p>{{/if}}
+  {{#if overReceiptReason}}<p class="note"><strong>More than ordered was accepted:</strong> {{overReceiptReason}}</p>{{/if}}
+</body></html>`;
+
+export const DELIVERY_NOTE_TEMPLATE = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Delivery note {{number}}</title><style>${A4_CSS}
+  .sign { margin-top: 40px; }
+  .sign td { border: none; padding-top: 28px; border-top: 1px solid #333; width: 45%; }
+</style></head>
+<body>
+  ${COMPANY_PARTIAL}
+  <h1>Delivery note</h1>
+  <table class="meta">
+    <tr><td>Order</td><td><strong>{{number}}</strong></td></tr>
+    <tr><td>Delivered to</td><td>{{buyer}}</td></tr>
+    {{#if address}}<tr><td>Address</td><td>{{address}}</td></tr>{{/if}}
+    <tr><td>Delivered</td><td>{{deliveredOn}}</td></tr>
+    {{#if vehicle}}<tr><td>Vehicle</td><td>{{vehicle}}{{#if driver}}, driver {{driver}}{{/if}}</td></tr>{{/if}}
+  </table>
+  <table>
+    <thead><tr><th>#</th><th>Produce</th><th class="num">Delivered (kg)</th><th class="num">Turned away (kg)</th><th class="num">Accepted (kg)</th></tr></thead>
+    <tbody>{{#each lines}}<tr><td>{{lineNo}}</td><td>{{name}}</td><td class="num">{{delivered}}</td><td class="num">{{rejected}}</td><td class="num">{{accepted}}</td></tr>{{/each}}</tbody>
+  </table>
+  {{#if notes}}<p class="note"><strong>Notes</strong>
+{{notes}}</p>{{/if}}
+  <p>Received by <strong>{{receivedBy}}</strong>{{#if receivedByPhone}} ({{receivedByPhone}}){{/if}}</p>
+  <table class="sign"><tr><td>Signature of receiver</td><td>Signature for GDAS</td></tr></table>
+</body></html>`;
+
+export const PRESCRIPTION_TEMPLATE = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Prescription {{number}}</title><style>${A4_CSS}
+  .demo { border: 2px solid #b00020; color: #b00020; font-weight: 700; text-align: center; padding: 6px; margin: 0 0 12px; letter-spacing: .06em; }
+  .rx { border: 1px solid #ccc; border-radius: 4px; padding: 8px 12px; margin: 10px 0; page-break-inside: avoid; }
+  .rx h3 { margin: 0 0 4px; font-size: 14px; }
+  .rx ul { margin: 4px 0 4px 18px; padding: 0; }
+  .rx li { margin: 2px 0; }
+  .warn { color: #8a4b00; }
+  .safety { border-top: 2px solid #111; margin-top: 16px; padding-top: 8px; font-weight: 700; }
+</style></head>
+<body>
+  ${COMPANY_PARTIAL}
+  {{#if demo}}<div class="demo">DEMO – NOT FOR USE</div>{{/if}}
+  <h1>Prescription</h1>
+  <table class="meta">
+    <tr><td>Prescription no.</td><td><strong>{{number}}</strong></td></tr>
+    <tr><td>Date</td><td>{{issuedOn}}</td></tr>
+    <tr><td>Store</td><td>{{store}}</td></tr>
+    <tr><td>Customer</td><td>{{customer}}</td></tr>
+    <tr><td>Advised by</td><td>{{advisor}}</td></tr>
+    {{#each details}}<tr><td>{{label}}</td><td>{{value}}</td></tr>{{/each}}
+    <tr><td>Problem</td><td><strong>{{problem}}</strong></td></tr>
+  </table>
+  {{#each lines}}
+  <div class="rx">
+    <h3>{{no}}. {{name}}</h3>
+    <ul>{{#each doseText}}<li>{{this}}</li>{{/each}}</ul>
+    {{#if instructions}}<div><strong>Instructions:</strong> {{instructions}}</div>{{/if}}
+    {{#each cautions}}<div class="small warn">{{this}}</div>{{/each}}
+  </div>
+  {{/each}}
+  {{#if followUp}}<p><strong>Please come back on {{followUp}}</strong> to tell us how it went.</p>{{/if}}
+  {{#if notes}}<p class="note"><strong>Notes</strong>
+{{notes}}</p>{{/if}}
+  <div class="safety">{{safetyStatement}}{{#if animalSafetyStatement}}<br>{{animalSafetyStatement}}{{/if}}</div>
+</body></html>`;

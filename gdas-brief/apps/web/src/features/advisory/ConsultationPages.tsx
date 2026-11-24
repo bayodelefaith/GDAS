@@ -1,0 +1,576 @@
+import { useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Check, Plus } from 'lucide-react';
+import {
+  ConfirmDialog,
+  Empty,
+  ErrorNote,
+  Loading,
+  PageHeader,
+  Pagination,
+} from '@/components/common/common';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Field, Select, Table, Td, Textarea, Th } from '@/components/ui/form';
+import { Input } from '@/components/ui/input';
+import { date, dateTime, label } from '@/lib/format';
+import { type Page, useAction, useGet } from '@/lib/query';
+import { cn } from '@/lib/utils';
+import { type Consultation, ConsultationForm, type Match } from './ConsultationForm';
+import { OptionsStep, PrescriptionStep, type Chosen } from './PrescribeSteps';
+import { DemoBadge, linkClass, type Problem, Status, type Symptom } from './shared';
+
+// ------------------------------------------------------------------------------------------------ list
+
+export function ConsultationsPage() {
+  const [status, setStatus] = useState('');
+  const [mine, setMine] = useState(false);
+  const [page, setPage] = useState(1);
+  const list = useGet<Page<Consultation>>('/advisory/consultations', {
+    status,
+    mine: mine ? 'true' : undefined,
+    page,
+    pageSize: 25,
+  });
+  return (
+    <section>
+      <PageHeader
+        title="Consultations"
+        description="Each time someone asks for advice about a crop or animals."
+        actions={
+          <Button asChild>
+            <Link to="/advisory/consultations/new">
+              <Plus aria-hidden /> New consultation
+            </Link>
+          </Button>
+        }
+      />
+      <div className="mb-4 grid max-w-xl gap-3 sm:grid-cols-2">
+        <Select
+          aria-label="Status"
+          value={status}
+          onChange={(e) => {
+            setPage(1);
+            setStatus(e.target.value);
+          }}
+        >
+          <option value="">Every status</option>
+          <option value="DRAFT">Still open</option>
+          <option value="PRESCRIBED">Prescribed</option>
+          <option value="CLOSED_NO_PRESCRIPTION">Closed, no prescription</option>
+          <option value="CANCELLED">Cancelled</option>
+        </Select>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="size-4"
+            checked={mine}
+            onChange={(e) => {
+              setPage(1);
+              setMine(e.target.checked);
+            }}
+          />
+          Only mine
+        </label>
+      </div>
+      {list.isPending && <Loading />}
+      <ErrorNote error={list.error} />
+      {list.data?.items.length === 0 && (
+        <Empty
+          title="No consultations yet"
+          hint="Start one when a farmer comes in with a problem."
+          action={
+            <Button asChild>
+              <Link to="/advisory/consultations/new">New consultation</Link>
+            </Button>
+          }
+        />
+      )}
+      {list.data && list.data.items.length > 0 && (
+        <>
+          <Table>
+            <thead>
+              <tr>
+                <Th>Number</Th>
+                <Th>Customer</Th>
+                <Th>About</Th>
+                <Th>Problem</Th>
+                <Th>Status</Th>
+                <Th>Started</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.data.items.map((c) => (
+                <tr key={c.id}>
+                  <Td>
+                    <Link to={`/advisory/consultations/${c.id}`} className={linkClass}>
+                      {c.number}
+                    </Link>
+                  </Td>
+                  <Td>{c.customerName ?? '—'}</Td>
+                  <Td>{c.cropName ?? c.speciesName}</Td>
+                  <Td>{c.confirmedProblemName ?? '—'}</Td>
+                  <Td>
+                    <Status value={c.status} />
+                  </Td>
+                  <Td>{date(c.createdAt)}</Td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+          <Pagination
+            page={list.data.page}
+            pageSize={list.data.pageSize}
+            total={list.data.total}
+            onPage={setPage}
+          />
+        </>
+      )}
+    </section>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ new
+
+export function NewConsultationPage() {
+  const nav = useNavigate();
+  const create = useAction<{ id: string }, Record<string, unknown>>(
+    (body) => ({ path: '/advisory/consultations', body }),
+    {
+      invalidate: ['/advisory/consultations'],
+      onSuccess: (r) => nav(`/advisory/consultations/${r.id}?step=2`),
+    },
+  );
+  return (
+    <section>
+      <PageHeader
+        title="New consultation"
+        back={{ to: '/advisory/consultations', label: 'Consultations' }}
+        description="Start with what you know. You can change it later."
+      />
+      <ConsultationForm
+        busy={create.isPending}
+        error={create.error}
+        submitLabel="Start consultation"
+        onSubmit={(b) => create.mutate(b)}
+      />
+    </section>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ the stepper
+
+const STEPS = ['Details', 'Symptoms', 'Problem', 'Options', 'Prescription'] as const;
+
+export function ConsultationPage() {
+  const { id = '' } = useParams();
+  const [params, setParams] = useSearchParams();
+  const q = useGet<Consultation>(`/advisory/consultations/${id}`);
+  const c = q.data;
+  const [chosen, setChosen] = useState<Chosen[]>([]);
+  const [closing, setClosing] = useState<'close' | 'cancel' | null>(null);
+  const [reason, setReason] = useState('');
+  const refresh = [`/advisory/consultations`];
+  const finish = useAction<unknown, void>(
+    () => ({ path: `/advisory/consultations/${id}/${closing}`, body: { reason: reason.trim() } }),
+    {
+      invalidate: refresh,
+      onSuccess: () => {
+        setClosing(null);
+        setReason('');
+      },
+    },
+  );
+  const prescription = useGet<Page<{ id: string; number: string | null; status: string }>>(
+    '/advisory/prescriptions',
+    { consultationId: id },
+    { enabled: Boolean(c && c.status !== 'DRAFT') },
+  );
+
+  if (q.isPending) return <Loading />;
+  if (q.error || !c) return <ErrorNote error={q.error} />;
+  const open = c.status === 'DRAFT';
+  const step = Math.min(
+    5,
+    Math.max(1, Number(params.get('step')) || (c.confirmedProblemId ? 4 : 2)),
+  );
+  const go = (n: number) => setParams({ step: String(n) }, { replace: true });
+  const about = c.cropName ?? c.speciesName ?? '';
+
+  return (
+    <section>
+      <PageHeader
+        title={`Consultation ${c.number}`}
+        back={{ to: '/advisory/consultations', label: 'Consultations' }}
+        description={`${c.customerName ?? 'No customer'} · ${about} · ${c.locationName} · ${dateTime(c.createdAt)}`}
+        actions={
+          open && (
+            <>
+              <Button variant="outline" onClick={() => setClosing('close')}>
+                Close without a prescription
+              </Button>
+              <Button variant="ghost" onClick={() => setClosing('cancel')}>
+                Cancel
+              </Button>
+            </>
+          )
+        }
+      />
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <Status value={c.status} />
+        {c.mode === 'FARM' && (
+          <span className="text-sm text-muted-foreground">
+            Farm consultation: no customer, no prescription document.
+          </span>
+        )}
+      </div>
+      {c.repeatProblem && (
+        <p
+          role="note"
+          className="mb-4 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm"
+        >
+          {c.repeatProblem.message}{' '}
+          <Link
+            to={`/advisory/prescriptions/${c.repeatProblem.prescriptionId}`}
+            className={linkClass}
+          >
+            See that prescription
+          </Link>
+        </p>
+      )}
+
+      {!open ? (
+        <Card>
+          <CardContent className="grid gap-2 p-5 text-sm">
+            <p>
+              {c.status === 'PRESCRIBED' && 'A prescription was issued for this consultation.'}
+              {c.status === 'CLOSED_NO_PRESCRIPTION' &&
+                `Closed without a prescription: ${c.closeReason}`}
+              {c.status === 'CANCELLED' && `Cancelled: ${c.closeReason}`}
+            </p>
+            {c.confirmedProblemName && <p>Problem: {c.confirmedProblemName}</p>}
+            {prescription.data?.items.map((p) => (
+              <p key={p.id}>
+                <Link to={`/advisory/prescriptions/${p.id}`} className={linkClass}>
+                  Prescription {p.number ?? '(draft)'}
+                </Link>
+              </p>
+            ))}
+          </CardContent>
+        </Card>
+      ) : (
+        <>
+          <ol aria-label="Steps" className="mb-6 flex flex-wrap gap-2">
+            {STEPS.map((name, i) => (
+              <li key={name}>
+                <button
+                  type="button"
+                  aria-current={step === i + 1 ? 'step' : undefined}
+                  className={cn(
+                    'flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm',
+                    step === i + 1 ? 'border-primary bg-primary/10 font-medium' : 'hover:bg-accent',
+                  )}
+                  onClick={() => go(i + 1)}
+                >
+                  <span className="grid size-5 place-items-center rounded-full bg-muted text-xs">
+                    {i + 1 < step || (i === 2 && c.confirmedProblemId) ? (
+                      <Check className="size-3" aria-hidden />
+                    ) : (
+                      i + 1
+                    )}
+                  </span>
+                  {name}
+                </button>
+              </li>
+            ))}
+          </ol>
+
+          {step === 1 && <DetailsStep c={c} onSaved={() => go(2)} />}
+          {step === 2 && <SymptomsStep c={c} onMatched={() => go(3)} />}
+          {step === 3 && <ProblemStep c={c} onConfirmed={() => go(4)} />}
+          {step === 4 && (
+            <OptionsStep c={c} chosen={chosen} setChosen={setChosen} onNext={() => go(5)} />
+          )}
+          {step === 5 && <PrescriptionStep c={c} chosen={chosen} onBack={() => go(4)} />}
+        </>
+      )}
+
+      <ConfirmDialog
+        open={closing !== null}
+        title={closing === 'cancel' ? 'Cancel this consultation' : 'Close without a prescription'}
+        body={
+          closing === 'cancel'
+            ? 'It will stay on record as cancelled.'
+            : 'For example the farmer was sent to a vet, or the product is not available.'
+        }
+        confirmLabel={closing === 'cancel' ? 'Cancel consultation' : 'Close consultation'}
+        destructive={closing === 'cancel'}
+        busy={finish.isPending}
+        onConfirm={() => reason.trim() && finish.mutate()}
+        onCancel={() => setClosing(null)}
+      >
+        <Field label="Reason" htmlFor="close-reason">
+          <Input id="close-reason" value={reason} onChange={(e) => setReason(e.target.value)} />
+        </Field>
+        <ErrorNote error={finish.error} />
+      </ConfirmDialog>
+    </section>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ step 1: details
+
+function DetailsStep({ c, onSaved }: { c: Consultation; onSaved: () => void }) {
+  const save = useAction<unknown, Record<string, unknown>>(
+    (body) => ({
+      path: `/advisory/consultations/${c.id}`,
+      method: 'PATCH',
+      body: { ...body, version: c.version },
+    }),
+    {
+      invalidate: ['/advisory/consultations'],
+      onSuccess: onSaved,
+    },
+  );
+  return (
+    <ConsultationForm
+      initial={c}
+      busy={save.isPending}
+      error={save.error}
+      submitLabel="Save and continue"
+      onSubmit={(b) => save.mutate(b)}
+    />
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ step 2: symptoms
+
+function SymptomsStep({ c, onMatched }: { c: Consultation; onMatched: () => void }) {
+  const [text, setText] = useState('');
+  const [picked, setPicked] = useState<string[]>(c.symptomIds);
+  const [extra, setExtra] = useState(c.extraSymptomsText ?? '');
+  const [severity, setSeverity] = useState(c.severity ?? '');
+  const [spread, setSpread] = useState(c.spreadPct === null ? '' : String(c.spreadPct));
+  const list = useGet<Page<Symptom>>('/advisory/symptoms', {
+    subject: c.subject,
+    active: 'true',
+    pageSize: 200,
+  });
+  const shown = (list.data?.items ?? []).filter((s) =>
+    s.description.toLowerCase().includes(text.trim().toLowerCase()),
+  );
+  const match = useAction<unknown, void>(
+    () => ({
+      path: `/advisory/consultations/${c.id}/match-problems`,
+      body: { symptomIds: picked },
+    }),
+    {
+      invalidate: ['/advisory/consultations'],
+      onSuccess: onMatched,
+    },
+  );
+  const details = useAction<unknown, void>(
+    () => ({
+      path: `/advisory/consultations/${c.id}`,
+      method: 'PATCH',
+      body: {
+        version: c.version,
+        extraSymptomsText: extra.trim() || null,
+        severity: severity || null,
+        spreadPct: spread === '' ? null : Number(spread),
+      },
+    }),
+    { invalidate: ['/advisory/consultations'] },
+  );
+  const changed =
+    (c.extraSymptomsText ?? '') !== extra.trim() ||
+    (c.severity ?? '') !== severity ||
+    (c.spreadPct === null ? '' : String(c.spreadPct)) !== spread;
+  const go = async () => {
+    // Details first: saving them changes the consultation's version, and matching then continues from the new one.
+    if (changed) await details.mutateAsync();
+    match.mutate();
+  };
+  return (
+    <div className="grid max-w-3xl gap-5">
+      <p className="text-sm text-muted-foreground">
+        Tick what the farmer describes. You can skip this and choose the problem yourself on the
+        next step.
+      </p>
+      <Input
+        aria-label="Search symptoms"
+        placeholder="Search symptoms"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+      />
+      {list.isPending && <Loading />}
+      {list.data?.items.length === 0 && (
+        <Empty
+          title="No symptoms in the knowledge base yet"
+          hint="Skip to the next step and pick the problem by name."
+        />
+      )}
+      <ul className="grid gap-1 sm:grid-cols-2" aria-label="Symptoms">
+        {shown.map((s) => (
+          <li key={s.id}>
+            <label className="flex items-start gap-2 rounded-md border px-3 py-2 text-sm hover:bg-accent">
+              <input
+                type="checkbox"
+                className="mt-0.5 size-4"
+                checked={picked.includes(s.id)}
+                onChange={(e) =>
+                  setPicked(e.target.checked ? [...picked, s.id] : picked.filter((x) => x !== s.id))
+                }
+              />
+              {s.description}
+            </label>
+          </li>
+        ))}
+      </ul>
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Field
+          label="Anything else they said (optional)"
+          htmlFor="s-extra"
+          className="sm:col-span-3"
+        >
+          <Textarea id="s-extra" value={extra} onChange={(e) => setExtra(e.target.value)} />
+        </Field>
+        <Field label="How bad" htmlFor="s-severity">
+          <Select id="s-severity" value={severity} onChange={(e) => setSeverity(e.target.value)}>
+            <option value="">Not said</option>
+            <option value="LOW">Mild</option>
+            <option value="MEDIUM">Moderate</option>
+            <option value="HIGH">Severe</option>
+          </Select>
+        </Field>
+        <Field label="How much has it spread (%)" htmlFor="s-spread">
+          <Input
+            id="s-spread"
+            inputMode="numeric"
+            value={spread}
+            onChange={(e) => setSpread(e.target.value)}
+          />
+        </Field>
+      </div>
+      <ErrorNote error={match.error ?? details.error} />
+      <div className="flex flex-wrap gap-2">
+        <Button
+          onClick={() => void go()}
+          disabled={match.isPending || details.isPending || picked.length === 0}
+        >
+          {match.isPending ? 'Looking…' : `Find likely problems (${picked.length} ticked)`}
+        </Button>
+        <Button variant="outline" onClick={onMatched}>
+          Skip: I will choose the problem
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ step 3: the problem
+
+function ProblemStep({ c, onConfirmed }: { c: Consultation; onConfirmed: () => void }) {
+  const [text, setText] = useState('');
+  const confirm = useAction<unknown, string>(
+    (problemId) => ({
+      path: `/advisory/consultations/${c.id}/confirm-problem`,
+      body: { problemId },
+    }),
+    {
+      invalidate: ['/advisory/consultations'],
+      onSuccess: onConfirmed,
+    },
+  );
+  const found = useGet<Page<Problem>>('/advisory/problems', {
+    subject: c.subject,
+    cropId: c.cropId ?? undefined,
+    speciesId: c.speciesId ?? undefined,
+    q: text.trim() || undefined,
+    active: 'true',
+    pageSize: 20,
+  });
+  const suggestions: Match[] = c.suggestedProblems ?? [];
+  return (
+    <div className="grid max-w-3xl gap-5">
+      {c.confirmedProblemName && (
+        <p className="rounded-md border border-primary/30 bg-primary/10 px-3 py-2 text-sm">
+          Confirmed: <strong>{c.confirmedProblemName}</strong>.{' '}
+          <Button variant="link" className="h-auto p-0" onClick={onConfirmed}>
+            Continue to the options
+          </Button>
+        </p>
+      )}
+      <div>
+        <h2 className="mb-2 font-semibold">Likely problems</h2>
+        {suggestions.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            Nothing suggested. Choose the problem below.
+          </p>
+        ) : (
+          <ul className="grid gap-2" aria-label="Likely problems">
+            {suggestions.map((m) => (
+              <li
+                key={m.problemId}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3"
+              >
+                <div>
+                  <p className="font-medium">
+                    {m.name}{' '}
+                    <span className="ml-1 text-sm text-muted-foreground">{m.percent}% match</span>
+                  </p>
+                  <p className="text-sm text-muted-foreground">
+                    {label(m.kind)} · {m.matched} symptom{m.matched === 1 ? '' : 's'} matched
+                    {m.description ? ` · ${m.description}` : ''}
+                  </p>
+                </div>
+                <Button onClick={() => confirm.mutate(m.problemId)} disabled={confirm.isPending}>
+                  Confirm this one
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="mt-2 text-xs text-muted-foreground">
+          These are suggestions. You decide what the problem is.
+        </p>
+      </div>
+      <div>
+        <h2 className="mb-2 font-semibold">Or choose it yourself</h2>
+        <Input
+          aria-label="Search problems for this crop or animal"
+          placeholder="Search by name"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+        />
+        {found.data?.items.length === 0 && (
+          <p className="mt-2 text-sm text-muted-foreground">
+            No problems are listed for this {c.subject === 'CROP' ? 'crop' : 'animal'}.
+          </p>
+        )}
+        <ul className="mt-2 grid gap-2" aria-label="Problems for this crop or animal">
+          {found.data?.items.map((p) => (
+            <li
+              key={p.id}
+              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3"
+            >
+              <p className="text-sm">
+                <span className="font-medium">{p.name}</span>{' '}
+                <span className="text-muted-foreground">· {label(p.kind)}</span>{' '}
+                <DemoBadge show={p.isDemo} />
+              </p>
+              <Button
+                variant="outline"
+                onClick={() => confirm.mutate(p.id)}
+                disabled={confirm.isPending}
+              >
+                Choose
+              </Button>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <ErrorNote error={confirm.error} />
+    </div>
+  );
+}

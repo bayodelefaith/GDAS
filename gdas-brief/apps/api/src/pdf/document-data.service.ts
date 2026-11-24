@@ -13,7 +13,9 @@ import { dateToBd } from '../common/business-date';
 import { FILE_STORAGE, type FileStorage } from '../files/file-storage';
 import { PrismaService } from '../prisma/prisma.service';
 import { ReceivablesService } from '../receivables/receivables.service';
+import { poDisplayNumber } from '../purchasing/po-state';
 import { SettingsService } from '../settings/settings.service';
+import { type LineSnapshot, describeLine } from '../advisory/prescription-text';
 
 const METHOD_LABEL: Record<string, string> = {
   CASH: 'Cash',
@@ -21,6 +23,13 @@ const METHOD_LABEL: Record<string, string> = {
   CARD: 'Card',
   CREDIT: 'Credit',
   CREDIT_NOTE: 'Credit note',
+};
+const CONDITION_LABEL: Record<string, string> = {
+  OK: 'Good',
+  SHORT: 'Short',
+  DAMAGED: 'Damaged',
+  WRONG_ITEM: 'Wrong item',
+  EXPIRED: 'Expired',
 };
 const AGING_LABEL: Record<string, string> = {
   CURRENT: 'Not yet due',
@@ -191,22 +200,276 @@ export class DocumentDataService {
           include: { lines: { orderBy: { lineNo: 'asc' } } },
         })
       : null;
+    const supplyLines = inv.supplyOrderId
+      ? await this.prisma.supplyOrderLine.findMany({
+          where: { supplyOrderId: inv.supplyOrderId, qtyAcceptedKg: { gt: 0 } },
+          include: { product: { select: { name: true } } },
+          orderBy: { createdAt: 'asc' },
+        })
+      : [];
     return {
       company: await this.company(),
       number: inv.number,
       issueDate: formatBusinessDate(dateToBd(inv.issueDate)),
       dueDate: formatBusinessDate(dateToBd(inv.dueDate)),
       customer: inv.customer,
-      lines: (sale?.lines ?? []).map((l) => ({
-        name: l.packName ? `${l.productName} (${l.packName})` : l.productName,
-        qtyText: trimQty(l.qty),
-        unitPrice: formatNaira(l.unitPrice.toString()),
-        total: formatNaira(l.lineTotal.toString()),
-      })),
+      lines: [
+        ...(sale?.lines ?? []).map((l) => ({
+          name: l.packName ? `${l.productName} (${l.packName})` : l.productName,
+          qtyText: trimQty(l.qty),
+          unitPrice: formatNaira(l.unitPrice.toString()),
+          total: formatNaira(l.lineTotal.toString()),
+        })),
+        // A supply invoice is for the kilograms the buyer accepted, at the price per kilogram.
+        ...supplyLines.map((l) => ({
+          name: l.product.name,
+          qtyText: `${trimQty(l.qtyAcceptedKg!)} kg`,
+          unitPrice: formatNaira((l.pricePerKg ?? 0).toString()),
+          total: formatNaira((l.lineTotal ?? 0).toString()),
+        })),
+      ],
       amount: formatNaira(inv.amount.toString()),
       amountPaid: formatNaira(inv.amountPaid.toString()),
       balance: formatNaira(dec(inv.amount.toString()).minus(inv.amountPaid.toString())),
       bankDetails: await this.setting<string>('company.customerBankDetails'),
+    };
+  }
+
+  // ------------------------------------------------------------------ supply delivery note
+
+  /** What was delivered to the buyer and who received it. It carries no prices: it is for the buyer and the driver. */
+  async deliveryNote(orderId: string) {
+    const o = await this.prisma.supplyOrder.findUnique({
+      where: { id: orderId },
+      include: {
+        customer: { select: { name: true, address: true } },
+        acceptance: true,
+        lines: { orderBy: { createdAt: 'asc' }, include: { product: { select: { name: true } } } },
+        trips: { include: { trip: { select: { vehicle: true, driverName: true } } }, take: 1 },
+      },
+    });
+    if (!o?.acceptance) throw new AppError(ErrorCode.NOT_FOUND, 'Delivery note not found.');
+    const store = o.destinationLocationId
+      ? await this.prisma.location.findUnique({
+          where: { id: o.destinationLocationId },
+          select: { name: true, address: true },
+        })
+      : null;
+    const trip = o.trips[0]?.trip;
+    return {
+      company: await this.company(),
+      number: o.number,
+      buyer: o.customer?.name ?? store?.name ?? '',
+      address: o.deliveryAddress ?? o.customer?.address ?? store?.address ?? null,
+      deliveredOn: formatBusinessDateTime(o.acceptance.deliveredAt),
+      vehicle: trip?.vehicle ?? null,
+      driver: trip?.driverName ?? null,
+      lines: o.lines
+        .filter((l) => l.qtyDeliveredKg)
+        .map((l, i) => ({
+          lineNo: i + 1,
+          name: l.product.name,
+          delivered: trimQty(l.qtyDeliveredKg!),
+          rejected: trimQty(l.qtyRejectedKg ?? 0),
+          accepted: trimQty(l.qtyAcceptedKg ?? 0),
+        })),
+      notes: o.acceptance.notes,
+      receivedBy: o.acceptance.receivedByName,
+      receivedByPhone: o.acceptance.receivedByPhone,
+    };
+  }
+
+  // ------------------------------------------------------------------ purchase order
+
+  async purchaseOrder(poId: string) {
+    const po = await this.prisma.purchaseOrder.findUnique({
+      where: { id: poId },
+      include: {
+        vendor: true,
+        deliveryLocation: { select: { name: true, address: true } },
+        lines: {
+          orderBy: { lineNo: 'asc' },
+          include: { product: { select: { name: true } }, pack: { select: { name: true } } },
+        },
+      },
+    });
+    if (!po) throw new AppError(ErrorCode.NOT_FOUND, 'Purchase order not found.');
+    const approver = po.approvedById
+      ? await this.prisma.user.findUnique({
+          where: { id: po.approvedById },
+          select: { name: true },
+        })
+      : null;
+    const terms = [
+      po.vendor.paymentTermsText,
+      !po.vendor.paymentTermsText && po.vendor.paymentTermsDays > 0
+        ? `${po.vendor.paymentTermsDays} days`
+        : null,
+    ].find(Boolean);
+    return {
+      company: await this.company(),
+      number: poDisplayNumber(po.number, po.revision),
+      revised: po.revision > 0,
+      orderDate: formatBusinessDate(dateToBd(po.orderDate)),
+      expectedDate: po.expectedDate ? formatBusinessDate(dateToBd(po.expectedDate)) : null,
+      vendor: {
+        name: po.vendor.name,
+        address: po.vendor.address,
+        contact: po.vendor.contactPerson,
+      },
+      deliverTo: po.deliverToPiggery
+        ? 'GDAS piggery'
+        : [po.deliveryLocation?.name, po.deliveryLocation?.address].filter(Boolean).join(', '),
+      paymentTerms: terms ?? null,
+      lines: po.lines.map((l) => ({
+        lineNo: l.lineNo,
+        name: l.product.name,
+        pack: l.pack.name,
+        qty: trimQty(l.qtyPacks),
+        unitPrice: l.unitPrice ? formatNaira(l.unitPrice.toString()) : '',
+        total: l.lineTotal ? formatNaira(l.lineTotal.toString()) : '',
+        note: l.note,
+      })),
+      total: formatNaira(po.total.toString()),
+      notes: po.notes,
+      approvedBy: approver?.name ?? 'GDAS',
+      approvedOn: po.approvedAt ? formatBusinessDate(dateToBd(po.approvedAt)) : null,
+    };
+  }
+
+  // ------------------------------------------------------------------ goods received note (never any price)
+
+  async goodsReceived(grnId: string) {
+    const grn = await this.prisma.goodsReceipt.findUnique({
+      where: { id: grnId },
+      include: {
+        vendor: { select: { name: true } },
+        location: { select: { name: true } },
+        po: { select: { number: true, revision: true } },
+        lines: {
+          orderBy: { lineNo: 'asc' },
+          include: { product: { select: { name: true } }, pack: { select: { name: true } } },
+        },
+      },
+    });
+    if (!grn || grn.status !== 'POSTED')
+      throw new AppError(ErrorCode.NOT_FOUND, 'Goods received note not found.');
+    const by = await this.prisma.user.findUnique({
+      where: { id: grn.receivedById },
+      select: { name: true },
+    });
+    return {
+      company: await this.company(),
+      number: grn.number,
+      receivedOn: grn.receivedAt ? formatBusinessDate(dateToBd(grn.receivedAt)) : '',
+      receivedAt: grn.toPiggery ? 'GDAS piggery' : (grn.location?.name ?? ''),
+      vendor: grn.vendor.name,
+      order: grn.po ? poDisplayNumber(grn.po.number, grn.po.revision) : null,
+      deliveryNoteNo: grn.deliveryNoteNo,
+      vendorInvoiceNo: grn.vendorInvoiceNo,
+      receivedBy: by?.name ?? '',
+      lines: grn.lines.map((l) => ({
+        lineNo: l.lineNo,
+        name: l.product.name,
+        pack: l.pack.name,
+        qty: trimQty(l.qtyPacks),
+        batchNo: l.batchNo ?? '',
+        expiry: l.expiryDate ? formatBusinessDate(dateToBd(l.expiryDate)) : '',
+        condition: CONDITION_LABEL[l.condition] ?? l.condition,
+        note: l.note,
+      })),
+      notes: grn.notes,
+      overReceiptReason: grn.overReceiptReason,
+    };
+  }
+
+  // ------------------------------------------------------------------ prescription
+
+  /**
+   * An issued prescription as the customer receives it. Built from the snapshot stored on each line, so it prints the same
+   * words whatever is later done to the knowledge base. It carries no prices.
+   */
+  async prescription(id: string) {
+    const p = await this.prisma.prescription.findUnique({
+      where: { id },
+      include: {
+        lines: { orderBy: { sortOrder: 'asc' } },
+        consultation: {
+          include: {
+            customer: { select: { name: true } },
+            location: { select: { name: true } },
+            crop: { select: { name: true } },
+            stage: { select: { name: true } },
+            species: { select: { name: true } },
+            animalClass: { select: { name: true } },
+            confirmedProblem: { select: { name: true } },
+          },
+        },
+      },
+    });
+    if (!p || p.status !== 'ISSUED' || !p.number || !p.issuedAt)
+      throw new AppError(ErrorCode.NOT_FOUND, 'Prescription not found.');
+    const c = p.consultation;
+    const advisor = await this.prisma.user.findUnique({
+      where: { id: p.issuedById ?? p.createdById },
+      select: { name: true },
+    });
+    const SIZE_UNIT: Record<string, string> = { HA: 'ha', ACRE: 'acres', M2: 'm²', PLOT: 'plots' };
+    const details: { label: string; value: string }[] =
+      c.subject === 'CROP'
+        ? [
+            { label: 'Crop', value: c.crop?.name ?? '' },
+            ...(c.stage ? [{ label: 'Stage', value: c.stage.name }] : []),
+            ...(c.varietyText ? [{ label: 'Variety', value: c.varietyText }] : []),
+            ...(c.farmSize
+              ? [
+                  {
+                    label: 'Farm size',
+                    value: `${trimQty(c.farmSize)} ${SIZE_UNIT[c.farmSizeUom ?? ''] ?? ''}`.trim(),
+                  },
+                ]
+              : []),
+          ]
+        : [
+            { label: 'Animals', value: c.species?.name ?? '' },
+            ...(c.animalClass ? [{ label: 'Class', value: c.animalClass.name }] : []),
+            ...(c.animalCount ? [{ label: 'Number', value: String(c.animalCount) }] : []),
+            ...(c.avgWeightKg
+              ? [{ label: 'Average weight', value: `${trimQty(c.avgWeightKg)} kg` }]
+              : []),
+            ...(c.ageText ? [{ label: 'Age', value: c.ageText }] : []),
+          ];
+    const lines = p.lines.map((l, i) => {
+      const snap = l.doseSnapshot as unknown as LineSnapshot & {
+        protocol: { isDemo?: boolean };
+        product: { name: string };
+        pack: { name: string } | null;
+      };
+      const warnings = (l.warnings as unknown as { severity: string; message: string }[]) ?? [];
+      return {
+        no: i + 1,
+        name: snap.product.name,
+        demo: Boolean(snap.protocol.isDemo),
+        doseText: describeLine(snap, l.rounds, l.packsToBuy),
+        instructions: l.instructions,
+        cautions: warnings.filter((w) => w.severity !== 'INFO').map((w) => w.message),
+      };
+    });
+    return {
+      company: await this.company(),
+      number: p.number,
+      issuedOn: formatBusinessDate(dateToBd(p.issuedAt)),
+      store: c.location.name,
+      customer: c.customer?.name ?? '',
+      advisor: advisor?.name ?? '',
+      details,
+      problem: c.confirmedProblem?.name ?? '',
+      lines,
+      followUp: p.followUpDate ? formatBusinessDate(dateToBd(p.followUpDate)) : null,
+      notes: p.notes,
+      safetyStatement: p.safetyStatement,
+      animalSafetyStatement: p.animalSafetyStatement,
+      demo: lines.some((l) => l.demo),
     };
   }
 

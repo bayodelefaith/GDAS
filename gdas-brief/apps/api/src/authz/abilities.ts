@@ -62,8 +62,18 @@ export function buildAbility(
       can(A.Read, S.Batch);
       can([A.Create, A.Read, A.Update], S.Transfer, transferFrom);
       can([A.Create, A.Read, A.Update], S.Transfer, transferTo);
+      // Feed and drugs issued from their own store to the piggery; an Admin or Operations Manager approves what needs it.
+      can([A.Create, A.Read, A.Update], S.PiggeryIssue, {
+        sourceLocationId: { $in: user.locationIds },
+      });
+      // Farm requisitions sent to their store: they see them and issue what was approved (the service checks the place).
+      can([A.Read, A.Update], S.Requisition, { sourceLocationId: { $in: user.locationIds } });
       can([A.Create, A.Read, A.Update], S.StockCount, loc);
       can([A.Create, A.Read], S.StockAdjustment, loc); // propose only; approval is Ops/Admin
+      // Draft orders: items and quantities only, no prices. The service limits them to their own drafts and stores.
+      can([A.Create, A.Read, A.Update], S.PurchaseOrder);
+      // Receiving goods at their own store. They never see a price on the note.
+      can([A.Create, A.Read, A.Update], S.GoodsReceipt, loc);
       can([A.Create, A.Read, A.Update, A.Void], S.Sale, loc);
       can([A.Create, A.Read, A.Update], S.Shift, loc); // their own store; the service limits closing to the opener
       can([A.Create, A.Read, A.Update], S.SaleReturn, loc); // returns at their own store; a manager approves big refunds
@@ -74,7 +84,11 @@ export function buildAbility(
       can([A.Create, A.Read], S.Expense, loc);
       can(A.Read, S.Dashboard);
       can(A.Read, S.Report);
-      if (user.isAdvisor) can([A.Create, A.Read, A.Update], S.Consultation);
+      if (user.isAdvisor) {
+        can([A.Create, A.Read, A.Update], S.Consultation);
+        // An advisor reads the protocols behind a recommendation and can raise a flag; only Admin and Operations edit them.
+        can(A.Read, S.KnowledgeBase);
+      }
       break;
 
     case Role.FARM_MANAGER:
@@ -87,11 +101,16 @@ export function buildAbility(
       });
       can([A.Create, A.Read, A.Update], S.StockCount, loc);
       can([A.Create, A.Read], S.StockAdjustment, loc);
+      // Receiving goods at their own farm (inputs they were sent). They never see a price on the note.
+      can([A.Create, A.Read, A.Update], S.GoodsReceipt, loc);
       can([A.Create, A.Read, A.Update], S.Farm);
       can([A.Create, A.Read], S.Expense);
       can(A.Read, S.Dashboard);
       can(A.Read, S.Report);
-      if (user.isAdvisor) can([A.Create, A.Read, A.Update], S.Consultation);
+      if (user.isAdvisor) {
+        can([A.Create, A.Read, A.Update], S.Consultation);
+        can(A.Read, S.KnowledgeBase);
+      }
       break;
 
     case Role.SUPPLY_OFFICER:

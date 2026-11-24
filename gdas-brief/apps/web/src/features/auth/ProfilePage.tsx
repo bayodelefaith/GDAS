@@ -1,3 +1,4 @@
+import { Link } from 'react-router';
 import { useState } from 'react';
 import { ErrorNote, PageHeader } from '@/components/common/common';
 import { Button } from '@/components/ui/button';
@@ -42,6 +43,9 @@ export function ProfilePage() {
           </Badge>
           <Badge tone={me.hasPin ? 'good' : 'neutral'}>{me.hasPin ? 'PIN set' : 'No PIN'}</Badge>
           {me.isAdvisor && <Badge tone="info">Advisor</Badge>}
+          <Link to="/profile/history" className="text-sm underline underline-offset-4">
+            Your sign-in history
+          </Link>
         </CardContent>
       </Card>
 

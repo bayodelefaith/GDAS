@@ -5,6 +5,7 @@ import { AuditService } from '../audit/audit.service';
 import { ApprovalsService } from '../approvals/approvals.service';
 import { AbilityService } from '../authz/ability.service';
 import { locationScope } from '../authz/abilities';
+import { releaseRequisitionQty } from './requisition-sync';
 import { AppError } from '../common/app-error';
 import type { AuthUser } from '../common/request-context';
 import { type ApprovalRequest, Prisma } from '../generated/prisma/client';
@@ -395,12 +396,21 @@ export class TransfersService implements OnModuleInit {
         t.lines.map((l) => ({ productId: l.productId, locationId: t.fromLocationId })),
       );
       let anySent = false;
+      const shortfall = new Map<string, string>();
       for (const line of t.lines) {
         const qtySent = sent.get(line.id) ?? dec(line.qtyRequested.toString());
         if (qtySent.lt(0) || qtySent.gt(line.qtyRequested.toString()))
           throw new AppError(
             ErrorCode.VALIDATION_FAILED,
             'You cannot send more than was requested.',
+          );
+        const short = dec(line.qtyRequested.toString()).minus(qtySent);
+        if (short.gt(0))
+          shortfall.set(
+            line.productId,
+            dec(shortfall.get(line.productId) ?? 0)
+              .plus(short)
+              .toFixed(3),
           );
         if (qtySent.isZero()) {
           await tx.transferLine.update({ where: { id: line.id }, data: { qtySent: '0' } });
@@ -443,6 +453,7 @@ export class TransfersService implements OnModuleInit {
       }
       if (!anySent)
         throw new AppError(ErrorCode.VALIDATION_FAILED, 'Nothing to send: every line is zero.');
+      await releaseRequisitionQty(tx, t.requisitionId, shortfall);
       await tx.transfer.update({
         where: { id },
         data: {
@@ -521,7 +532,13 @@ export class TransfersService implements OnModuleInit {
         if (short.gt(0)) discrepancy = true;
         if (received.gt(0)) {
           await this.inventory.post(tx, {
-            type: 'TRANSFER_IN',
+            // Produce from a farm enters the system here, at the cost it was grown for; there was no farm stock to take it out of.
+            type:
+              t.kind === 'HARVEST_TO_STORE'
+                ? 'HARVEST_IN'
+                : t.kind === 'SUPPLY_TO_STORE'
+                  ? 'SUPPLY_RECEIPT'
+                  : 'TRANSFER_IN',
             productId: line.productId,
             locationId: t.toLocationId,
             batchId: line.batchId,
@@ -547,7 +564,8 @@ export class TransfersService implements OnModuleInit {
           version: { increment: 1 },
         },
       });
-      if (discrepancy) {
+      // Produce that never arrived was never in stock, so there is no loss to book for a harvest or supply transfer.
+      if (discrepancy && t.kind !== 'HARVEST_TO_STORE' && t.kind !== 'SUPPLY_TO_STORE') {
         // The missing stock is booked as a loss only after Ops/Admin review.
         await this.approvals.request(
           {
@@ -637,6 +655,11 @@ export class TransfersService implements OnModuleInit {
       await this.assertCan(user, 'update', t);
       this.step(t.status, 'CANCEL');
       await this.approvals.cancelForEntity(tx, 'Transfer', id);
+      await releaseRequisitionQty(
+        tx,
+        t.requisitionId,
+        new Map(t.lines.map((l) => [l.productId, l.qtyRequested.toString()] as const)),
+      );
       await tx.transfer.update({
         where: { id },
         data: {

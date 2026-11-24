@@ -60,6 +60,11 @@ export const envSchema = z
     TERMII_API_KEY: z.string().optional(),
     TERMII_BASE_URL: z.string().optional(),
     SMS_SENDER_ID: z.string().min(1).default('GDAS'),
+    /** Shared secret the SMS gateway sends with delivery reports. Without it the SMS webhook is switched off. */
+    SMS_WEBHOOK_SECRET: z.preprocess(
+      (v) => (v === '' ? undefined : v),
+      z.string().min(16).optional(),
+    ),
     SMS_ALLOWLIST: z.string().optional().transform(csv),
 
     PLAYWRIGHT_CHROMIUM_PATH: z.string().optional(),

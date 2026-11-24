@@ -1,0 +1,151 @@
+/**
+ * Every scheduled job (docs/modules/notifications-jobs §4), in one place: the worker registers these schedules, and the
+ * Jobs screen lists them. Times are Africa/Lagos.
+ */
+export interface JobDefinition {
+  /** The BullMQ job name and schedule id. */
+  name: string;
+  label: string;
+  /** Plain-English "what it does" for the Jobs screen. */
+  description: string;
+  /** Cron pattern, evaluated in Africa/Lagos. */
+  pattern: string;
+  /** Shown beside the schedule, for people who do not read cron. */
+  when: string;
+  /** Admin can press "Run now". Safe because each of these can run twice without doing anything twice. */
+  runNow: boolean;
+  /** Every run is written to the run history. The per-minute jobs only record failures, or they would fill it. */
+  recordSuccess: boolean;
+}
+
+export const JOB_DEFINITIONS: readonly JobDefinition[] = [
+  {
+    name: 'integrity-check',
+    label: 'Stock check',
+    description:
+      'Confirms the stock on hand adds up to the movement ledger and warns Admins if not.',
+    pattern: '0 2 * * *',
+    when: 'Every night at 02:00',
+    runNow: true,
+    recordSuccess: true,
+  },
+  {
+    name: 'approvals-expire',
+    label: 'Expire old approvals',
+    description: 'Marks approval requests that nobody decided for 14 days as expired.',
+    pattern: '30 2 * * *',
+    when: 'Every night at 02:30',
+    runNow: true,
+    recordSuccess: true,
+  },
+  {
+    name: 'alerts-low-stock-scan',
+    label: 'Low stock scan',
+    description:
+      'Re-checks every reorder level and raises any low-stock alert that was missed. It never repeats an alert that is already open.',
+    pattern: '0 6 * * *',
+    when: 'Every morning at 06:00',
+    runNow: true,
+    recordSuccess: true,
+  },
+  {
+    name: 'alerts-expiry-scan',
+    label: 'Expiry scan',
+    description: 'Raises the 90-day, 30-day and expired alerts for batches that still have stock.',
+    pattern: '5 6 * * *',
+    when: 'Every morning at 06:05',
+    runNow: true,
+    recordSuccess: true,
+  },
+  {
+    name: 'receivables-overdue-scan',
+    label: 'Overdue customers',
+    description:
+      'Marks overdue invoices, pauses credit that is too late and drafts the reminders for Admin to approve.',
+    pattern: '10 6 * * *',
+    when: 'Every morning at 06:10',
+    runNow: true,
+    recordSuccess: true,
+  },
+  {
+    name: 'purchasing-late-scan',
+    label: 'Late and unsent orders',
+    description:
+      'Flags purchase orders that are past their delivery date, and approved orders nobody has sent.',
+    pattern: '15 6 * * *',
+    when: 'Every morning at 06:15',
+    runNow: true,
+    recordSuccess: true,
+  },
+  {
+    name: 'purchasing-vendor-due-scan',
+    label: 'Vendor payments due',
+    description:
+      'Marks vendor invoices overdue and tells Admin and Operations Manager what is due soon or late.',
+    pattern: '20 6 * * *',
+    when: 'Every morning at 06:20',
+    runNow: true,
+    recordSuccess: true,
+  },
+  {
+    name: 'advisory-follow-up-scan',
+    label: 'Customer follow-ups due',
+    description:
+      'Tells the advisors at each store how many customer follow-ups are due or late. Once a day per store.',
+    pattern: '30 6 * * *',
+    when: 'Every morning at 06:30',
+    runNow: true,
+    recordSuccess: true,
+  },
+  {
+    name: 'farms-task-digest',
+    label: 'Farm tasks due today',
+    description:
+      'Emails each farm manager the tasks due today or late and the equipment due for service. Once a day per person; it follows their notification choices.',
+    pattern: '0 7 * * *',
+    when: 'Every morning at 07:00',
+    runNow: true,
+    recordSuccess: true,
+  },
+  {
+    name: 'supply-digest',
+    label: 'Supply orders to deal with',
+    description:
+      'Tells the supply officer what is due today and tomorrow and what is not yet sourced, and the Admin and Operations Manager which collections have no price, which trips have no cost and which delivered orders are not invoiced. Once a day per person.',
+    pattern: '10 7 * * *',
+    when: 'Every morning at 07:10',
+    runNow: true,
+    recordSuccess: true,
+  },
+  {
+    name: 'notifications-sms-balance',
+    label: 'SMS balance check',
+    description: 'Warns Admins by email and bell when the SMS balance is below the warning level.',
+    pattern: '0 8 * * *',
+    when: 'Every morning at 08:00',
+    runNow: true,
+    recordSuccess: true,
+  },
+  {
+    name: 'alerts-dispatch',
+    label: 'Send stock alerts',
+    description: 'Tells people about stock alerts that have fired and not yet been announced.',
+    pattern: '* * * * *',
+    when: 'Every minute',
+    runNow: false,
+    recordSuccess: false,
+  },
+  {
+    name: 'messages-sweep',
+    label: 'Message safety net',
+    description:
+      'Queues any email or SMS whose delivery job was lost, so nothing is silently dropped.',
+    pattern: '* * * * *',
+    when: 'Every minute',
+    runNow: false,
+    recordSuccess: false,
+  },
+] as const;
+
+export const jobDefinition = (name: string): JobDefinition | undefined =>
+  JOB_DEFINITIONS.find((j) => j.name === name);

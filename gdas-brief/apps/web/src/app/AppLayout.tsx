@@ -6,6 +6,7 @@ import { apiFetch } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/utils';
 import { type ThemePreference, useTheme } from '@/lib/theme';
+import { NotificationBell } from '@/features/notifications/NotificationPages';
 import { usePendingApprovals } from './guards';
 import { navFor, primaryTabsFor } from './navigation';
 
@@ -125,6 +126,7 @@ export function AppLayout() {
             Green Development and Agro-Allied Services
           </div>
           <div className="flex items-center gap-1">
+            <NotificationBell />
             <UserMenu />
             <ThemeToggle />
           </div>

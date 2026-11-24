@@ -67,6 +67,13 @@ const isLeafObject = (v: object): boolean =>
   v instanceof Date || Prisma.Decimal.isDecimal(v) || Buffer.isBuffer(v);
 
 /**
+ * A page of results: `{ items: [...], total: 42 }`. Its `total` is a count of rows, not money, so it must survive even when
+ * a route also hides a money field called `total` (a purchase order's total is a string such as "150000.00", never a number).
+ */
+const isPageEnvelope = (o: Record<string, unknown>): boolean =>
+  Array.isArray(o.items) && typeof o.total === 'number';
+
+/**
  * Returns a deep copy with disallowed fields removed. Decimals become strings and dates ISO strings, matching the
  * JSON the client would have received (CLAUDE.md rule 3).
  */
@@ -78,10 +85,11 @@ export function filterFields(value: unknown, role: Role, extra: FieldMap = {}): 
   if (isLeafObject(value)) return value;
 
   const out: Record<string, unknown> = {};
+  const page = isPageEnvelope(value as Record<string, unknown>);
   for (const [key, v] of Object.entries(value as Record<string, unknown>)) {
     if (NEVER_EXPOSED.test(key)) continue;
     const cls = extra[key] ?? FIELD_NAME_CLASSES[key];
-    if (cls && fieldVisibility(role, cls) === 'NONE') continue;
+    if (cls && !(page && key === 'total') && fieldVisibility(role, cls) === 'NONE') continue;
     out[key] = filterFields(v, role, extra);
   }
   return out;

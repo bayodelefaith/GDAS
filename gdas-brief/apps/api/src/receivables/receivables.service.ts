@@ -21,6 +21,7 @@ import { bdToDate, dateToBd } from '../common/business-date';
 import { type AuthUser } from '../common/request-context';
 import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { syncSupplyOrderFromInvoice } from '../supply/supply-sync';
 import { SequencesService } from '../settings/sequences.service';
 import { SettingsService } from '../settings/settings.service';
 
@@ -392,7 +393,7 @@ export class ReceivablesService {
       await tx.paymentAllocation.create({
         data: { paymentId, invoiceId: inv.id, amount: a.amount.toFixed(2) },
       });
-      await tx.invoice.update({
+      const updated = await tx.invoice.update({
         where: { id: inv.id },
         data: {
           amountPaid: toMoneyString(paid),
@@ -405,6 +406,7 @@ export class ReceivablesService {
           version: { increment: 1 },
         },
       });
+      await syncSupplyOrderFromInvoice(tx, updated);
     }
   }
 
@@ -519,6 +521,7 @@ export class ReceivablesService {
         where: { id },
         data: { status: 'CANCELLED', cancelledReason: reason, version: { increment: 1 } },
       });
+      await syncSupplyOrderFromInvoice(tx, after);
       await this.audit.record(
         {
           action: 'INVOICE_CANCELLED',

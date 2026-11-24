@@ -47,20 +47,42 @@ const TONE: Record<string, 'good' | 'warn' | 'bad' | 'neutral' | 'info'> = {
   COMMITTING: 'warn',
   UPLOADED: 'neutral',
 };
-const ORDER = ['categories', 'products', 'packs', 'prices', 'reorder', 'opening-stock'];
+const ORDER = [
+  'categories',
+  'products',
+  'packs',
+  'prices',
+  'reorder',
+  'opening-stock',
+  'vendors',
+  'vendor-products',
+  'plots',
+  'kb-crops',
+  'kb-species',
+  'kb-active-ingredients',
+  'kb-product-ingredients',
+  'kb-problems',
+  'kb-symptoms',
+  'kb-protocols',
+  'kb-do-not-mix',
+];
 
 /** Upload, preview, then commit. Nothing is saved until the preview is clean and you confirm. */
-export function ImportsPage() {
+/**
+ * `scope` narrows the list to one family: the advisory knowledge base has its own Import tab, for the Operations Manager too,
+ * who cannot open Settings.
+ */
+export function ImportsPage({ scope = 'all' }: { scope?: 'all' | 'knowledge-base' }) {
   const types = useGet<{ items: ImportType[] }>('/imports/types');
   const jobs = useGet<Page<Job>>('/imports', { pageSize: 10 });
-  const [typeKey, setTypeKey] = useState('products');
+  const [typeKey, setTypeKey] = useState(scope === 'knowledge-base' ? 'kb-crops' : 'products');
   const [file, setFile] = useState<File | null>(null);
   const [job, setJob] = useState<Job | null>(null);
   const [confirm, setConfirm] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
-  const sorted = [...(types.data?.items ?? [])].sort(
-    (a, b) => ORDER.indexOf(a.key) - ORDER.indexOf(b.key),
-  );
+  const sorted = [...(types.data?.items ?? [])]
+    .filter((t) => scope === 'all' || t.key.startsWith('kb-'))
+    .sort((a, b) => ORDER.indexOf(a.key) - ORDER.indexOf(b.key));
   const type = sorted.find((t) => t.key === typeKey) ?? sorted[0];
 
   const commit = useAction<Job>(() => ({ path: `/imports/${job!.id}/commit` }), {
@@ -99,7 +121,7 @@ export function ImportsPage() {
       <PageHeader
         title="Imports"
         description="Load data from a spreadsheet. Download the template, fill it in, and upload it. You see a preview before anything is saved."
-        back={{ to: '/settings', label: 'Settings' }}
+        {...(scope === 'all' ? { back: { to: '/settings', label: 'Settings' } } : {})}
       />
       {types.isPending && <Loading />}
       <ErrorNote error={types.error} />
@@ -108,8 +130,9 @@ export function ImportsPage() {
           <CardHeader>
             <CardTitle className="text-base">1. Choose what to import</CardTitle>
             <CardDescription>
-              Import in this order the first time: categories, products, packs, prices, reorder
-              levels, then opening stock.
+              {scope === 'knowledge-base'
+                ? 'Import in this order: crops, animals, ingredients, what is in each product, problems, symptoms, protocols, then the pairs never to mix. Every protocol needs its source and the date it was checked.'
+                : 'Import in this order the first time: categories, products, packs, prices, reorder levels, then opening stock.'}
             </CardDescription>
           </CardHeader>
           <CardContent className="grid gap-4">

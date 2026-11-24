@@ -51,13 +51,25 @@ export const SETTINGS: ReadonlyArray<readonly [string, unknown]> = [
   ['sales.reminderRepeatDays', 7],
   ['purchasing.poApprovalThreshold', '200000.00'],
   ['purchasing.unsentReminderHours', 24],
+  ['purchasing.vendorDueWarnDays', 3],
   ['purchasing.priceVariancePct', '0.0200'],
   ['advisory.defaultKnapsackLitres', 15],
   ['advisory.defaultSprayVolumeLPerHa', 300],
   ['advisory.rotationWindowDays', 21],
+  // TODO(GDAS): how far back should earlier prescriptions count towards the maximum applications per season?
+  ['advisory.applicationsWindowDays', 120],
   ['advisory.defaultFollowUpDays', 7],
   ['advisory.protocolReviewMonths', 12],
   ['advisory.repeatProblemWindowDays', 30],
+  // TODO(GDAS): confirm the wording of the two safety statements printed on screens and prescriptions (advisory.md section 8).
+  [
+    'advisory.safetyStatement',
+    'Always read and follow the product label. Wear the protective equipment listed.',
+  ],
+  [
+    'advisory.animalSafetyStatement',
+    'Do not sell or slaughter treated animals, or sell their milk or eggs, before the withdrawal date shown.',
+  ],
   ['supply.wasteAlertPct', '0.1000'],
   ['finance.expenseApprovalThreshold', '100000.00'],
   ['payroll.workingDaysPerMonth', 22],
@@ -195,11 +207,60 @@ export const TEMPLATES = [
     allowedFieldClasses: ['PUBLIC', 'PERSONAL'],
   },
   {
+    key: 'prescription.send',
+    channel: 'EMAIL',
+    subject: 'Your prescription {{prescriptionNumber}} from GDAS',
+    body: 'Hello {{firstName}},\n\nYour prescription {{prescriptionNumber}} for {{problem}} is attached. Please follow the product label and the instructions on it.\n\n{{companyName}}',
+    allowedFieldClasses: ['PUBLIC', 'PERSONAL'],
+  },
+  {
     key: 'invoice.send',
     channel: 'EMAIL',
     subject: 'Invoice {{invoiceNumber}} from GDAS',
     body: 'Hello {{firstName}},\n\nInvoice {{invoiceNumber}} for {{amount}} is attached. It is due on {{dueDate}}.\n\n{{companyName}}',
     allowedFieldClasses: ['PUBLIC', 'PERSONAL'],
+  },
+  {
+    key: 'po.send',
+    channel: 'EMAIL',
+    subject: 'Purchase order {{poNumber}} from GDAS',
+    body: 'Hello {{vendorName}},\n\nPlease find purchase order {{poNumber}} attached. We would like delivery to {{deliverTo}} by {{expectedDate}}.\n\nPlease reply to confirm that you have received it and tell us the date you can deliver.\n\nThank you,\n{{senderName}}\n{{companyName}}',
+    allowedFieldClasses: ['PUBLIC'],
+  },
+  {
+    key: 'po.revised',
+    channel: 'EMAIL',
+    subject: 'Revised purchase order {{poNumber}} from GDAS',
+    body: 'Hello {{vendorName}},\n\nPurchase order {{poNumber}} has been changed. The attached copy replaces the earlier one. We would like delivery to {{deliverTo}} by {{expectedDate}}.\n\nPlease reply to confirm the changes and the date you can deliver.\n\nThank you,\n{{senderName}}\n{{companyName}}',
+    allowedFieldClasses: ['PUBLIC'],
+  },
+  {
+    key: 'po.cancelled',
+    channel: 'EMAIL',
+    subject: 'Purchase order {{poNumber}} is cancelled',
+    body: 'Hello {{vendorName}},\n\nPurchase order {{poNumber}} is cancelled. Please do not deliver it. We are sorry for the trouble.\n\nThank you,\n{{senderName}}\n{{companyName}}',
+    allowedFieldClasses: ['PUBLIC'],
+  },
+  {
+    key: 'po.send_notice',
+    channel: 'SMS',
+    subject: null,
+    body: 'GDAS: Purchase order {{poNumber}} has been sent to {{vendorEmail}}. Please confirm delivery date. Thank you.',
+    allowedFieldClasses: ['PUBLIC'],
+  },
+  {
+    key: 'po.revised_notice',
+    channel: 'SMS',
+    subject: null,
+    body: 'GDAS: Purchase order {{poNumber}} has been changed. A revised copy was sent to {{vendorEmail}}. Please confirm the new delivery date. Thank you.',
+    allowedFieldClasses: ['PUBLIC'],
+  },
+  {
+    key: 'po.cancelled',
+    channel: 'SMS',
+    subject: null,
+    body: 'GDAS: Purchase order {{poNumber}} is cancelled. Please do not deliver it. Thank you.',
+    allowedFieldClasses: ['PUBLIC'],
   },
   {
     key: 'customer.statement',
@@ -250,4 +311,110 @@ export const TEMPLATES = [
     body: 'The {{channel}} to {{to}} failed: {{reason}}',
     allowedFieldClasses: ['PUBLIC', 'PERSONAL'],
   },
+  {
+    key: 'alert.low_stock',
+    channel: 'EMAIL',
+    subject: 'Low stock: {{product}} at {{location}}',
+    body: '{{product}} at {{location}} is down to {{qty}} {{unit}} (minimum {{min}}).\n\nOpen the product in GDAS to see its stock card, or draft a purchase order from the reorder list.',
+    allowedFieldClasses: ['PUBLIC'],
+  },
+  {
+    key: 'alert.expiry',
+    channel: 'EMAIL',
+    subject: 'Stock expiring within {{window}} at {{location}}',
+    body: '{{count}} batch(es) at {{location}} will expire within {{window}}:\n\n{{items}}\n\nSell these first, move them to another store, or return them to the vendor.',
+    allowedFieldClasses: ['PUBLIC'],
+  },
+  {
+    key: 'alert.expired',
+    channel: 'EMAIL',
+    subject: 'Expired stock at {{location}}',
+    body: '{{count}} batch(es) at {{location}} have expired and cannot be sold:\n\n{{items}}\n\nWrite them off or return them to the vendor.',
+    allowedFieldClasses: ['PUBLIC'],
+  },
+  {
+    key: 'alert.po_late',
+    channel: 'EMAIL',
+    subject: 'Late order {{number}} from {{vendor}}',
+    body: 'Purchase order {{number}} from {{vendor}} was due {{due}} ({{days}} day(s) ago) and has not been fully received.\n\nContact the vendor, or close the order short if the rest is not coming.',
+    allowedFieldClasses: ['PUBLIC'],
+  },
+  {
+    key: 'alert.po_unsent',
+    channel: 'EMAIL',
+    subject: 'Order {{number}} has not been sent',
+    body: 'Purchase order {{number}} for {{vendor}} was approved {{hours}} hours ago and has not been sent to the vendor.\n\nOpen it and press Send, or cancel it if it is no longer needed.',
+    allowedFieldClasses: ['PUBLIC'],
+  },
+  {
+    key: 'alert.vendor_payment_due',
+    channel: 'EMAIL',
+    subject: '{{count}} vendor invoice(s) to pay ({{overdue}} overdue)',
+    body: 'These vendor invoices are due or overdue, {{total}} in all:\n\n{{items}}\n\nOpen Payables in GDAS to pay them.',
+    allowedFieldClasses: ['PUBLIC'],
+  },
+  {
+    key: 'alert.sms_balance_low',
+    channel: 'EMAIL',
+    subject: 'The SMS balance is low',
+    body: 'The SMS balance is {{balance}} {{currency}}, below the warning level of {{threshold}}.\n\nTop up the account so customer and vendor messages keep going out.',
+    allowedFieldClasses: ['PUBLIC'],
+  },
+  {
+    key: 'task.farm_digest',
+    channel: 'EMAIL',
+    subject: '{{farm}}: {{count}} thing(s) to do today',
+    body: 'Good morning {{name}},\n\nThese are due at {{farm}} on {{date}}, {{late}} of them already late:\n\n{{items}}\n\nOpen the farm calendar in GDAS to mark them done.',
+    allowedFieldClasses: ['PUBLIC', 'PERSONAL'],
+  },
+  {
+    key: 'supply.deliveries_due',
+    channel: 'EMAIL',
+    subject: 'Supply orders to deal with, {{date}}',
+    body: 'Good morning {{name}},\n\nFor {{date}}:\n\n{{items}}\n\nOpen the supply orders in GDAS to see them.',
+    allowedFieldClasses: ['PUBLIC', 'PERSONAL'],
+  },
+  {
+    key: 'supply.invoice_send',
+    channel: 'EMAIL',
+    subject: 'Invoice {{invoiceNumber}} from {{companyName}}',
+    body: 'Hello {{firstName}},\n\nInvoice {{invoiceNumber}} for {{amount}}, for supply order {{orderNumber}}, is attached. It is due on {{dueDate}}.\n\n{{companyName}}',
+    allowedFieldClasses: ['PUBLIC', 'PERSONAL'],
+  },
+] as const;
+
+const ALL_UNIT_TYPES = ['STORE', 'SUPPLY', 'FARM', 'PIGGERY', 'HEAD_OFFICE'] as const;
+
+/**
+ * Expense categories (docs/04 section 11) and the kinds of unit each applies to. The two "(auto)" ones are made by the system.
+ * TODO(GDAS): confirm which categories each kind of unit should be offered.
+ */
+export const EXPENSE_CATEGORIES: ReadonlyArray<{ name: string; unitTypes: readonly string[] }> = [
+  { name: 'Transportation', unitTypes: ALL_UNIT_TYPES },
+  { name: 'Chemicals', unitTypes: ['FARM'] },
+  { name: 'Custom hire', unitTypes: ['FARM'] },
+  { name: 'Fertilizer and lime', unitTypes: ['FARM'] },
+  { name: 'Gasoline fuel and oil', unitTypes: ALL_UNIT_TYPES },
+  { name: 'Farm workers', unitTypes: ['FARM'] },
+  { name: 'Professional fees', unitTypes: ALL_UNIT_TYPES },
+  { name: 'Land rent', unitTypes: ['FARM'] },
+  { name: 'Seeds and seedlings', unitTypes: ['FARM'] },
+  { name: 'Utilities', unitTypes: ALL_UNIT_TYPES },
+  { name: 'Machinery', unitTypes: ALL_UNIT_TYPES },
+  { name: 'Maintenance', unitTypes: ALL_UNIT_TYPES },
+  { name: 'Construction', unitTypes: ALL_UNIT_TYPES },
+  { name: 'Feed', unitTypes: ['PIGGERY'] },
+  { name: 'Drugs and vaccines', unitTypes: ['PIGGERY'] },
+  { name: 'Labour (casual)', unitTypes: ALL_UNIT_TYPES },
+  { name: 'Rent', unitTypes: ALL_UNIT_TYPES },
+  { name: 'Salaries (auto)', unitTypes: ALL_UNIT_TYPES },
+  { name: 'Stock consumed (auto)', unitTypes: ALL_UNIT_TYPES },
+  { name: 'Miscellaneous', unitTypes: ALL_UNIT_TYPES },
+  { name: 'Others', unitTypes: ALL_UNIT_TYPES },
+];
+
+/** One farm per farm unit, with its own stock location. They are also supply sources (docs/modules/supply.md section 1). */
+export const FARMS = [
+  { unit: 'AKURE_FARM', location: 'LOC-AKR', name: 'Akure farm' },
+  { unit: 'IBADAN_FARM', location: 'LOC-IBD', name: 'Ibadan farm' },
 ] as const;

@@ -15,7 +15,29 @@ import { AppError } from '../common/app-error';
 import { dateToBd } from '../common/business-date';
 import type { AuthUser } from '../common/request-context';
 import { PrismaService } from '../prisma/prisma.service';
+import { CycleCostService } from '../farms/cycle-cost.service';
 import { ReceivablesService } from '../receivables/receivables.service';
+import {
+  conversionReport,
+  outcomesReport,
+  problemsReport,
+  productsReport,
+  reviewReport,
+} from './advisory-reports';
+import {
+  cycleSummaryReport,
+  germinationReport,
+  harvestDestinationsReport,
+  tasksReport,
+  treatmentsReport,
+  yieldReport,
+} from './farm-reports';
+import {
+  deliveriesReport,
+  orderProfitReport,
+  wasteReport,
+  weeklyTrackerReport,
+} from './supply-reports';
 import {
   discountsVoidsReturns,
   profitBy,
@@ -29,13 +51,15 @@ import {
 } from './sales-reports';
 
 const MANAGERS: readonly Role[] = [Role.ADMIN, Role.OPS_MANAGER];
+const FARMERS: readonly Role[] = [Role.ADMIN, Role.OPS_MANAGER, Role.FARM_MANAGER];
+const SUPPLIERS: readonly Role[] = [Role.ADMIN, Role.OPS_MANAGER, Role.SUPPLY_OFFICER];
 const SELLERS: readonly Role[] = [Role.ADMIN, Role.OPS_MANAGER, Role.STORE_ATTENDANT];
 const MAX_DAYS = 366;
 
 interface ReportDef {
   key: ReportKey;
   title: string;
-  module: 'Sales' | 'Receivables';
+  module: 'Sales' | 'Receivables' | 'Advisory' | 'Farms' | 'Supply';
   roles: readonly Role[];
   /** Which filters the screen should offer. */
   filters: ('period' | 'store' | 'cashier' | 'customer' | 'groupBy' | 'limit')[];
@@ -112,6 +136,118 @@ const CATALOGUE: readonly ReportDef[] = [
     roles: MANAGERS,
     filters: ['period', 'customer'],
   },
+  {
+    key: 'advisory.problems',
+    title: 'Problems advisors dealt with, and which are rising',
+    module: 'Advisory',
+    roles: SELLERS,
+    filters: ['period', 'store', 'limit'],
+  },
+  {
+    key: 'advisory.products',
+    title: 'Products prescribed, and how much was bought',
+    module: 'Advisory',
+    roles: SELLERS,
+    filters: ['period', 'store', 'limit'],
+  },
+  {
+    key: 'advisory.conversion',
+    title: 'Prescriptions that led to a sale',
+    module: 'Advisory',
+    roles: SELLERS,
+    filters: ['period', 'store'],
+  },
+  {
+    key: 'advisory.outcomes',
+    title: 'How each protocol worked out',
+    module: 'Advisory',
+    roles: MANAGERS,
+    filters: ['period', 'store', 'limit'],
+  },
+  {
+    key: 'advisory.review',
+    title: 'Protocols overdue for review',
+    module: 'Advisory',
+    roles: MANAGERS,
+    filters: [],
+  },
+  {
+    key: 'farm.cycle-summary',
+    title: 'Crop cycles and what they have yielded',
+    module: 'Farms',
+    roles: FARMERS,
+    filters: ['period', 'store'],
+  },
+  {
+    key: 'farm.yield',
+    title: 'Yield by crop',
+    module: 'Farms',
+    roles: FARMERS,
+    filters: ['period', 'store'],
+  },
+  {
+    key: 'farm.treatments',
+    title: 'Treatments done',
+    module: 'Farms',
+    roles: FARMERS,
+    filters: ['period', 'store'],
+  },
+  {
+    key: 'farm.harvest-destinations',
+    title: 'Where the harvests went',
+    module: 'Farms',
+    roles: FARMERS,
+    filters: ['period', 'store'],
+  },
+  {
+    key: 'farm.germination',
+    title: 'Nursery germination',
+    module: 'Farms',
+    roles: FARMERS,
+    filters: ['period', 'store'],
+  },
+  {
+    key: 'farm.tasks',
+    title: 'Open and late farm tasks',
+    module: 'Farms',
+    roles: FARMERS,
+    filters: ['period', 'store'],
+  },
+  {
+    key: 'farm.cycle-money',
+    title: 'Crop cycle cost, income and profit',
+    module: 'Farms',
+    roles: MANAGERS,
+    filters: ['period', 'store', 'limit'],
+  },
+  {
+    key: 'supply.weekly-tracker',
+    title: 'The weekly supply sheet',
+    module: 'Supply',
+    roles: SUPPLIERS,
+    filters: ['period'],
+  },
+  {
+    key: 'supply.waste',
+    title: 'Supply waste by stage',
+    module: 'Supply',
+    roles: SUPPLIERS,
+    filters: ['period'],
+  },
+  {
+    key: 'supply.deliveries',
+    title: 'Deliveries on time and late',
+    module: 'Supply',
+    roles: SUPPLIERS,
+    filters: ['period'],
+  },
+  {
+    key: 'supply.order-profit',
+    title: 'Cost, revenue and profit by supply order',
+    module: 'Supply',
+    roles: MANAGERS,
+    filters: ['period'],
+  },
 ];
 
 @Injectable()
@@ -120,6 +256,7 @@ export class ReportsService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly receivables: ReceivablesService,
+    private readonly cycleCost: CycleCostService,
   ) {}
 
   catalogue(user: AuthUser) {
@@ -183,6 +320,8 @@ export class ReportsService {
     if (d.key === 'receivables.aging') return { ...base, ...(await this.aging(q)) };
     if (d.key === 'receivables.statement') return { ...base, ...(await this.statement(q)) };
 
+    if (d.key === 'advisory.review') return { ...base, ...(await reviewReport(this.prisma)) };
+
     const { from, to } = this.period(q);
     const scope: SalesScope = {
       from,
@@ -208,9 +347,106 @@ export class ReportsService {
         return { ...out, ...(await discountsVoidsReturns(this.prisma, scope)) };
       case 'sales.cash-reconciliation':
         return { ...out, ...(await this.cash(user, scope)) };
+      case 'advisory.problems':
+        return { ...out, ...(await problemsReport(this.prisma, scope, q.limit)) };
+      case 'advisory.products':
+        return { ...out, ...(await productsReport(this.prisma, scope, q.limit)) };
+      case 'advisory.conversion':
+        return { ...out, ...(await conversionReport(this.prisma, scope)) };
+      case 'advisory.outcomes':
+        return { ...out, ...(await outcomesReport(this.prisma, scope, q.limit)) };
+      case 'farm.cycle-summary':
+      case 'farm.yield':
+      case 'farm.treatments':
+      case 'farm.harvest-destinations':
+      case 'farm.germination':
+      case 'farm.tasks':
+      case 'farm.cycle-money': {
+        const fs = { from, to, locationIds: scope.locationIds };
+        if (d.key === 'farm.cycle-money')
+          return { ...out, ...(await this.cycleMoney(user, fs, q.limit)) };
+        const run = {
+          'farm.cycle-summary': cycleSummaryReport,
+          'farm.yield': yieldReport,
+          'farm.treatments': treatmentsReport,
+          'farm.harvest-destinations': harvestDestinationsReport,
+          'farm.germination': germinationReport,
+          'farm.tasks': tasksReport,
+        }[d.key];
+        return { ...out, ...(await run(this.prisma, fs)) };
+      }
+      case 'supply.weekly-tracker':
+      case 'supply.waste':
+      case 'supply.deliveries':
+      case 'supply.order-profit': {
+        const ss = { from, to, money: MANAGERS.includes(user.role) };
+        const run = {
+          'supply.weekly-tracker': weeklyTrackerReport,
+          'supply.waste': wasteReport,
+          'supply.deliveries': deliveriesReport,
+          'supply.order-profit': orderProfitReport,
+        }[d.key];
+        return { ...out, ...(await run(this.prisma, ss)) };
+      }
       default:
         throw new AppError(ErrorCode.NOT_FOUND, 'There is no such report.');
     }
+  }
+
+  /** What each crop cycle going in the period cost and earned. Admin and Operations Manager only; the role list guards it. */
+  private async cycleMoney(
+    user: AuthUser,
+    s: { from: string; to: string; locationIds: string[] | null },
+    limit: number,
+  ): Promise<Pick<ReportResult, 'columns' | 'rows' | 'totals'>> {
+    const cycles = await this.prisma.cropCycle.findMany({
+      where: {
+        farm: s.locationIds ? { locationId: { in: s.locationIds } } : {},
+        startDate: { lte: new Date(`${s.to}T00:00:00Z`) },
+        OR: [{ closedAt: null }, { closedAt: { gte: new Date(`${s.from}T00:00:00Z`) } }],
+      },
+      include: {
+        crop: { select: { name: true } },
+        farm: { select: { name: true } },
+        plot: { select: { code: true } },
+      },
+      orderBy: [{ startDate: 'desc' }, { number: 'asc' }],
+      take: limit,
+    });
+    const rows: Record<string, string | null>[] = [];
+    for (const c of cycles) {
+      const m = await this.cycleCost.money(c.id, user);
+      rows.push({
+        cycle: c.number,
+        farm: c.farm.name,
+        plot: c.plot.code,
+        crop: c.crop.name,
+        status: c.status,
+        cost: m.result.cost,
+        income: m.result.income,
+        profit: m.result.profit,
+        costPerKg: m.productionCostPerKg?.unitCost ?? null,
+        profitPerHectare: m.result.profitPerHectare,
+      });
+    }
+    const sum = (k: 'cost' | 'income' | 'profit') =>
+      toMoneyString(rows.reduce((a, r) => a + Number(r[k]), 0).toFixed(2));
+    return {
+      columns: [
+        { key: 'cycle', label: 'Crop cycle', type: 'text' },
+        { key: 'farm', label: 'Farm', type: 'text' },
+        { key: 'plot', label: 'Plot', type: 'text' },
+        { key: 'crop', label: 'Crop', type: 'text' },
+        { key: 'status', label: 'Stage', type: 'text' },
+        { key: 'cost', label: 'Cost so far', type: 'money' },
+        { key: 'income', label: 'Income', type: 'money' },
+        { key: 'profit', label: 'Profit', type: 'money' },
+        { key: 'costPerKg', label: 'Production cost per kg', type: 'money' },
+        { key: 'profitPerHectare', label: 'Profit per hectare', type: 'money' },
+      ],
+      rows,
+      totals: { cycle: 'Total', cost: sum('cost'), income: sum('income'), profit: sum('profit') },
+    };
   }
 
   // ------------------------------------------------------------------ the reports that are not plain sales queries

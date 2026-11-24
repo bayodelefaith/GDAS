@@ -36,10 +36,12 @@ export function configureApp(app: NestExpressApplication, env: Env): void {
     }),
   );
   app.use(cookieParser());
+  // Amazon SNS posts its JSON with a text/plain content type; the SES webhook reads it as text and verifies its signature.
+  app.useBodyParser('text', { type: 'text/*', limit: '256kb' });
   app.use(
     csrfMiddleware({
       secret: env.CSRF_SECRET,
-      secureCookie: env.NODE_ENV === 'production',
+      secureCookie: env.NODE_ENV === 'production' || env.APP_URL.startsWith('https://'),
       skipPrefixes: CSRF_SKIP_PREFIXES,
     }),
   );
