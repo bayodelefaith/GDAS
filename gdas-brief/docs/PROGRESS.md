@@ -17,7 +17,8 @@ exception. If GDAS finds problems in an earlier phase, fix those first.
 | 3 Purchasing and alerts (vendors, orders, send, receiving, invoices, payments, alerts, message log, jobs) | Built and tested, screens included. **Acceptance not signed off** |
 | 4 Advisory (knowledge base, imports, consultation, prescriptions, follow-ups, reports, screens) | Built and tested, screens included; **not seen in a browser**. **Acceptance not signed off** (see the slice table below) |
 | 5 Farms and supply | Built and tested, screens included; **not seen in a browser**. **Acceptance not signed off** (see the slice table and the acceptance map below) |
-| 6 Finance and payroll, 7 Hardening | Not started |
+| 6 Finance, payroll, piggery, dashboards | **Started 2026-11-24 at the owner's request, as another deliberate exception; local only, not deployed until the owner says so.** Slice 1 done (see "Phase 6" below) |
+| 7 Hardening | Not started |
 
 **Where the numbers are** (2026-11-23): shared unit 298, API unit 210, web 220, Playwright 29 passed and 1 skipped by design.
 API integration: 933 of 933 (56 files) in the last full run (2026-11-23, after Phase 5 slice 7); Phase 5 added 161 of them in twelve files. Lint, typecheck and Prettier clean. CI has never run (see "Not yet verified").
@@ -26,6 +27,24 @@ http://localhost:5173 and emails land in Mailpit at http://localhost:8025. Demo 
 `Demo-Pass-2026!`): `admin@demo.gdas.test`, `ops@demo.gdas.test` (both need a code: `pnpm --filter @gdas/api demo:code`),
 `attendant.cathedral@demo.gdas.test`, `attendant.oda@demo.gdas.test` (till PIN 1234), `farm.akure@demo.gdas.test`,
 `supply@demo.gdas.test`. `pnpm db:seed:demo` loads the demo data (once per database).
+
+### Phase 6 — Finance, payroll, piggery, dashboards
+
+Started 2026-11-24. **Do not deploy to Azure until the owner says so.** Built in slices, calculations first (CLAUDE.md).
+
+| Slice | Contents | State |
+| ----- | -------- | ----- |
+| 1 | Pure calculations with tests written first: `packages/shared/src/calc/payroll.ts` (progressive PAYE, pension, NHF, NHIS, NSITF, rent relief, absence, overtime, advance recovery, salary due and balance carried forward, run totals, remittances, payroll cost per unit; worked examples PR1 to PR4) and `calc/finance.ts` (unit P&L, consolidated P&L with the reconciliation check, period change, the Monday-to-Sunday revenue grid). 48 new shared tests; shared total 346 | Done |
+| 2 | Tables and migration (employees, components, attendance, tax rule sets, runs, lines, adjustments, advances, payslips, payments, pig sales, headcount, closed periods, recurring rules, dashboard preferences); base seed for the tax rule set | Next |
+| 3 onward | Finance API and screens; payroll API and screens; piggery; dashboards and the report catalogue; Saturday summary, end-of-day and month-end jobs; acceptance map | Not started |
+
+Assumptions made in slice 1:
+- The consolidated P&L is the sum of the units. The reconciliation check compares it with external revenue minus external costs
+  (cost of sales, expenses and payroll, less costs recovered on internal transfers) and also checks that transfers out at cost equal
+  transfers in at cost across units, so a missing side shows up. Stock moved to a store but not yet sold sits in inventory, not in the result.
+- Only the `ANNUALISE_52` weekly method is implemented; `CUMULATIVE_MONTH` is refused with a clear error until GDAS chooses.
+- A monthly fixed employee's absence is deducted at (fixed components / 22) per day; weekly and daily or hourly staff are paid by attendance only.
+- An overtime amount entered as an adjustment replaces overtime hours times the rate rather than adding to it.
 
 ### Phase 5 — Farms and supply
 
