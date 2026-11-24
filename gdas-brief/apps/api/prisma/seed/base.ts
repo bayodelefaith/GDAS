@@ -8,6 +8,7 @@ import {
   SEQUENCES,
   SETTINGS,
   SETTINGS_EFFECTIVE_FROM,
+  TAX_RULE_SEED,
   TEMPLATES,
   UNITS,
 } from './data';
@@ -72,6 +73,17 @@ export async function runBaseSeed(
       },
     });
   }
+
+  await prisma.taxRuleSet.upsert({
+    where: {
+      name_effectiveFrom: { name: TAX_RULE_SEED.name, effectiveFrom: TAX_RULE_SEED.effectiveFrom },
+    },
+    update: {},
+    create: {
+      ...TAX_RULE_SEED,
+      bands: TAX_RULE_SEED.bands as unknown as Prisma.InputJsonValue,
+    },
+  });
 
   for (const s of SEQUENCES) {
     await prisma.numberSequence.upsert({

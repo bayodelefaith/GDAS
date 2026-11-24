@@ -103,6 +103,32 @@ export const SETTINGS: ReadonlyArray<readonly [string, unknown]> = [
 const yearly = (key: string, prefix: string) =>
   ({ key, prefix, padding: 6, resetPolicy: 'YEARLY' }) as const;
 
+/**
+ * The tax rule set the payroll starts with (docs/05 section 18, Nigeria Tax Act 2025, effective 1 Jan 2026).
+ * TODO(GDAS): these bands and rates must be confirmed by GDAS's accountant before the first live payroll run; the seeded row
+ * carries no sign-off (approvedNote is empty) so the screens can show it as unconfirmed. Rates are fractions.
+ */
+export const TAX_RULE_SEED = {
+  name: 'Nigeria Tax Act 2025 (seed values, not yet confirmed)',
+  // A date-only column: UTC midnight keeps it on 1 January.
+  effectiveFrom: new Date('2026-01-01T00:00:00Z'),
+  bands: [
+    { upTo: '800000', rate: '0' },
+    { upTo: '3000000', rate: '0.15' },
+    { upTo: '10000000', rate: '0.18' },
+    { upTo: '25000000', rate: '0.21' },
+    { upTo: '50000000', rate: '0.23' },
+    { upTo: null, rate: '0.25' },
+  ],
+  rentReliefPct: '0.2',
+  rentReliefCap: '500000',
+  pensionEmployeePct: '0.08',
+  pensionEmployerPct: '0.1',
+  nhfPct: '0.025',
+  nsitfEmployerPct: '0.01',
+  minimumWageAnnual: '840000',
+} as const;
+
 export const SEQUENCES = [
   yearly('receipt.LOC-CAT', 'CAT-R'),
   yearly('receipt.LOC-ODA', 'ODA-R'),

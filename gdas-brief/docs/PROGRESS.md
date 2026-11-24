@@ -35,8 +35,16 @@ Started 2026-11-24. **Do not deploy to Azure until the owner says so.** Built in
 | Slice | Contents | State |
 | ----- | -------- | ----- |
 | 1 | Pure calculations with tests written first: `packages/shared/src/calc/payroll.ts` (progressive PAYE, pension, NHF, NHIS, NSITF, rent relief, absence, overtime, advance recovery, salary due and balance carried forward, run totals, remittances, payroll cost per unit; worked examples PR1 to PR4) and `calc/finance.ts` (unit P&L, consolidated P&L with the reconciliation check, period change, the Monday-to-Sunday revenue grid). 48 new shared tests; shared total 346 | Done |
-| 2 | Tables and migration (employees, components, attendance, tax rule sets, runs, lines, adjustments, advances, payslips, payments, pig sales, headcount, closed periods, recurring rules, dashboard preferences); base seed for the tax rule set | Next |
-| 3 onward | Finance API and screens; payroll API and screens; piggery; dashboards and the report catalogue; Saturday summary, end-of-day and month-end jobs; acceptance map | Not started |
+| 2 | Tables and migration `20261205000000_phase6_finance_payroll` (18 tables: employees, salary components, attendance, tax rule sets, payroll runs, lines, adjustments, advances and repayments, payslips, payments, bank schedule exports, pig sales, headcount, closed periods, recurring expense rules, weekly summary runs, dashboard preferences); the base seed adds the tax rule set, unsigned. Applied to a fresh database by the integration harness (32 tests re-run, passing) | Done |
+| 3 | Finance API: expenses (confirm, approve, recurring, duplicate guard), revenue rollup, unit and consolidated P&L, receivables and payables views, cash position, month close | Next |
+| 4 onward | Payroll API and screens; payroll API and screens; piggery; dashboards and the report catalogue; Saturday summary, end-of-day and month-end jobs; acceptance map | Not started |
+
+Assumptions made in slice 2:
+- A payroll run number is built from the period (`PAY-M-2026-11`, `PAY-W-2026-W47`), not from a sequence; one run per frequency and period start.
+- A payroll line keeps the employee's unit at the time of the run, so moving an employee later does not rewrite old cost allocation.
+- `Employee.bankDetailsChangedAt` marks a bank change for the Admin's review; the review itself uses the existing `BANK_DETAIL_REVIEW` approval type.
+- The seeded tax rule set has no sign-off (`approvedNote` empty). The payroll screens must show it as unconfirmed until GDAS's accountant confirms it.
+- Integration tests can run on the local Windows services by setting `TEST_PG_ADMIN_URL` (the admin database URL) and `TEST_REDIS_URL`; without them they need Docker.
 
 Assumptions made in slice 1:
 - The consolidated P&L is the sum of the units. The reconciliation check compares it with external revenue minus external costs

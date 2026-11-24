@@ -99,6 +99,7 @@ model Unit {
   locations Location[]
   userUnits UserUnit[]
   invoices  Invoice[]
+  employees Employee[]
   farm      Farm?
   expenses  Expense[]
 
@@ -2526,6 +2527,7 @@ model Customer {
   consultations    Consultation[]
   supplyOrders     SupplyOrder[]
   farmSales        FarmSale[]
+  pigSales         PigSale[]
 
   @@index([name])
   @@index([creditStatus])
@@ -3416,4 +3418,499 @@ model VendorCreditAllocation {
   @@index([invoiceId])
   @@index([creditNoteId])
   @@map("vendor_credit_allocations")
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// 18. Finance extras, basic piggery and payroll (docs/04 sections 11 and 12, docs/modules/finance.md, payroll.md).
+// Payroll and finance data are visible to the Admin and the Operations Manager only (docs/03 section 4).
+// ---------------------------------------------------------------------------------------------------------------
+
+enum RecurringFrequency {
+  MONTHLY
+  WEEKLY
+}
+
+enum PigSaleStatus {
+  UNPAID
+  PART_PAID
+  PAID
+}
+
+enum PayFrequency {
+  MONTHLY
+  WEEKLY
+}
+
+enum RateBasis {
+  FIXED
+  DAILY
+  HOURLY
+}
+
+enum EmployeeStatus {
+  ACTIVE
+  ON_LEAVE
+  EXITED
+}
+
+enum SalaryComponentType {
+  BASIC
+  HOUSING
+  TRANSPORT
+  OTHER_ALLOWANCE
+  DAILY_RATE
+  HOURLY_RATE
+  OVERTIME_RATE
+}
+
+enum PensionBase {
+  GROSS
+  BASIC_HOUSING_TRANSPORT
+  PENSIONABLE_COMPONENTS
+}
+
+enum NhfBase {
+  GROSS
+  BASIC
+}
+
+enum WeeklyTaxMethod {
+  ANNUALISE_52
+  CUMULATIVE_MONTH
+}
+
+enum PayrollRunStatus {
+  DRAFT
+  IN_REVIEW
+  APPROVED
+  PARTIALLY_PAID
+  PAID
+  LOCKED
+  CANCELLED
+}
+
+enum PayrollAdjustmentKind {
+  BONUS
+  COMMISSION
+  ALLOWANCE
+  DEDUCTION
+  OVERTIME_AMOUNT
+}
+
+enum AdvanceStatus {
+  PENDING
+  ACTIVE
+  SETTLED
+  CANCELLED
+}
+
+enum AdvancePlan {
+  LUMP_SUM
+  INSTALMENTS
+}
+
+enum PayslipEmailStatus {
+  NOT_SENT
+  QUEUED
+  SENT
+  FAILED
+  NO_EMAIL
+}
+
+model RecurringExpenseRule {
+  id          String             @id @default(cuid())
+  unitId      String
+  categoryId  String
+  description String
+  amount      Decimal            @db.Decimal(18, 2)
+  frequency   RecurringFrequency
+  /// Day of the month (1 to 28) for MONTHLY, or day of the week (1 Monday to 7 Sunday) for WEEKLY.
+  dayOfPeriod Int
+  startDate   DateTime           @db.Date
+  endDate     DateTime?          @db.Date
+  /// The last business date a row was generated for, so a rule never generates twice for one date.
+  lastRunDate DateTime?          @db.Date
+  isActive    Boolean            @default(true)
+  createdById String
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  @@index([isActive])
+  @@map("recurring_expense_rules")
+}
+
+model PigSale {
+  id            String        @id @default(cuid())
+  number        String        @unique
+  date          DateTime      @db.Date
+  customerId    String?
+  customer      Customer?     @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  buyerName     String?
+  pigsCount     Int
+  totalWeightKg Decimal?      @db.Decimal(18, 3)
+  amount        Decimal       @db.Decimal(18, 2)
+  amountPaid    Decimal       @default(0) @db.Decimal(18, 2)
+  status        PigSaleStatus @default(UNPAID)
+  invoiceId     String?
+  notes         String?
+  recordedById  String
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  @@index([date])
+  @@map("pig_sales")
+}
+
+model HeadcountSnapshot {
+  id        String   @id @default(cuid())
+  unitId    String
+  /// First day of the month.
+  month     DateTime @db.Date
+  count     Int
+  note      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([unitId, month])
+  @@map("headcount_snapshots")
+}
+
+/// A month the Admin has closed: documents dated in it cannot be created or edited except by the Admin with a reason.
+model ClosedPeriod {
+  id           String    @id @default(cuid())
+  /// First day of the month.
+  month        DateTime  @unique @db.Date
+  closedById   String
+  closedAt     DateTime  @default(now())
+  reopenedById String?
+  reopenedAt   DateTime?
+  reason       String?
+
+  @@map("closed_periods")
+}
+
+model WeeklySummaryRun {
+  id                    String        @id @default(cuid())
+  windowStart           DateTime      @db.Date
+  windowEnd             DateTime      @db.Date
+  includedBusinessDates DateTime[]    @db.Date
+  status                MessageStatus @default(QUEUED)
+  pdfFileId             String?
+  sentAt                DateTime?
+  createdAt             DateTime      @default(now())
+
+  @@index([windowEnd])
+  @@map("weekly_summary_runs")
+}
+
+model DashboardPreference {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  layout    Json
+  updatedAt DateTime @updatedAt
+
+  @@map("dashboard_preferences")
+}
+
+model Employee {
+  id                   String         @id @default(cuid())
+  staffCode            String         @unique
+  fullName             String
+  designation          String
+  unitId               String
+  unit                 Unit           @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  locationId           String?
+  startDate            DateTime       @db.Date
+  endDate              DateTime?      @db.Date
+  status               EmployeeStatus @default(ACTIVE)
+  payFrequency         PayFrequency
+  rateBasis            RateBasis      @default(FIXED)
+  email                String?
+  phone                String?
+  bankName             String?
+  /// Encrypted at rest (field encryption); visible to the Admin and the Operations Manager only.
+  bankAccountNoEnc     String?
+  bankAccountName      String?
+  /// Set when the bank details change, cleared once a run that paid them has been approved.
+  bankDetailsChangedAt DateTime?
+  pensionPin           String?
+  pfaName              String?
+  taxId                String?
+  pensionApplies       Boolean        @default(true)
+  nhfOptIn             Boolean        @default(false)
+  nhisAmount           Decimal?       @db.Decimal(18, 2)
+  annualRentPaid       Decimal?       @db.Decimal(18, 2)
+  rentEvidenceFileIds  String[]
+  /// The password that opens this employee payslip PDF (encrypted at rest).
+  payslipPasswordEnc   String?
+  userId               String?        @unique
+  notes                String?
+  version              Int            @default(1)
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+
+  components  SalaryComponent[]
+  attendance  AttendanceEntry[]
+  lines       PayrollLine[]
+  advances    Advance[]
+  adjustments PayrollAdjustment[]
+  payments    PayrollPayment[]
+
+  @@index([unitId])
+  @@index([status, payFrequency])
+  @@map("employees")
+}
+
+model SalaryComponent {
+  id            String              @id @default(cuid())
+  employeeId    String
+  employee      Employee            @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  type          SalaryComponentType
+  name          String
+  /// Per pay period for the fixed components; per day or per hour for the rates.
+  amount        Decimal             @db.Decimal(18, 2)
+  isPensionable Boolean             @default(false)
+  isTaxable     Boolean             @default(true)
+  effectiveFrom DateTime            @db.Date
+  effectiveTo   DateTime?           @db.Date
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+
+  @@index([employeeId, type])
+  @@map("salary_components")
+}
+
+model AttendanceEntry {
+  id            String    @id @default(cuid())
+  employeeId    String
+  employee      Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  periodStart   DateTime  @db.Date
+  periodEnd     DateTime  @db.Date
+  daysWorked    Decimal?  @db.Decimal(18, 3)
+  hoursWorked   Decimal?  @db.Decimal(18, 3)
+  overtimeHours Decimal?  @db.Decimal(18, 3)
+  absenceDays   Decimal?  @db.Decimal(18, 3)
+  enteredById   String
+  confirmedById String?
+  confirmedAt   DateTime?
+  note          String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([employeeId, periodStart])
+  @@map("attendance_entries")
+}
+
+/// Tax and statutory settings, effective from a date. Edited by the Admin; the accountant signs it off (approvedNote).
+model TaxRuleSet {
+  id                         String          @id @default(cuid())
+  name                       String
+  effectiveFrom              DateTime        @db.Date
+  /// [{ "upTo": "800000", "rate": "0" }, ...] annual bands; the last band has upTo null. Rates are fractions.
+  bands                      Json
+  rentReliefPct              Decimal         @db.Decimal(7, 4)
+  rentReliefCap              Decimal         @db.Decimal(18, 2)
+  pensionEmployeePct         Decimal         @db.Decimal(7, 4)
+  pensionEmployerPct         Decimal         @db.Decimal(7, 4)
+  pensionBase                PensionBase     @default(GROSS)
+  nhfPct                     Decimal         @db.Decimal(7, 4)
+  nhfBase                    NhfBase         @default(GROSS)
+  nsitfEmployerPct           Decimal         @db.Decimal(7, 4)
+  minimumWageAnnual          Decimal         @db.Decimal(18, 2)
+  exemptAtOrBelowMinimumWage Boolean         @default(true)
+  weeklyMethod               WeeklyTaxMethod @default(ANNUALISE_52)
+  isActive                   Boolean         @default(true)
+  /// The accountant sign-off. Empty until someone has confirmed the figures.
+  approvedNote               String?
+  createdById                String?
+  createdAt                  DateTime        @default(now())
+  updatedAt                  DateTime        @updatedAt
+
+  runs PayrollRun[]
+
+  @@unique([name, effectiveFrom])
+  @@index([effectiveFrom])
+  @@map("tax_rule_sets")
+}
+
+model PayrollRun {
+  id           String           @id @default(cuid())
+  /// PAY-M-2026-11 for a monthly run, PAY-W-2026-W47 for a weekly one.
+  number       String           @unique
+  frequency    PayFrequency
+  periodStart  DateTime         @db.Date
+  periodEnd    DateTime         @db.Date
+  payDate      DateTime         @db.Date
+  taxRuleSetId String
+  taxRuleSet   TaxRuleSet       @relation(fields: [taxRuleSetId], references: [id], onDelete: Restrict)
+  status       PayrollRunStatus @default(DRAFT)
+  preparedById String
+  submittedAt  DateTime?
+  approvedById String?
+  approvedAt   DateTime?
+  rejectedNote String?
+  lockedAt     DateTime?
+  totals       Json?
+  notes        String?
+  version      Int              @default(1)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  lines       PayrollLine[]
+  adjustments PayrollAdjustment[]
+  payments    PayrollPayment[]
+  bankExports BankScheduleExport[]
+
+  @@unique([frequency, periodStart])
+  @@index([status])
+  @@map("payroll_runs")
+}
+
+model PayrollLine {
+  id                   String     @id @default(cuid())
+  runId                String
+  run                  PayrollRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  employeeId           String
+  employee             Employee   @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  /// The unit of the employee when the run was made, so a later move does not change this run cost allocation.
+  unitId               String
+  basic                Decimal    @default(0) @db.Decimal(18, 2)
+  allowances           Decimal    @default(0) @db.Decimal(18, 2)
+  overtime             Decimal    @default(0) @db.Decimal(18, 2)
+  bonus                Decimal    @default(0) @db.Decimal(18, 2)
+  otherEarnings        Decimal    @default(0) @db.Decimal(18, 2)
+  absenceDeduction     Decimal    @default(0) @db.Decimal(18, 2)
+  gross                Decimal    @default(0) @db.Decimal(18, 2)
+  pensionEmployee      Decimal    @default(0) @db.Decimal(18, 2)
+  pensionEmployer      Decimal    @default(0) @db.Decimal(18, 2)
+  nhf                  Decimal    @default(0) @db.Decimal(18, 2)
+  nhis                 Decimal    @default(0) @db.Decimal(18, 2)
+  nsitf                Decimal    @default(0) @db.Decimal(18, 2)
+  rentRelief           Decimal    @default(0) @db.Decimal(18, 2)
+  chargeableAnnual     Decimal    @default(0) @db.Decimal(18, 2)
+  annualTax            Decimal    @default(0) @db.Decimal(18, 2)
+  paye                 Decimal    @default(0) @db.Decimal(18, 2)
+  advanceRecovery      Decimal    @default(0) @db.Decimal(18, 2)
+  otherDeductions      Json?
+  otherDeductionsTotal Decimal    @default(0) @db.Decimal(18, 2)
+  broughtForward       Decimal    @default(0) @db.Decimal(18, 2)
+  netPay               Decimal    @default(0) @db.Decimal(18, 2)
+  salaryDue            Decimal    @default(0) @db.Decimal(18, 2)
+  amountPaid           Decimal    @default(0) @db.Decimal(18, 2)
+  balanceRetained      Decimal    @default(0) @db.Decimal(18, 2)
+  comment              String?
+  adminComment         String?
+  calcSnapshot         Json?
+  flags                String[]
+  manuallyAdjusted     Boolean    @default(false)
+  /// Set when the Operations Manager own line changed, so the Admin sees it on the approval screen.
+  highlightForAdmin    Boolean    @default(false)
+  version              Int        @default(1)
+  createdAt            DateTime   @default(now())
+  updatedAt            DateTime   @updatedAt
+
+  payslip    Payslip?
+  repayments AdvanceRepayment[]
+
+  @@unique([runId, employeeId])
+  @@index([employeeId])
+  @@map("payroll_lines")
+}
+
+model PayrollAdjustment {
+  id          String                @id @default(cuid())
+  runId       String
+  run         PayrollRun            @relation(fields: [runId], references: [id], onDelete: Cascade)
+  employeeId  String
+  employee    Employee              @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  kind        PayrollAdjustmentKind
+  amount      Decimal               @db.Decimal(18, 2)
+  reason      String
+  createdById String
+  createdAt   DateTime              @default(now())
+
+  @@index([runId, employeeId])
+  @@map("payroll_adjustments")
+}
+
+model Advance {
+  id               String        @id @default(cuid())
+  number           String        @unique
+  employeeId       String
+  employee         Employee      @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  amount           Decimal       @db.Decimal(18, 2)
+  reason           String
+  requestedAt      DateTime      @default(now())
+  requestedById    String
+  approvedById     String?
+  approvedAt       DateTime?
+  status           AdvanceStatus @default(PENDING)
+  plan             AdvancePlan   @default(LUMP_SUM)
+  instalmentAmount Decimal?      @db.Decimal(18, 2)
+  instalments      Int?
+  balance          Decimal       @db.Decimal(18, 2)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  repayments AdvanceRepayment[]
+
+  @@index([employeeId, status])
+  @@map("advances")
+}
+
+model AdvanceRepayment {
+  id            String       @id @default(cuid())
+  advanceId     String
+  advance       Advance      @relation(fields: [advanceId], references: [id], onDelete: Restrict)
+  payrollLineId String?
+  payrollLine   PayrollLine? @relation(fields: [payrollLineId], references: [id], onDelete: SetNull)
+  amount        Decimal      @db.Decimal(18, 2)
+  at            DateTime     @default(now())
+  note          String?
+
+  @@index([advanceId])
+  @@map("advance_repayments")
+}
+
+model Payslip {
+  id            String             @id @default(cuid())
+  payrollLineId String             @unique
+  payrollLine   PayrollLine        @relation(fields: [payrollLineId], references: [id], onDelete: Cascade)
+  pdfFileId     String
+  generatedAt   DateTime           @default(now())
+  emailStatus   PayslipEmailStatus @default(NOT_SENT)
+  sentAt        DateTime?
+  sentById      String?
+  messageId     String?
+
+  @@map("payslips")
+}
+
+model PayrollPayment {
+  id           String     @id @default(cuid())
+  runId        String
+  run          PayrollRun @relation(fields: [runId], references: [id], onDelete: Restrict)
+  employeeId   String
+  employee     Employee   @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  amount       Decimal    @db.Decimal(18, 2)
+  paidAt       DateTime
+  reference    String?
+  recordedById String
+  createdAt    DateTime   @default(now())
+
+  @@index([runId, employeeId])
+  @@map("payroll_payments")
+}
+
+model BankScheduleExport {
+  id          String     @id @default(cuid())
+  runId       String
+  run         PayrollRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  format      String
+  fileId      String
+  createdById String
+  createdAt   DateTime   @default(now())
+
+  @@index([runId])
+  @@map("bank_schedule_exports")
 }
