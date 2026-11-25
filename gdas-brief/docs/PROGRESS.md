@@ -43,6 +43,13 @@ Started 2026-11-24. **Do not deploy to Azure until the owner says so.** Built in
 | 7 | Dashboards: money and payroll cards for the Admin and Operations Manager (the Admin also gets the company-wide result and its check), attention items for payroll and expenses, cards can be hidden and reordered and the choice is saved on the server (`/dashboards/preferences`). Reports: 13 finance, piggery and payroll reports added to the catalogue (the company-wide ones are the Admin's), exports audited. Summaries to the Admin by email: the Saturday 18:00 weekly summary (a date with a till still open waits for next time and is never covered twice; a Send now button), the end-of-day summary for each closed store day (every 10 minutes, once per day), and the month-end pack as PDF and Excel on the last evening of the month (and on demand). New document kinds `WEEKLY_SUMMARY` and `MONTH_END_PACK` (Admin only). Migration `20261207000000_phase6_summaries`. Summaries page at `/finance/summaries`. 9 shared tests (summary window), 15 API integration tests, 7 web tests | Done |
 | 8 | Phase 6 acceptance map (below), a full local run of every suite (results below), and what GDAS must try before Phase 7. Lint now ignores `deploy/` (plain Node helper scripts for the Azure test site, which had been failing `pnpm lint`) | Done |
 
+Assumptions made in the stock page UI pass (25 Nov 2026):
+- Each stock line has a level from the server (out, out soon, low, or fine), by the same rule as the dashboard alerts and the till tiles. A line with no reorder level set is "fine". The status tiles are All, OK, Low and "Out or out soon" (nothing left counts as out).
+- A product with a reorder level and nothing on hand now appears in the list as "Out". Before, only products with a stock balance were listed unless the low-stock filter was on.
+- The tile counts are worked out over what matches the other filters (search, location, category, expiring), whichever status is chosen.
+- "Draft purchase order" from the stock page goes through the existing reorder list, so a draft is still made per vendor and place, and only for products at their reorder level; the page says how many chosen products were not.
+- "Set reorder level" reads each product's current settings first and sends them back with only the ticked places changed, because the server replaces a product's reorder settings as a whole.
+
 Assumptions made in the dashboard UI pass (25 Nov 2026, after Phase 6):
 - The average sale is takings (before returns) over the number of completed sales in the period, to the kobo, rounded half up.
 - The 14-day trend is money in after returns per store per business day, built from the same sales and returns as the "Money in" card

@@ -605,6 +605,84 @@ describe('stock counts, adjustments, batches, stock views', () => {
       ).toHaveLength(1);
     });
 
+    it('the status tiles: each item is ok, low, out soon or out; the counts do not change with the chosen status; a sold-out item with a reorder level is listed', async () => {
+      const { cAtt, cOps } = await people();
+      const admin = await t.createUser({ role: Role.ADMIN });
+      const mk = async (name: string, qty: string, min: string | null, odaQty?: string) => {
+        const p = await mkProduct(t, { name });
+        if (qty !== '0') await seed(p.id, cat, qty, '10');
+        if (odaQty) await seed(p.id, oda, odaQty, '10');
+        if (min)
+          await t.prisma.reorderSetting.create({
+            data: { productId: p.id, locationId: cat, minLevel: min },
+          });
+        return p.id as string;
+      };
+      const plenty = await mk('Tiles Plenty', '50', '10', '7');
+      await mk('Tiles Fine No Level', '9', null);
+      await mk('Tiles Low', '8', '10');
+      await mk('Tiles Out Soon', '4', '10');
+      await mk('Tiles Sold Out', '0', '10'); // nothing left, but it has a reorder level
+      await t.prisma.productPrice.create({
+        data: {
+          productId: plenty,
+          sellingPrice: '1500',
+          effectiveFrom: new Date('2026-01-01T00:00:00Z'),
+          setById: admin.id,
+        },
+      });
+
+      const all = await cAtt.get('/stock?q=Tiles');
+      expect(all.status, JSON.stringify(all.body)).toBe(200);
+      const names = (all.body.items as { name: string }[]).map((i) => i.name);
+      expect(names).toEqual([
+        'Tiles Fine No Level',
+        'Tiles Low',
+        'Tiles Out Soon',
+        'Tiles Plenty',
+        'Tiles Sold Out',
+      ]);
+      const by = (n: string) =>
+        (all.body.items as Record<string, unknown>[]).find((i) => i.name === n)!;
+      expect(by('Tiles Plenty')).toMatchObject({ level: null, minLevel: '10' });
+      expect(by('Tiles Fine No Level')).toMatchObject({ level: null, minLevel: null });
+      expect(by('Tiles Low')).toMatchObject({ level: 'LOW' });
+      expect(by('Tiles Out Soon')).toMatchObject({ level: 'OUT_SOON' });
+      expect(by('Tiles Sold Out')).toMatchObject({ level: 'OUT', qtyOnHand: '0' });
+      expect(all.body.counts).toEqual({ all: 5, ok: 2, low: 1, outSoon: 2 });
+
+      // Each tile filters the list but not the counts, so the tiles keep showing the whole picture.
+      const filtered = async (status: string) =>
+        (await cAtt.get(`/stock?q=Tiles&status=${status}`)).body as {
+          items: { name: string }[];
+          counts: unknown;
+        };
+      expect((await filtered('OK')).items.map((i) => i.name)).toEqual([
+        'Tiles Fine No Level',
+        'Tiles Plenty',
+      ]);
+      expect((await filtered('LOW')).items.map((i) => i.name)).toEqual(['Tiles Low']);
+      expect((await filtered('OUT_SOON')).items.map((i) => i.name)).toEqual([
+        'Tiles Out Soon',
+        'Tiles Sold Out',
+      ]);
+      expect((await filtered('ATTENTION')).items).toHaveLength(3);
+      expect((await filtered('LOW')).counts).toEqual(all.body.counts);
+      expect((await cAtt.get('/stock?status=NOPE')).status).toBe(400);
+
+      // The selling price and what the other store has, for the rows shown. Never cost for an attendant.
+      expect(by('Tiles Plenty')).toMatchObject({
+        sellingPrice: '1500',
+        otherStores: [{ locationName: 'Oda store', qtyOnHand: '7' }],
+      });
+      expect(by('Tiles Low')).toMatchObject({ sellingPrice: null, otherStores: [] });
+      expect(JSON.stringify(all.body)).not.toMatch(/avgCost|stockValue/);
+      // A manager sees both stores' rows and the cost, and the same counts logic.
+      const ops = await cOps.get('/stock?q=Tiles%20Plenty');
+      expect(ops.body.items).toHaveLength(2);
+      expect(ops.body.items[0]).toHaveProperty('avgCost');
+    });
+
     it('the internal piggery receiving location never shows up in stock views', async () => {
       const { cOps } = await people();
       const p = await mkProduct(t, { name: 'Hidden stock' });

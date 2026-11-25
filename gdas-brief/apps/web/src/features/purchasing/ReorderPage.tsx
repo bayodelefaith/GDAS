@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { Empty, ErrorNote, Loading, PageHeader } from '@/components/common/common';
 import { Button } from '@/components/ui/button';
 import { Badge, Table, Td, Th } from '@/components/ui/form';
@@ -38,13 +38,19 @@ const keyOf = (i: Pick<ReorderItem, 'productId' | 'locationId'>) =>
 export function ReorderPage() {
   const [locationId, setLocationId] = useState('');
   const list = useGet<{ items: ReorderItem[] }>('/inventory/reorder-list', { locationId });
+  // The stock page's "Draft purchase order" sends the ticked products here (?products=id,id): only those start ticked.
+  const [search] = useSearchParams();
+  const fromStock = new Set((search.get('products') ?? '').split(',').filter(Boolean));
   const [picked, setPicked] = useState<Record<string, boolean>>({});
   const [packs, setPacks] = useState<Record<string, string>>({});
   const [result, setResult] = useState<DraftResult | null>(null);
 
   const items = list.data?.items ?? [];
   const manager = items.some((i) => i.vendor !== undefined);
-  const isOn = (i: ReorderItem) => picked[keyOf(i)] ?? Boolean(i.suggestion);
+  const isOn = (i: ReorderItem) =>
+    picked[keyOf(i)] ?? (fromStock.size > 0 ? fromStock.has(i.productId) : Boolean(i.suggestion));
+  // Chosen on the stock page but not at their reorder level, so this list does not have them.
+  const notListed = [...fromStock].filter((id) => !items.some((i) => i.productId === id)).length;
   const packsOf = (i: ReorderItem) => packs[keyOf(i)] ?? i.suggestion?.packs ?? '';
   const chosen = items.filter((i) => isOn(i) && isAmount(packsOf(i), 3));
 
@@ -78,6 +84,14 @@ export function ReorderPage() {
         />
       </div>
 
+      {fromStock.size > 0 && list.data && (
+        <p role="status" className="mb-4 text-sm font-semibold">
+          {fromStock.size - notListed} of the {fromStock.size} products you chose on the stock page{' '}
+          {fromStock.size - notListed === 1 ? 'is' : 'are'} ticked below.
+          {notListed > 0 &&
+            ` ${notListed} ${notListed === 1 ? 'is' : 'are'} not at the reorder level yet, so ${notListed === 1 ? 'it is' : 'they are'} not on this list.`}
+        </p>
+      )}
       {result && (
         <div className="mb-5 grid gap-2 rounded-lg border bg-muted/40 p-4 text-sm" role="status">
           {result.orders.length > 0 && (

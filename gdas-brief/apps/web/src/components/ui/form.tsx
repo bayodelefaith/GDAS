@@ -66,7 +66,8 @@ export function Badge({
 
 export function Table({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
-    <div className="overflow-x-auto border-[3px] border-ink bg-card text-card-foreground">
+    // `relative` so screen-reader-only text inside the cells is clipped by this box, not left to widen the page.
+    <div className="relative overflow-x-auto border-[3px] border-ink bg-card text-card-foreground">
       <table
         className={cn(
           'w-full text-left text-sm [&_tbody_tr:last-child_td]:border-b-0 [&_tfoot_td]:border-b-0 [&_tfoot_td]:border-t-2',

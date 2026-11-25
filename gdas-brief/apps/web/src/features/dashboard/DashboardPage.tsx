@@ -625,7 +625,7 @@ export function DashboardPage() {
 
           {s?.stockAlerts && vis('stockAlerts') && (
             <NbCard className={HALF} style={{ order: pos('stockAlerts') }}>
-              <TileHead to="/inventory?lowOnly=true" link={`See all ${s.stockAlerts.total}`}>
+              <TileHead to="/inventory?status=ATTENTION" link={`See all ${s.stockAlerts.total}`}>
                 Stock alerts
               </TileHead>
               <ul className={listClass}>

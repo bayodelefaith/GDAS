@@ -149,7 +149,7 @@ describe('dashboard tiles from the design', () => {
     expect(card.getByText(/Low · 9/)).toBeInTheDocument();
     expect(card.getByRole('link', { name: 'See all 7' })).toHaveAttribute(
       'href',
-      '/inventory?lowOnly=true',
+      '/inventory?status=ATTENTION',
     );
   });
 
