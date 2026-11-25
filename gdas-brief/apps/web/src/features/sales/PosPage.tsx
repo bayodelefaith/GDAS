@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { Minus, PauseCircle, Plus, ScanLine, Trash2, UserRound } from 'lucide-react';
 import { dec } from '@gdas/shared';
 import { Button } from '@/components/ui/button';
@@ -58,7 +58,11 @@ export function PosPage() {
   const { shift, isLoading: shiftLoading } = useCurrentShift(locationId);
 
   const [sale, setSale] = useState<Sale | null>(null);
-  const [mode, setMode] = useState<Mode>({ kind: 'cart' });
+  // The counter screen's "Close the day" tile opens the till straight on closing the shift (`/sales?close=1`).
+  const [params] = useSearchParams();
+  const [mode, setMode] = useState<Mode>(
+    params.get('close') === '1' ? { kind: 'close' } : { kind: 'cart' },
+  );
   const [search, setSearch] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
 

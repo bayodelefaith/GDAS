@@ -4,6 +4,7 @@ import {
   Boxes,
   FileBarChart,
   LayoutDashboard,
+  LayoutGrid,
   Leaf,
   type LucideIcon,
   Package,
@@ -37,6 +38,8 @@ const STAFF_WITH_STOCK = [
 
 export const NAV_ITEMS: readonly NavItem[] = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, roles: ALL },
+  // The cashier's home on the counter tablet: big tiles for what they do all day.
+  { to: '/counter', label: 'Counter', icon: LayoutGrid, roles: [STORE_ATTENDANT] },
   { to: '/approvals', label: 'Approvals', icon: BadgeCheck, roles: [ADMIN, OPS_MANAGER] },
   {
     to: '/sales',

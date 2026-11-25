@@ -772,6 +772,60 @@ describe('reports and dashboards', () => {
   });
 
   // ------------------------------------------------------------------------------------------------------------
+  describe('the cashier counter screen', () => {
+    it("shows the store, the person's open till, and only their own sales and takings today", async () => {
+      const r = await att.get('/dashboards/counter');
+      expect(r.status, JSON.stringify(r.body)).toBe(200);
+      expect(r.body.location).toMatchObject({ id: cat, name: 'Cathedral store' });
+      expect(r.body.today).toBe(businessDate());
+      expect(r.body.shift).toMatchObject({ status: 'OPEN', fromEarlierDay: false });
+      expect(r.body.shift.openedOn).toBe(businessDate());
+      expect(typeof r.body.shift.expectedCashNow).toBe('string');
+      // Ngozi made S1 (2,500) and S4 (1,000) and had 1,000 of S1 refunded: 2 sales, 2,500 taken. The Ops Manager's S2 is not hers.
+      expect(r.body.mySales).toEqual({ sales: 2, takings: '2500.00' });
+      expect(JSON.stringify(r.body)).not.toMatch(NO_MONEY_INTERNALS);
+    });
+
+    it('a manager names the store, and gets their own sales there; without a store they are asked to choose one', async () => {
+      const r = await ops.get(`/dashboards/counter?locationId=${cat}`);
+      expect(r.status, JSON.stringify(r.body)).toBe(200);
+      expect(r.body.mySales).toEqual({ sales: 1, takings: '1800.00' }); // S2 2,700 less R2 900
+      expect((await ops.get('/dashboards/counter')).status).toBe(400);
+    });
+
+    it('a person with no open till at their store gets no shift, and cannot look at another store', async () => {
+      const r = await attOda.get('/dashboards/counter');
+      expect(r.status, JSON.stringify(r.body)).toBe(200);
+      expect(r.body.location.id).toBe(oda);
+      expect(r.body.shift).toBeNull();
+      expect((await attOda.get(`/dashboards/counter?locationId=${cat}`)).status).toBe(403);
+    });
+
+    it('a till left open from an earlier day is flagged, going by the Lagos day', async () => {
+      const u = await t.prisma.user.findFirstOrThrow({ where: { name: 'Ngozi Eze' } });
+      const open = await t.prisma.shift.findFirstOrThrow({
+        where: { userId: u.id, status: 'OPEN', locationId: cat },
+      });
+      await t.prisma.shift.update({
+        where: { id: open.id },
+        data: { openedAt: new Date(Date.now() - 2 * 86_400_000) },
+      });
+      try {
+        const r = await att.get('/dashboards/counter');
+        expect(r.body.shift.fromEarlierDay).toBe(true);
+        expect(r.body.shift.openedOn).toBe(addBusinessDays(businessDate(), -2));
+      } finally {
+        await t.prisma.shift.update({ where: { id: open.id }, data: { openedAt: open.openedAt } });
+      }
+      expect((await att.get('/dashboards/counter')).body.shift.fromEarlierDay).toBe(false);
+    });
+
+    it('is refused to someone who is not signed in', async () => {
+      expect((await t.http().get('/api/v1/dashboards/counter')).status).toBe(401);
+    });
+  });
+
+  // ------------------------------------------------------------------------------------------------------------
   describe('periods', () => {
     it('moving a sale to an earlier day moves it out of today and into the right earlier row', async () => {
       const earlier = addBusinessDays(businessDate(), -10);

@@ -21,7 +21,7 @@ Contrast was calculated, not eyeballed.
 | # | Screen | Route in the app | Status | Gaps (❌ + ⚠️) |
 |---|---|---|---|---|
 | 1 | Dashboard | `/` → `features/dashboard/DashboardPage.tsx` | Done (one ⚠️: no expected yield, so no harvest-done bar) | 1 (0 ❌, 1 ⚠️) |
-| 2 | Cashier home | `/counter` | **MISSING** | 5 (4 ❌, 1 ⚠️) |
+| 2 | Cashier home | `/counter` → `features/counter/CounterPage.tsx` | Done (one ⚠️: sign-in still lands on the dashboard) | 1 (0 ❌, 1 ⚠️) |
 | 3 | New sale | `/sales` → `features/sales/PosPage.tsx` | Partial | 5 (3 ❌, 2 ⚠️) |
 | 4 | Stock on hand | `/inventory` → `features/inventory/StockPages.tsx` | Partial | 5 (3 ❌, 2 ⚠️) |
 | 5 | Purchase order approval | `/purchasing/orders/:id` → `features/purchasing/OrderPages.tsx` (`OrderDetailPage`) and `SendOrderPage.tsx` | Partial | 5 (1 ❌, 4 ⚠️) |
@@ -31,7 +31,7 @@ Contrast was calculated, not eyeballed.
 | 9 | Design system board | none (visual reference only) | n/a | 0 |
 | – | Shared parts (theme, fonts, components, shell) | | Partial | 5 (3 ❌, 2 ⚠️) |
 
-"Done" means every requirement in that section of `ui-handoff.md` is met, apart from the noted data gap. The dashboard was finished in its own pass on 25 Nov 2026.
+"Done" means every requirement in that section of `ui-handoff.md` is met, apart from the one noted gap. The dashboard and the cashier home were finished in their own passes on 25 Nov 2026.
 
 ## P0: product-rule and accessibility failures
 
@@ -158,15 +158,17 @@ Reference: `ref-NB-Dashboard-1440.png`. Ours: `01-dashboard-md-1440.png`, `01-da
 - ✅ Tile header links are 44px high; no control under 44px on the dashboard (measured).
 - ✅ Reduced motion honoured; status shown as symbol + word + colour; naira, dates and "· WAT" correct.
 
-## Screen 2: Cashier home (`/counter`): MISSING
+## Screen 2: Cashier home (`/counter`)
 
-Reference: `ref-NB-StoreHome-1440.png`. Ours: `02-counter-md-1440.png` is "Page not found"; the cashier lands on `/` (`01-dashboard-cashier-1440.png`).
+Reference: `ref-NB-StoreHome-1440.png`. Ours: `02-counter-cashier-1280.png` (red "Close the day"), `02-counter-cashier-plain-1280.png`, `02-counter-cashier-768.png`, `02-counter-cashier-375.png`.
 
-- ❌ Route and page do not exist (`app/router.tsx`: no `counter`).
-- ❌ Action tiles: New sale (yellow, 2×2), Advise a farmer, Take credit payment, Receive stock, Transfer stock, Close the day (red when a previous day is open). Each journey exists as its own screen (`/sales`, `/advisory/consultations/new`, `/customers`, `/purchasing/receiving/new`, `/inventory/transfers/new`, `/sales/shifts`) but there is no tile page.
-- ⚠️ "My till today": the dashboard's Tills tile shows the expected drawer cash and open shift (`DashboardPage.tsx:754`), but not sales count and takings by method together as the design shows.
-- ❌ Tablet header-only layout: green header with store, till status chip, date, notifications and user.
-- ❌ 56 to 60px touch targets on the tablet.
+- ✅ Route and page: `/counter` (`app/router.tsx`, `features/counter/CounterPage.tsx`), for anyone who may sell. A "Counter" link sits in the cashier's navigation, next to the dashboard.
+- ✅ Action tiles, each shown only to someone who may use it: New sale (yellow, 2×2 on a wide screen, `/sales`), Advise a farmer (green, advisors only), Take credit payment (`/customers`), Receive stock ("2 deliveries expected today": expected today or late, from the open orders), Transfer stock (names the other store), Close the day.
+- ✅ "Close the day" is red, naming the day ("Yesterday (24 Nov) is still open"), when the cashier's till was opened on an earlier Lagos day. It opens the till straight on closing the shift (`/sales?close=1`). With no till open the tile is not shown.
+- ✅ "My till today": the person's own sales count, takings (after returns) and the cash that should be in the drawer (API `GET /dashboards/counter`, selling prices only).
+- ✅ Header-only tablet layout (`app/CounterLayout.tsx`): green header with the store, the till as a yellow chip ("Till open since 08:02"), the date, the bell, who is signed in, a "Back office" link and sign out. A person with several stores gets a store select.
+- ✅ Touch targets: header buttons are 56px, tiles are at least 130px; nothing under 44px measured at 1280, 768 and 375.
+- ⚠️ Signing in still lands on the dashboard. Making `/counter` the cashier's landing page is a one-line change and is your decision.
 
 ## Screen 3: New sale (`/sales`)
 

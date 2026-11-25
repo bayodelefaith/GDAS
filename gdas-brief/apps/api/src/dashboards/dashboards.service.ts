@@ -6,6 +6,7 @@ import {
   ErrorCode,
   periodRange,
   Role,
+  shiftFromEarlierDay,
   stockAlertLevel,
   toMoneyString,
   type DashboardPeriod,
@@ -388,6 +389,47 @@ export class DashboardsService {
       sections,
       preference,
       updatedAt: new Date().toISOString(),
+    };
+  }
+
+  /**
+   * What the cashier's counter screen needs. The person's own sales (not the whole store's) come from the same query as the
+   * reports, so the figure agrees with them. A person with several stores names one; a manager must.
+   */
+  async counter(user: AuthUser, q: { locationId?: string | undefined }) {
+    const today = businessDate();
+    const locationId = q.locationId ?? locationScope(user)?.[0];
+    if (!locationId) throw new AppError(ErrorCode.VALIDATION_FAILED, 'Choose a store.');
+    this.locations(user, locationId); // refuses a store the person may not look at
+    const [loc, mine, totals] = await Promise.all([
+      this.prisma.location.findUniqueOrThrow({
+        where: { id: locationId },
+        select: { id: true, name: true },
+      }),
+      this.shifts.current(user, locationId),
+      periodTotals(this.prisma, {
+        from: today,
+        to: today,
+        locationIds: [locationId],
+        cashierId: user.id,
+      }),
+    ]);
+    const shift = mine.items[0];
+    return {
+      today,
+      location: loc,
+      shift: shift
+        ? {
+            id: shift.id,
+            status: shift.status,
+            openedAt: shift.openedAt,
+            openedOn: businessDate(new Date(shift.openedAt)),
+            expectedCashNow: shift.expectedCashNow,
+            // A till left open from an earlier day: the "Close the day" tile turns red.
+            fromEarlierDay: shiftFromEarlierDay(shift.openedAt, today),
+          }
+        : null,
+      mySales: { sales: totals.sales, takings: totals.netRevenue },
     };
   }
 
