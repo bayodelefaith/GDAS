@@ -20,7 +20,7 @@ export function NotificationBell() {
   return (
     <Link
       to="/notifications"
-      className="relative flex size-10 items-center justify-center rounded-md hover:bg-accent"
+      className="relative flex size-11 items-center justify-center hover:bg-accent"
       aria-label={n > 0 ? `Notifications, ${n} unread` : 'Notifications'}
       title="Notifications"
     >
@@ -28,7 +28,7 @@ export function NotificationBell() {
       {n > 0 && (
         <span
           aria-hidden
-          className="absolute right-1 top-1 min-w-4 rounded-full bg-primary px-1 text-center text-[10px] leading-4 text-primary-foreground"
+          className="absolute right-1 top-1 min-w-4 rounded-none bg-primary px-1 text-center text-[10px] leading-4 text-primary-foreground"
         >
           {n > 99 ? '99+' : n}
         </span>

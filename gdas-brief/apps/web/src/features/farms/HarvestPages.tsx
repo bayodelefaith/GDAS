@@ -6,9 +6,11 @@ import { Empty, ErrorNote, Loading, PageHeader, Pagination } from '@/components/
 import { Button } from '@/components/ui/button';
 import { Field, Select, Table, Td, Th } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
+import { LockedField } from '@/components/ui/nb';
 import { useAuth } from '@/lib/auth';
 import { date, label, naira, qty } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
+import { sentAny } from '@/lib/utils';
 import { ProductPicker, type ProductRow, useLocations } from '../inventory/shared';
 import type { HarvestRow } from './HarvestPanel';
 import { Facts, FarmSelect, Panel, StatusPill } from './shared';
@@ -188,6 +190,8 @@ export function HarvestDetailPage() {
   if (q.isPending) return <Loading />;
   if (!h) return <ErrorNote error={q.error} />;
   const stores = locations.filter((l) => l.type === 'STORE');
+  // Costs come from the API only for roles that may see them: follow what arrived, not the role.
+  const showMoney = sentAny(h.allocations, 'unitCost', 'value');
   const left = Number(h.remaining);
   const valid =
     !!amount &&
@@ -224,6 +228,11 @@ export function HarvestDetailPage() {
         {h.allocations.length === 0 && (
           <p className="text-sm text-muted-foreground">Nothing shared out yet.</p>
         )}
+        {h.allocations.length > 0 && !showMoney && (
+          <LockedField className="mb-4">
+            Cost per kilogram and worth aren&apos;t sent to your role.
+          </LockedField>
+        )}
         {h.allocations.length > 0 && (
           <Table>
             <thead>
@@ -231,8 +240,8 @@ export function HarvestDetailPage() {
                 <Th>To</Th>
                 <Th>Kilograms</Th>
                 <Th>Detail</Th>
-                {manager && <Th>Cost per kg</Th>}
-                {manager && <Th>Worth</Th>}
+                {showMoney && <Th>Cost per kg</Th>}
+                {showMoney && <Th>Worth</Th>}
                 {manager && <Th />}
               </tr>
             </thead>
@@ -254,7 +263,7 @@ export function HarvestDetailPage() {
                     )}
                     {a.farmSaleId && 'Recorded as a farm sale'}
                   </Td>
-                  {manager && (
+                  {showMoney && (
                     <Td>
                       {a.unitCost ? naira(a.unitCost) : '—'}
                       {a.costPending && (
@@ -262,7 +271,7 @@ export function HarvestDetailPage() {
                       )}
                     </Td>
                   )}
-                  {manager && <Td>{a.value ? naira(a.value) : '—'}</Td>}
+                  {showMoney && <Td>{a.value ? naira(a.value) : '—'}</Td>}
                   {manager && (
                     <Td className="text-right">
                       {(a.destination === 'STORE' || a.destination === 'SUPPLY') && (

@@ -171,7 +171,7 @@ export function CropsAnimalsPage() {
                   {c.stages.map((s) => (
                     <li
                       key={s.id}
-                      className="flex items-center gap-1 rounded-full border px-3 py-1 text-sm"
+                      className="flex items-center gap-1 rounded-none border px-3 py-1 text-sm"
                     >
                       {s.name}
                       {editor && (
@@ -247,7 +247,7 @@ export function CropsAnimalsPage() {
                     {s.classes.map((k) => (
                       <li
                         key={k.id}
-                        className="flex items-center gap-1 rounded-full border px-3 py-1 text-sm"
+                        className="flex items-center gap-1 rounded-none border px-3 py-1 text-sm"
                       >
                         {k.name}
                         {(k.minWeightKg || k.maxWeightKg) && (

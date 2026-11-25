@@ -21,6 +21,11 @@ export function date(v: string | Date | null | undefined): string {
   return dateTime(v).split(',')[0] ?? '—';
 }
 
+/** `14:05` for an instant, in Africa/Lagos (the "Sent 14:05" on a Send button). */
+export function clock(v: string | Date | null | undefined): string {
+  return dateTime(v).split(', ')[1] ?? '—';
+}
+
 /** Turns SCREAMING_SNAKE enum values into "Sentence case" labels. */
 export function label(v: string | null | undefined): string {
   if (!v) return '—';

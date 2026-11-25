@@ -21,15 +21,15 @@ export function PageHeader({
         {back && (
           <Link
             to={back.to}
-            className="mb-1 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+            className="mb-1 inline-flex min-h-11 items-center gap-1 text-sm font-bold text-primary underline-offset-4 hover:underline"
           >
             <ChevronLeft className="size-4" aria-hidden />
             {back.label}
           </Link>
         )}
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+        <h1 className="nb-heading text-[26px] leading-tight">{title}</h1>
         {description && (
-          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{description}</p>
+          <p className="mt-1.5 max-w-2xl text-sm font-semibold text-subtle">{description}</p>
         )}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -46,7 +46,7 @@ export function ErrorNote({ error }: { error: unknown }) {
   return (
     <div
       role="alert"
-      className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+      className="border-[3px] border-danger bg-card px-3 py-2 text-sm font-semibold text-danger"
     >
       <p>{message}</p>
       {fields.length > 0 && (
@@ -82,7 +82,7 @@ export function Empty({
   action?: ReactNode;
 }) {
   return (
-    <div className="rounded-lg border border-dashed px-4 py-10 text-center">
+    <div className="border-[3px] border-dashed border-ink bg-panel px-4 py-10 text-center">
       <p className="font-medium">{title}</p>
       {hint && <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">{hint}</p>}
       {action && <div className="mt-4">{action}</div>}
@@ -174,7 +174,7 @@ export function ConfirmDialog({
       ref={ref}
       aria-labelledby={titleId}
       onCancel={onCancel}
-      className="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-xl border bg-card p-0 text-card-foreground shadow-lg backdrop:bg-black/40"
+      className="nb-card m-auto w-[min(28rem,calc(100vw-2rem))] p-0 backdrop:bg-black/40"
     >
       {open && (
         <div className="grid gap-4 p-6">

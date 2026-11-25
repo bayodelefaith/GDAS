@@ -154,7 +154,7 @@ const SEVERITY_WORD: Record<string, string> = {
 const HALF = 'lg:col-span-2';
 const FULL = 'md:col-span-2 lg:col-span-4';
 
-const linkClass = 'font-bold text-primary underline underline-offset-4 hover:text-ink';
+const linkClass = 'font-bold text-primary underline underline-offset-4 hover:text-foreground';
 const listClass = 'grid text-[15px]';
 const rowClass = 'flex justify-between gap-2 border-b-2 border-ink py-2 last:border-b-0';
 
@@ -209,7 +209,7 @@ function ChangeChip({ pct }: { pct: string | number | null | undefined }) {
   if (!text) return null;
   const n = Number(pct);
   return (
-    <span className="nb-chip w-fit bg-cta text-ink">
+    <span className="nb-chip w-fit bg-cta text-cta-foreground">
       <span aria-hidden="true">{n > 0 ? '▲' : n < 0 ? '▼' : '='} </span>
       {text}
     </span>
@@ -297,7 +297,7 @@ function Customise({
               <Button
                 variant="outline"
                 size="sm"
-                className="nb-btn"
+
                 aria-label={`Move ${SECTION_LABEL[k] ?? k} up`}
                 disabled={i === 0}
                 onClick={() => move(i, -1)}
@@ -307,7 +307,7 @@ function Customise({
               <Button
                 variant="outline"
                 size="sm"
-                className="nb-btn"
+
                 aria-label={`Move ${SECTION_LABEL[k] ?? k} down`}
                 disabled={i === seq.length - 1}
                 onClick={() => move(i, 1)}
@@ -320,14 +320,10 @@ function Customise({
       </ul>
       <ErrorNote error={save.error} />
       <div className="flex gap-3">
-        <Button
-          className="nb-btn nb-btn-primary"
-          disabled={save.isPending}
-          onClick={() => save.mutate()}
-        >
+        <Button disabled={save.isPending} onClick={() => save.mutate()}>
           Save
         </Button>
-        <Button variant="outline" className="nb-btn" onClick={onClose}>
+        <Button variant="outline" onClick={onClose}>
           Cancel
         </Button>
       </div>
@@ -341,7 +337,7 @@ function TileHead({ children, to, link }: { children: ReactNode; to?: string; li
     <div className="flex flex-wrap items-baseline justify-between gap-2">
       <NbTitle>{children}</NbTitle>
       {to && link && (
-        <Link to={to} className={cn(linkClass, 'text-sm')}>
+        <Link to={to} className={cn(linkClass, 'inline-flex min-h-11 items-center text-sm')}>
           {link}
         </Link>
       )}
@@ -384,7 +380,7 @@ export function DashboardPage() {
           <div
             role="group"
             aria-label="Period"
-            className="flex border-[3px] border-ink bg-paper text-ink shadow-[3px_3px_0_0_var(--nb-ink)]"
+            className="flex border-[3px] border-ink bg-card text-card-foreground shadow-[3px_3px_0_0_var(--nb-ink)]"
           >
             {PERIODS.map(([k, name]) => (
               <button
@@ -394,7 +390,7 @@ export function DashboardPage() {
                 onClick={() => setPeriod(k)}
                 className={cn(
                   'nb-press min-h-11 border-l-[3px] border-ink px-4 text-sm font-bold first:border-l-0',
-                  period === k ? 'bg-primary text-primary-foreground' : 'bg-paper hover:bg-ok',
+                  period === k ? 'bg-primary text-primary-foreground' : 'bg-card hover:bg-accent',
                 )}
               >
                 {name}
@@ -407,7 +403,7 @@ export function DashboardPage() {
       <ErrorNote error={error} />
       {data && available.length > 1 && !customising && (
         <div className="mb-4 flex justify-end">
-          <Button variant="outline" className="nb-btn" onClick={() => setCustomising(true)}>
+          <Button variant="outline" onClick={() => setCustomising(true)}>
             Customise
           </Button>
         </div>
@@ -432,7 +428,7 @@ export function DashboardPage() {
                   <li key={a.key}>
                     <Link
                       to={a.link}
-                      className="nb-press flex min-h-14 items-center justify-between gap-3 border-[3px] border-ink bg-paper px-3 py-2 text-ink no-underline hover:bg-ok"
+                      className="nb-press flex min-h-14 items-center justify-between gap-3 border-[3px] border-ink bg-card px-3 py-2 text-card-foreground no-underline hover:bg-accent"
                     >
                       <span className="flex flex-wrap items-center gap-2 font-bold">
                         <NbBadge tone={severityTone(a.severity)}>
@@ -808,7 +804,7 @@ export function DashboardPage() {
                 <li key={t.key}>
                   <Link
                     to={t.link}
-                    className="nb-card nb-press block h-full p-5 text-ink no-underline hover:bg-ok"
+                    className="nb-card nb-press block h-full p-5 no-underline hover:bg-accent"
                   >
                     <p className="text-3xl font-extrabold tabular-nums">{t.value}</p>
                     <p className="mt-1 text-sm font-bold text-subtle">{t.label}</p>

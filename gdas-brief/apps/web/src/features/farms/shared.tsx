@@ -222,7 +222,7 @@ export function FarmsLayout() {
             end={t.end}
             className={({ isActive }) =>
               cn(
-                'whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-medium',
+                'flex min-h-11 items-center whitespace-nowrap border-b-[3px] px-3 text-sm font-bold',
                 isActive
                   ? 'border-primary text-foreground'
                   : 'border-transparent text-muted-foreground hover:text-foreground',

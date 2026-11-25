@@ -11,9 +11,11 @@ import {
 import { Button } from '@/components/ui/button';
 import { Field, Select, Table, Td, Textarea, Th } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
+import { LockedField } from '@/components/ui/nb';
 import { useAuth } from '@/lib/auth';
 import { date, naira, qty } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
+import { sentAny } from '@/lib/utils';
 import { FarmSelect, Panel, StatusPill, useFarms } from './shared';
 
 interface FarmSale {
@@ -43,6 +45,8 @@ export function FarmSalesPage() {
   const [status, setStatus] = useState('');
   const [page, setPage] = useState(1);
   const list = useGet<Page<FarmSale>>('/farm-sales', { status, page, pageSize: 25 });
+  // Prices come from the API only for roles that may see them: follow what arrived, not the role.
+  const showMoney = sentAny(list.data?.items ?? [], 'unitPrice', 'total', 'net');
   const [adding, setAdding] = useState(false);
   const [farmId, setFarmId] = useState('');
   const [day, setDay] = useState(new Date().toISOString().slice(0, 10));
@@ -194,6 +198,11 @@ export function FarmSalesPage() {
       {list.isPending && <Loading />}
       <ErrorNote error={list.error} />
       {list.data?.items.length === 0 && <Empty title="No farm sales" />}
+      {list.data && list.data.items.length > 0 && !showMoney && (
+        <LockedField className="mb-4">
+          Prices, totals and what is left after costs aren&apos;t sent to your role.
+        </LockedField>
+      )}
       {list.data && list.data.items.length > 0 && (
         <Table>
           <thead>
@@ -202,9 +211,9 @@ export function FarmSalesPage() {
               <Th>Day</Th>
               <Th>Buyer</Th>
               <Th>Kilograms</Th>
-              {manager && <Th>Price per kg</Th>}
-              {manager && <Th>Total</Th>}
-              {manager && <Th>Left after agent and transport</Th>}
+              {showMoney && <Th>Price per kg</Th>}
+              {showMoney && <Th>Total</Th>}
+              {showMoney && <Th>Left after agent and transport</Th>}
               <Th>Status</Th>
               <Th />
             </tr>
@@ -224,9 +233,9 @@ export function FarmSalesPage() {
                   </div>
                 </Td>
                 <Td>{qty(s.qtySold)}</Td>
-                {manager && <Td>{s.unitPrice ? naira(s.unitPrice) : '—'}</Td>}
-                {manager && <Td>{s.total ? naira(s.total) : '—'}</Td>}
-                {manager && <Td>{s.net ? naira(s.net) : '—'}</Td>}
+                {showMoney && <Td>{s.unitPrice ? naira(s.unitPrice) : '—'}</Td>}
+                {showMoney && <Td>{s.total ? naira(s.total) : '—'}</Td>}
+                {showMoney && <Td>{s.net ? naira(s.net) : '—'}</Td>}
                 <Td>
                   <StatusPill status={s.status} />
                 </Td>

@@ -1207,13 +1207,13 @@ export function AuditLogPage() {
                       <div className="grid gap-3 text-xs md:grid-cols-2">
                         <div>
                           <p className="mb-1 font-semibold">Before</p>
-                          <pre className="overflow-auto rounded bg-muted p-2">
+                          <pre className="overflow-auto bg-muted p-2">
                             {JSON.stringify(r.before, null, 2) ?? 'None'}
                           </pre>
                         </div>
                         <div>
                           <p className="mb-1 font-semibold">After</p>
-                          <pre className="overflow-auto rounded bg-muted p-2">
+                          <pre className="overflow-auto bg-muted p-2">
                             {JSON.stringify(r.after, null, 2) ?? 'None'}
                           </pre>
                         </div>

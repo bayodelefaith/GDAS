@@ -226,7 +226,7 @@ export function NewCountPage() {
                 <li key={p.id}>
                   <button
                     type="button"
-                    className="rounded-full border px-3 py-1 text-sm hover:bg-accent"
+                    className="rounded-none border px-3 py-1 text-sm hover:bg-accent"
                     onClick={() => setPicked((ps) => ps.filter((x) => x.id !== p.id))}
                     aria-label={`Remove ${p.name}`}
                   >

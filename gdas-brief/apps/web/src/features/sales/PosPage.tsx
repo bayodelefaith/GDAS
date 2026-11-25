@@ -583,7 +583,7 @@ function Modal({
       ref={ref}
       aria-label={title}
       onCancel={onClose}
-      className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-xl border bg-card p-0 text-card-foreground shadow-lg backdrop:bg-black/40"
+      className="nb-card m-auto w-[min(32rem,calc(100vw-2rem))] p-0 backdrop:bg-black/40"
     >
       {open && (
         <div className="grid gap-4 p-6">

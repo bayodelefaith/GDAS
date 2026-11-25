@@ -4,6 +4,7 @@ import { Plus } from 'lucide-react';
 import { addBusinessDays, businessDate, dec } from '@gdas/shared';
 import { Empty, ErrorNote, Loading, PageHeader } from '@/components/common/common';
 import { Button } from '@/components/ui/button';
+import { SendButton } from '@/components/ui/send-button';
 import { Badge, Field, Select, Table, Td, Th } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { apiFetch } from '@/lib/api-client';
@@ -417,6 +418,23 @@ export function RunDetailPage() {
           <PayslipsPanel runId={id} />
         </>
       )}
+      {['DRAFT', 'IN_REVIEW'].includes(r.status) && (
+        <Panel
+          title="Payslips"
+          actions={
+            <SendButton
+              size="sm"
+              label="Send the payslips"
+              ready={false}
+              notReady="approve the run first"
+            />
+          }
+        >
+          <p className="text-sm text-muted-foreground">
+            Payslips are made and sent only after the Admin approves this run.
+          </p>
+        </Panel>
+      )}
     </section>
   );
 }
@@ -800,9 +818,15 @@ function PayslipsPanel({ runId }: { runId: string }) {
           >
             Make the payslips
           </Button>
-          <Button size="sm" disabled={send.isPending || made === 0} onClick={() => send.mutate()}>
-            Send the payslips
-          </Button>
+          <SendButton
+            size="sm"
+            label="Send the payslips"
+            ready={made > 0}
+            notReady="make them first"
+            pending={send.isPending}
+            sentAt={send.isSuccess ? new Date(send.submittedAt) : null}
+            onClick={() => send.mutate()}
+          />
         </>
       }
     >
