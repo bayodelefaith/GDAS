@@ -141,7 +141,9 @@ describe('quick picks on the till', () => {
     const calls = mockApi({ ...base, 'GET /pos/favourites': { items: [maize] } });
     renderAt('/sales');
     const grid = within(await screen.findByRole('region', { name: 'Quick picks' }));
-    await userEvent.click(grid.getByRole('button', { name: /Maize seed 5kg/ }));
+    // A quick pick is a tile with a button for each way to sell it: the price is the button.
+    expect(grid.getByText('Maize seed 5kg')).toBeInTheDocument();
+    await userEvent.click(grid.getByRole('button', { name: /bag · ₦2,500.00/ }));
     await waitFor(() =>
       expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({
         lines: [{ productId: 'p-maize', qty: '1' }],
@@ -158,7 +160,7 @@ describe('quick picks on the till', () => {
     renderAt('/sales');
     await userEvent.click(
       within(await screen.findByRole('region', { name: 'Quick picks' })).getByRole('button', {
-        name: /Tomatoes/,
+        name: /kg · ₦1,200.00/,
       }),
     );
     expect(await screen.findByRole('dialog', { name: 'Weigh the item' })).toBeInTheDocument();

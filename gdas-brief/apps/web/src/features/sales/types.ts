@@ -41,6 +41,9 @@ export interface Approval {
 export interface Sale {
   id: string;
   number: string | null;
+  /** The advisory slip this cart was made from, if any, and how many of its lines came from it. */
+  prescription?: { id: string; number: string | null } | null;
+  itemsFromSlip?: number;
   status: 'HELD' | 'COMPLETED' | 'VOIDED';
   locationId: string;
   subtotal: string;
@@ -72,6 +75,10 @@ export interface LookupItem {
   sellingPrice: string | null;
   matchedPackId?: string | null;
   qtyOnHand: string;
+  /** How low the stock here is: out, out soon, low, or null when it is fine or no reorder level is set. */
+  stockLevel?: 'OUT' | 'OUT_SOON' | 'LOW' | null;
+  /** When there is none here: which other stores have some. Quantities only. */
+  otherStores?: { locationName: string; qtyOnHand: string }[];
   packs: { id: string; name: string; sellingPrice: string | null; isActive?: boolean }[];
 }
 

@@ -1,6 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
 import { LogOut } from 'lucide-react';
-import { Link, Outlet } from 'react-router';
+import { ChevronLeft } from 'lucide-react';
+import { Link, Outlet, useLocation } from 'react-router';
 import { businessDate, businessWeekday } from '@gdas/shared';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/form';
@@ -20,6 +21,7 @@ const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 export function CounterLayout() {
   const { me, reset } = useAuth();
   const { locationId, stores, choose } = useCounterStore();
+  const onHome = useLocation().pathname === '/counter';
   const { shift } = useCurrentShift(locationId);
   const place = stores.find((s) => s.id === locationId);
   const logout = useMutation({
@@ -30,8 +32,15 @@ export function CounterLayout() {
   return (
     <div className="flex min-h-dvh flex-col bg-background">
       <header className="flex flex-wrap items-center gap-3.5 border-b-[3px] border-ink bg-primary px-6 py-3 text-primary-foreground">
+        {!onHome && (
+          <Button variant="outline" size="lg" className="min-h-14" asChild>
+            <Link to="/counter">
+              <ChevronLeft aria-hidden /> Back
+            </Link>
+          </Button>
+        )}
         <p className="nb-heading text-lg">GDAS · {place?.name ?? 'Counter'}</p>
-        {stores.length > 1 && (
+        {onHome && stores.length > 1 && (
           <Select
             aria-label="Store"
             className="h-14 w-auto min-w-44 text-card-foreground"

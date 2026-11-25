@@ -22,7 +22,7 @@ Contrast was calculated, not eyeballed.
 |---|---|---|---|---|
 | 1 | Dashboard | `/` → `features/dashboard/DashboardPage.tsx` | Done (one ⚠️: no expected yield, so no harvest-done bar) | 1 (0 ❌, 1 ⚠️) |
 | 2 | Cashier home | `/counter` → `features/counter/CounterPage.tsx` | Done (one ⚠️: sign-in still lands on the dashboard) | 1 (0 ❌, 1 ⚠️) |
-| 3 | New sale | `/sales` → `features/sales/PosPage.tsx` | Partial | 5 (3 ❌, 2 ⚠️) |
+| 3 | New sale | `/sales` → `features/sales/PosPage.tsx` | Done (2 ⚠️: one deliberate, one the sale number) | 2 (0 ❌, 2 ⚠️) |
 | 4 | Stock on hand | `/inventory` → `features/inventory/StockPages.tsx` | Partial | 5 (3 ❌, 2 ⚠️) |
 | 5 | Purchase order approval | `/purchasing/orders/:id` → `features/purchasing/OrderPages.tsx` (`OrderDetailPage`) and `SendOrderPage.tsx` | Partial | 5 (1 ❌, 4 ⚠️) |
 | 6 | Payroll run | `/payroll/runs/:id` → `features/payroll/RunPages.tsx` (`RunDetailPage`) | Partial | 3 (1 ❌, 2 ⚠️) |
@@ -31,7 +31,7 @@ Contrast was calculated, not eyeballed.
 | 9 | Design system board | none (visual reference only) | n/a | 0 |
 | – | Shared parts (theme, fonts, components, shell) | | Partial | 5 (3 ❌, 2 ⚠️) |
 
-"Done" means every requirement in that section of `ui-handoff.md` is met, apart from the one noted gap. The dashboard and the cashier home were finished in their own passes on 25 Nov 2026.
+"Done" means every requirement in that section of `ui-handoff.md` is met, apart from the one noted gap. The dashboard, the cashier home and the point of sale were finished in their own passes on 25 Nov 2026.
 
 ## P0: product-rule and accessibility failures
 
@@ -172,18 +172,19 @@ Reference: `ref-NB-StoreHome-1440.png`. Ours: `02-counter-cashier-1280.png` (red
 
 ## Screen 3: New sale (`/sales`)
 
-The design suggests `/sales/new`; the app uses `/sales`. Reference: `ref-NB-Sale-1440.png`. Ours: `03-sales-cashier-1440/768/375.png`.
+The design suggests `/sales/new`; the app uses `/sales`. Reference: `ref-NB-Sale-1440.png`. Ours: `03-sales-cashier-1280.png`, `03-sales-cashier-768.png`.
 
-- ✅ Camera scan button (`features/sales/PosPage.tsx:303-304`) and F2 search.
-- ⚠️ Search field is 48px with a 3px black border (`PosPage.tsx:294-300`); the design asks for 56px with a 2px green border.
-- ❌ Product tiles with price and stock, ▲ for low stock, dashed "Request transfer" tile when out of stock. Results are list rows with a `size="sm"` button showing unit and price (`:625-650`); stock status is not shown (no "low" or "out" in the file).
-- ❌ Banner when items come from an advisory slip (no reference in `PosPage.tsx`).
-- ⚠️ ± quantity buttons are 44px (`size="icon"`, `PosPage.tsx:701,719`); the design asks for 48px.
-- ✅ Payment methods Cash / Transfer / Card / Credit, credit needs a customer, change to give (`features/sales/PayDialog.tsx:12,114,156`).
-- ❌ "Complete sale" yellow, 60px. Ours is "Pay (F9)", green, `size="lg"` = 48px (`PosPage.tsx:441`); the `xl` size and `cta` variant now exist for it.
-- ✅ Disabled state is a dashed border with no shadow (shared `Button`).
-- ✅ The cashier gets no cost or margin (the API omits them; none are rendered in `PosPage.tsx`).
-- ✅ Look: square corners, 3px black borders and hard shadows from the shared components (0 rounded elements measured).
+- ✅ Counter tablet layout: the till shares the counter's header-only layout (`app/router.tsx`, `app/CounterLayout.tsx`) with a "Back" button to the counter home and the page title "New sale".
+- ✅ Scan or search field: 56px, 3px black border with a scan icon, F2 focuses it, and a 56px green camera button beside it (`features/sales/PosPage.tsx`). ⚠️ The handoff text says a 2px green border; the canvas and MASTER.md say 3px black, which is what is built.
+- ✅ Product tiles: name, what is left ("40 bag in stock"), and a big 56px button per way to sell it (the price is the button). Low stock reads "▲ Low · 2 bag left" (API `stockLevel`, same rule as the dashboard alerts). The quick picks use the same tile.
+- ✅ Nothing left makes a dashed tile: "Out here · 3 at Oda store" (API `otherStores`, quantities only), a "Request transfer" link, and nothing to sell. ⚠️ The link opens the new-transfer form without the product filled in: that form does not take one yet.
+- ✅ Advisory slip banner: "Advisory slip ADV-0918 added 2 items for Mr Kehinde Ojo." with "Open slip" (API `prescription` and `itemsFromSlip` on the sale).
+- ✅ Basket: "Basket · N items" in Lexend Mega, the customer, lines with 48px − and + buttons, and the total at 28px.
+- ✅ "Pay ₦… (F9)" and then "Complete sale" are yellow `cta` buttons at 60px (`size="xl"`); Hold is 60px too. Disabled is dashed with no shadow.
+- ⚠️ Payment is a dialog with an amount field for each method (cash, transfer, card, credit), so one sale can be split. The design shows four single-choice buttons and one "cash received" field inline in the basket. The split is a capability the design does not have, so it was kept.
+- ⚠️ The sale number (SAL-ODA-08813 in the design header) is not shown while the cart is being built; it is given when the sale completes and appears on the receipt.
+- ✅ The cashier gets no cost or margin (the API omits them), and the basket says so for the cashier role.
+- ✅ Look: square corners, 3px black borders and hard shadows; 0 rounded elements measured.
 
 ## Screen 4: Stock on hand (`/inventory`)
 

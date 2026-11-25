@@ -102,6 +102,10 @@
   outline: 3px solid var(--ring);
   outline-offset: 3px;
 }
+/* An input inside a box that draws the ring itself (the till's search field): the box shows the focus, not the bare input. */
+.nb-bare:focus-visible {
+  outline: none;
+}
 
 /* A checkbox or radio is pressed through its label, so the label is at least 44px tall (MASTER.md touch targets). */
 label:has(> input[type='checkbox']),

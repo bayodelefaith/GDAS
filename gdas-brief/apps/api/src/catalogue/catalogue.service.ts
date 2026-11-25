@@ -4,6 +4,7 @@ import {
   type CreateProductInput,
   ErrorCode,
   Role,
+  stockAlertLevel,
   type UpdateProductInput,
 } from '@gdas/shared';
 import { AuditService } from '../audit/audit.service';
@@ -11,6 +12,7 @@ import { AppError } from '../common/app-error';
 import { type AuthUser } from '../common/request-context';
 import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { SettingsService } from '../settings/settings.service';
 import { locationScope } from '../authz/abilities';
 
 type Tx = Prisma.TransactionClient;
@@ -56,6 +58,7 @@ export class CatalogueService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly settings: SettingsService,
   ) {}
 
   // ------------------------------------------------------------------ categories
@@ -946,12 +949,62 @@ export class CatalogueService {
         })
       : [];
     const qtyOf = new Map(balances.map((b) => [b.productId, b.qtyOnHand]));
-    return rows.map((r) => ({
-      ...this.toDto(r, prices.get(r.id)),
-      matchedPackId:
-        matchedPackId && r.packs.some((k) => k.id === matchedPackId) ? matchedPackId : null,
-      locationId: locationId ?? null,
-      qtyOnHand: locationId ? (qtyOf.get(r.id) ?? new Prisma.Decimal(0)) : null,
-    }));
+    // What the till tile says about the stock here: how low it is, and where else there is some when there is none here.
+    // Quantities only, never cost: the cashier sees stock, not value.
+    const minOf = new Map<string, Prisma.Decimal>();
+    const elsewhere = new Map<string, { locationName: string; qtyOnHand: string }[]>();
+    let fraction = '0.5';
+    if (locationId) {
+      for (const s of await this.prisma.reorderSetting.findMany({
+        where: { locationId, productId: { in: rows.map((r) => r.id) } },
+        select: { productId: true, minLevel: true },
+      }))
+        minOf.set(s.productId, s.minLevel);
+      try {
+        fraction = String(await this.settings.getNumber('inventory.outSoonFraction'));
+      } catch {
+        /* not seeded: the default in docs/12 (Q29) */
+      }
+      const none = rows
+        .filter((r) => (qtyOf.get(r.id) ?? new Prisma.Decimal(0)).lte(0))
+        .map((r) => r.id);
+      if (none.length > 0) {
+        const others = await this.prisma.stockBalance.findMany({
+          where: {
+            productId: { in: none },
+            locationId: { not: locationId },
+            qtyOnHand: { gt: 0 },
+            location: { type: 'STORE', isActive: true },
+          },
+          include: { location: { select: { name: true } } },
+          orderBy: { qtyOnHand: 'desc' },
+        });
+        for (const o of others)
+          elsewhere.set(o.productId, [
+            ...(elsewhere.get(o.productId) ?? []),
+            { locationName: o.location.name, qtyOnHand: o.qtyOnHand.toString() },
+          ]);
+      }
+    }
+    return rows.map((r) => {
+      const here = locationId ? (qtyOf.get(r.id) ?? new Prisma.Decimal(0)) : null;
+      const min = minOf.get(r.id);
+      return {
+        ...this.toDto(r, prices.get(r.id)),
+        matchedPackId:
+          matchedPackId && r.packs.some((k) => k.id === matchedPackId) ? matchedPackId : null,
+        locationId: locationId ?? null,
+        qtyOnHand: here,
+        stockLevel:
+          here === null
+            ? null
+            : stockAlertLevel({
+                qty: here.toString(),
+                minLevel: min === undefined ? null : min.toString(),
+                outSoonFraction: fraction,
+              }),
+        otherStores: elsewhere.get(r.id) ?? [],
+      };
+    });
   }
 }

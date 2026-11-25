@@ -57,6 +57,8 @@ const saleInclude = {
   payments: true,
   customer: { select: { id: true, name: true, phone: true, creditStatus: true } },
   location: { select: { id: true, name: true, code: true } },
+  // The advisory slip a cart was made from, so the till can say so.
+  prescription: { select: { id: true, number: true } },
 } satisfies Prisma.SaleInclude;
 type SaleFull = Prisma.SaleGetPayload<{ include: typeof saleInclude }>;
 
@@ -531,6 +533,8 @@ export class SalesService {
     }));
     return {
       ...sale,
+      // How many cart lines came from the advisory slip (the till's "Advisory slip ADV-0918 added 2 items" banner).
+      itemsFromSlip: sale.lines.filter((l) => l.prescriptionLineId !== null).length,
       lines,
       returns,
       requirements: {
