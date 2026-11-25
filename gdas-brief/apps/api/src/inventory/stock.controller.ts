@@ -20,6 +20,8 @@ class StockQueryDto extends createZodDto(
       locationId: z.string().optional(),
       categoryId: z.string().optional(),
       lowOnly: bool.optional(),
+      // The status tiles: ok, low, out or out soon, or anything at or below its reorder level.
+      status: z.enum(['OK', 'LOW', 'OUT_SOON', 'ATTENTION']).optional(),
       q: z.string().trim().max(100).optional(),
       expiringWithinDays: z.coerce.number().int().min(0).max(1000).optional(),
     })

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { Plus, Trash2 } from 'lucide-react';
 import {
   ConfirmDialog,
@@ -170,10 +170,18 @@ export function NewTransferPage() {
   const navigate = useNavigate();
   const { me } = useAuth();
   const { locations } = useLocations();
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
+  // The stock page's "Request transfer" passes what to ask for, and which stores, so the form opens half filled in.
+  const prefill = useLocation().state as {
+    products?: ProductRow[];
+    toLocationId?: string;
+    fromLocationId?: string;
+  } | null;
+  const [from, setFrom] = useState(prefill?.fromLocationId ?? '');
+  const [to, setTo] = useState(prefill?.toLocationId ?? '');
   const [notes, setNotes] = useState('');
-  const [lines, setLines] = useState<DraftLine[]>([]);
+  const [lines, setLines] = useState<DraftLine[]>(
+    () => prefill?.products?.map((product) => ({ product, qty: '' })) ?? [],
+  );
   // A single-location user always sends from or receives at their own place; pre-fill the obvious end.
   const own = me && me.locationIds.length === 1 ? me.locationIds[0]! : '';
   const fromId = from || own;

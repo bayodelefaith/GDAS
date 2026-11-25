@@ -23,7 +23,7 @@ Contrast was calculated, not eyeballed.
 | 1 | Dashboard | `/` → `features/dashboard/DashboardPage.tsx` | Done (one ⚠️: no expected yield, so no harvest-done bar) | 1 (0 ❌, 1 ⚠️) |
 | 2 | Cashier home | `/counter` → `features/counter/CounterPage.tsx` | Done (one ⚠️: sign-in still lands on the dashboard) | 1 (0 ❌, 1 ⚠️) |
 | 3 | New sale | `/sales` → `features/sales/PosPage.tsx` | Done (2 ⚠️: one deliberate, one the sale number) | 2 (0 ❌, 2 ⚠️) |
-| 4 | Stock on hand | `/inventory` → `features/inventory/StockPages.tsx` | Partial | 5 (3 ❌, 2 ⚠️) |
+| 4 | Stock on hand | `/inventory` → `features/inventory/StockPages.tsx` | Done (one ⚠️: pagination wording) | 1 (0 ❌, 1 ⚠️) |
 | 5 | Purchase order approval | `/purchasing/orders/:id` → `features/purchasing/OrderPages.tsx` (`OrderDetailPage`) and `SendOrderPage.tsx` | Partial | 5 (1 ❌, 4 ⚠️) |
 | 6 | Payroll run | `/payroll/runs/:id` → `features/payroll/RunPages.tsx` (`RunDetailPage`) | Partial | 3 (1 ❌, 2 ⚠️) |
 | 7 | Advisory consultation | `/advisory/consultations/new` and `/:id?step=1..5` → `features/advisory/ConsultationPages.tsx`, `PrescribeSteps.tsx` | Partial | 6 (2 ❌, 4 ⚠️) |
@@ -31,7 +31,7 @@ Contrast was calculated, not eyeballed.
 | 9 | Design system board | none (visual reference only) | n/a | 0 |
 | – | Shared parts (theme, fonts, components, shell) | | Partial | 5 (3 ❌, 2 ⚠️) |
 
-"Done" means every requirement in that section of `ui-handoff.md` is met, apart from the one noted gap. The dashboard, the cashier home and the point of sale were finished in their own passes on 25 Nov 2026.
+"Done" means every requirement in that section of `ui-handoff.md` is met, apart from the one noted gap. The dashboard, the cashier home, the point of sale and stock on hand were finished in their own passes on 25 Nov 2026.
 
 ## P0: product-rule and accessibility failures
 
@@ -133,7 +133,7 @@ These are not product or accessibility rules, but they decide whether the app lo
 - ⚠️ Sidebar items (`app/navigation.ts:38-73`): hides what a role cannot open (matches the design). It adds Approvals, Catalogue, Finance and Settings, splits Supply and Farms, and has no Piggery item.
 - ⚠️ Page header: the Lexend title is everywhere; the context line (date · WAT) is only on the dashboard.
 - ❌ Counter-tablet layout (header only, no sidebar) does not exist. Below 1024px the app uses a bottom tab bar (`app/AppLayout.tsx:139-153`).
-- ✅ Tables scroll inside their own box and the page does not scroll sideways at 375px (measured on stock, point of sale and the dashboard).
+- ✅ Tables scroll inside their own box and the page does not scroll sideways at 375px (measured on stock, point of sale and the dashboard). Screen-reader-only text inside a table is contained by that box, so it cannot widen the page.
 - ✅ Reduced motion: buttons, `nb-press` and the nav links stop animating under `prefers-reduced-motion`.
 
 ## Screen 1: Dashboard (`/`)
@@ -188,19 +188,22 @@ The design suggests `/sales/new`; the app uses `/sales`. Reference: `ref-NB-Sale
 
 ## Screen 4: Stock on hand (`/inventory`)
 
-Reference: `ref-NB-Stock-1440.png`. Ours: `04-inventory-md-1440.png`, `04-inventory-cashier-1440/768/375.png`, `04-inventory-manager-1440.png`.
+Reference: `ref-NB-Stock-1440.png`. Ours: `04-inventory-cashier-1440.png`, `04-inventory-cashier-768.png`, `04-inventory-cashier-375.png` (the cashier, with two rows ticked).
 
-- ❌ Status tiles All / ✓ OK / ▲ Low / ● Out soon as filter toggles with `aria-pressed`. Ours is a single "Low stock only" checkbox (`StockPages.tsx:111-121`).
-- ✅ Filters: search, location, category (`:56-95`), plus expiring-within.
-- ❌ Checkbox column and green bulk bar (Draft purchase order, Request transfer, Set reorder level).
-- ⚠️ Columns: product with SKU, location, on hand, status, average cost, value are present (`:135-140`). Reorder-at, other-store stock, selling price and a Ledger link are missing; the product name links to its stock card (`:149`).
-- ✅ Caption "calculated from movements, never typed in" (`:53`).
-- ✅ Average cost and value come from the API and are absent for store staff (`:47`; `04-inventory-cashier-1440.png` has no cost columns).
-- ❌ No `LockedField` where the cost columns are absent.
-- ⚠️ "Low stock" is now a ▲ yellow chip, but "OK" is still plain text and there is no ● OUT SOON state (`StockPages.tsx:167-178`).
-- ✅ Yellow header row with 2px black row lines (shared `Table`).
-- ✅ Numbers right-aligned and tabular (`:137,158`). The table scrolls inside its box.
-- ✅ No control under 44px (measured).
+- ✅ Status tiles All items / ✓ OK / ▲ Low / ● Out or out soon, as filter toggles with `aria-pressed` and a pressed-in look with an inner frame (`features/inventory/StockPages.tsx`). The counts come from the server (`counts`) and do not change with the chosen status. The fourth tile is named "Out or out soon" because it includes items with nothing left; the design's "Out soon" would hide those.
+- ✅ The dashboard links here with `?status=ATTENTION` (everything at or below its reorder level, with a "Show all" button); the older `?lowOnly=true` still works.
+- ✅ Filters: search (name, SKU, barcode), location, category, and expiring-within.
+- ✅ Checkbox column with select-all (partly ticked when some are), 44px hit areas, ticked rows tinted green, and a green bulk bar: "N selected", Draft purchase order (yellow), Request transfer, Set reorder level, Clear. Each button shows only to someone who may do it.
+  - Draft purchase order opens the reorder list with just those products ticked, and says how many were not at their reorder level.
+  - Request transfer opens the transfer form with those products, asking from the other store into the one on screen.
+  - Set reorder level keeps the other places' settings and changes only the ticked ones (the server replaces a product's settings as a whole).
+- ✅ Columns: select, item (bold, category beneath), SKU, status, on hand (with the pack breakdown), reorder at, the other store (named in its header; "Other stores" when there are several), average cost and value for those who get them, price, and a Ledger link to the product's movements. Location appears when more than one place is on screen.
+- ✅ Caption "Oda store · stock is calculated from movements, never typed in".
+- ✅ A role without cost sees a lock note ("Average cost and stock value aren't sent to your role") instead of silent missing columns.
+- ✅ Status is a symbol, a word and a colour: ✓ OK, ▲ LOW, ● OUT SOON, ● OUT. An item with a reorder level and nothing left is now listed (it was invisible before), and the server decides the level (the same rule as the dashboard alerts).
+- ✅ Header actions "Start stock count" and "Receive goods" for those who may use them.
+- ✅ Yellow header row, 2px row lines, numbers right-aligned and tabular; the table scrolls inside its box and the page does not scroll sideways at 375px. No control under 44px.
+- ⚠️ "Rows 1–5 of 412" in the design reads "N results" or "Page 1 of 3 · N results" here (shared `Pagination`).
 
 ## Screen 5: Purchase order approval (`/purchasing/orders/:id`)
 

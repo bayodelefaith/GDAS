@@ -1,14 +1,25 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router';
-import { Empty, ErrorNote, Loading, PageHeader, Pagination } from '@/components/common/common';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import {
+  ConfirmDialog,
+  Empty,
+  ErrorNote,
+  Loading,
+  PageHeader,
+  Pagination,
+} from '@/components/common/common';
 import { Badge, Field, Select, Table, Td, Th } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { LockedField, NbBadge } from '@/components/ui/nb';
+import { apiFetch } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth';
 import { date, dateTime, label, naira, qty } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
-import { LocationSelect } from './shared';
+import { cn } from '@/lib/utils';
+import { LocationSelect, useLocations } from './shared';
 
 interface StockItem {
   productId: string;
@@ -22,6 +33,11 @@ interface StockItem {
   packBreakdown: string;
   minLevel: string | null;
   isLow: boolean;
+  /** How worried to be, from the server: out, out soon, low, or null (fine, or no reorder level set). */
+  level?: 'OUT' | 'OUT_SOON' | 'LOW' | null;
+  /** The selling price and what the other stores have. Quantities and selling prices only. */
+  sellingPrice?: string | null;
+  otherStores?: { locationName: string; qtyOnHand: string }[];
   expiredBatchCount: number;
   nearExpiryBatchCount: number;
   hasBlockedBatch: boolean;
@@ -30,30 +46,322 @@ interface StockItem {
   stockValue?: string;
 }
 
-/** Stock on hand. Cost columns appear only when the server sent them (Admin and Ops). */
+type Status = '' | 'OK' | 'LOW' | 'OUT_SOON' | 'ATTENTION';
+interface Counts {
+  all: number;
+  ok: number;
+  low: number;
+  outSoon: number;
+}
+
+const TILES: { status: Status; label: string; count: keyof Counts }[] = [
+  { status: '', label: 'All items', count: 'all' },
+  { status: 'OK', label: '✓ OK', count: 'ok' },
+  { status: 'LOW', label: '▲ Low', count: 'low' },
+  { status: 'OUT_SOON', label: '● Out or out soon', count: 'outSoon' },
+];
+
+const TILE_LOOK: Record<string, string> = {
+  '': 'bg-card text-card-foreground',
+  OK: 'bg-card text-card-foreground',
+  LOW: 'bg-cta text-cta-foreground',
+  OUT_SOON: 'bg-danger text-white',
+};
+
+/** The four status tiles: they filter the list, and their counts do not change with the filter. */
+function StatusTiles({
+  status,
+  counts,
+  onPick,
+}: {
+  status: Status;
+  counts: Counts | undefined;
+  onPick: (s: Status) => void;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label="Show items by status"
+      className="mb-4 grid grid-cols-2 gap-5 lg:grid-cols-4"
+    >
+      {TILES.map((tile) => {
+        const pressed = status === tile.status;
+        const black = pressed && tile.status === '';
+        return (
+          <button
+            key={tile.label}
+            type="button"
+            aria-pressed={pressed}
+            onClick={() => onPick(tile.status)}
+            className={cn(
+              'nb-press flex min-h-[76px] flex-col items-start border-[3px] border-ink px-4 py-3.5 text-left shadow-[4px_4px_0_0_var(--nb-ink)]',
+              TILE_LOOK[tile.status],
+              black && 'bg-black text-white shadow-[4px_4px_0_0_var(--nb-green)]',
+              // Pressed in, with an inner frame, so it never relies on colour alone.
+              pressed &&
+                'translate-x-0.5 translate-y-0.5 outline outline-[3px] -outline-offset-[9px] outline-current',
+            )}
+          >
+            <span className="text-[13px] font-extrabold uppercase">{tile.label}</span>
+            <span className="text-[28px] font-extrabold tabular-nums">
+              {counts ? counts[tile.count] : '—'}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+const levelBadge = (i: StockItem) => {
+  const level = i.level === undefined ? (i.isLow ? 'LOW' : null) : i.level;
+  if (level === 'OUT') return <NbBadge tone="out">Out</NbBadge>;
+  if (level === 'OUT_SOON') return <NbBadge tone="out">Out soon</NbBadge>;
+  if (level === 'LOW') return <NbBadge tone="low">Low</NbBadge>;
+  return <NbBadge tone="ok">OK</NbBadge>;
+};
+
+const keyOf = (i: Pick<StockItem, 'productId' | 'locationId'>) => `${i.productId}|${i.locationId}`;
+
+/** What the selected rows can be turned into. A purchase order is drafted from the reorder list, so the products travel in the address. */
+function BulkBar({
+  rows,
+  onClear,
+  onDone,
+}: {
+  rows: StockItem[];
+  onClear: () => void;
+  onDone: () => void;
+}) {
+  const { can } = useAuth();
+  const navigate = useNavigate();
+  const { locations } = useLocations();
+  const qc = useQueryClient();
+  const [setting, setSetting] = useState(false);
+  const [level, setLevel] = useState('');
+
+  const apply = useMutation({
+    mutationFn: async () => {
+      // Each product's reorder settings are replaced as a whole by the server, so read what is there and change only the chosen places.
+      const byProduct = new Map<string, Set<string>>();
+      for (const r of rows)
+        byProduct.set(r.productId, (byProduct.get(r.productId) ?? new Set()).add(r.locationId));
+      for (const [productId, places] of byProduct) {
+        const current = await apiFetch<{
+          items: {
+            locationId: string;
+            minLevel: string;
+            reorderQty: string | null;
+            coverDays: number | null;
+          }[];
+        }>(`/products/${productId}/reorder-settings`);
+        const keep = current.items.filter((s) => !places.has(s.locationId));
+        const kept = current.items.filter((s) => places.has(s.locationId));
+        await apiFetch(`/products/${productId}/reorder-settings`, {
+          method: 'PUT',
+          body: {
+            settings: [
+              ...keep.map((s) => ({
+                locationId: s.locationId,
+                minLevel: s.minLevel,
+                reorderQty: s.reorderQty,
+                coverDays: s.coverDays,
+              })),
+              ...[...places].map((locationId) => {
+                const was = kept.find((s) => s.locationId === locationId);
+                return {
+                  locationId,
+                  minLevel: level,
+                  reorderQty: was?.reorderQty ?? null,
+                  coverDays: was?.coverDays ?? null,
+                };
+              }),
+            ],
+          },
+        });
+      }
+    },
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ['/stock'] });
+      setSetting(false);
+      setLevel('');
+      onDone();
+    },
+  });
+  const validLevel = /^\d{1,12}(\.\d{1,3})?$/.test(level);
+
+  const requestTransfer = () => {
+    const stores = locations.filter((l) => l.type === 'STORE');
+    const mine = [...new Set(rows.map((r) => r.locationId))];
+    const here = mine.length === 1 ? mine[0]! : '';
+    const others = stores.filter((l) => l.id !== here);
+    void navigate('/inventory/transfers/new', {
+      state: {
+        // The form only needs to know what to ask for; the quantity is typed there.
+        products: [...new Map(rows.map((r) => [r.productId, r])).values()].map((r) => ({
+          id: r.productId,
+          sku: r.sku,
+          name: r.name,
+          baseUom: r.baseUom,
+          tracksBatch: false,
+          allowDecimalQty: false,
+          isActive: true,
+          type: '',
+          category: { id: '', name: r.category, kind: '' },
+        })),
+        toLocationId: here,
+        fromLocationId: here && others.length === 1 ? others[0]!.id : '',
+      },
+    });
+  };
+
+  return (
+    <div
+      role="region"
+      aria-label="Bulk actions"
+      className="nb-card mb-4 flex flex-wrap items-center gap-2.5 bg-primary px-3.5 py-2.5 text-primary-foreground"
+    >
+      <b>{rows.length} selected</b>
+      {can('create', 'PurchaseOrder') && (
+        <Button
+          variant="cta"
+          size="sm"
+          onClick={() =>
+            void navigate(
+              `/purchasing/reorder?products=${[...new Set(rows.map((r) => r.productId))].join(',')}`,
+            )
+          }
+        >
+          Draft purchase order
+        </Button>
+      )}
+      {can('create', 'Transfer') && (
+        <Button variant="outline" size="sm" onClick={requestTransfer}>
+          Request transfer
+        </Button>
+      )}
+      {can('update', 'Product') && (
+        <Button variant="outline" size="sm" onClick={() => setSetting(true)}>
+          Set reorder level
+        </Button>
+      )}
+      <Button
+        variant="ghost"
+        size="sm"
+        className="text-primary-foreground hover:text-accent-foreground"
+        onClick={onClear}
+      >
+        Clear
+      </Button>
+      <ConfirmDialog
+        open={setting}
+        title="Set reorder level"
+        body={`The level applies to the ${rows.length} selected ${rows.length === 1 ? 'row' : 'rows'}, in each item's own unit. Stock at or below it shows as low.`}
+        confirmLabel="Save level"
+        busy={apply.isPending || !validLevel}
+        onConfirm={() => apply.mutate()}
+        onCancel={() => setSetting(false)}
+      >
+        <Field label="Reorder level" htmlFor="bulk-level">
+          <Input
+            id="bulk-level"
+            inputMode="decimal"
+            value={level}
+            onChange={(e) => setLevel(e.target.value)}
+          />
+        </Field>
+        <ErrorNote error={apply.error} />
+      </ConfirmDialog>
+    </div>
+  );
+}
+
+/** Stock on hand (ui-handoff.md screen 4). Cost columns appear only when the server sent them (Admin and Ops). */
 export function StockPage() {
-  const { params, set } = useFilters();
+  const { can } = useAuth();
+  const [search] = useSearchParams();
+  // The dashboard links here with ?status=ATTENTION (or the older ?lowOnly=true): everything at or below its reorder level.
+  const { params, set } = useFilters(
+    search.get('status') ?? (search.get('lowOnly') === 'true' ? 'ATTENTION' : ''),
+  );
   const [page, setPage] = useState(1);
+  const [picked, setPicked] = useState<Record<string, StockItem>>({});
+  const { locations } = useLocations();
   const categories = useGet<{ items: { id: string; name: string }[] }>('/categories');
-  const list = useGet<Page<StockItem>>('/stock', {
+  const status = (params.status ?? '') as Status;
+  const list = useGet<Page<StockItem> & { counts?: Counts }>('/stock', {
     q: params.q,
     locationId: params.locationId,
     categoryId: params.categoryId,
-    lowOnly: params.lowOnly === 'true' ? true : undefined,
+    status: status || undefined,
     expiringWithinDays: params.expiring ? Number(params.expiring) : undefined,
     page,
     pageSize: 50,
   });
-  const showCost = list.data?.items.some((i) => i.avgCost !== undefined) ?? false;
+  const items = list.data?.items ?? [];
+  const showCost = items.some((i) => i.avgCost !== undefined);
+  const manyPlaces = new Set(items.map((i) => i.locationId)).size > 1;
+  // One other store gets its own column, named after it, as in the design; more than one share an "Other stores" column.
+  const otherNames = [
+    ...new Set(items.flatMap((i) => (i.otherStores ?? []).map((o) => o.locationName))),
+  ];
+  const otherHeader = otherNames.length === 1 ? otherNames[0]! : 'Other stores';
+  const place = locations.find((l) => l.id === params.locationId)?.name ?? 'All my locations';
+  const chosen = Object.values(picked);
+  const onPage = items.map(keyOf);
+  const allOnPage = onPage.length > 0 && onPage.every((k) => picked[k]);
+  const someOnPage = onPage.some((k) => picked[k]);
+  const toggle = (i: StockItem) =>
+    setPicked((p) => {
+      const next = { ...p };
+      if (next[keyOf(i)]) delete next[keyOf(i)];
+      else next[keyOf(i)] = i;
+      return next;
+    });
+  const toggleAll = () =>
+    setPicked((p) => {
+      const next = { ...p };
+      for (const i of items)
+        if (allOnPage) delete next[keyOf(i)];
+        else next[keyOf(i)] = i;
+      return next;
+    });
+  const pick = (s: Status) => {
+    setPage(1);
+    set({ status: s });
+  };
 
   return (
     <section>
       <PageHeader
         title="Stock on hand"
         description="What is on the shelves, by location. Counts here come from the movement ledger, never typed in."
+        actions={
+          <>
+            {can('create', 'StockCount') && (
+              <Button variant="outline" asChild>
+                <Link to="/inventory/counts/new">Start stock count</Link>
+              </Button>
+            )}
+            {can('read', 'GoodsReceipt') && (
+              <Button asChild>
+                <Link to="/purchasing/receiving">Receive goods</Link>
+              </Button>
+            )}
+          </>
+        }
       />
-      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        <Field label="Search" htmlFor="stock-q">
+      <StatusTiles status={status} counts={list.data?.counts} onPick={pick} />
+      {status === 'ATTENTION' && (
+        <p className="mb-4 flex flex-wrap items-center gap-3 text-sm font-bold">
+          Showing everything at or below its reorder level.
+          <Button variant="outline" size="sm" onClick={() => pick('')}>
+            Show all
+          </Button>
+        </p>
+      )}
+      <div className="mb-4 flex flex-wrap items-end gap-3">
+        <Field label="Search" htmlFor="stock-q" className="min-w-64 flex-1">
           <Input
             id="stock-q"
             value={params.q ?? ''}
@@ -108,63 +416,85 @@ export function StockPage() {
             <option value="0">Already expired or today</option>
           </Select>
         </Field>
-        <label className="flex items-end gap-2 pb-2 text-sm">
-          <input
-            type="checkbox"
-            checked={params.lowOnly === 'true'}
-            onChange={(e) => {
-              setPage(1);
-              set({ lowOnly: e.target.checked ? 'true' : '' });
-            }}
-          />
-          Low stock only
-        </label>
       </div>
+      {chosen.length > 0 && (
+        <BulkBar rows={chosen} onClear={() => setPicked({})} onDone={() => setPicked({})} />
+      )}
       {list.isPending && <Loading />}
       <ErrorNote error={list.error} />
-      {list.data && list.data.items.length === 0 && (
+      {list.data && items.length === 0 && (
         <Empty
           title="No stock matches"
           hint="Try clearing a filter. Stock appears here after opening stock is imported or goods are received."
         />
       )}
-      {list.data && list.data.items.length > 0 && (
+      {items.length > 0 && !showCost && (
+        <LockedField className="mb-4">
+          Average cost and stock value aren&apos;t sent to your role.
+        </LockedField>
+      )}
+      {items.length > 0 && (
         <Table>
+          <caption className="p-3 text-left text-sm font-bold">
+            {place} · stock is calculated from movements, never typed in
+          </caption>
           <thead>
             <tr>
-              <Th>Product</Th>
-              <Th>Location</Th>
-              <Th className="text-right">On hand</Th>
+              <Th className="w-12">
+                <label className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center">
+                  <input
+                    type="checkbox"
+                    className="size-5 accent-primary"
+                    aria-label="Select all on this page"
+                    checked={allOnPage}
+                    ref={(el) => {
+                      if (el) el.indeterminate = someOnPage && !allOnPage;
+                    }}
+                    onChange={toggleAll}
+                  />
+                </label>
+              </Th>
+              <Th>Item</Th>
+              <Th>SKU</Th>
+              {manyPlaces && <Th>Location</Th>}
               <Th>Status</Th>
+              <Th className="text-right">On hand</Th>
+              <Th className="text-right">Reorder at</Th>
+              <Th className="text-right">{otherHeader}</Th>
               {showCost && <Th className="text-right">Average cost</Th>}
               {showCost && <Th className="text-right">Value</Th>}
+              <Th className="text-right">Price</Th>
+              <Th />
             </tr>
           </thead>
           <tbody>
-            {list.data.items.map((i) => (
-              <tr key={`${i.productId}-${i.locationId}`}>
+            {items.map((i) => (
+              <tr key={keyOf(i)} className={cn(picked[keyOf(i)] && 'bg-accent/40')}>
+                <Td>
+                  <label className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center">
+                    <input
+                      type="checkbox"
+                      className="size-5 accent-primary"
+                      aria-label={`Select ${i.name}${manyPlaces ? ` at ${i.locationName}` : ''}`}
+                      checked={Boolean(picked[keyOf(i)])}
+                      onChange={() => toggle(i)}
+                    />
+                  </label>
+                </Td>
                 <Td>
                   <Link
-                    className="font-medium text-primary underline-offset-4 hover:underline"
+                    className="font-extrabold text-primary underline-offset-4 hover:underline"
                     to={`/inventory/products/${i.productId}`}
                   >
                     {i.name}
                   </Link>
-                  <div className="text-xs text-muted-foreground">
-                    {i.sku} · {i.category}
-                  </div>
+                  <div className="text-xs font-semibold text-subtle">{i.category}</div>
                 </Td>
-                <Td>{i.locationName}</Td>
-                <Td className="text-right tabular-nums">
-                  <div>{qty(i.qtyOnHand, i.baseUom)}</div>
-                  {i.packBreakdown &&
-                    i.packBreakdown !== `${i.qtyOnHand} ${i.baseUom.toLowerCase()}` && (
-                      <div className="text-xs text-muted-foreground">{i.packBreakdown}</div>
-                    )}
-                </Td>
+                <Td className="whitespace-nowrap tabular-nums">{i.sku}</Td>
+                {manyPlaces && <Td>{i.locationName}</Td>}
                 <Td>
                   <div className="flex flex-wrap gap-1">
-                    {i.isLow && <Badge tone="warn">Low stock</Badge>}
+                    {levelBadge(i)}
                     {i.expiredBatchCount > 0 && (
                       <Badge tone="bad">{i.expiredBatchCount} expired</Badge>
                     )}
@@ -172,14 +502,39 @@ export function StockPage() {
                       <Badge tone="warn">{i.nearExpiryBatchCount} expiring soon</Badge>
                     )}
                     {i.hasBlockedBatch && <Badge tone="bad">Blocked batch</Badge>}
-                    {!i.isLow &&
-                      !i.expiredBatchCount &&
-                      !i.nearExpiryBatchCount &&
-                      !i.hasBlockedBatch && <span className="text-muted-foreground">OK</span>}
                   </div>
+                </Td>
+                <Td className="text-right tabular-nums">
+                  <div className="font-extrabold">{qty(i.qtyOnHand, i.baseUom)}</div>
+                  {i.packBreakdown &&
+                    i.packBreakdown !== `${i.qtyOnHand} ${i.baseUom.toLowerCase()}` && (
+                      <div className="text-xs text-muted-foreground">{i.packBreakdown}</div>
+                    )}
+                </Td>
+                <Td className="text-right tabular-nums">{i.minLevel ? qty(i.minLevel) : '—'}</Td>
+                <Td className="text-right tabular-nums">
+                  {(i.otherStores ?? []).length === 0
+                    ? '—'
+                    : otherNames.length === 1
+                      ? qty(i.otherStores![0]!.qtyOnHand)
+                      : i
+                          .otherStores!.map((o) => `${o.locationName} ${qty(o.qtyOnHand)}`)
+                          .join(', ')}
                 </Td>
                 {showCost && <Td className="text-right tabular-nums">{naira(i.avgCost)}</Td>}
                 {showCost && <Td className="text-right tabular-nums">{naira(i.stockValue)}</Td>}
+                <Td className="text-right tabular-nums">
+                  {i.sellingPrice ? naira(i.sellingPrice) : '—'}
+                </Td>
+                <Td className="text-right">
+                  <Link
+                    className="font-bold text-primary underline underline-offset-4"
+                    to={`/inventory/products/${i.productId}`}
+                  >
+                    Ledger
+                    <span className="sr-only"> for {i.name}</span>
+                  </Link>
+                </Td>
               </tr>
             ))}
           </tbody>
@@ -193,8 +548,10 @@ export function StockPage() {
 }
 
 /** Filter choices are kept while you stay on the page. */
-function useFilters() {
-  const [state, setState] = useState<Record<string, string>>({});
+function useFilters(initialStatus = '') {
+  const [state, setState] = useState<Record<string, string>>(
+    initialStatus ? { status: initialStatus } : {},
+  );
   return { params: state, set: (p: Record<string, string>) => setState((s) => ({ ...s, ...p })) };
 }
 

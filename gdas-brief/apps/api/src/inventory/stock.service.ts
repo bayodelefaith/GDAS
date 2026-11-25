@@ -6,6 +6,7 @@ import {
   canSeeFieldClass,
   packBreakdown,
   round2,
+  stockAlertLevel,
 } from '@gdas/shared';
 import { AuditService } from '../audit/audit.service';
 import { AppError } from '../common/app-error';
@@ -23,6 +24,7 @@ export interface StockQuery {
   locationId?: string;
   categoryId?: string;
   lowOnly?: boolean;
+  status?: 'OK' | 'LOW' | 'OUT_SOON' | 'ATTENTION';
   q?: string;
   expiringWithinDays?: number;
   page: number;
@@ -130,6 +132,29 @@ export class StockService {
         avg: b.avgCost,
         minLevel: min.get(`${b.productId}|${b.locationId}`) ?? null,
       }));
+      // Something with a reorder level and none left still belongs on the list: it is the most urgent thing on it.
+      const have = new Set(rows.map((r) => `${r.productId}|${r.locationId}`));
+      const wanted = await this.prisma.reorderSetting.findMany({
+        where: {
+          locationId: { in: locationIds },
+          product: { ...productWhere, isActive: true },
+        },
+      });
+      for (const s of wanted)
+        if (!have.has(`${s.productId}|${s.locationId}`))
+          rows.push({
+            productId: s.productId,
+            locationId: s.locationId,
+            qty: new Prisma.Decimal(0),
+            avg: new Prisma.Decimal(0),
+            minLevel: s.minLevel,
+          });
+    }
+    let fraction = '0.5';
+    try {
+      fraction = String(await this.settings.getNumber('inventory.outSoonFraction'));
+    } catch {
+      /* not seeded: the default in docs/12 (Q29) */
     }
 
     const productIds = [...new Set(rows.map((r) => r.productId))];
@@ -193,6 +218,12 @@ export class StockService {
           ),
           minLevel: r.minLevel,
           isLow: r.minLevel !== null && r.qty.lte(r.minLevel),
+          // How worried to be: out, out soon, low, or null when it is fine or no reorder level is set (the status chip).
+          level: stockAlertLevel({
+            qty: r.qty.toString(),
+            minLevel: r.minLevel === null ? null : r.minLevel.toString(),
+            outSoonFraction: fraction,
+          }),
           expiredBatchCount: expired.length,
           nearExpiryBatchCount: near.length,
           expiringWithin30Days: nearest
@@ -210,15 +241,60 @@ export class StockService {
       const limit = addDays(today, q.expiringWithinDays);
       items = items.filter((i) => i.nearestExpiry && i.nearestExpiry <= limit);
     }
+    // What the status tiles count: everything that matches the other filters, whichever status is chosen.
+    const counts = {
+      all: items.length,
+      ok: items.filter((i) => i.level === null).length,
+      low: items.filter((i) => i.level === 'LOW').length,
+      outSoon: items.filter((i) => i.level === 'OUT_SOON' || i.level === 'OUT').length,
+    };
+    if (q.status === 'OK') items = items.filter((i) => i.level === null);
+    else if (q.status === 'LOW') items = items.filter((i) => i.level === 'LOW');
+    else if (q.status === 'OUT_SOON')
+      items = items.filter((i) => i.level === 'OUT_SOON' || i.level === 'OUT');
+    else if (q.status === 'ATTENTION') items = items.filter((i) => i.level !== null);
     items.sort(
       (a, b) => a.name.localeCompare(b.name) || a.locationName.localeCompare(b.locationName),
     );
     const total = items.length;
+    const page = items.slice((q.page - 1) * q.pageSize, q.page * q.pageSize);
+
+    // For the rows on this page only: the selling price, and what the other stores have. Quantities and selling prices: never cost.
+    const pageProducts = [...new Set(page.map((i) => i.productId))];
+    const [elsewhere, prices] = await Promise.all([
+      this.prisma.stockBalance.findMany({
+        where: {
+          productId: { in: pageProducts },
+          qtyOnHand: { gt: 0 },
+          location: { type: 'STORE', isActive: true },
+        },
+        include: { location: { select: { name: true } } },
+        orderBy: { qtyOnHand: 'desc' },
+      }),
+      this.prisma.productPrice.findMany({
+        where: {
+          productId: { in: pageProducts },
+          packId: null,
+          effectiveFrom: { lte: new Date() },
+        },
+        orderBy: [{ effectiveFrom: 'desc' }, { createdAt: 'desc' }],
+      }),
+    ]);
+    const priceOf = new Map<string, string>();
+    for (const p of prices)
+      if (!priceOf.has(p.productId)) priceOf.set(p.productId, p.sellingPrice.toString());
     return {
-      items: items.slice((q.page - 1) * q.pageSize, q.page * q.pageSize),
+      items: page.map((i) => ({
+        ...i,
+        sellingPrice: priceOf.get(i.productId) ?? null,
+        otherStores: elsewhere
+          .filter((o) => o.productId === i.productId && o.locationId !== i.locationId)
+          .map((o) => ({ locationName: o.location.name, qtyOnHand: o.qtyOnHand.toString() })),
+      })),
       page: q.page,
       pageSize: q.pageSize,
       total,
+      counts,
     };
   }
 
