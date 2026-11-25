@@ -52,6 +52,8 @@ export const DOCUMENT_KINDS = [
   'PRESCRIPTION',
   'DELIVERY_NOTE',
   'PAYSLIP',
+  'WEEKLY_SUMMARY',
+  'MONTH_END_PACK',
 ] as const;
 export const createDocumentSchema = z
   .object({

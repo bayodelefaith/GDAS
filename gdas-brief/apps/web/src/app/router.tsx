@@ -108,6 +108,7 @@ import { NewVendorPage, VendorPage, VendorsPage } from '@/features/purchasing/Ve
 import { ExpenseDetailPage, ExpensesPage, NewExpensePage } from '@/features/finance/ExpensePages';
 import { CashPage, MonthClosePage, PnlPage, RevenuePage } from '@/features/finance/FinancePages';
 import { PiggeryPage } from '@/features/finance/PiggeryPage';
+import { SummariesPage } from '@/features/finance/SummariesPage';
 import { RecurringPage } from '@/features/finance/RecurringPage';
 import { FinanceLayout } from '@/features/finance/shared';
 import { EmployeeDetailPage, EmployeesPage } from '@/features/payroll/EmployeePages';
@@ -423,6 +424,7 @@ export const routes: RouteObject[] = [
                   { path: 'cash', element: <CashPage /> },
                   { path: 'recurring', element: <RecurringPage /> },
                   { path: 'months', element: <MonthClosePage /> },
+                  { path: 'summaries', element: <SummariesPage /> },
                   { path: 'piggery', element: <PiggeryPage /> },
                 ],
               },

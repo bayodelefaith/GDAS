@@ -40,8 +40,18 @@ Started 2026-11-24. **Do not deploy to Azure until the owner says so.** Built in
 | 4 | Payroll API under `/api/v1/payroll`: employees (bank account and payslip password encrypted, password shown once), salary components, weekly attendance with confirm, tax rule sets (Admin edits and records the accountant's sign-off), runs (create, adjust, recalculate, comment, submit, review, Admin approve or send back, cancel, payments with carry-forward, Admin lock), advances (request, approve, cash repayment, recovery on approval), bank schedule (masked preview and audited CSV), remittances by month. Migration `20261206000000_phase6_payroll_rules` (one live run per period, database guards). Shared: run numbers, period and tax band checks, schemas; shared 363. 36 integration tests (PR1 and PR2 end to end, roles, secrets, audit) | Done |
 | 5 | Payslips: encrypted PDF per employee (AES-256 by qpdf, password from the employee record, never stored or sent unprotected), generate, list, Send for a whole run (a person presses it), Resend, short-lived download for printing; payroll email template (no amounts, no password). Jobs: recurring expenses 06:25, approved-but-unpaid payroll 08:30, weekly attendance reminder Thursday 12:00. Basic piggery under `/api/v1/piggery`: pig sales (credit needs an approved customer within limit and raises an invoice for the rest), month-end headcount, summary with feed and drug cost by month and item; pig sale cash counts in the cash position. 15 integration tests (real renderer and real qpdf) plus 4 qpdf unit tests | Done |
 | 6 | Screens (web): **Finance** (`/finance`: revenue sheet with cash beside it, profit and loss with comparison and, for the Admin, the all-units view and its check, cash position, recurring expense rules, close a month, piggery with pig sales, headcount and feed and drug costs); **Payroll** (`/payroll`: runs with create, adjust, recalculate, send for approval, the Admin's review and approve or send back, part payments, bank schedule and CSV, payslips make and send and resend; employees with pay components, bank and payslip password; attendance with confirm; advances; tax and pension totals; tax rules with the accountant's confirmation). The "coming soon" placeholders are gone. The run detail response now includes the run's adjustments. 14 new web tests (finance 5, payroll 9); web total 234 | Done |
-| 7 | Dashboards for every role with saved preferences, the rest of the report catalogue and exports, the Saturday weekly summary, end-of-day summary, month-end pack (PDF and Excel) and its schedule, and the Phase 6 acceptance map | Next |
+| 7 | Dashboards: money and payroll cards for the Admin and Operations Manager (the Admin also gets the company-wide result and its check), attention items for payroll and expenses, cards can be hidden and reordered and the choice is saved on the server (`/dashboards/preferences`). Reports: 13 finance, piggery and payroll reports added to the catalogue (the company-wide ones are the Admin's), exports audited. Summaries to the Admin by email: the Saturday 18:00 weekly summary (a date with a till still open waits for next time and is never covered twice; a Send now button), the end-of-day summary for each closed store day (every 10 minutes, once per day), and the month-end pack as PDF and Excel on the last evening of the month (and on demand). New document kinds `WEEKLY_SUMMARY` and `MONTH_END_PACK` (Admin only). Migration `20261207000000_phase6_summaries`. Summaries page at `/finance/summaries`. 9 shared tests (summary window), 15 API integration tests, 7 web tests | Done |
+| 8 | Phase 6 acceptance map (below), a full local run of the API integration suite and the web suite, and the decision on what GDAS must try before Phase 7 | Next |
 | 8 onward | Dashboards; payroll API and screens; piggery; dashboards and the report catalogue; Saturday summary, end-of-day and month-end jobs; acceptance map | Not started |
+
+Assumptions made in slice 7:
+- The weekly summary starts from the first date the system ever considered and covers every date not yet covered whose tills are all closed, so a date left out because a till was open comes back by itself once it closes.
+- A summary's content is saved with it (the weekly run, the month-end pack), so its PDF and any re-send always show what was sent. Both go to every active Admin, or to the people named in `reports.weeklySummaryRecipients`. The end-of-day summary follows `reports.endOfDayRecipients` (new, default all Admins).
+- The end-of-day summary is sent from a job that looks for closed store days every 10 minutes, rather than from inside the day-close transaction, so a mail problem can never block closing a day.
+- The month-end pack is made on the last evening of the month at 20:00 (the job runs every evening and acts only on the last day) and again on demand. Making it again replaces the stored content and workbook.
+- Summaries carry cost, profit and payroll, so their email template allows those field classes and the documents are Admin only.
+- Dashboard cards are not read from summary tables: like the earlier cards they are worked out when asked for. If this gets slow with real data, the 15-minute summary refresh in the spec is the fix.
+- Reports not built in this phase: the inventory, purchasing and payables reports listed in docs/modules/dashboards-reports section 3 that belong to earlier phases and were not asked for here.
 
 Assumptions made in slice 6:
 - Finance and payroll sit under `/finance` and `/payroll`, each with a tab strip. The Operations Manager does not see the Admin-only tabs (cash position, close a month); the server refuses them anyway. Expenses stay at `/finance/expenses` with their own screens from Phase 5 and are linked from the strip.
@@ -95,6 +105,26 @@ Assumptions made in slice 1:
 - Only the `ANNUALISE_52` weekly method is implemented; `CUMULATIVE_MONTH` is refused with a clear error until GDAS chooses.
 - A monthly fixed employee's absence is deducted at (fixed components / 22) per day; weekly and daily or hourly staff are paid by attendance only.
 - An overtime amount entered as an adjustment replaces overtime hours times the rate rather than adding to it.
+
+### Phase 6 acceptance map (docs/09)
+
+Each criterion, and the test that proves it. All are local and automated; GDAS has not tried any of them yet.
+
+| Criterion | Where it is proved |
+| --------- | ------------------ |
+| Revenue rollup by unit and week matches the documents; internal transfers excluded | `finance.int.test.ts` ("revenue"), `shared/test/finance.test.ts` (revenue grid), `summaries.int.test.ts` ("works out the figures") |
+| Unit P&L and consolidated P&L reconcile | `finance.int.test.ts` ("consolidated P&L"), `shared/test/finance.test.ts` ("consolidated P&L") |
+| The Operations Manager gets 403 on the consolidated P&L, cash position and month-end pack | `finance.int.test.ts` ("who may see finance"), `summaries.int.test.ts` ("the month-end pack is the Admin's alone") |
+| Payroll PR1 to PR4; weekly run with attendance; monthly run; advances recovered; balance carried forward | `shared/test/payroll.test.ts` (PR1 to PR4), `payroll.int.test.ts` (PR1 and PR2 end to end, advance recovery, part payment carried into the next run) |
+| The Operations Manager prepares and the Admin approves; own-line change highlighted | `payroll.int.test.ts` ("is approved by the Admin alone", "highlights the Operations Manager's own line"), `payroll.test.tsx` (web: only the Admin sees Approve) |
+| A bank detail change is flagged to the Admin | `payroll.int.test.ts` ("flags a bank detail change to the Admin") |
+| Payslips are encrypted, emailed only after approval and only when Send is pressed; resend is logged | `qpdf.test.ts`, `payslips-piggery.int.test.ts` (opens only with the password, nothing emailed before Send, resend audited) |
+| Bank schedule CSV | `payroll.int.test.ts` ("the bank schedule") |
+| Saturday summary: correct window, Admin only | `shared/test/summaries.test.ts`, `summaries.int.test.ts` ("the Saturday weekly summary") |
+| Each role's dashboard shows only its cards; money fields filtered | `summaries.int.test.ts` ("dashboards"), `dashboard-cards.test.tsx`, the field-filter tests from earlier phases |
+| Basic piggery: sale (cash and credit), expenses, headcount, summary report | `payslips-piggery.int.test.ts` ("the piggery"), `summaries.int.test.ts` (`piggery.summary`) |
+
+Still to do before GDAS can sign Phase 6 off: someone at GDAS has to try each journey on the test site, and the accountant has to confirm the tax rules.
 
 ### Phase 5 — Farms and supply
 

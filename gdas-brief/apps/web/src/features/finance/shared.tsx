@@ -40,6 +40,7 @@ const TABS: { to: string; label: string; end?: boolean; admin?: boolean }[] = [
   { to: '/finance/expenses', label: 'Expenses' },
   { to: '/finance/recurring', label: 'Recurring expenses' },
   { to: '/finance/months', label: 'Close a month', admin: true },
+  { to: '/finance/summaries', label: 'Summaries', admin: true },
   { to: '/finance/piggery', label: 'Piggery' },
 ];
 

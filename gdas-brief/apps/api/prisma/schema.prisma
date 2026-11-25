@@ -3594,6 +3594,8 @@ model WeeklySummaryRun {
   windowStart           DateTime      @db.Date
   windowEnd             DateTime      @db.Date
   includedBusinessDates DateTime[]    @db.Date
+  /// The finished summary (its sections), kept so the PDF and a re-send always show what was sent.
+  content               Json?
   status                MessageStatus @default(QUEUED)
   pdfFileId             String?
   sentAt                DateTime?
@@ -3914,4 +3916,18 @@ model BankScheduleExport {
 
   @@index([runId])
   @@map("bank_schedule_exports")
+}
+
+/// The month-end pack for the Admin (docs/modules/finance.md section 5). One per month; making it again replaces the content.
+model MonthEndPack {
+  id            String    @id @default(cuid())
+  /// First day of the month.
+  month         DateTime  @unique @db.Date
+  content       Json
+  xlsxFileId    String?
+  generatedAt   DateTime  @default(now())
+  generatedById String?
+  sentAt        DateTime?
+
+  @@map("month_end_packs")
 }

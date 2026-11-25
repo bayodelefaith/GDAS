@@ -336,3 +336,36 @@ export const PAYSLIP_TEMPLATE = `<!doctype html>
   </table>
   <p class="note">This payslip is confidential.</p>
 </body></html>`;
+
+/**
+ * The weekly summary and the month-end pack: a title and a list of tables, each already formatted for print by
+ * `DocumentDataService.summaryPack`. Both are for the Admin, so they carry cost, profit and payroll.
+ */
+export const SUMMARY_PACK_TEMPLATE = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>{{title}}</title><style>${A4_CSS}
+  h2 { font-size: 14px; margin: 18px 0 4px; }
+  .highlights { display: flex; gap: 12px; flex-wrap: wrap; margin: 8px 0 4px; }
+  .highlights div { border: 1px solid #ddd; border-radius: 6px; padding: 6px 10px; }
+  .highlights .v { font-size: 15px; font-weight: 700; }
+  tr.total td { font-weight: 700; border-top: 2px solid #111; }
+</style></head>
+<body>
+  ${COMPANY_PARTIAL}
+  <h1>{{title}}</h1>
+  <div class="small">{{subtitle}}</div>
+  <div class="highlights">{{#each highlights}}<div><div class="small">{{label}}</div><div class="v">{{value}}</div></div>{{/each}}</div>
+  {{#each sections}}
+  <h2>{{title}}</h2>
+  {{#if rows.length}}
+  <table>
+    <thead><tr>{{#each columns}}<th{{#if right}} class="num"{{/if}}>{{label}}</th>{{/each}}</tr></thead>
+    <tbody>
+      {{#each rows}}<tr>{{#each cells}}<td{{#if right}} class="num"{{/if}}>{{text}}</td>{{/each}}</tr>{{/each}}
+      {{#if totals}}<tr class="total">{{#each totals}}<td{{#if right}} class="num"{{/if}}>{{text}}</td>{{/each}}</tr>{{/if}}
+    </tbody>
+  </table>
+  {{else}}<p class="small">Nothing to show for this period.</p>{{/if}}
+  {{#if note}}<p class="small">{{note}}</p>{{/if}}
+  {{/each}}
+  <p class="note">Confidential: for the Admin.</p>
+</body></html>`;

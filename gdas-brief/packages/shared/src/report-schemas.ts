@@ -30,6 +30,19 @@ export const REPORT_KEYS = [
   'supply.waste',
   'supply.deliveries',
   'supply.order-profit',
+  'finance.revenue',
+  'finance.unit-pnl',
+  'finance.consolidated-pnl',
+  'finance.cash-position',
+  'finance.expenses',
+  'piggery.summary',
+  'payroll.summary',
+  'payroll.cost-by-unit',
+  'payroll.remittance',
+  'payroll.advances',
+  'payroll.ytd',
+  'payroll.overtime',
+  'payroll.revenue-ratio',
 ] as const;
 export type ReportKey = (typeof REPORT_KEYS)[number];
 
@@ -61,3 +74,25 @@ export const DASHBOARD_PERIODS = ['today', 'week', 'month'] as const;
 export const dashboardQuerySchema = z
   .object({ period: z.enum(DASHBOARD_PERIODS).default('today'), locationId: idStr.optional() })
   .strict();
+
+/** The dashboard cards a person may hide or move. "Needs your attention" and the top tiles are always shown. */
+export const DASHBOARD_SECTIONS = [
+  'sales',
+  'byStore',
+  'receivables',
+  'finance',
+  'payroll',
+  'farm',
+  'supply',
+  'advisory',
+  'myShift',
+  'overdueCredit',
+] as const;
+export type DashboardSection = (typeof DASHBOARD_SECTIONS)[number];
+export const dashboardPreferenceSchema = z
+  .object({
+    hidden: z.array(z.enum(DASHBOARD_SECTIONS)).max(DASHBOARD_SECTIONS.length),
+    order: z.array(z.enum(DASHBOARD_SECTIONS)).max(DASHBOARD_SECTIONS.length),
+  })
+  .strict();
+export type DashboardPreference = z.infer<typeof dashboardPreferenceSchema>;

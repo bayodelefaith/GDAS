@@ -5,7 +5,8 @@ import { Badge } from '@/components/ui/form';
 import { Card, CardContent } from '@/components/ui/card';
 import { useAuth } from '@/lib/auth';
 import { date, dateTime, label, naira } from '@/lib/format';
-import { useGet } from '@/lib/query';
+import { Button } from '@/components/ui/button';
+import { useAction, useGet } from '@/lib/query';
 import { cn } from '@/lib/utils';
 
 interface SalesSection {
@@ -66,7 +67,31 @@ interface SupplySection {
   tripsMissingCost?: number;
   deliveredNotInvoiced?: number;
 }
+interface FinanceSection {
+  revenueByUnit: { unitId: string; name: string; revenue: string }[];
+  unitResults: { unitId: string; name: string; result: string }[];
+  expensesAwaitingConfirmation: number;
+  expensesAwaitingApproval: number;
+  /** The Admin only. */
+  company?: { revenue: string; result: string; transfersBalanced: boolean };
+}
+interface PayrollSection {
+  runsInProgress: { draft: number; inReview: number; approved: number; partlyPaid: number };
+  nextPayDates: {
+    id: string;
+    number: string;
+    frequency: string;
+    payDate: string;
+    status: string;
+  }[];
+  costThisMonth: string;
+  advancesOutstanding: string;
+  advancesRunning: number;
+  weeklyAttendanceMissing: number;
+}
 interface Sections {
+  finance?: FinanceSection;
+  payroll?: PayrollSection;
   farm?: FarmSection;
   supply?: SupplySection;
   advisory?: AdvisorySection;
@@ -105,6 +130,7 @@ interface Dashboard {
   tiles: { key: string; label: string; value: number; link: string }[];
   attention?: { key: string; label: string; count: number; link: string; severity: string }[];
   sections?: Sections;
+  preference?: { hidden: string[]; order: string[] };
   range?: { from: string; to: string };
   updatedAt?: string;
 }
@@ -141,12 +167,133 @@ function change(pct: string | number | null | undefined): string | null {
   return `${n > 0 ? 'Up' : 'Down'} ${Math.abs(n)}% on the last period`;
 }
 
+const DEFAULT_ORDER = [
+  'sales',
+  'byStore',
+  'receivables',
+  'finance',
+  'payroll',
+  'farm',
+  'supply',
+  'advisory',
+  'myShift',
+  'overdueCredit',
+] as const;
+const SECTION_LABEL: Record<string, string> = {
+  sales: 'Sales',
+  byStore: 'By store',
+  receivables: 'Receivables',
+  finance: 'Money',
+  payroll: 'Payroll',
+  farm: 'Farms',
+  supply: 'Supply',
+  advisory: 'Advisory',
+  myShift: 'Tills',
+  overdueCredit: 'Overdue customers',
+};
+
+/** Hide cards you do not need and move the rest (docs/modules/dashboards-reports section 1). Saved for you on the server. */
+function Customise({
+  available,
+  hidden,
+  order,
+  onClose,
+}: {
+  available: string[];
+  hidden: string[];
+  order: string[];
+  onClose: () => void;
+}) {
+  const start = [
+    ...order.filter((k) => available.includes(k)),
+    ...DEFAULT_ORDER.filter((k) => available.includes(k) && !order.includes(k)),
+  ];
+  const [seq, setSeq] = useState<string[]>(start);
+  const [off, setOff] = useState<string[]>(hidden.filter((k) => available.includes(k)));
+  const save = useAction(
+    () => ({ path: '/dashboards/preferences', method: 'PUT', body: { hidden: off, order: seq } }),
+    {
+      invalidate: ['/dashboards'],
+      onSuccess: onClose,
+    },
+  );
+  const move = (i: number, d: -1 | 1) => {
+    const next = [...seq];
+    const j = i + d;
+    if (j < 0 || j >= next.length) return;
+    [next[i], next[j]] = [next[j] as string, next[i] as string];
+    setSeq(next);
+  };
+  return (
+    <Card>
+      <CardContent className="grid gap-3 p-5">
+        <h2 className="font-semibold">Choose what you see</h2>
+        <ul className="grid gap-1">
+          {seq.map((k, i) => (
+            <li key={k} className="flex items-center justify-between gap-2 text-sm">
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={!off.includes(k)}
+                  onChange={(e) =>
+                    setOff(e.target.checked ? off.filter((x) => x !== k) : [...off, k])
+                  }
+                />
+                {SECTION_LABEL[k] ?? k}
+              </label>
+              <span className="flex gap-1">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-label={`Move ${SECTION_LABEL[k] ?? k} up`}
+                  disabled={i === 0}
+                  onClick={() => move(i, -1)}
+                >
+                  Up
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-label={`Move ${SECTION_LABEL[k] ?? k} down`}
+                  disabled={i === seq.length - 1}
+                  onClick={() => move(i, 1)}
+                >
+                  Down
+                </Button>
+              </span>
+            </li>
+          ))}
+        </ul>
+        <ErrorNote error={save.error} />
+        <div className="flex gap-2">
+          <Button disabled={save.isPending} onClick={() => save.mutate()}>
+            Save
+          </Button>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
 /** One dashboard per role (decision D25): attention items first, then the cards that role is allowed to see. */
 export function DashboardPage() {
   const { me } = useAuth();
   const [period, setPeriod] = useState<'today' | 'week' | 'month'>('today');
   const { data, isPending, error } = useGet<Dashboard>('/dashboards/me', { period });
   const s = data?.sections;
+  const [customising, setCustomising] = useState(false);
+  const pref = data?.preference ?? { hidden: [], order: [] };
+  const sequence = [...pref.order, ...DEFAULT_ORDER.filter((k) => !pref.order.includes(k))];
+  const pos = (k: string) => sequence.indexOf(k) + 1;
+  const vis = (k: string) => !pref.hidden.includes(k);
+  const available = DEFAULT_ORDER.filter((k) =>
+    k === 'myShift'
+      ? Boolean(s && (s.shifts || s.myShift !== undefined || s.heldCarts !== undefined))
+      : Boolean(s?.[k as keyof Sections]),
+  );
   return (
     <section className="mx-auto max-w-5xl">
       <PageHeader
@@ -175,6 +322,23 @@ export function DashboardPage() {
       />
       {isPending && <Loading />}
       <ErrorNote error={error} />
+      {data && available.length > 1 && !customising && (
+        <div className="mb-3 flex justify-end">
+          <Button variant="ghost" size="sm" onClick={() => setCustomising(true)}>
+            Customise
+          </Button>
+        </div>
+      )}
+      {data && customising && (
+        <div className="mb-4">
+          <Customise
+            available={[...available]}
+            hidden={pref.hidden}
+            order={pref.order}
+            onClose={() => setCustomising(false)}
+          />
+        </div>
+      )}
       {data && (
         <div className="grid gap-6">
           {data.attention && data.attention.length > 0 && (
@@ -201,8 +365,8 @@ export function DashboardPage() {
             </section>
           )}
 
-          {s?.sales && (
-            <Card>
+          {s?.sales && vis('sales') && (
+            <Card style={{ order: pos('sales') }}>
               <CardContent className="grid gap-4 p-5">
                 <h2 className="font-semibold">
                   Sales
@@ -241,8 +405,8 @@ export function DashboardPage() {
             </Card>
           )}
 
-          {s?.byStore && s.byStore.length > 0 && (
-            <Card>
+          {s?.byStore && s.byStore.length > 0 && vis('byStore') && (
+            <Card style={{ order: pos('byStore') }}>
               <CardContent className="grid gap-2 p-5">
                 <h2 className="font-semibold">By store</h2>
                 <ul className="grid gap-1 text-sm">
@@ -259,8 +423,8 @@ export function DashboardPage() {
             </Card>
           )}
 
-          {s?.receivables && (
-            <Card>
+          {s?.receivables && vis('receivables') && (
+            <Card style={{ order: pos('receivables') }}>
               <CardContent className="grid gap-4 p-5">
                 <div className="flex items-baseline justify-between">
                   <h2 className="font-semibold">Money owed to us</h2>
@@ -294,8 +458,8 @@ export function DashboardPage() {
             </Card>
           )}
 
-          {s?.farm && (
-            <Card>
+          {s?.farm && vis('farm') && (
+            <Card style={{ order: pos('farm') }}>
               <CardContent className="grid gap-3 p-5">
                 <div className="flex items-baseline justify-between">
                   <h2 className="font-semibold">Farms</h2>
@@ -320,8 +484,8 @@ export function DashboardPage() {
             </Card>
           )}
 
-          {s?.supply && (
-            <Card>
+          {s?.supply && vis('supply') && (
+            <Card style={{ order: pos('supply') }}>
               <CardContent className="grid gap-3 p-5">
                 <div className="flex items-baseline justify-between">
                   <h2 className="font-semibold">Supply</h2>
@@ -357,8 +521,8 @@ export function DashboardPage() {
             </Card>
           )}
 
-          {s?.advisory && (
-            <Card>
+          {s?.advisory && vis('advisory') && (
+            <Card style={{ order: pos('advisory') }}>
               <CardContent className="grid gap-3 p-5">
                 <div className="flex items-baseline justify-between">
                   <h2 className="font-semibold">Advisory</h2>
@@ -434,41 +598,146 @@ export function DashboardPage() {
             </Card>
           )}
 
-          {(s?.shifts || s?.myShift !== undefined || s?.heldCarts !== undefined) && (
-            <Card>
-              <CardContent className="grid gap-3 p-5">
-                <h2 className="font-semibold">Tills</h2>
-                {s.shifts && (
-                  <p className="text-sm">
-                    {s.shifts.open} open · {s.shifts.waitingForApproval} waiting for approval
-                  </p>
+          {s?.finance && vis('finance') && (
+            <Card style={{ order: pos('finance') }}>
+              <CardContent className="grid gap-4 p-5">
+                <h2 className="font-semibold">
+                  <Link to="/finance" className="underline-offset-4 hover:underline">
+                    Money
+                  </Link>
+                  {data.range
+                    ? ` · ${date(data.range.from)}${data.range.from === data.range.to ? '' : ` to ${date(data.range.to)}`}`
+                    : ''}
+                </h2>
+                {s.finance.company && (
+                  <dl className="grid gap-4 sm:grid-cols-3">
+                    <Stat term="Revenue (all units)" value={naira(s.finance.company.revenue)} />
+                    <Stat term="Result (all units)" value={naira(s.finance.company.result)} />
+                    <Stat
+                      term="Checks"
+                      value={s.finance.company.transfersBalanced ? 'Balanced' : 'Does not balance'}
+                      hint="Stock moved between our own units adds up"
+                    />
+                  </dl>
                 )}
-                {s.myShift !== undefined &&
-                  (s.myShift ? (
-                    <p className="text-sm">
-                      Your shift opened {dateTime(s.myShift.openedAt)}. The drawer should hold{' '}
-                      <strong>{naira(s.myShift.expectedCashNow)}</strong>.{' '}
-                      <Link to="/sales" className="underline underline-offset-4">
-                        Open the till
-                      </Link>
-                    </p>
-                  ) : (
-                    <p className="text-sm">
-                      You have no open shift.{' '}
-                      <Link to="/sales" className="underline underline-offset-4">
-                        Open your till
-                      </Link>
-                    </p>
-                  ))}
-                {s.heldCarts !== undefined && s.heldCarts > 0 && (
-                  <p className="text-sm">{s.heldCarts} held carts are waiting to be completed.</p>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <h3 className="mb-1 text-sm font-medium">Revenue by unit</h3>
+                    <ul className="grid gap-1 text-sm">
+                      {s.finance.revenueByUnit.map((u) => (
+                        <li key={u.unitId} className="flex justify-between gap-2">
+                          <span>{u.name}</span>
+                          <span className="tabular-nums">{naira(u.revenue)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                  <div>
+                    <h3 className="mb-1 text-sm font-medium">Result by unit, best first</h3>
+                    <ul className="grid gap-1 text-sm">
+                      {s.finance.unitResults.map((u) => (
+                        <li key={u.unitId} className="flex justify-between gap-2">
+                          <span>{u.name}</span>
+                          <span className="tabular-nums">{naira(u.result)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {s?.payroll && vis('payroll') && (
+            <Card style={{ order: pos('payroll') }}>
+              <CardContent className="grid gap-4 p-5">
+                <h2 className="font-semibold">
+                  <Link to="/payroll" className="underline-offset-4 hover:underline">
+                    Payroll
+                  </Link>
+                </h2>
+                <dl className="grid gap-4 sm:grid-cols-4">
+                  <Stat term="Cost this month" value={naira(s.payroll.costThisMonth)} />
+                  <Stat
+                    term="Advances owed back"
+                    value={naira(s.payroll.advancesOutstanding)}
+                    hint={`${s.payroll.advancesRunning} running`}
+                  />
+                  <Stat
+                    term="Runs in progress"
+                    value={
+                      s.payroll.runsInProgress.draft +
+                      s.payroll.runsInProgress.inReview +
+                      s.payroll.runsInProgress.approved +
+                      s.payroll.runsInProgress.partlyPaid
+                    }
+                    hint={`${s.payroll.runsInProgress.inReview} waiting for approval`}
+                  />
+                  <Stat
+                    term="Weekly staff with no attendance"
+                    value={s.payroll.weeklyAttendanceMissing}
+                  />
+                </dl>
+                {s.payroll.nextPayDates.length > 0 && (
+                  <div>
+                    <h3 className="mb-1 text-sm font-medium">Next pay dates</h3>
+                    <ul className="grid gap-1 text-sm">
+                      {s.payroll.nextPayDates.map((r) => (
+                        <li key={r.id} className="flex justify-between gap-2">
+                          <Link
+                            to={`/payroll/runs/${r.id}`}
+                            className="underline-offset-4 hover:underline"
+                          >
+                            {r.number}
+                          </Link>
+                          <span>
+                            {date(r.payDate)} · {label(r.status)}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 )}
               </CardContent>
             </Card>
           )}
 
-          {s?.overdueCredit && s.overdueCredit.length > 0 && (
-            <Card>
+          {(s?.shifts || s?.myShift !== undefined || s?.heldCarts !== undefined) &&
+            vis('myShift') && (
+              <Card style={{ order: pos('myShift') }}>
+                <CardContent className="grid gap-3 p-5">
+                  <h2 className="font-semibold">Tills</h2>
+                  {s.shifts && (
+                    <p className="text-sm">
+                      {s.shifts.open} open · {s.shifts.waitingForApproval} waiting for approval
+                    </p>
+                  )}
+                  {s.myShift !== undefined &&
+                    (s.myShift ? (
+                      <p className="text-sm">
+                        Your shift opened {dateTime(s.myShift.openedAt)}. The drawer should hold{' '}
+                        <strong>{naira(s.myShift.expectedCashNow)}</strong>.{' '}
+                        <Link to="/sales" className="underline underline-offset-4">
+                          Open the till
+                        </Link>
+                      </p>
+                    ) : (
+                      <p className="text-sm">
+                        You have no open shift.{' '}
+                        <Link to="/sales" className="underline underline-offset-4">
+                          Open your till
+                        </Link>
+                      </p>
+                    ))}
+                  {s.heldCarts !== undefined && s.heldCarts > 0 && (
+                    <p className="text-sm">{s.heldCarts} held carts are waiting to be completed.</p>
+                  )}
+                </CardContent>
+              </Card>
+            )}
+
+          {s?.overdueCredit && s.overdueCredit.length > 0 && vis('overdueCredit') && (
+            <Card style={{ order: pos('overdueCredit') }}>
               <CardContent className="grid gap-2 p-5">
                 <h2 className="font-semibold">Customers at your store who are overdue</h2>
                 <ul className="grid gap-1 text-sm">
@@ -492,7 +761,7 @@ export function DashboardPage() {
             </Card>
           )}
 
-          <ul className="grid gap-3 sm:grid-cols-3">
+          <ul className="grid gap-3 sm:grid-cols-3" style={{ order: 100 }}>
             {data.tiles.map((t) => (
               <li key={t.key}>
                 <Link to={t.link} className="block h-full">

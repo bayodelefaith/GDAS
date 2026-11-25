@@ -16,6 +16,7 @@ import { dateToBd } from '../common/business-date';
 import type { AuthUser } from '../common/request-context';
 import { PrismaService } from '../prisma/prisma.service';
 import { CycleCostService } from '../farms/cycle-cost.service';
+import { FinanceFiguresService } from '../finance/finance-figures.service';
 import { ReceivablesService } from '../receivables/receivables.service';
 import {
   conversionReport,
@@ -32,6 +33,21 @@ import {
   treatmentsReport,
   yieldReport,
 } from './farm-reports';
+import {
+  cashPositionReport,
+  consolidatedPnlReport,
+  expensesReport,
+  financeRevenueReport,
+  payrollAdvancesReport,
+  payrollCostByUnitReport,
+  payrollOvertimeReport,
+  payrollRemittanceReport,
+  payrollRevenueRatioReport,
+  payrollSummaryReport,
+  payrollYtdReport,
+  piggerySummaryReport,
+  unitPnlReport,
+} from './finance-reports';
 import {
   deliveriesReport,
   orderProfitReport,
@@ -51,6 +67,7 @@ import {
 } from './sales-reports';
 
 const MANAGERS: readonly Role[] = [Role.ADMIN, Role.OPS_MANAGER];
+const ADMIN_ONLY: readonly Role[] = [Role.ADMIN];
 const FARMERS: readonly Role[] = [Role.ADMIN, Role.OPS_MANAGER, Role.FARM_MANAGER];
 const SUPPLIERS: readonly Role[] = [Role.ADMIN, Role.OPS_MANAGER, Role.SUPPLY_OFFICER];
 const SELLERS: readonly Role[] = [Role.ADMIN, Role.OPS_MANAGER, Role.STORE_ATTENDANT];
@@ -59,7 +76,8 @@ const MAX_DAYS = 366;
 interface ReportDef {
   key: ReportKey;
   title: string;
-  module: 'Sales' | 'Receivables' | 'Advisory' | 'Farms' | 'Supply';
+  module:
+    'Sales' | 'Receivables' | 'Advisory' | 'Farms' | 'Supply' | 'Finance' | 'Piggery' | 'Payroll';
   roles: readonly Role[];
   /** Which filters the screen should offer. */
   filters: ('period' | 'store' | 'cashier' | 'customer' | 'groupBy' | 'limit')[];
@@ -69,6 +87,97 @@ interface ReportDef {
 
 /** The reports that exist, and who may run each (docs/modules/dashboards-reports §3). Attendants see their own store only. */
 const CATALOGUE: readonly ReportDef[] = [
+  {
+    key: 'finance.revenue',
+    title: 'Revenue and cash collected by unit',
+    module: 'Finance',
+    roles: MANAGERS,
+    filters: ['period'],
+  },
+  {
+    key: 'finance.unit-pnl',
+    title: 'Profit and loss by unit',
+    module: 'Finance',
+    roles: MANAGERS,
+    filters: ['period'],
+  },
+  {
+    key: 'finance.consolidated-pnl',
+    title: 'Profit and loss, all units together',
+    module: 'Finance',
+    roles: ADMIN_ONLY,
+    filters: ['period'],
+  },
+  {
+    key: 'finance.cash-position',
+    title: 'Cash position',
+    module: 'Finance',
+    roles: ADMIN_ONLY,
+    filters: ['period'],
+  },
+  {
+    key: 'finance.expenses',
+    title: 'Expenses by unit and category',
+    module: 'Finance',
+    roles: MANAGERS,
+    filters: ['period'],
+  },
+  {
+    key: 'piggery.summary',
+    title: 'Piggery summary',
+    module: 'Piggery',
+    roles: MANAGERS,
+    filters: ['period'],
+  },
+  {
+    key: 'payroll.summary',
+    title: 'Payroll summary by employee',
+    module: 'Payroll',
+    roles: MANAGERS,
+    filters: ['period'],
+  },
+  {
+    key: 'payroll.cost-by-unit',
+    title: 'Payroll cost by unit',
+    module: 'Payroll',
+    roles: MANAGERS,
+    filters: ['period'],
+  },
+  {
+    key: 'payroll.remittance',
+    title: 'Tax and pension to remit',
+    module: 'Payroll',
+    roles: MANAGERS,
+    filters: ['period'],
+  },
+  {
+    key: 'payroll.advances',
+    title: 'Advances outstanding',
+    module: 'Payroll',
+    roles: MANAGERS,
+    filters: [],
+  },
+  {
+    key: 'payroll.ytd',
+    title: 'Pay year to date by employee',
+    module: 'Payroll',
+    roles: MANAGERS,
+    filters: ['period'],
+  },
+  {
+    key: 'payroll.overtime',
+    title: 'Overtime pay',
+    module: 'Payroll',
+    roles: MANAGERS,
+    filters: ['period'],
+  },
+  {
+    key: 'payroll.revenue-ratio',
+    title: 'Payroll as a share of revenue',
+    module: 'Payroll',
+    roles: ADMIN_ONLY,
+    filters: ['period'],
+  },
   {
     key: 'sales.daily',
     title: 'Sales by day, store, cashier, payment method or category',
@@ -257,6 +366,7 @@ export class ReportsService {
     private readonly audit: AuditService,
     private readonly receivables: ReceivablesService,
     private readonly cycleCost: CycleCostService,
+    private readonly figures: FinanceFiguresService,
   ) {}
 
   catalogue(user: AuthUser) {
@@ -333,6 +443,32 @@ export class ReportsService {
     const out = { ...base, from, to };
 
     switch (d.key) {
+      case 'finance.revenue':
+        return { ...out, ...(await financeRevenueReport(this.figures, { from, to })) };
+      case 'finance.unit-pnl':
+        return { ...out, ...(await unitPnlReport(this.figures, { from, to })) };
+      case 'finance.consolidated-pnl':
+        return { ...out, ...(await consolidatedPnlReport(this.figures, { from, to })) };
+      case 'finance.cash-position':
+        return { ...out, ...(await cashPositionReport(this.prisma, this.figures, { from, to })) };
+      case 'finance.expenses':
+        return { ...out, ...(await expensesReport(this.prisma, { from, to })) };
+      case 'piggery.summary':
+        return { ...out, ...(await piggerySummaryReport(this.prisma, this.figures, { from, to })) };
+      case 'payroll.summary':
+        return { ...out, ...(await payrollSummaryReport(this.prisma, { from, to })) };
+      case 'payroll.cost-by-unit':
+        return { ...out, ...(await payrollCostByUnitReport(this.prisma, { from, to })) };
+      case 'payroll.remittance':
+        return { ...out, ...(await payrollRemittanceReport(this.prisma, { from, to })) };
+      case 'payroll.advances':
+        return { ...out, ...(await payrollAdvancesReport(this.prisma)) };
+      case 'payroll.ytd':
+        return { ...out, ...(await payrollYtdReport(this.prisma, { from, to })) };
+      case 'payroll.overtime':
+        return { ...out, ...(await payrollOvertimeReport(this.prisma, { from, to })) };
+      case 'payroll.revenue-ratio':
+        return { ...out, ...(await payrollRevenueRatioReport(this.figures, { from, to })) };
       case 'sales.daily':
         return { ...out, ...(await salesBy(this.prisma, group as 'day', scope)) };
       case 'sales.weekly':

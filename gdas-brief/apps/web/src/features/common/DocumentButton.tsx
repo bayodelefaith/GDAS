@@ -34,7 +34,10 @@ export function DocumentButton({
     | 'PURCHASE_ORDER'
     | 'GOODS_RECEIVED'
     | 'PRESCRIPTION'
-    | 'DELIVERY_NOTE';
+    | 'DELIVERY_NOTE'
+    | 'PAYSLIP'
+    | 'WEEKLY_SUMMARY'
+    | 'MONTH_END_PACK';
   entityId: string;
   from?: string;
   to?: string;

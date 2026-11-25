@@ -6,6 +6,7 @@ import {
   PRESCRIPTION_TEMPLATE,
   PAYMENT_RECEIPT_TEMPLATE,
   PAYSLIP_TEMPLATE,
+  SUMMARY_PACK_TEMPLATE,
   PURCHASE_ORDER_TEMPLATE,
   RECEIPT_TEMPLATE,
   STATEMENT_TEMPLATE,
@@ -20,7 +21,8 @@ export type TemplateName =
   | 'GOODS_RECEIVED'
   | 'PRESCRIPTION'
   | 'DELIVERY_NOTE'
-  | 'PAYSLIP';
+  | 'PAYSLIP'
+  | 'SUMMARY_PACK';
 
 const SOURCES: Record<TemplateName, string> = {
   RECEIPT: RECEIPT_TEMPLATE,
@@ -32,6 +34,7 @@ const SOURCES: Record<TemplateName, string> = {
   PRESCRIPTION: PRESCRIPTION_TEMPLATE,
   DELIVERY_NOTE: DELIVERY_NOTE_TEMPLATE,
   PAYSLIP: PAYSLIP_TEMPLATE,
+  SUMMARY_PACK: SUMMARY_PACK_TEMPLATE,
 };
 
 // An isolated Handlebars so nothing else in the process can add helpers to, or change, these templates.

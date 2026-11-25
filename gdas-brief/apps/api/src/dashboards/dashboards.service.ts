@@ -17,6 +17,8 @@ import { StockService } from '../inventory/stock.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { COUNTED_STATUSES, ReceivablesService } from '../receivables/receivables.service';
 import { conversionReport, problemsReport } from '../reports/advisory-reports';
+import { FinanceFiguresService } from '../finance/finance-figures.service';
+import { financeCard, payrollCard } from './finance-cards';
 import { farmCard, supplyCard } from './farm-supply-cards';
 import { periodTotals, profitBy, salesBy, type SalesScope } from '../reports/sales-reports';
 import { ShiftsService } from '../sales/shifts.service';
@@ -58,6 +60,7 @@ export class DashboardsService {
     private readonly stock: StockService,
     private readonly shifts: ShiftsService,
     private readonly receivables: ReceivablesService,
+    private readonly figures: FinanceFiguresService,
   ) {}
 
   private locations(user: AuthUser, locationId?: string): string[] | null {
@@ -299,6 +302,17 @@ export class DashboardsService {
       attention.push(...sp.attention);
     }
 
+    if (isManager) {
+      const [fin, pay] = await Promise.all([
+        financeCard(this.prisma, this.figures, { role: user.role, from: range.from, to: range.to }),
+        payrollCard(this.prisma, { role: user.role, today }),
+      ]);
+      sections.finance = fin.card;
+      sections.payroll = pay.card;
+      attention.push(...fin.attention, ...pay.attention);
+    }
+
+    const preference = await this.preference(user);
     const rank: Record<Severity, number> = { critical: 0, warning: 1, info: 2 };
     attention.sort((a, b) => rank[a.severity] - rank[b.severity] || b.count - a.count);
     return {
@@ -310,8 +324,25 @@ export class DashboardsService {
       tiles,
       attention,
       sections,
+      preference,
       updatedAt: new Date().toISOString(),
     };
+  }
+
+  /** Which cards this person hid, and the order they chose (docs/modules/dashboards-reports §1). Stored on the server. */
+  async preference(user: AuthUser): Promise<{ hidden: string[]; order: string[] }> {
+    const row = await this.prisma.dashboardPreference.findUnique({ where: { userId: user.id } });
+    const layout = (row?.layout ?? {}) as { hidden?: string[]; order?: string[] };
+    return { hidden: layout.hidden ?? [], order: layout.order ?? [] };
+  }
+
+  async savePreference(user: AuthUser, layout: { hidden: string[]; order: string[] }) {
+    await this.prisma.dashboardPreference.upsert({
+      where: { userId: user.id },
+      create: { userId: user.id, layout },
+      update: { layout },
+    });
+    return this.preference(user);
   }
 
   // ------------------------------------------------------------------ pieces

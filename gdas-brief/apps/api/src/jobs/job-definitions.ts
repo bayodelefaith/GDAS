@@ -148,6 +148,36 @@ export const JOB_DEFINITIONS: readonly JobDefinition[] = [
     recordSuccess: true,
   },
   {
+    name: 'reports-weekly-summary',
+    label: 'Saturday weekly summary',
+    description:
+      'Emails the Admin the weekly summary (PDF and key numbers) for every business date that is ready: dates with a till still open wait for next time, and a date is never covered twice.',
+    pattern: '0 18 * * 6',
+    when: 'Every Saturday at 18:00',
+    runNow: true,
+    recordSuccess: true,
+  },
+  {
+    name: 'reports-month-end-pack',
+    label: 'Month-end pack',
+    description:
+      'On the last day of the month, makes the month-end pack (PDF and Excel) and emails it to the Admin. Does nothing on other days, and sends a month only once.',
+    pattern: '0 20 * * *',
+    when: 'Every evening at 20:00 (acts on the last day of the month)',
+    runNow: true,
+    recordSuccess: true,
+  },
+  {
+    name: 'reports-end-of-day',
+    label: 'End-of-day store summaries',
+    description:
+      'Emails the Admin a summary of each store day that has been closed. One email per store day.',
+    pattern: '*/10 * * * *',
+    when: 'Every 10 minutes',
+    runNow: false,
+    recordSuccess: false,
+  },
+  {
     name: 'notifications-sms-balance',
     label: 'SMS balance check',
     description: 'Warns Admins by email and bell when the SMS balance is below the warning level.',

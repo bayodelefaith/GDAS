@@ -386,6 +386,71 @@ export class DocumentDataService {
     };
   }
 
+  // ------------------------------------------------------------------ weekly summary and month-end pack
+
+  /** A stored summary (weekly or month-end), turned into print-ready tables. Money and quantities are formatted here. */
+  async summaryPack(kind: 'WEEKLY_SUMMARY' | 'MONTH_END_PACK', id: string) {
+    const content =
+      kind === 'WEEKLY_SUMMARY'
+        ? (
+            await this.prisma.weeklySummaryRun.findUnique({
+              where: { id },
+              select: { content: true },
+            })
+          )?.content
+        : (await this.prisma.monthEndPack.findUnique({ where: { id }, select: { content: true } }))
+            ?.content;
+    if (!content) throw new AppError(ErrorCode.NOT_FOUND, 'Summary not found.');
+    type Cell = string | number | null;
+    const c = content as unknown as {
+      title: string;
+      subtitle: string;
+      highlights: { label: string; value: string }[];
+      sections: {
+        title: string;
+        columns: { key: string; label: string; type: string }[];
+        rows: Record<string, Cell>[];
+        totals?: Record<string, Cell>;
+        note?: string;
+      }[];
+    };
+    const show = (v: Cell | undefined, type: string): string => {
+      if (v === null || v === undefined || v === '') return '';
+      if (type === 'money' && !Number.isNaN(Number(v))) return formatNaira(String(v));
+      if (type === 'percent' && !Number.isNaN(Number(v))) return `${v}%`;
+      if (type === 'qty' && !Number.isNaN(Number(v))) return trimQty(dec(String(v)));
+      return String(v);
+    };
+    const right = (t: string) => ['money', 'qty', 'percent', 'int'].includes(t);
+    const look = (v: string) => (/^-?\d+(\.\d+)?$/.test(v) ? formatNaira(v) : v);
+    return {
+      name: `${c.title} ${c.subtitle.replace(/^[^:]*:\s*/, '').slice(0, 40)}.pdf`,
+      html: {
+        company: await this.company(),
+        title: c.title,
+        subtitle: c.subtitle,
+        highlights: c.highlights.map((h) => ({ label: h.label, value: look(h.value) })),
+        sections: c.sections.map((s) => ({
+          title: s.title,
+          note: s.note ?? null,
+          columns: s.columns.map((col) => ({ label: col.label, right: right(col.type) })),
+          rows: s.rows.map((r) => ({
+            cells: s.columns.map((col) => ({
+              text: show(r[col.key], col.type),
+              right: right(col.type),
+            })),
+          })),
+          totals: s.totals
+            ? s.columns.map((col) => ({
+                text: show(s.totals![col.key], col.type),
+                right: right(col.type),
+              }))
+            : null,
+        })),
+      },
+    };
+  }
+
   // ------------------------------------------------------------------ purchase order
 
   async purchaseOrder(poId: string) {

@@ -85,6 +85,7 @@ export const SETTINGS: ReadonlyArray<readonly [string, unknown]> = [
   ['reports.weeklySummaryCron', '0 18 * * 6'],
   ['reports.weeklySummaryRecipients', 'ALL_ADMINS'],
   ['reports.monthEndPackTime', '20:00'],
+  ['reports.endOfDayRecipients', 'ALL_ADMINS'],
   ['security.idleTimeoutMinutesAdminOps', 15],
   ['security.idleTimeoutMinutesOthers', 60],
   ['security.posLockMinutes', 5],
@@ -175,6 +176,27 @@ export const CATEGORIES = [
 ] as const;
 
 export const TEMPLATES = [
+  {
+    key: 'report.weekly_summary',
+    channel: 'EMAIL',
+    subject: 'GDAS weekly summary',
+    body: 'Hello {{name}},\n\nThe weekly summary is attached.\n{{subtitle}}\n\n{{summary}}\n\nThis message is confidential.',
+    allowedFieldClasses: ['PUBLIC', 'PERSONAL', 'COST', 'PROFIT', 'SELLING_PRICE_STORE', 'PAYROLL'],
+  },
+  {
+    key: 'report.month_end_pack',
+    channel: 'EMAIL',
+    subject: 'GDAS month-end pack',
+    body: 'Hello {{name}},\n\nThe month-end pack is attached as a PDF and an Excel workbook.\n{{subtitle}}\n\n{{summary}}\n\nThis message is confidential.',
+    allowedFieldClasses: ['PUBLIC', 'PERSONAL', 'COST', 'PROFIT', 'SELLING_PRICE_STORE', 'PAYROLL'],
+  },
+  {
+    key: 'report.end_of_day',
+    channel: 'EMAIL',
+    subject: '{{store}}: end of day {{date}}',
+    body: 'Hello {{name}},\n\n{{store}} closed its day on {{date}}.\n\n{{summary}}',
+    allowedFieldClasses: ['PUBLIC', 'PERSONAL', 'SELLING_PRICE_STORE'],
+  },
   {
     key: 'payroll.payslip',
     channel: 'EMAIL',

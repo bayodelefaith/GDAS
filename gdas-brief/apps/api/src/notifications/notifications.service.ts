@@ -53,6 +53,8 @@ export interface EmailInput {
   triggeredById?: string;
   /** PDFs to attach. They are rendered by the email worker just before sending. */
   documents?: DocumentRequest[];
+  /** Files already stored (a workbook, say) to attach as they are. */
+  fileIds?: string[];
 }
 
 export interface SmsInput {
@@ -178,6 +180,7 @@ export class NotificationsService {
     if (!out) return null;
 
     const markers: string[] = [];
+    for (const id of input.fileIds ?? []) markers.push(`file:${id}`);
     for (const d of input.documents ?? []) {
       const prepared = await this.pdf.prepareForEmail(
         input.triggeredById ?? input.userId ?? 'system',

@@ -3,6 +3,7 @@ import {
   type BusinessDate,
   addBusinessDays,
   businessDate,
+  startOfBusinessDay,
   startOfBusinessWeek,
 } from '@gdas/shared';
 import { bdToDate } from '../common/business-date';
@@ -84,7 +85,8 @@ export class PayrollJobsService {
       where: { role: 'ADMIN', status: 'ACTIVE' },
       select: { id: true },
     });
-    const startOfToday = bdToDate(today);
+    // Midnight in Lagos, not in UTC: between midnight and 1 am Lagos time the two are on different days.
+    const startOfToday = startOfBusinessDay(today);
     let notified = 0;
     for (const run of runs) {
       for (const a of admins) {

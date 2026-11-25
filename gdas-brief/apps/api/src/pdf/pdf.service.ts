@@ -26,7 +26,9 @@ export type DocumentKind =
   | 'GOODS_RECEIVED'
   | 'PRESCRIPTION'
   | 'DELIVERY_NOTE'
-  | 'PAYSLIP';
+  | 'PAYSLIP'
+  | 'WEEKLY_SUMMARY'
+  | 'MONTH_END_PACK';
 const MANAGERS: readonly string[] = [Role.ADMIN, Role.OPS_MANAGER];
 /** Documents that never change once made, so a finished PDF is reused instead of rendered again. */
 const IMMUTABLE: readonly DocumentKind[] = [
@@ -173,6 +175,24 @@ export class PdfService {
             ErrorCode.INVALID_STATE,
             'Payslips can be made once the run is approved.',
           );
+        return;
+      }
+      case 'WEEKLY_SUMMARY':
+      case 'MONTH_END_PACK': {
+        // Company finance, payroll and cost: the Admin only.
+        if (user.role !== Role.ADMIN)
+          throw new AppError(ErrorCode.FORBIDDEN, 'Summaries are for the Admin.');
+        const found =
+          req.kind === 'WEEKLY_SUMMARY'
+            ? await this.prisma.weeklySummaryRun.findUnique({
+                where: { id: req.entityId },
+                select: { id: true },
+              })
+            : await this.prisma.monthEndPack.findUnique({
+                where: { id: req.entityId },
+                select: { id: true },
+              });
+        if (!found) throw new AppError(ErrorCode.NOT_FOUND, 'Summary not found.');
         return;
       }
       case 'STATEMENT': {
@@ -457,6 +477,19 @@ export class PdfService {
           layout: 'A4' as const,
           widthMm: undefined,
           name: `Prescription ${data.number}.pdf`,
+        };
+      }
+      case 'WEEKLY_SUMMARY':
+      case 'MONTH_END_PACK': {
+        const p = await this.data.summaryPack(
+          doc.kind as 'WEEKLY_SUMMARY' | 'MONTH_END_PACK',
+          doc.entityId,
+        );
+        return {
+          html: renderTemplate('SUMMARY_PACK', p.html),
+          layout: 'A4' as const,
+          widthMm: undefined,
+          name: p.name,
         };
       }
       case 'PAYSLIP': {
