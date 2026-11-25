@@ -1,12 +1,17 @@
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Empty, ErrorNote, Loading } from '@/components/common/common';
+import { BulletChart } from '@/components/charts/BulletChart';
+import { ProgressBar } from '@/components/charts/ProgressBar';
+import { TrendChart } from '@/components/charts/TrendChart';
 import { Button } from '@/components/ui/button';
+import { Select } from '@/components/ui/form';
 import { LockedField, NbBadge, NbCard, NbTitle } from '@/components/ui/nb';
 import { useAuth } from '@/lib/auth';
-import { date, dateTime, label, naira } from '@/lib/format';
+import { date, dateTime, label, naira, qty } from '@/lib/format';
 import { useAction, useGet } from '@/lib/query';
 import { cn } from '@/lib/utils';
+import { useLocations } from '../inventory/shared';
 
 interface SalesSection {
   sales: number;
@@ -20,6 +25,29 @@ interface SalesSection {
   /** Managers only: the server leaves these out for everyone else. */
   grossProfit?: string;
   marginPct?: string | null;
+  /** Month to date against the target in settings. Managers only. */
+  marginMtd?: { pct: string | null; targetPct: string; from: string; to: string };
+  /** What the stock on the shelves is worth at cost. Managers only. */
+  stockValue?: {
+    total: string;
+    byLocation: { locationId: string; locationName: string; value: string }[];
+  };
+  avgBasket?: string | null;
+}
+interface SalesTrend {
+  days: string[];
+  series: { locationId: string; name: string; values: string[] }[];
+}
+interface StockAlerts {
+  total: number;
+  items: {
+    productId: string;
+    name: string;
+    locationName: string;
+    qtyOnHand: string;
+    baseUom: string;
+    level: 'OUT' | 'OUT_SOON' | 'LOW';
+  }[];
 }
 interface AdvisorySection {
   followUpsDueThisWeek: number;
@@ -48,6 +76,7 @@ interface FarmSection {
   harvestedKg: string;
   toShareOutKg: string;
   requisitionsOpen: number;
+  sharedOutPct?: number | null;
   expenseReportsToConfirm?: number;
   expenseReportsQueried?: number;
 }
@@ -95,6 +124,8 @@ interface Sections {
   supply?: SupplySection;
   advisory?: AdvisorySection;
   sales?: SalesSection;
+  salesTrend?: SalesTrend;
+  stockAlerts?: StockAlerts;
   byStore?: {
     label: string;
     sales?: number;
@@ -153,6 +184,7 @@ const SEVERITY_WORD: Record<string, string> = {
  */
 const HALF = 'lg:col-span-2';
 const FULL = 'md:col-span-2 lg:col-span-4';
+const QUARTER = 'lg:col-span-1';
 
 const linkClass = 'font-bold text-primary underline underline-offset-4 hover:text-foreground';
 const listClass = 'grid text-[15px]';
@@ -218,6 +250,8 @@ function ChangeChip({ pct }: { pct: string | number | null | undefined }) {
 
 const DEFAULT_ORDER = [
   'sales',
+  'salesTrend',
+  'stockAlerts',
   'byStore',
   'receivables',
   'finance',
@@ -230,6 +264,8 @@ const DEFAULT_ORDER = [
 ] as const;
 const SECTION_LABEL: Record<string, string> = {
   sales: 'Sales',
+  salesTrend: 'Sales trend',
+  stockAlerts: 'Stock alerts',
   byStore: 'By store',
   receivables: 'Receivables',
   finance: 'Money',
@@ -349,7 +385,16 @@ function TileHead({ children, to, link }: { children: ReactNode; to?: string; li
 export function DashboardPage() {
   const { me } = useAuth();
   const [period, setPeriod] = useState<'today' | 'week' | 'month'>('today');
-  const { data, isPending, error } = useGet<Dashboard>('/dashboards/me', { period });
+  const [locationId, setLocationId] = useState('');
+  const { data, isPending, error } = useGet<Dashboard>('/dashboards/me', {
+    period,
+    locationId: locationId || undefined,
+  });
+  const { locations } = useLocations();
+  // Someone who looks after one store has nothing to switch; a manager or a person with several stores gets the select.
+  const mine = me?.locationIds?.length
+    ? locations.filter((l) => me.locationIds.includes(l.id))
+    : locations;
   const s = data?.sections;
   const [customising, setCustomising] = useState(false);
   const pref = data?.preference ?? { hidden: [], order: [] };
@@ -361,6 +406,8 @@ export function DashboardPage() {
       ? Boolean(s && (s.shifts || s.myShift !== undefined || s.heldCarts !== undefined))
       : Boolean(s?.[k as keyof Sections]),
   );
+  // "Needs your attention" sits beside the sales trend when there is one (as in the design), otherwise it leads the page.
+  const attentionOrder = s?.salesTrend && vis('salesTrend') ? pos('salesTrend') : 0;
   const rangeText = data?.range
     ? ` · ${date(data.range.from)}${data.range.from === data.range.to ? '' : ` to ${date(data.range.to)}`}`
     : '';
@@ -376,28 +423,50 @@ export function DashboardPage() {
             {data?.title ?? 'Dashboard'}
           </h1>
         </div>
-        {s?.sales && (
-          <div
-            role="group"
-            aria-label="Period"
-            className="flex border-[3px] border-ink bg-card text-card-foreground shadow-[3px_3px_0_0_var(--nb-ink)]"
-          >
-            {PERIODS.map(([k, name]) => (
-              <button
-                key={k}
-                type="button"
-                aria-pressed={period === k}
-                onClick={() => setPeriod(k)}
-                className={cn(
-                  'nb-press min-h-11 border-l-[3px] border-ink px-4 text-sm font-bold first:border-l-0',
-                  period === k ? 'bg-primary text-primary-foreground' : 'bg-card hover:bg-accent',
-                )}
+        <div className="flex flex-wrap items-end gap-3">
+          {mine.length > 1 && (
+            <label className="grid gap-1 text-sm font-bold">
+              Location
+              <Select
+                aria-label="Location"
+                className="min-w-44 shadow-[3px_3px_0_0_var(--nb-ink)]"
+                value={locationId}
+                onChange={(e) => setLocationId(e.target.value)}
               >
-                {name}
-              </button>
-            ))}
-          </div>
-        )}
+                <option value="">
+                  {me?.locationIds?.length ? 'All my locations' : 'All locations'}
+                </option>
+                {mine.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name}
+                  </option>
+                ))}
+              </Select>
+            </label>
+          )}
+          {s?.sales && (
+            <div
+              role="group"
+              aria-label="Period"
+              className="flex border-[3px] border-ink bg-card text-card-foreground shadow-[3px_3px_0_0_var(--nb-ink)]"
+            >
+              {PERIODS.map(([k, name]) => (
+                <button
+                  key={k}
+                  type="button"
+                  aria-pressed={period === k}
+                  onClick={() => setPeriod(k)}
+                  className={cn(
+                    'nb-press min-h-11 border-l-[3px] border-ink px-4 text-sm font-bold first:border-l-0',
+                    period === k ? 'bg-primary text-primary-foreground' : 'bg-card hover:bg-accent',
+                  )}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       </header>
       {isPending && <Loading />}
       <ErrorNote error={error} />
@@ -420,8 +489,118 @@ export function DashboardPage() {
       )}
       {data && (
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-flow-dense lg:grid-cols-4">
+          {s?.sales && vis('sales') && (
+            <NbCard tone="hero" className={HALF} style={{ order: pos('sales') }}>
+              <NbTitle>{`Sales${rangeText}`}</NbTitle>
+              <dl className="grid gap-4 lg:grid-cols-2">
+                <Stat
+                  inverse
+                  big
+                  className="lg:col-span-2"
+                  term="Money in (after returns)"
+                  value={naira(s.sales.netRevenue)}
+                  hint={<ChangeChip pct={s.sales.changePct} />}
+                />
+                <Stat inverse term="Sales made" value={s.sales.sales} />
+                {s.sales.avgBasket ? (
+                  <Stat inverse term="Average sale" value={naira(s.sales.avgBasket)} />
+                ) : null}
+                <Stat inverse term="Returns" value={naira(s.sales.returns)} />
+                <Stat inverse term="Discounts given" value={naira(s.sales.discounts)} />
+              </dl>
+              <ul
+                className="flex flex-wrap gap-x-6 gap-y-1 border-t-2 border-white pt-3 text-sm"
+                aria-label="By payment method"
+              >
+                {Object.entries(s.sales.byMethod).map(([m, amt]) => (
+                  <li key={m}>
+                    {label(m)}: <span className="font-extrabold">{naira(amt)}</span>
+                  </li>
+                ))}
+              </ul>
+            </NbCard>
+          )}
+
+          {s?.sales && vis('sales') && s.sales.grossProfit !== undefined && (
+            <NbCard className={QUARTER} style={{ order: pos('sales') }}>
+              <NbTitle>{s.sales.marginMtd ? 'Margin this month' : 'Profit'}</NbTitle>
+              {s.sales.marginMtd && (
+                <>
+                  <p className="flex flex-wrap items-baseline gap-x-2">
+                    <span className="text-3xl font-extrabold tabular-nums">
+                      {s.sales.marginMtd.pct === null ? '—' : `${s.sales.marginMtd.pct}%`}
+                    </span>
+                    <span className="text-sm font-bold">target {s.sales.marginMtd.targetPct}%</span>
+                  </p>
+                  {s.sales.marginMtd.pct !== null ? (
+                    <BulletChart
+                      value={Number(s.sales.marginMtd.pct)}
+                      target={Number(s.sales.marginMtd.targetPct)}
+                      label="Margin this month"
+                    />
+                  ) : (
+                    <p className="text-sm font-semibold text-subtle">No sales this month yet.</p>
+                  )}
+                </>
+              )}
+              <dl>
+                <Stat
+                  term="Gross profit"
+                  value={naira(s.sales.grossProfit)}
+                  hint={s.sales.marginPct ? `${s.sales.marginPct}% margin` : undefined}
+                />
+              </dl>
+            </NbCard>
+          )}
+          {s?.sales && vis('sales') && s.sales.stockValue && (
+            <NbCard className={QUARTER} style={{ order: pos('sales') }}>
+              <NbTitle>Stock value</NbTitle>
+              <p className="text-2xl font-extrabold tabular-nums">
+                {naira(s.sales.stockValue.total)}
+              </p>
+              <p className="text-sm font-semibold text-subtle">At weighted average cost</p>
+              <ul className={listClass}>
+                {s.sales.stockValue.byLocation.map((l) => (
+                  <li key={l.locationId} className={rowClass}>
+                    <span className="font-bold">{l.locationName}</span>
+                    <span className="font-extrabold tabular-nums">{naira(l.value)}</span>
+                  </li>
+                ))}
+              </ul>
+            </NbCard>
+          )}
+          {s?.sales && vis('sales') && s.sales.grossProfit === undefined && (
+            <LockedField className={HALF} style={{ order: pos('sales') }}>
+              Profit, margin and stock value aren&apos;t sent to your role.
+            </LockedField>
+          )}
+
+          {s?.salesTrend && vis('salesTrend') && (
+            <NbCard className="md:col-span-2 lg:col-span-3" style={{ order: pos('salesTrend') }}>
+              <NbTitle>Daily sales · 14 days</NbTitle>
+              <TrendChart
+                days={s.salesTrend.days}
+                series={s.salesTrend.series.map((x) => ({
+                  key: x.locationId,
+                  name: x.name,
+                  values: x.values,
+                }))}
+                description={`Line chart of money in each day for the last 14 days${
+                  s.salesTrend.series.length > 0
+                    ? `, for ${s.salesTrend.series.map((x) => x.name).join(' and ')}`
+                    : ''
+                }.`}
+              />
+            </NbCard>
+          )}
+
           {data.attention && data.attention.length > 0 && (
-            <NbCard tone="cta" aria-label="Needs your attention" className={HALF}>
+            <NbCard
+              tone="cta"
+              aria-label="Needs your attention"
+              className={s?.salesTrend ? 'md:col-span-2 lg:col-span-1' : HALF}
+              style={{ order: attentionOrder }}
+            >
               <NbTitle>Needs your attention</NbTitle>
               <ul className="grid gap-2.5">
                 {data.attention.map((a) => (
@@ -444,54 +623,26 @@ export function DashboardPage() {
             </NbCard>
           )}
 
-          {s?.sales && vis('sales') && (
-            <NbCard tone="hero" className={HALF} style={{ order: pos('sales') }}>
-              <NbTitle>{`Sales${rangeText}`}</NbTitle>
-              <dl className="grid gap-4 lg:grid-cols-2">
-                <Stat
-                  inverse
-                  big
-                  className="lg:col-span-2"
-                  term="Money in (after returns)"
-                  value={naira(s.sales.netRevenue)}
-                  hint={<ChangeChip pct={s.sales.changePct} />}
-                />
-                <Stat inverse term="Sales made" value={s.sales.sales} />
-                <Stat inverse term="Returns" value={naira(s.sales.returns)} />
-                <Stat inverse term="Discounts given" value={naira(s.sales.discounts)} />
-              </dl>
-              <ul
-                className="flex flex-wrap gap-x-6 gap-y-1 border-t-2 border-white pt-3 text-sm"
-                aria-label="By payment method"
-              >
-                {Object.entries(s.sales.byMethod).map(([m, amt]) => (
-                  <li key={m}>
-                    {label(m)}: <span className="font-extrabold">{naira(amt)}</span>
+          {s?.stockAlerts && vis('stockAlerts') && (
+            <NbCard className={HALF} style={{ order: pos('stockAlerts') }}>
+              <TileHead to="/inventory?lowOnly=true" link={`See all ${s.stockAlerts.total}`}>
+                Stock alerts
+              </TileHead>
+              <ul className={listClass}>
+                {s.stockAlerts.items.map((i) => (
+                  <li key={`${i.productId}-${i.locationName}`} className={rowClass}>
+                    <span className="font-bold">
+                      {i.name} <span className="font-normal text-subtle">· {i.locationName}</span>
+                    </span>
+                    <NbBadge tone={i.level === 'LOW' ? 'low' : 'out'}>
+                      {i.level === 'OUT' ? 'Out' : i.level === 'OUT_SOON' ? 'Out soon' : 'Low'} ·{' '}
+                      {qty(i.qtyOnHand)}
+                    </NbBadge>
                   </li>
                 ))}
               </ul>
             </NbCard>
           )}
-
-          {s?.sales &&
-            vis('sales') &&
-            (s.sales.grossProfit !== undefined ? (
-              <NbCard className={HALF} style={{ order: pos('sales') }}>
-                <NbTitle>Profit</NbTitle>
-                <dl>
-                  <Stat
-                    big
-                    term="Gross profit"
-                    value={naira(s.sales.grossProfit)}
-                    hint={s.sales.marginPct ? `${s.sales.marginPct}% margin` : undefined}
-                  />
-                </dl>
-              </NbCard>
-            ) : (
-              <LockedField className={HALF} style={{ order: pos('sales') }}>
-                Profit and margin aren&apos;t sent to your role.
-              </LockedField>
-            ))}
 
           {s?.byStore && s.byStore.length > 0 && vis('byStore') && (
             <NbCard className={HALF} style={{ order: pos('byStore') }}>
@@ -550,6 +701,12 @@ export function DashboardPage() {
                 <Stat term="Equipment due for service" value={s.farm.equipmentDueForService} />
                 <Stat term="Requisitions in progress" value={s.farm.requisitionsOpen} />
               </dl>
+              {s.farm.sharedOutPct !== null && s.farm.sharedOutPct !== undefined && (
+                <ProgressBar
+                  value={s.farm.sharedOutPct}
+                  label="of what was harvested has been shared out"
+                />
+              )}
             </NbCard>
           )}
 

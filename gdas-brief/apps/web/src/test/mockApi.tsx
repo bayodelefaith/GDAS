@@ -31,7 +31,12 @@ export const apiError = (
  */
 export function mockApi(given: Routes) {
   // Every screen shows the bell, so its poll is answered unless a test says otherwise.
-  const routes: Routes = { 'GET /notifications/unread-count': { unread: 0 }, ...given };
+  // The dashboard asks for the locations for its switch, so it is answered unless a test says otherwise.
+  const routes: Routes = {
+    'GET /notifications/unread-count': { unread: 0 },
+    'GET /locations': { items: [] },
+    ...given,
+  };
   const calls: { method: string; path: string; body: unknown; headers: Record<string, string> }[] =
     [];
   vi.stubGlobal(

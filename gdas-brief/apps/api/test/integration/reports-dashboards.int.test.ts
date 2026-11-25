@@ -652,6 +652,126 @@ describe('reports and dashboards', () => {
   });
 
   // ------------------------------------------------------------------------------------------------------------
+  describe('dashboard tiles from the design (trend, margin target, stock value, alerts)', () => {
+    it('the sales trend has 14 business days ending today, a line per store, and agrees with "money in" for the day', async () => {
+      const d = (await admin.get('/dashboards/me')).body;
+      const trend = d.sections.salesTrend as {
+        days: string[];
+        series: { locationId: string; name: string; values: string[] }[];
+      };
+      expect(trend.days).toHaveLength(14);
+      expect(trend.days.at(-1)).toBe(businessDate());
+      expect(trend.days[0]).toBe(addBusinessDays(businessDate(), -13));
+      expect(trend.series.map((s) => s.name).sort()).toEqual(['Cathedral store', 'Oda store']);
+      expect(trend.series.every((s) => s.values.length === 14)).toBe(true);
+      // Biggest store first (Cathedral 4,300 against Oda 2,000 today); the design draws the first one solid green.
+      expect(trend.series[0]!.name).toBe('Cathedral store');
+      expect(trend.series[0]!.values.at(-1)).toBe('4300.00');
+      expect(trend.series[1]!.values.at(-1)).toBe('2000.00');
+      expect(trend.series[0]!.values[0]).toBe('0.00'); // no sales 13 days ago: zero-filled, not missing
+      const sumToday = trend.series.reduce((a, s) => a + Number(s.values.at(-1)), 0);
+      expect(sumToday.toFixed(2)).toBe(d.sections.sales.netRevenue);
+    });
+
+    it('an attendant gets the trend for their own store only, and nothing about profit, margin or stock value', async () => {
+      const d = (await att.get('/dashboards/me')).body;
+      expect(d.sections.salesTrend.series).toHaveLength(1);
+      expect(d.sections.salesTrend.series[0]).toMatchObject({
+        locationId: cat,
+        name: 'Cathedral store',
+      });
+      expect(d.sections.sales).not.toHaveProperty('marginMtd');
+      expect(d.sections.sales).not.toHaveProperty('stockValue');
+      expect(d.sections.sales).not.toHaveProperty('grossProfit');
+      expect(JSON.stringify(d)).not.toMatch(/marginMtd|stockValue|targetPct|avgCost/);
+    });
+
+    it('the average sale is the takings over the number of sales', async () => {
+      const d = (await ops.get('/dashboards/me')).body;
+      expect(d.sections.sales.avgBasket).toBe('2050.00'); // 8,200.00 over 4 sales
+      expect((await att.get('/dashboards/me')).body.sections.sales.avgBasket).toBe('2066.67'); // 6,200.00 over 3
+    });
+
+    it('a manager gets the month-to-date margin against the target in settings, and the stock value agrees with the valuation report', async () => {
+      const d = (await ops.get('/dashboards/me')).body;
+      expect(d.sections.sales.marginMtd).toEqual({
+        pct: '52.4',
+        targetPct: '20',
+        from: `${businessDate().slice(0, 8)}01`,
+        to: businessDate(),
+      });
+      const val = (await ops.get('/inventory/valuation')).body.valuation as {
+        total: string;
+        byLocation: { locationName: string; value: string }[];
+      };
+      expect(d.sections.sales.stockValue.total).toBe(val.total);
+      expect(d.sections.sales.stockValue.byLocation).toEqual(val.byLocation);
+      expect((await admin.get('/dashboards/me')).body.sections.sales.marginMtd.pct).toBe('52.4');
+    });
+
+    it('the margin target is a setting, not code: a newer value changes the dashboard', async () => {
+      const row = await t.prisma.setting.create({
+        data: { key: 'dashboard.marginTargetPct', value: 25, effectiveFrom: new Date() },
+      });
+      try {
+        expect((await ops.get('/dashboards/me')).body.sections.sales.marginMtd.targetPct).toBe(
+          '25',
+        );
+      } finally {
+        await t.prisma.setting.delete({ where: { id: row.id } });
+      }
+      expect((await ops.get('/dashboards/me')).body.sections.sales.marginMtd.targetPct).toBe('20');
+    });
+
+    it('stock alerts name the worst items first: out soon before low, quantities only', async () => {
+      const A = await t.prisma.product.findFirstOrThrow({ where: { name: 'Product A' } });
+      const B = await t.prisma.product.findFirstOrThrow({ where: { name: 'Product B' } });
+      await t.prisma.reorderSetting.createMany({
+        data: [
+          { productId: A.id, locationId: cat, minLevel: '60' }, // about 45 on the shelf: low (above half of 60)
+          { productId: B.id, locationId: oda, minLevel: '200' }, // 46 on the shelf: under half of 200, out soon
+        ],
+      });
+      try {
+        const res = await admin.get('/dashboards/me');
+        expect(res.status, JSON.stringify(res.body)).toBe(200);
+        const d = res.body;
+        expect(d.sections.stockAlerts.total).toBeGreaterThanOrEqual(2);
+        const items = d.sections.stockAlerts.items as {
+          name: string;
+          locationName: string;
+          level: string;
+        }[];
+        expect(items.slice(0, 2).map((i) => `${i.name} · ${i.locationName} · ${i.level}`)).toEqual([
+          'Product B · Oda store · OUT_SOON',
+          'Product A · Cathedral store · LOW',
+        ]);
+        // The attendant sees their own store's alert, never the other store's, and no cost.
+        const mineRes = await att.get('/dashboards/me');
+        expect(mineRes.status, JSON.stringify(mineRes.body)).toBe(200);
+        const mine = mineRes.body.sections.stockAlerts.items as {
+          locationName: string;
+        }[];
+        expect(mine.every((i) => i.locationName === 'Cathedral store')).toBe(true);
+        expect(JSON.stringify(mine)).not.toMatch(/avgCost|stockValue/);
+      } finally {
+        await t.prisma.reorderSetting.deleteMany({
+          where: { productId: { in: [A.id, B.id] } },
+        });
+      }
+    });
+
+    it('the location switch narrows everything to one store, and a store cannot be switched to another one', async () => {
+      const d = (await admin.get(`/dashboards/me?locationId=${oda}`)).body;
+      expect(d.sections.sales.netRevenue).toBe('2000.00');
+      expect(d.sections.salesTrend.series.map((s: { name: string }) => s.name)).toEqual([
+        'Oda store',
+      ]);
+      expect((await attOda.get(`/dashboards/me?locationId=${cat}`)).status).toBe(403);
+    });
+  });
+
+  // ------------------------------------------------------------------------------------------------------------
   describe('periods', () => {
     it('moving a sale to an earlier day moves it out of today and into the right earlier row', async () => {
       const earlier = addBusinessDays(businessDate(), -10);

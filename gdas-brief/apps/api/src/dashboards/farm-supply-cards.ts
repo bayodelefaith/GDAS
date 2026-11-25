@@ -1,4 +1,4 @@
-import { allocationCheck, nextServiceDue } from '@gdas/shared';
+import { allocationCheck, dec, nextServiceDue, progressPct } from '@gdas/shared';
 import { bdToDate, dateToBd } from '../common/business-date';
 import type { PrismaService } from '../prisma/prisma.service';
 
@@ -102,6 +102,8 @@ export async function farmCard(
     equipmentDueForService: serviceDue,
     harvestedKg: kg(harvestedKg),
     toShareOutKg: kg(toShareOut),
+    // How much of what was harvested has been shared out to a store, supply or a direct sale: the bar on the dashboard.
+    sharedOutPct: progressPct(dec(kg(harvestedKg)).minus(kg(toShareOut)), kg(harvestedKg)),
     requisitionsOpen: requisitions,
     ...(opts.managers ? { expenseReportsToConfirm: awaiting } : { expenseReportsQueried: queried }),
   };

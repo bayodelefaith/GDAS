@@ -71,7 +71,7 @@ describe('dashboard design (Neubrutalism harvest)', () => {
     });
     renderAt('/');
     expect(
-      await screen.findByText(/Profit and margin aren't sent to your role/),
+      await screen.findByText(/Profit, margin and stock value aren't sent to your role/),
     ).toBeInTheDocument();
     expect(screen.queryByText('Gross profit')).not.toBeInTheDocument();
     expect(screen.queryByText('₦120,000.00')).not.toBeInTheDocument();

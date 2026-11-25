@@ -43,6 +43,16 @@ Started 2026-11-24. **Do not deploy to Azure until the owner says so.** Built in
 | 7 | Dashboards: money and payroll cards for the Admin and Operations Manager (the Admin also gets the company-wide result and its check), attention items for payroll and expenses, cards can be hidden and reordered and the choice is saved on the server (`/dashboards/preferences`). Reports: 13 finance, piggery and payroll reports added to the catalogue (the company-wide ones are the Admin's), exports audited. Summaries to the Admin by email: the Saturday 18:00 weekly summary (a date with a till still open waits for next time and is never covered twice; a Send now button), the end-of-day summary for each closed store day (every 10 minutes, once per day), and the month-end pack as PDF and Excel on the last evening of the month (and on demand). New document kinds `WEEKLY_SUMMARY` and `MONTH_END_PACK` (Admin only). Migration `20261207000000_phase6_summaries`. Summaries page at `/finance/summaries`. 9 shared tests (summary window), 15 API integration tests, 7 web tests | Done |
 | 8 | Phase 6 acceptance map (below), a full local run of every suite (results below), and what GDAS must try before Phase 7. Lint now ignores `deploy/` (plain Node helper scripts for the Azure test site, which had been failing `pnpm lint`) | Done |
 
+Assumptions made in the dashboard UI pass (25 Nov 2026, after Phase 6):
+- The average sale is takings (before returns) over the number of completed sales in the period, to the kobo, rounded half up.
+- The 14-day trend is money in after returns per store per business day, built from the same sales and returns as the "Money in" card
+  (the integration test checks the last day against that card). It is built for attendants too, for their own store only, because
+  it uses selling prices only.
+- "Margin this month" is month to date whatever period is chosen, so the bar always means the same thing; the period's own gross
+  profit stays in the tile beside it. Margin and stock value are built only for the Admin and Operations Manager.
+- Stock alerts rank worst first (out, out soon, low, then fewest left) and show five; the count beside them is every alert.
+- Dashboard cards are still worked out when asked for, not read from summary tables.
+
 Assumptions made in slice 7:
 - The weekly summary starts from the first date the system ever considered and covers every date not yet covered whose tills are all closed, so a date left out because a till was open comes back by itself once it closes.
 - A summary's content is saved with it (the weekly run, the month-end pack), so its PDF and any re-send always show what was sent. Both go to every active Admin, or to the people named in `reports.weeklySummaryRecipients`. The end-of-day summary follows `reports.endOfDayRecipients` (new, default all Admins).
@@ -1641,6 +1651,17 @@ Phase 1 decisions (GDAS to review the first three):
 ## Needs GDAS input
 
 <!-- copy items from docs/12-open-items.md as they become relevant; add new questions -->
+
+- **Q29 When does low stock become "out soon" on the dashboard?** Built with the default: at or below half of the reorder level
+  (setting `inventory.outSoonFraction` = 0.5); nothing left is "out"; at or below the reorder level is "low". Needed: GDAS's own
+  rule, which may be days of cover rather than a fraction.
+- **Q30 Monthly margin target for the dashboard bullet chart.** Built with 20% (setting `dashboard.marginTargetPct`). Needed: the
+  real target.
+- **Hazard class on advisory options.** The design shows a hazard class beside PHI and withdrawal periods, but no such field exists
+  in the data model, so it is not shown. Needed: whether GDAS wants one and where it comes from (it must come from approved
+  knowledge-base rows, never invented).
+- **Expected yield for crop cycles.** The design's "62% harvest done" bar needs an expected yield, which is not recorded. The
+  dashboard shows how much of the harvest has been shared out instead.
 
 - Q10 SMS sender ID registration (start now; long lead time). Needed: a Termii account and the "GDAS" sender ID
   registered for Nigerian networks. Nothing can be sent to real phones until this is approved.

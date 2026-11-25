@@ -37,6 +37,10 @@ export const SETTINGS: ReadonlyArray<readonly [string, unknown]> = [
   ['inventory.defaultLeadTimeDays', 7],
   ['inventory.expiryWarnDays1', 90],
   ['inventory.expiryWarnDays2', 30],
+  // TODO(GDAS): Q29 when does low stock become "out soon"? Default: at or below half of the reorder level.
+  ['inventory.outSoonFraction', 0.5],
+  // TODO(GDAS): Q30 monthly margin target shown on the dashboard bullet chart. Default: 20%.
+  ['dashboard.marginTargetPct', 20],
   ['inventory.transferRequiresApproval', true],
   ['inventory.blindCounts', true],
   ['sales.attendantDiscountLimitPct', '0.0500'],
