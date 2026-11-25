@@ -1,0 +1,132 @@
+/* GDAS · Neubrutalism harvest (design-system/gdas-operations-platform/MASTER.md, approved 25 Nov 2026).
+ *
+ * Adapted from the design handoff to this app's Tailwind 4 setup: the colour tokens are plain hex here, and index.css maps them
+ * to Tailwind colours (`bg-cta`, `text-warning`, `border-ink` ...). Components use those names, never raw hex.
+ *
+ * The neubrutalist look is light only: cards stay white with black borders in dark mode too, so they keep their edges. */
+
+:root {
+  --nb-ink: #000000;
+  --nb-paper: #ffffff;
+  --nb-page: #fffbeb; /* page background */
+  --nb-green: #15803d; /* primary; white text 5.0:1 */
+  --nb-cta: #ffdb58; /* the one "do this next" action per area; black text 15.5:1 */
+  --nb-ok: #bbf7d0; /* selected / OK fill */
+  --nb-muted: #f5f5f4; /* disabled, empty */
+  --nb-muted-text: #262626; /* secondary text */
+  --nb-warning: #9a3412; /* warning words on white 7.3:1 */
+  --nb-danger: #b91c1c; /* out of stock, reject, failed; white text 6.5:1 */
+  --nb-shadow: 4px 4px 0 0 var(--nb-ink);
+  --nb-shadow-lg: 5px 5px 0 0 var(--nb-ink);
+}
+
+@layer components {
+  /* Surfaces: 3px black border, hard offset shadow, no radius, no blur. */
+  .nb-card {
+    background: var(--nb-paper);
+    color: var(--nb-ink);
+    border: 3px solid var(--nb-ink);
+    box-shadow: var(--nb-shadow-lg);
+    border-radius: 0;
+  }
+  .nb-card-hero {
+    background: var(--nb-green);
+    color: #fff;
+  }
+  .nb-card-cta {
+    background: var(--nb-cta);
+  }
+  /* A field the API did not send to this role (never hidden by the screen alone). */
+  .nb-card-locked {
+    background: var(--nb-muted);
+    border-style: dashed;
+    box-shadow: none;
+  }
+
+  /* Card headings and page titles only; never body text or figures (too wide). */
+  .nb-heading {
+    font-family: var(--font-heading);
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: -0.04em;
+  }
+
+  /* Anything pressable moves 2px into its shadow. */
+  .nb-press {
+    transition:
+      transform 150ms,
+      box-shadow 150ms,
+      background-color 150ms;
+  }
+  .nb-press:active {
+    transform: translate(2px, 2px);
+  }
+
+  .nb-chip {
+    border: 2px solid var(--nb-ink);
+    padding: 0 8px;
+    font-size: 13px;
+    font-weight: 800;
+    line-height: 1.6;
+    white-space: nowrap;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .nb-press {
+      transition: none;
+    }
+  }
+}
+
+/* Buttons and focus are deliberately outside the layers so they win over the shadcn Button variants they are applied on top of.
+ * Pressed: 2px into the shadow. Disabled: dashed border, no shadow (the label should say why). Focus: 3px green, 3px offset. */
+.nb-btn {
+  background: var(--nb-paper);
+  color: var(--nb-ink);
+  border: 3px solid var(--nb-ink);
+  border-radius: 0;
+  box-shadow: 3px 3px 0 0 var(--nb-ink);
+  font-weight: 800;
+  min-height: 44px;
+  transition:
+    transform 150ms,
+    box-shadow 150ms,
+    background-color 150ms;
+}
+.nb-btn:hover:not(:disabled) {
+  background: var(--nb-ok);
+}
+.nb-btn:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 0 var(--nb-ink);
+}
+.nb-btn[aria-pressed='true'],
+.nb-btn-primary {
+  background: var(--nb-green);
+  color: #fff;
+}
+.nb-btn[aria-pressed='true']:hover:not(:disabled),
+.nb-btn-primary:hover:not(:disabled) {
+  background: var(--nb-green);
+  color: #fff;
+}
+.nb-btn:disabled {
+  border-style: dashed;
+  box-shadow: none;
+  background: var(--nb-muted);
+  color: var(--nb-muted-text);
+  opacity: 1;
+}
+.nb-page :focus-visible,
+.nb-btn:focus-visible {
+  outline: 3px solid var(--nb-green);
+  outline-offset: 3px;
+}
+.nb-btn:focus-visible {
+  box-shadow: 3px 3px 0 0 var(--nb-ink);
+}
+@media (prefers-reduced-motion: reduce) {
+  .nb-btn {
+    transition: none;
+  }
+}

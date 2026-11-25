@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Neubrutalism harvest — Design system</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend+Mega:wght@700;800&amp;family=Public+Sans:wght@400;600;700;800&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width:1440px;min-height:1000px;box-sizing:border-box;padding:40px 48px;background:#FFFBEB;font-family:'Public Sans',system-ui,sans-serif;color:#000;display:flex;flex-direction:column;gap:28px">
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:24px">
+<div><div style="font-size:14px;font-weight:800;text-transform:uppercase">GDAS Operations Platform</div><h1 style="margin:6px 0 0;font-family:'Lexend Mega';font-size:30px;font-weight:800;letter-spacing:-.05em;text-transform:uppercase">Neubrutalism harvest</h1></div>
+<div style="font-size:14px;font-weight:700;text-align:right">Borders 3 px black · shadows 4–6 px hard offset · corners 0<br>Spacing 4 · 8 · 12 · 16 · 20 · 28 px · no gradients, no blur</div>
+</div>
+
+<section style="display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:14px">
+<div style="border:3px solid #000;box-shadow:4px 4px 0 #000;background:#fff"><div style="height:64px;background:#15803D;border-bottom:3px solid #000"></div><div style="padding:8px;font-size:12px"><b>Primary</b><br>#15803D · white text</div></div>
+<div style="border:3px solid #000;box-shadow:4px 4px 0 #000;background:#fff"><div style="height:64px;background:#FFDB58;border-bottom:3px solid #000"></div><div style="padding:8px;font-size:12px"><b>Action / highlight</b><br>#FFDB58 · black text</div></div>
+<div style="border:3px solid #000;box-shadow:4px 4px 0 #000;background:#fff"><div style="height:64px;background:#000;border-bottom:3px solid #000"></div><div style="padding:8px;font-size:12px"><b>Ink</b><br>#000000</div></div>
+<div style="border:3px solid #000;box-shadow:4px 4px 0 #000;background:#fff"><div style="height:64px;background:#FFFBEB;border-bottom:3px solid #000"></div><div style="padding:8px;font-size:12px"><b>Background</b><br>#FFFBEB</div></div>
+<div style="border:3px solid #000;box-shadow:4px 4px 0 #000;background:#fff"><div style="height:64px;background:#FFFFFF;border-bottom:3px solid #000"></div><div style="padding:8px;font-size:12px"><b>Card</b><br>#FFFFFF</div></div>
+<div style="border:3px solid #000;box-shadow:4px 4px 0 #000;background:#fff"><div style="height:64px;background:#BBF7D0;border-bottom:3px solid #000"></div><div style="padding:8px;font-size:12px"><b>Selected / OK</b><br>#BBF7D0</div></div>
+<div style="border:3px solid #000;box-shadow:4px 4px 0 #000;background:#fff"><div style="height:64px;background:#9A3412;border-bottom:3px solid #000"></div><div style="padding:8px;font-size:12px"><b>Warning text</b><br>#9A3412</div></div>
+<div style="border:3px solid #000;box-shadow:4px 4px 0 #000;background:#fff"><div style="height:64px;background:#B91C1C;border-bottom:3px solid #000"></div><div style="padding:8px;font-size:12px"><b>Danger</b><br>#B91C1C · white text</div></div>
+</section>
+
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px">
+<section style="background:#fff;border:3px solid #000;box-shadow:5px 5px 0 #000;padding:20px;display:flex;flex-direction:column;gap:10px">
+<h2 style="margin:0;font-family:'Lexend Mega';font-size:13px;font-weight:800;text-transform:uppercase">Type</h2>
+<div style="font-family:'Lexend Mega';font-size:24px;font-weight:800;letter-spacing:-.05em;text-transform:uppercase">Page title</div>
+<div style="font-family:'Lexend Mega';font-size:13px;font-weight:800;text-transform:uppercase">Card heading · 13 caps</div>
+<div style="font-size:15px">Body and tables · Public Sans 14–16, line-height 1.5</div>
+<div style="font-size:30px;font-weight:800;font-variant-numeric:tabular-nums">₦1,842,350.00</div>
+<div style="font-size:14px;font-weight:600">Lexend Mega only for titles and card headings — it is too wide for body text or figures.</div>
+</section>
+<section style="background:#fff;border:3px solid #000;box-shadow:5px 5px 0 #000;padding:20px;display:flex;flex-direction:column;gap:12px">
+<h2 style="margin:0;font-family:'Lexend Mega';font-size:13px;font-weight:800;text-transform:uppercase">Buttons · 48 px, 56+ on tablet</h2>
+<div style="display:flex;flex-wrap:wrap;gap:12px">
+<button type="button" style="min-height:48px;padding:0 16px;border:3px solid #000;background:#15803D;color:#fff;font:inherit;font-weight:800;box-shadow:4px 4px 0 #000">Approve</button>
+<button type="button" style="min-height:48px;padding:0 16px;border:3px solid #000;background:#FFDB58;font:inherit;font-weight:800;box-shadow:4px 4px 0 #000">Complete sale</button>
+<button type="button" style="min-height:48px;padding:0 16px;border:3px solid #000;background:#fff;font:inherit;font-weight:800;box-shadow:4px 4px 0 #000">Export</button>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:12px">
+<button type="button" style="min-height:48px;padding:0 16px;border:3px solid #000;background:#fff;color:#B91C1C;font:inherit;font-weight:800;box-shadow:4px 4px 0 #000">Reject</button>
+<button type="button" disabled style="min-height:48px;padding:0 16px;border:3px dashed #000;background:#F5F5F4;color:#262626;font:inherit;font-weight:800">Send · approve first</button>
+</div>
+<div style="font-size:14px;font-weight:600">Pressed: moves 2 px into its shadow. Disabled: dashed border, no shadow, says why.</div>
+</section>
+<section style="background:#fff;border:3px solid #000;box-shadow:5px 5px 0 #000;padding:20px;display:flex;flex-direction:column;gap:12px">
+<h2 style="margin:0;font-family:'Lexend Mega';font-size:13px;font-weight:800;text-transform:uppercase">Status · symbol + word + colour</h2>
+<div style="display:flex;flex-wrap:wrap;gap:10px">
+<span style="border:2px solid #000;padding:2px 10px;font-weight:800;font-size:13px">✓ OK</span>
+<span style="background:#FFDB58;border:2px solid #000;padding:2px 10px;font-weight:800;font-size:13px">▲ LOW</span>
+<span style="background:#B91C1C;color:#fff;border:2px solid #000;padding:2px 10px;font-weight:800;font-size:13px">● OUT SOON</span>
+<span style="background:#000;color:#FFDB58;border:2px solid #000;padding:2px 10px;font-weight:800;font-size:13px">DEMO</span>
+</div>
+<ol aria-label="Example steps" style="list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:3px solid #000;font-size:13px;font-weight:800">
+<li style="padding:8px;background:#15803D;color:#fff;border-right:3px solid #000">✓ Drafted</li><li style="padding:8px;background:#FFDB58;border-right:3px solid #000">Approve</li><li style="padding:8px">Send</li></ol>
+<div role="img" aria-label="Bullet chart example: 18.4% against a 20% target" style="position:relative;height:20px;border:3px solid #000;background:#FFFBEB"><div style="position:absolute;inset:0 39% 0 0;background:#15803D"></div><div style="position:absolute;left:66%;top:-8px;bottom:-8px;width:4px;background:#000"></div></div>
+</section>
+</div>
+
+<section style="background:#fff;border:3px solid #000;box-shadow:5px 5px 0 #000;padding:20px">
+<h2 style="margin:0 0 12px;font-family:'Lexend Mega';font-size:13px;font-weight:800;text-transform:uppercase">Rules</h2>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 24px;font-size:15px;line-height:1.5">
+<div>Yellow means "do this next" — one yellow action per area.</div>
+<div>Green is the brand and "approve / done"; red only for danger.</div>
+<div>Contrast 4.5:1 or better everywhere; 3 px green focus ring.</div>
+<div>Trends: line chart, solid green vs dashed black, labelled ends.</div>
+<div>Targets: bullet chart with the number and target written beside it.</div>
+<div>Workflows show their steps; the current step is yellow.</div>
+<div>Send buttons stay disabled until approved, and say so.</div>
+<div>Hidden money fields show a lock note, never a blank.</div>
+<div>Motion 150 ms; none under reduced motion.</div>
+</div>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

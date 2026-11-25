@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Neubrutalism — Dashboard</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend+Mega:wght@700;800&amp;family=Public+Sans:wght@400;600;700;800&amp;display=swap">
+<style>
+body{margin:0;background:#FFFBEB}
+a{color:#15803D;font-weight:700}a:hover{color:#000}
+.num{font-variant-numeric:tabular-nums}
+button,a{transition:transform .15s,box-shadow .15s,background-color .15s;cursor:pointer}
+button:active{transform:translate(2px,2px)}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #15803D;outline-offset:3px}
+th{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;text-align:left;padding:10px 12px;border-bottom:3px solid #000;white-space:nowrap;background:#FFDB58}
+td{font-size:14px;padding:10px 12px;border-bottom:2px solid #000;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</helmet>
+<div style="font-family:'Public Sans',system-ui,sans-serif;color:#000;background:#FFFBEB;min-height:1180px;display:flex;flex-wrap:wrap">
+<nav aria-label="Main" style="flex:1 1 220px;max-width:100%;background:#FFFFFF;border-right:3px solid #000;padding:20px 14px;box-sizing:border-box;display:flex;flex-direction:column;gap:6px"><div style="display:flex;align-items:center;gap:10px;padding:0 4px 18px"><div style="width:40px;height:40px;background:#15803D;color:#fff;border:3px solid #000;box-shadow:3px 3px 0 #000;font-family:'Lexend Mega';font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center">GD</div><div style="font-family:'Lexend Mega';font-weight:800;font-size:14px;letter-spacing:-.02em">GDAS OPS</div></div><a href="NB-Dashboard.dc.html" aria-current="page" style="display:flex;align-items:center;min-height:44px;padding:0 12px;background:#FFDB58;color:#000;border:3px solid #000;box-shadow:3px 3px 0 #000;text-decoration:none;font-weight:800;font-size:14px">Dashboard</a><a href="NB-Sale.dc.html" style="display:flex;align-items:center;min-height:44px;padding:0 12px;color:#000;border:3px solid transparent;text-decoration:none;font-weight:600;font-size:14px">Sales</a><a href="NB-Stock.dc.html" style="display:flex;align-items:center;min-height:44px;padding:0 12px;color:#000;border:3px solid transparent;text-decoration:none;font-weight:600;font-size:14px">Inventory</a><a href="#" style="display:flex;align-items:center;min-height:44px;padding:0 12px;color:#000;border:3px solid transparent;text-decoration:none;font-weight:600;font-size:14px">Customers &amp; credit</a><a href="NB-Advisory.dc.html" style="display:flex;align-items:center;min-height:44px;padding:0 12px;color:#000;border:3px solid transparent;text-decoration:none;font-weight:600;font-size:14px">Advisory</a><a href="NB-Purchasing.dc.html" style="display:flex;align-items:center;min-height:44px;padding:0 12px;color:#000;border:3px solid transparent;text-decoration:none;font-weight:600;font-size:14px">Purchasing</a><a href="NB-Supply.dc.html" style="display:flex;align-items:center;min-height:44px;padding:0 12px;color:#000;border:3px solid transparent;text-decoration:none;font-weight:600;font-size:14px">Supply &amp; farms</a><a href="#" style="display:flex;align-items:center;min-height:44px;padding:0 12px;color:#000;border:3px solid transparent;text-decoration:none;font-weight:600;font-size:14px">Piggery</a><a href="NB-Payroll.dc.html" style="display:flex;align-items:center;min-height:44px;padding:0 12px;color:#000;border:3px solid transparent;text-decoration:none;font-weight:600;font-size:14px">Payroll</a><a href="#" style="display:flex;align-items:center;min-height:44px;padding:0 12px;color:#000;border:3px solid transparent;text-decoration:none;font-weight:600;font-size:14px">Reports</a></nav>
+<main style="flex:999 1 560px;min-width:0;padding:24px 28px 36px;box-sizing:border-box;display:flex;flex-direction:column;gap:20px">
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;background:#FFFFFF;border:3px solid #000;box-shadow:4px 4px 0 #000;padding:10px 14px">
+<span style="font-size:13px;font-weight:800;text-transform:uppercase">Preview as</span>
+<sc-for list="{{ roles }}" as="r" hint-placeholder-count="3">
+<sc-if value="{{ r.selected }}" hint-placeholder-val="{{ false }}"><button type="button" aria-pressed="true" onClick="{{ r.pick }}" style="min-height:40px;padding:0 14px;border:3px solid #000;background:#15803D;color:#fff;font:inherit;font-size:14px;font-weight:800;box-shadow:3px 3px 0 #000">{{ r.label }}</button></sc-if>
+<sc-if value="{{ r.other }}" hint-placeholder-val="{{ true }}"><button type="button" aria-pressed="false" onClick="{{ r.pick }}" style="min-height:40px;padding:0 14px;border:3px solid #000;background:#fff;color:#000;font:inherit;font-size:14px;font-weight:700">{{ r.label }}</button></sc-if>
+</sc-for>
+<span style="margin-left:auto;font-size:13px;color:#262626">Design preview · the server removes hidden fields</span>
+</div>
+
+<header style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:12px">
+<div><div style="font-size:14px;font-weight:700">Wed 25 Nov 2026 · WAT</div><h1 style="margin:6px 0 0;font-family:'Lexend Mega';font-size:26px;font-weight:800;letter-spacing:-.04em;text-transform:uppercase">{{ heading }}</h1></div>
+<label style="display:flex;align-items:center;gap:8px;font-size:14px;font-weight:700">Location
+<select style="min-height:44px;border:3px solid #000;padding:0 12px;font:inherit;font-size:15px;font-weight:700;background:#fff;color:#000;box-shadow:3px 3px 0 #000"><option>{{ scope }}</option></select></label>
+</header>
+
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px">
+<section style="grid-column:span 2;background:#15803D;color:#fff;border:3px solid #000;box-shadow:5px 5px 0 #000;padding:20px;display:flex;flex-direction:column;gap:6px">
+<div style="font-size:14px;font-weight:800;text-transform:uppercase">Sales today</div>
+<div class="num" style="font-family:'Lexend Mega';font-size:36px;font-weight:800;letter-spacing:-.05em">{{ sales }}</div>
+<div style="display:flex;gap:10px;flex-wrap:wrap;font-size:14px;font-weight:700"><span style="background:#FFDB58;color:#000;border:2px solid #000;padding:2px 8px">▲ 12% vs last Wed</span><span>{{ txns }} sales · avg {{ basket }}</span></div>
+</section>
+<sc-if value="{{ showCost }}" hint-placeholder-val="{{ true }}">
+<section style="background:#fff;border:3px solid #000;box-shadow:5px 5px 0 #000;padding:18px;display:flex;flex-direction:column;gap:10px">
+<h2 style="margin:0;font-family:'Lexend Mega';font-size:13px;font-weight:800;text-transform:uppercase">Margin MTD</h2>
+<div style="display:flex;align-items:baseline;gap:8px"><span class="num" style="font-size:30px;font-weight:800">18.4%</span><span style="font-size:14px;font-weight:700">target 20%</span></div>
+<div role="img" aria-label="Bullet chart: margin 18.4% against a 20% target" style="position:relative;height:22px;border:3px solid #000;background:#FFFBEB"><div style="position:absolute;left:0;top:0;bottom:0;width:61%;background:#15803D"></div><div style="position:absolute;left:66%;top:-8px;bottom:-8px;width:4px;background:#000"></div></div>
+<div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700"><span>0%</span><span>Target ▏20%</span><span>30%</span></div>
+</section>
+<section style="background:#fff;border:3px solid #000;box-shadow:5px 5px 0 #000;padding:18px;display:flex;flex-direction:column;gap:6px">
+<h2 style="margin:0;font-family:'Lexend Mega';font-size:13px;font-weight:800;text-transform:uppercase">Stock value</h2>
+<div class="num" style="font-size:26px;font-weight:800">₦38,960,120.00</div>
+<div style="font-size:14px;font-weight:600">At weighted average cost · 412 + 388 items</div>
+</section>
+</sc-if>
+<sc-if value="{{ hideCost }}" hint-placeholder-val="{{ false }}">
+<section style="grid-column:span 2;background:#F5F5F4;border:3px dashed #000;padding:18px;display:flex;align-items:center;gap:12px;font-size:15px;font-weight:700"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2.5"><rect x="5" y="11" width="14" height="10"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>Margin and stock value aren't sent to your role.</section>
+</sc-if>
+
+<section style="grid-column:span 3;background:#fff;border:3px solid #000;box-shadow:5px 5px 0 #000;padding:18px">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2 style="margin:0;font-family:'Lexend Mega';font-size:13px;font-weight:800;text-transform:uppercase">Daily sales · 14 days</h2><a href="#" style="font-size:14px">View as table</a></div>
+<svg role="img" aria-label="Line chart. Cathedral rises from about 1.0 to 1.2 million naira a day; Oda from 0.5 to 0.63 million. Both dip on Sunday 22 Nov." viewBox="0 0 760 230" style="width:100%;height:auto;margin-top:10px;font-family:'Public Sans'">
+<g stroke="#000" stroke-opacity=".15" stroke-width="2"><line x1="54" y1="24" x2="660" y2="24"></line><line x1="54" y1="88" x2="660" y2="88"></line><line x1="54" y1="152" x2="660" y2="152"></line></g><line x1="54" y1="206" x2="660" y2="206" stroke="#000" stroke-width="3"></line>
+<g font-size="12" font-weight="700"><text x="0" y="28">₦1.5m</text><text x="0" y="92">₦1.0m</text><text x="0" y="156">₦0.5m</text></g>
+<polyline fill="none" stroke="#15803D" stroke-width="4" stroke-linejoin="round" points="54,92 100,84 146,98 192,78 238,70 284,64 330,136 376,82 422,76 468,80 514,72 560,62 606,58 660,68"></polyline>
+<polyline fill="none" stroke="#000" stroke-width="4" stroke-dasharray="10 6" stroke-linejoin="round" points="54,150 100,144 146,154 192,138 238,134 284,130 330,180 376,142 422,138 468,140 514,132 560,128 606,122 660,132"></polyline>
+<g font-size="13" font-weight="800"><text x="668" y="72" fill="#15803D">CATHEDRAL</text><text x="668" y="136">ODA</text></g>
+<g font-size="12" font-weight="700"><text x="54" y="226">12 Nov</text><text x="310" y="226">Sun 22</text><text x="624" y="226">Today</text></g>
+</svg>
+</section>
+<section style="background:#FFDB58;border:3px solid #000;box-shadow:5px 5px 0 #000;padding:18px;display:flex;flex-direction:column;gap:10px">
+<h2 style="margin:0;font-family:'Lexend Mega';font-size:13px;font-weight:800;text-transform:uppercase">Needs you</h2>
+<sc-if value="{{ showCost }}" hint-placeholder-val="{{ true }}">
+<a href="NB-Purchasing.dc.html" style="display:block;background:#fff;color:#000;border:3px solid #000;padding:10px 12px;text-decoration:none"><div style="font-weight:800">PO-2026-0187</div><div style="font-size:13px;font-weight:600">Over ₦2m limit · approve</div></a>
+<a href="NB-Payroll.dc.html" style="display:block;background:#fff;color:#000;border:3px solid #000;padding:10px 12px;text-decoration:none"><div style="font-weight:800">Nov payroll</div><div style="font-size:13px;font-weight:600">42 payslips ready</div></a>
+</sc-if>
+<a href="#" style="display:block;background:#fff;color:#000;border:3px solid #000;padding:10px 12px;text-decoration:none"><div style="font-weight:800">Oda · close 24 Nov</div><div style="font-size:13px;font-weight:600">Day is still open</div></a>
+</section>
+
+<section style="grid-column:span 2;background:#fff;border:3px solid #000;box-shadow:5px 5px 0 #000;padding:18px">
+<h2 style="margin:0 0 10px;font-family:'Lexend Mega';font-size:13px;font-weight:800;text-transform:uppercase">Stock alerts</h2>
+<div style="display:flex;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:2px solid #000;font-size:15px"><span style="font-weight:700">Glyphosate 41% SL, 1 L · Oda</span><span style="background:#B91C1C;color:#fff;border:2px solid #000;padding:0 8px;font-weight:800;font-size:13px">● OUT SOON · 4</span></div>
+<div style="display:flex;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:2px solid #000;font-size:15px"><span style="font-weight:700">Oxytetracycline 100 ml · Oda</span><span style="background:#FFDB58;border:2px solid #000;padding:0 8px;font-weight:800;font-size:13px">▲ LOW · 9</span></div>
+<div style="display:flex;justify-content:space-between;gap:8px;padding:9px 0;font-size:15px"><span style="font-weight:700">Broiler starter 25 kg · Cathedral</span><span style="background:#FFDB58;border:2px solid #000;padding:0 8px;font-weight:800;font-size:13px">▲ LOW · 11</span></div>
+</section>
+<section style="background:#fff;border:3px solid #000;box-shadow:5px 5px 0 #000;padding:18px;display:flex;flex-direction:column;gap:6px">
+<h2 style="margin:0 0 4px;font-family:'Lexend Mega';font-size:13px;font-weight:800;text-transform:uppercase">{{ creditTitle }}</h2>
+<div class="num" style="font-size:24px;font-weight:800">{{ creditValue }}</div>
+<div style="font-size:14px;font-weight:600">{{ creditNote }}</div>
+</section>
+<section style="background:#fff;border:3px solid #000;box-shadow:5px 5px 0 #000;padding:18px;display:flex;flex-direction:column;gap:6px">
+<h2 style="margin:0 0 4px;font-family:'Lexend Mega';font-size:13px;font-weight:800;text-transform:uppercase">Farms</h2>
+<div style="font-size:14px;font-weight:700">Akure · maize harvest</div>
+<div style="height:14px;border:3px solid #000;background:#FFFBEB"><div style="height:100%;width:62%;background:#15803D"></div></div>
+<div style="font-size:13px;font-weight:600">62% done · Ibadan spray due Fri</div>
+<a href="NB-Supply.dc.html" style="font-size:14px">Supply &amp; farms</a>
+</section>
+</div>
+<p style="margin:0;font-size:13px;font-weight:600">Sample data for layout review only.</p>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"role":{"editor":"enum","options":["md","store","cashier"],"default":"md"},"$preview":{"width":1440,"height":1180}}'>
+class Component extends DCLogic {
+renderVals() {
+const role = (this.state && this.state.role) || this.props.role || 'md';
+const defs = [{ id: 'md', label: 'Managing director' }, { id: 'store', label: 'Store manager · Oda' }, { id: 'cashier', label: 'Cashier · Till 2' }];
+const roles = defs.map((d) => ({ label: d.label, selected: d.id === role, other: d.id !== role, pick: () => this.setState({ role: d.id }) }));
+const v = {
+md: { heading: 'Morning, Adaeze', scope: 'All locations', sales: '₦1,842,350.00', txns: '214', basket: '₦8,609.11', creditTitle: 'Credit owed', creditValue: '₦6,215,400.00', creditNote: '₦1,120,000.00 past 30 days' },
+store: { heading: 'Oda today', scope: 'Oda store', sales: '₦629,450.00', txns: '76', basket: '₦8,282.24', creditTitle: 'Credit owed · Oda', creditValue: '₦2,940,000.00', creditNote: '6 reminders drafted' },
+cashier: { heading: 'Your till', scope: 'Oda · Till 2', sales: '₦329,450.00', txns: '38', basket: '₦8,669.74', creditTitle: 'Cash in drawer', creditValue: '₦112,000.00', creditNote: 'Transfer ₦168,450.00 · POS ₦49,000.00' }
+}[role];
+return Object.assign({}, v, { roles, showCost: role === 'md', hideCost: role !== 'md' });
+}
+}
+</script>
+</body>
+</html>

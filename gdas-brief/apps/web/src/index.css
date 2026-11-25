@@ -1,15 +1,17 @@
 @import 'tailwindcss';
+@import './styles/gdas-neubrutalism.css';
 
 @custom-variant dark (&:is(.dark *));
 
-/* GDAS theme: shadcn/ui CSS variables, green primary. Light by default; `.dark` on <html> for dark. */
+/* GDAS theme: shadcn/ui CSS variables, green primary. Light by default; `.dark` on <html> for dark.
+   Primary, ring and the page background follow the Neubrutalism harvest palette (design-system/.../MASTER.md). */
 :root {
-  --background: oklch(0.99 0.003 145);
+  --background: #fffbeb;
   --foreground: oklch(0.2 0.02 150);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.2 0.02 150);
-  --primary: oklch(0.52 0.14 150);
-  --primary-foreground: oklch(0.99 0.01 150);
+  --primary: #15803d;
+  --primary-foreground: #ffffff;
   --secondary: oklch(0.95 0.015 145);
   --secondary-foreground: oklch(0.25 0.03 150);
   --muted: oklch(0.96 0.008 145);
@@ -19,7 +21,7 @@
   --destructive: oklch(0.55 0.2 27);
   --border: oklch(0.9 0.01 145);
   --input: oklch(0.9 0.01 145);
-  --ring: oklch(0.52 0.14 150);
+  --ring: #15803d;
   --radius: 0.625rem;
 }
 
@@ -59,6 +61,19 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+
+  /* Neubrutalism harvest: see styles/gdas-neubrutalism.css */
+  --color-ink: var(--nb-ink);
+  --color-paper: var(--nb-paper);
+  --color-cta: var(--nb-cta);
+  --color-ok: var(--nb-ok);
+  --color-panel: var(--nb-muted);
+  --color-subtle: var(--nb-muted-text);
+  --color-warning: var(--nb-warning);
+  --color-danger: var(--nb-danger);
+  --font-heading: 'Lexend Mega', system-ui, sans-serif;
+  --font-body: 'Public Sans Variable', system-ui, sans-serif;
+
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
