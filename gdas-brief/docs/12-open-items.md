@@ -37,6 +37,8 @@ Build with the defaults below. Items marked **GDAS** need confirmation from GDAS
 | Q28 | Expense categories final list | seed list in data model §11 | Phase 5 |
 | Q29 | When does low stock become "out soon" on the dashboard? (`inventory.outSoonFraction`) | At or below half of the reorder level; nothing left is "out" | Phase 6 UI |
 | Q30 | Monthly margin target for the dashboard bullet chart (`dashboard.marginTargetPct`) | 20% | Phase 6 UI |
+| Q31 | How big a move in someone's net pay should the Admin be asked to look at on a payroll run? (`payroll.reviewPayChangePct`) | 10% up or down since the last paid run | Phase 6 UI |
+| Q32 | How many more overtime hours than the last paid run count as a spike? (`payroll.reviewOvertimeSpikeHours`) | 20 hours | Phase 6 UI |
 
 ## 2. Settings defaults (seed)
 

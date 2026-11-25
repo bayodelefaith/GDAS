@@ -297,6 +297,33 @@ describe('payroll: employees, runs, approval, payment and carry-forward', () => 
       expect(run.status).toBe('DRAFT');
     });
 
+    it('shows a draft its totals, what to look at, and that there is nothing earlier to compare with', async () => {
+      const run = (await o.get(`/payroll/runs/${novRun}`)).body;
+      // a draft has no stored totals yet; the page still needs them
+      expect(run.totals).toMatchObject({ gross: '300000.00', netPay: '239470.00' });
+      expect(run.totals.remittances).toMatchObject({
+        paye: '29030.00',
+        pensionEmployee: '24000.00',
+      });
+      expect(run.taxRuleEffectiveFrom).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(run.comparison).toEqual({
+        previousNumber: null,
+        grossChangePct: null,
+        joined: 0,
+        left: 0,
+      });
+      const l = run.lines[0];
+      expect(l.hasBankDetails).toBe(true);
+      // new bank details and the Operations Manager's own pay: both for the Admin to look at
+      expect(l.checks).toEqual([
+        { code: 'NEW_BANK', text: 'New bank details' },
+        { code: 'OWN_PAY', text: "Operations Manager's own pay" },
+      ]);
+      // the bank account itself never rides along
+      expect(JSON.stringify(run)).not.toContain('bankAccountNoEnc');
+      expect(JSON.stringify(run)).not.toContain('0123456789');
+    });
+
     it('does not let another run cover the same dates', async () => {
       const res = await o.post('/payroll/runs', {
         frequency: 'MONTHLY',
@@ -447,6 +474,12 @@ describe('payroll: employees, runs, approval, payment and carry-forward', () => 
       const l = (await o.get(`/payroll/runs/${weeklyRun}`)).body.lines[0];
       expect(l.flags).toContain('NO_ATTENDANCE');
       expect(l.netPay).toBe('0');
+      // no attendance and no bank account on file: both are things to clear, the missing account first
+      expect(l.hasBankDetails).toBe(false);
+      expect(l.checks.map((c: { code: string }) => c.code)).toEqual([
+        'MISSING_BANK',
+        'NO_ATTENDANCE',
+      ]);
     });
 
     it('takes attendance, only counts it once confirmed, and then matches the worked example', async () => {
@@ -609,6 +642,30 @@ describe('payroll: employees, runs, approval, payment and carry-forward', () => 
         broughtForward: '39470',
         salaryDue: '268940',
       });
+    });
+
+    it('compares December with the November run it follows, and only speaks up past the set share', async () => {
+      const run = (await o.get(`/payroll/runs/${decRun}`)).body;
+      // same gross as November, so no change; the one person is in both runs
+      expect(run.comparison).toEqual({
+        previousNumber: 'PAY-M-2026-11',
+        grossChangePct: '0.0',
+        joined: 0,
+        left: 0,
+      });
+      // net pay fell from 239,470 to 229,470 (4.2%): under the default 10%, so no "pay changed" chip
+      expect(run.lines[0].checks.map((c: { code: string }) => c.code)).not.toContain('PAY_CHANGED');
+
+      // the share is a setting: with 4% as the limit the same line is flagged, in words
+      await t.prisma.setting.create({
+        data: {
+          key: 'payroll.reviewPayChangePct',
+          value: '0.0400',
+          effectiveFrom: new Date('2026-12-02T00:00:00Z'),
+        },
+      });
+      const again = (await o.get(`/payroll/runs/${decRun}`)).body;
+      expect(again.lines[0].checks).toContainEqual({ code: 'PAY_CHANGED', text: 'Pay down 4.2%' });
     });
 
     it('applies the advance repayment when the Admin approves, and leaves the balance at 40,000', async () => {

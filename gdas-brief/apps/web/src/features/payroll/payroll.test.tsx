@@ -34,7 +34,9 @@ const line = (over: object = {}) => ({
   flags: [],
   highlightForAdmin: false,
   bankDetailsChanged: false,
+  hasBankDetails: true,
   manuallyAdjusted: false,
+  checks: [],
   ...over,
 });
 const run = (over: object = {}) => ({
@@ -48,7 +50,9 @@ const run = (over: object = {}) => ({
   rejectedNote: null,
   taxRuleSetName: 'Nigeria Tax Act 2025',
   taxRulesSignedOff: true,
+  taxRuleEffectiveFrom: '2026-01-01',
   totals: null,
+  comparison: { previousNumber: null, grossChangePct: null, joined: 0, left: 0 },
   lines: [line()],
   adjustments: [],
   ...over,
@@ -56,7 +60,7 @@ const run = (over: object = {}) => ({
 const totals = {
   gross: '300000.00',
   netPay: '239470.00',
-  remittances: { paye: '29030.00' },
+  remittances: { paye: '29030.00', pensionEmployee: '24000.00' },
   employerCost: '333000.00',
 };
 
@@ -70,7 +74,7 @@ describe('payroll runs', () => {
     });
     renderAt('/payroll/runs/r1');
     expect(await screen.findByRole('cell', { name: /Monthly Manager/ })).toBeInTheDocument();
-    expect(screen.getByText('₦239,470.00', { selector: 'td.font-medium' })).toBeInTheDocument();
+    expect(screen.getByText('₦239,470.00', { selector: 'td.font-extrabold' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: "Send for the Admin's approval" }));
     await waitFor(() => expect(posted(calls, '/payroll/runs/r1/submit')).toHaveLength(1));
   });
@@ -80,13 +84,23 @@ describe('payroll runs', () => {
       ...ops,
       'GET /payroll/runs/r1': run({
         taxRulesSignedOff: false,
-        lines: [line({ flags: ['NO_ATTENDANCE'], highlightForAdmin: true })],
+        lines: [
+          line({
+            flags: ['NO_ATTENDANCE'],
+            highlightForAdmin: true,
+            checks: [
+              { code: 'NO_ATTENDANCE', text: 'No attendance' },
+              { code: 'OWN_PAY', text: "Operations Manager's own pay" },
+            ],
+          }),
+        ],
       }),
     });
     renderAt('/payroll/runs/r1');
     expect(
       await screen.findByText(/have not been confirmed by the accountant/),
     ).toBeInTheDocument();
+    // in the row, as symbol and words
     expect(screen.getByText('No attendance')).toBeInTheDocument();
     expect(screen.getByText("Operations Manager's own pay")).toBeInTheDocument();
   });
@@ -103,7 +117,16 @@ describe('payroll runs', () => {
     };
     mockApi({
       ...ops,
-      'GET /payroll/runs/r1': run({ status: 'IN_REVIEW', totals }),
+      'GET /payroll/runs/r1': run({
+        status: 'IN_REVIEW',
+        totals,
+        lines: [
+          line({
+            bankDetailsChanged: true,
+            checks: [{ code: 'NEW_BANK', text: 'New bank details' }],
+          }),
+        ],
+      }),
       'GET /payroll/runs/r1/review': review,
     });
     const { unmount } = renderAt('/payroll/runs/r1');
@@ -111,7 +134,9 @@ describe('payroll runs', () => {
       await screen.findByText('Waiting for the Admin to approve this run.'),
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Approve this run' })).not.toBeInTheDocument();
-    expect(await screen.findByText('New or changed bank details')).toBeInTheDocument();
+    expect(
+      await screen.findByRole('link', { name: /New bank details · Monthly Manager/ }),
+    ).toBeInTheDocument();
     unmount();
     mockApi({
       ...admin,

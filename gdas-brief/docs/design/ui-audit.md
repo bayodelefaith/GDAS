@@ -11,7 +11,7 @@ Contrast was calculated, not eyeballed.
 
 **Limits.**
 - There is no `design-system/gdas-operations-platform/pages/` folder, so nothing overrides MASTER.md.
-- The demo data has no payroll run, so the payroll run detail screen is judged from code only. `06-payroll-manager-1440.png` is the runs list.
+- The demo data has no payroll run, so the payroll run screen was first judged from code only (`06-payroll-manager-1440.png` is the runs list); after its fix it was captured with a run's figures supplied in the browser.
 - The demo data has no supply orders, so `/supply` was captured in its empty state.
 - The "managing director" is the Admin account and the "store manager" is the Operations Manager account. There is no separate store-manager role.
 - Signing in to take the screenshots added login-history rows to the local database.
@@ -25,13 +25,13 @@ Contrast was calculated, not eyeballed.
 | 3 | New sale | `/sales` → `features/sales/PosPage.tsx` | Done (2 ⚠️: one deliberate, one the sale number) | 2 (0 ❌, 2 ⚠️) |
 | 4 | Stock on hand | `/inventory` → `features/inventory/StockPages.tsx` | Done (one ⚠️: pagination wording) | 1 (0 ❌, 1 ⚠️) |
 | 5 | Purchase order approval | `/purchasing/orders/:id` → `features/purchasing/OrderPages.tsx` (`OrderDetailPage`) and `SendOrderPage.tsx` | Done (2 ⚠️: unit cost shows 2 places, no separate delivery line) | 2 (0 ❌, 2 ⚠️) |
-| 6 | Payroll run | `/payroll/runs/:id` → `features/payroll/RunPages.tsx` (`RunDetailPage`) | Partial | 3 (1 ❌, 2 ⚠️) |
+| 6 | Payroll run | `/payroll/runs/:id` → `features/payroll/RunPages.tsx` (`RunDetailPage`) | Done (2 ⚠️: no Export register, a check does not open the employee) | 2 (0 ❌, 2 ⚠️) |
 | 7 | Advisory consultation | `/advisory/consultations/new` and `/:id?step=1..5` → `features/advisory/ConsultationPages.tsx`, `PrescribeSteps.tsx` | Partial | 6 (2 ❌, 4 ⚠️) |
 | 8 | Supply & farms | `/supply` (+ `/farms`) → `features/supply/OrderPages.tsx` | Partial | 4 (3 ❌, 1 ⚠️) |
 | 9 | Design system board | none (visual reference only) | n/a | 0 |
 | – | Shared parts (theme, fonts, components, shell) | | Partial | 5 (3 ❌, 2 ⚠️) |
 
-"Done" means every requirement in that section of `ui-handoff.md` is met, apart from the one noted gap. The dashboard, the cashier home, the point of sale, stock on hand and the purchase order were finished in their own passes on 25 Nov 2026.
+"Done" means every requirement in that section of `ui-handoff.md` is met, apart from the one noted gap. The dashboard, the cashier home, the point of sale, stock on hand, the purchase order and the payroll run were finished in their own passes on 25 Nov 2026.
 
 ## P0: product-rule and accessibility failures
 
@@ -222,16 +222,20 @@ Reference: `ref-NB-Purchasing-1440.png`. Ours: `05-purchase-order-md-1440.png` (
 
 ## Screen 6: Payroll run (`/payroll/runs/:id`)
 
-Reference: `ref-NB-Payroll-1440.png`. Code only (no run in the demo data). Cashier is blocked: `x-denied-payroll-cashier-1440.png` shows "You do not have access to this page".
+Reference: `ref-NB-Payroll-1440.png`. Ours: `06-payroll-run-md-1440.png` (Admin, run waiting for approval), `06-payroll-run-md-768.png`, `06-payroll-run-manager-1440.png` (Operations Manager, a draft). The demo data has no payroll run, so these were taken with a run's figures supplied in the browser; the real figures come from the API (tested in `payroll.int.test.ts`). `x-denied-payroll-cashier-1440.png` shows "You do not have access to this page".
 
-- ✅ Admin, finance and payroll roles only (route guard `app/router.tsx:433-435`).
-- ❌ Step indicator Hours & changes in → Calculated → Review & approve → Send payslips. Ours is a status pill (`RunPages.tsx:267`).
-- ⚠️ Totals: Gross, Net, PAYE to remit, Cost to GDAS (`:289-295`). The design asks for staff paid, gross, PAYE + pension, and net (green).
-- ⚠️ "Checks to clear": the review panel lists changes since the last run, joiners and leavers, new bank details and the Operations Manager's own pay (`:449-488`). It is not a yellow tile and does not link to the rows. The Admin sees own-line highlights (`:384`).
-- ✅ Staff table with gross, PAYE, pension, other, net, brought forward, due (`:361-369`).
-- ✅ Payslips: before approval a disabled "Send the payslips · approve the run first" is shown; after it the panel says PDFs open only with the employee's password (`RunPages.tsx`).
-- ✅ "Sending…" then "Sent HH:MM" for payslips (`SendButton`).
-- ✅ Admin gives final approval; unsigned tax rules need an acknowledgement (`:320-350`).
+- ✅ Admin and Operations Manager only (route guard `app/router.tsx`, and the API refuses everyone else).
+- ✅ Step indicator Hours & changes in → Calculated → Review & approve → Send payslips (`components/ui/step-indicator.tsx`, `features/payroll/RunPages.tsx`). A draft sits at Calculated, a run waiting for the Admin at Review & approve, an approved or paid run at Send payslips (payslips can go any time after approval), a locked run is all done, a cancelled run shows none.
+- ✅ Title "November 2026 payroll" (a weekly run: "Week of 16 Nov 2026 payroll"), "Payroll · restricted" with the run number and dates beneath, and a yellow "Awaiting your approval" chip for the Admin.
+- ✅ Four totals: Staff paid (with "2 joined · 1 left"), Gross pay (with "▲ +3.1% vs PAY-M-2026-10"), PAYE · pension (the two added, "Bands effective 1 Jan 2026" from the tax rule set) and Net to pay in green with the pay date. A draft gets its totals too (the server works them out; before, they only appeared after it was sent for approval). Cost to GDAS is a line beneath.
+- ✅ "Checks to clear": a yellow region that counts them and names each with the person ("▲ Overtime up 38 h · Musa Kabiru", "● Missing bank details · Tolu Akande"); each chip is a 44px link that scrolls to that person's row and focuses it. The checks are decided on the server (`checks` on each line): missing bank details, overtime up by a set number of hours since the last paid run, net pay moved by a set share, new bank details, no attendance, and the Operations Manager's own pay. The two limits are settings (`payroll.reviewPayChangePct` 10%, `payroll.reviewOvertimeSpikeHours` 20 h; open items Q31, Q32). Shown while the run is a draft or in review.
+- ✅ Staff table: name, location, gross, PAYE, pension, other, net, **check** (✓ OK, or each check with a symbol and words), then brought forward, due, paid and balance. Yellow header, thick border, numbers right-aligned, scrolls inside its box.
+- ✅ Admin's decision: Approve this run (green), a note and "Send back" (red outline, "· write why" until there is a note), the unsigned tax rules need the box ticked, and "Nothing goes out by itself". The Operations Manager sees "Waiting for the Admin to approve this run." and no decision.
+- ✅ "Compared with PAY-M-2026-10": who joined, who is not on this run and whose net pay changed, with the old and new figures.
+- ✅ Payslips: before approval a dashed disabled "Send 42 payslips · approve first" with "42 password-protected PDFs, emailed to each staff member… nothing goes out by itself"; after approval the panel makes them and sends only on a press ("Sending…", then "Sent HH:MM").
+- ✅ Look: 0 rounded or blurred elements, 0 controls under 44px, no sideways scrolling at 1440, 768 and 375 (measured); every card in the file uses the same thick-border style.
+- ⚠️ The design has an "Export register" button. There is no register export in the API yet (the bank schedule CSV is on approved runs), so none was added.
+- ⚠️ In the design "Add bank details" is a link that goes to the fix. Here a chip scrolls to the person's row, and the employee record is a separate step in the Employees tab.
 
 ## Screen 7: Advisory consultation (`/advisory/consultations/new`)
 
