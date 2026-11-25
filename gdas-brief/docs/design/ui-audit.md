@@ -24,14 +24,14 @@ Contrast was calculated, not eyeballed.
 | 2 | Cashier home | `/counter` → `features/counter/CounterPage.tsx` | Done (one ⚠️: sign-in still lands on the dashboard) | 1 (0 ❌, 1 ⚠️) |
 | 3 | New sale | `/sales` → `features/sales/PosPage.tsx` | Done (2 ⚠️: one deliberate, one the sale number) | 2 (0 ❌, 2 ⚠️) |
 | 4 | Stock on hand | `/inventory` → `features/inventory/StockPages.tsx` | Done (one ⚠️: pagination wording) | 1 (0 ❌, 1 ⚠️) |
-| 5 | Purchase order approval | `/purchasing/orders/:id` → `features/purchasing/OrderPages.tsx` (`OrderDetailPage`) and `SendOrderPage.tsx` | Partial | 5 (1 ❌, 4 ⚠️) |
+| 5 | Purchase order approval | `/purchasing/orders/:id` → `features/purchasing/OrderPages.tsx` (`OrderDetailPage`) and `SendOrderPage.tsx` | Done (2 ⚠️: unit cost shows 2 places, no separate delivery line) | 2 (0 ❌, 2 ⚠️) |
 | 6 | Payroll run | `/payroll/runs/:id` → `features/payroll/RunPages.tsx` (`RunDetailPage`) | Partial | 3 (1 ❌, 2 ⚠️) |
 | 7 | Advisory consultation | `/advisory/consultations/new` and `/:id?step=1..5` → `features/advisory/ConsultationPages.tsx`, `PrescribeSteps.tsx` | Partial | 6 (2 ❌, 4 ⚠️) |
 | 8 | Supply & farms | `/supply` (+ `/farms`) → `features/supply/OrderPages.tsx` | Partial | 4 (3 ❌, 1 ⚠️) |
 | 9 | Design system board | none (visual reference only) | n/a | 0 |
 | – | Shared parts (theme, fonts, components, shell) | | Partial | 5 (3 ❌, 2 ⚠️) |
 
-"Done" means every requirement in that section of `ui-handoff.md` is met, apart from the one noted gap. The dashboard, the cashier home, the point of sale and stock on hand were finished in their own passes on 25 Nov 2026.
+"Done" means every requirement in that section of `ui-handoff.md` is met, apart from the one noted gap. The dashboard, the cashier home, the point of sale, stock on hand and the purchase order were finished in their own passes on 25 Nov 2026.
 
 ## P0: product-rule and accessibility failures
 
@@ -207,17 +207,18 @@ Reference: `ref-NB-Stock-1440.png`. Ours: `04-inventory-cashier-1440.png`, `04-i
 
 ## Screen 5: Purchase order approval (`/purchasing/orders/:id`)
 
-Reference: `ref-NB-Purchasing-1440.png`. Ours: `05-purchase-order-md-1440/768.png`, `05-purchase-order-manager-1440.png`.
+Reference: `ref-NB-Purchasing-1440.png`. Ours: `05-purchase-order-md-1440.png` (Admin, order waiting for approval), `05-purchase-order-md-768.png`, `05-purchase-order-manager-1440.png` (Operations Manager, a draft over the limit).
 
-- ❌ Step indicator Drafted → Approve → Send to vendor → Receive goods → Match invoice. Ours is a status pill (`OrderPages.tsx:692`).
-- ⚠️ Warning when over the approval limit (`:757-762`). It does not state the limit or its effective date from settings.
-- ⚠️ Items table (`:705-755`): qty, price per pack, line total are present. Missing: 4 decimal places on unit cost, the "last paid" flag with ▲, and separate subtotal and delivery lines (one Total only).
-- ⚠️ Decision card: Approve (green) is on the page (`:809`). Reject, with a required note, is on the Approvals page (`features/approvals/ApprovalsPage.tsx:60,68`), not on this screen. No red-outline Reject here.
-- ✅ Send channels are Email and SMS only (`SendOrderPage.tsx:168,202`), with a confirm dialog (`:240-252`).
-- ✅ Send is disabled until approved, with the reason in its label ("Send to the vendor · approve first", or "· an Admin has to send it" above the limit), and shows "Sent HH:MM" afterwards (`OrderPages.tsx`, `SendOrderPage.tsx`).
-- ⚠️ Audit trail: only "Messages to the vendor" (`OrderPages.tsx:857-880`); no approval history list.
-- ✅ Prices come from the API and are absent for others (`:674`).
-- ✅ Look: status chip with a symbol, thick borders, square table (see screenshot).
+- ✅ Step indicator Drafted → Approve → Send to vendor → Receive goods → Match invoice (`components/ui/step-indicator.tsx`, used in `features/purchasing/OrderPages.tsx`): done steps are green with a tick, the current step is yellow with `aria-current="step"`, and a screen reader hears "done" and "current step". A cancelled order shows no steps.
+- ✅ Over-limit warning states the limit and its date from the setting: "Over the ₦200,000.00 limit for the Operations Manager. It needs an Admin's approval before it can be sent. The limit is a setting (effective from 1 Oct 2026)." Only a manager gets the limit (API `approvalLimit`).
+- ✅ Items table: pack, ordered, received, price per pack, **last paid** and total. Last paid comes from the vendor's latest non-cancelled invoice for that product and pack; a price that has risen beyond the tolerance (setting `purchasing.priceVariancePct`) is red with ▲ and "(today's price is higher)" for a screen reader. Subtotal shows only when it differs from the total.
+- ✅ Decision card "Your decision": a note box, Approve (green, with the existing confirm dialog) and Reject (red outline). Reject needs a note and calls the approval's reject endpoint, so it works from here as well as from the Approvals page. The label says why it is off: "Reject · not sent for approval" or "Reject · write a note".
+- ✅ Sending: "Then send to vendor" shows ✓ Email and ✓ SMS lines (the SMS number masked, `0803 *** 2210`) or "The vendor has no email address or phone number yet." Send stays dashed and disabled with the reason in its label until approved ("Send to the vendor · approve first", "an Admin has to send it" above the limit), then "Sending…" and "Sent HH:MM". Nothing is sent automatically.
+- ✅ Audit trail card: who did what and when, in plain words (created the draft, sent it for approval, approved it, rejected it with the note, sent it to the vendor, cancelled it with the reason), oldest first. Only managers get it (API `trail`); internals are never shown.
+- ✅ Prices, last paid, the limit, the trail and the contact details come from the API and are absent for others; the page says who can see prices.
+- ✅ Look: header chip "Awaiting your approval" for the person who can decide, two-column layout that stacks on a tablet and phone, 0 rounded elements, 0 controls under 44px, no sideways scrolling (measured at 1440 and 768).
+- ⚠️ Unit cost shows two decimal places (the price per pack, `Decimal(18,2)`), not the design's four.
+- ⚠️ There is no separate delivery line: an order has no delivery cost of its own (delivery is costed on the vendor invoice).
 
 ## Screen 6: Payroll run (`/payroll/runs/:id`)
 

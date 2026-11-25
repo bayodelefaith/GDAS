@@ -25,6 +25,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { SequencesService } from '../settings/sequences.service';
 import { SettingsService } from '../settings/settings.service';
 import { type PoAction, type PoStatusName, canDo, poDisplayNumber, refusal } from './po-state';
+import { lastPaid, maskPhone, orderTrail, priceHasRisen } from './po-detail';
 
 type Tx = Prisma.TransactionClient;
 type Db = Tx | PrismaService;
@@ -138,9 +139,51 @@ export class PurchaseOrdersService implements OnModuleInit {
     return po;
   }
 
+  /**
+   * What only the Admin and Operations Manager get on the order screen: the price last paid for each line (and whether today's has
+   * risen), the limit and when it took effect, who it will be sent to, and the history. Prices and contact details: never built
+   * for anyone else.
+   */
+  private async managerExtras(po: PoFull) {
+    const [limit, tolerance, last, trail, vendor] = await Promise.all([
+      this.settings.getRow('purchasing.poApprovalThreshold'),
+      this.settings.get('purchasing.priceVariancePct').then(String, () => '0.0200'),
+      lastPaid(
+        this.prisma,
+        po.vendorId,
+        po.lines.map((l) => ({ productId: l.productId, packId: l.packId })),
+      ),
+      orderTrail(this.prisma, po.id),
+      this.prisma.vendor.findUnique({
+        where: { id: po.vendorId },
+        select: { emails: true, phones: true },
+      }),
+    ]);
+    return {
+      tolerance,
+      last,
+      approvalLimit: limit
+        ? {
+            amount: toMoneyString(String(limit.value)),
+            effectiveFrom: dateToBd(limit.effectiveFrom),
+          }
+        : null,
+      trail: trail.map((t) => ({ at: t.at, actor: t.actor, text: t.text })),
+      sendTo: {
+        email: vendor?.emails[0] ?? null,
+        sms: vendor?.phones[0] ? maskPhone(vendor.phones[0]) : null,
+      },
+    };
+  }
+
   private async view(po: PoFull, user: AuthUser) {
     const manager = isManager(user);
     const threshold = manager ? await this.threshold() : null;
+    const extras = manager ? await this.managerExtras(po) : null;
+    const creator = await this.prisma.user.findUnique({
+      where: { id: po.createdById },
+      select: { name: true },
+    });
     const open = manager
       ? await this.prisma.approvalRequest.findFirst({
           where: { entityType: 'PurchaseOrder', entityId: po.id, status: 'PENDING' },
@@ -165,6 +208,7 @@ export class PurchaseOrdersService implements OnModuleInit {
       splitFlagged: po.splitFlagged,
       version: po.version,
       createdById: po.createdById,
+      createdByName: creator?.name ?? null,
       approvedById: po.approvedById,
       approvedAt: po.approvedAt,
       sentAt: po.sentAt,
@@ -181,6 +225,19 @@ export class PurchaseOrdersService implements OnModuleInit {
         qtyPacks: l.qtyPacks,
         unitPrice: l.unitPrice ? toMoneyString(l.unitPrice.toString()) : null,
         lineTotal: l.lineTotal ? toMoneyString(l.lineTotal.toString()) : null,
+        ...(extras
+          ? (() => {
+              const lp = extras.last.get(`${l.productId}|${l.packId}`);
+              return {
+                lastPaid: lp?.price ?? null,
+                lastPaidOn: lp?.on ?? null,
+                priceRise:
+                  l.unitPrice !== null && lp !== undefined
+                    ? priceHasRisen(l.unitPrice.toString(), lp.price, extras.tolerance)
+                    : false,
+              };
+            })()
+          : {}),
         qtyReceivedBase: l.qtyReceivedBase,
         qtyReceivedPacks: toQty(dec(l.qtyReceivedBase).div(l.pack.unitsPerPack.toString())),
         note: l.note,
@@ -190,6 +247,9 @@ export class PurchaseOrdersService implements OnModuleInit {
         ? {
             needsAdmin: po.lines.length > 0 && gt(po.total.toString(), threshold!),
             openApprovalId: open?.id ?? null,
+            approvalLimit: extras!.approvalLimit,
+            trail: extras!.trail,
+            sendTo: extras!.sendTo,
           }
         : {}),
     };
