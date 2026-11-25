@@ -35,6 +35,7 @@ export * from './farm-money-schemas';
 export * from './supply-schemas';
 export * from './requisition-schemas';
 export * from './calc/payroll';
+export * from './calc/payroll-checks';
 export * from './calc/finance';
 export * from './finance-schemas';
 export * from './payroll-schemas';

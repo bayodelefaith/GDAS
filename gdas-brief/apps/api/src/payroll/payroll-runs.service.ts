@@ -8,7 +8,9 @@ import {
   type PayrollPaymentInput,
   type TaxRules,
   calculateLine,
+  changePct,
   dec,
+  lineChecks,
   payrollRunNumber,
   payrollRunTotals,
   settleLine,
@@ -25,6 +27,7 @@ import type { Env } from '../config/env';
 import { Prisma } from '../generated/prisma/client';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { SettingsService } from '../settings/settings.service';
 import { TaxRulesService } from './tax-rules.service';
 
 type Tx = Prisma.TransactionClient;
@@ -47,6 +50,11 @@ interface BuiltLine {
   snapshot: Prisma.InputJsonValue;
 }
 
+/** The overtime hours recorded for a line, read back from the snapshot taken when it was calculated. */
+const snapshotOvertimeHours = (snapshot: unknown): string | null =>
+  (snapshot as { input?: { attendance?: { overtimeHours?: string } | null } } | null)?.input
+    ?.attendance?.overtimeHours ?? null;
+
 /** A run's period as a readable label for narrations and messages. */
 const periodLabel = (start: Date, end: Date) => `${dateToBd(start)} to ${dateToBd(end)}`;
 
@@ -62,6 +70,7 @@ export class PayrollRunsService {
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
     private readonly taxRules: TaxRulesService,
+    private readonly settings: SettingsService,
     @Inject(APP_ENV) private readonly env: Env,
   ) {}
 
@@ -107,6 +116,8 @@ export class PayrollRunsService {
             staffCode: true,
             designation: true,
             userId: true,
+            bankName: true,
+            bankAccountNoEnc: true,
             bankDetailsChangedAt: true,
           },
         },
@@ -115,7 +126,7 @@ export class PayrollRunsService {
     });
     const rules = await this.prisma.taxRuleSet.findUnique({
       where: { id: run.taxRuleSetId },
-      select: { name: true, approvedNote: true },
+      select: { name: true, approvedNote: true, effectiveFrom: true },
     });
     const units = new Map(
       (await this.prisma.unit.findMany({ select: { id: true, name: true } })).map((u) => [
@@ -128,28 +139,124 @@ export class PayrollRunsService {
       select: { id: true, employeeId: true, kind: true, amount: true, reason: true },
       orderBy: { createdAt: 'asc' },
     });
+
+    // The previous paid run of the same kind: what this one is compared with.
+    const previousRun = await this.previousRun(run);
+    const prev = previousRun
+      ? await this.prisma.payrollLine.findMany({
+          where: { runId: previousRun.id },
+          select: { employeeId: true, gross: true, netPay: true, calcSnapshot: true },
+        })
+      : [];
+    const prevBy = new Map(prev.map((p) => [p.employeeId, p]));
+    const nowIds = new Set(lines.map((l) => l.employeeId));
+    const limits = {
+      payChangePct: String(
+        await this.settings
+          .get<string | number>('payroll.reviewPayChangePct', run.periodEnd)
+          .catch(() => '0.1000'),
+      ),
+      overtimeSpikeHours: String(
+        await this.settings
+          .get<string | number>('payroll.reviewOvertimeSpikeHours', run.periodEnd)
+          .catch(() => 20),
+      ),
+    };
+
+    // A draft has no stored totals yet (they are taken when it is sent for approval); work them out so the page can show them.
+    const totals = run.totals ?? (lines.length > 0 ? this.totalsOf(lines) : null);
+    const gross = lines.reduce((a, l) => a.plus(money(l.gross)), money(0));
+    const previousGross = previousRun
+      ? prev.reduce((a, p) => a.plus(money(p.gross)), money(0))
+      : null;
+
     return {
       ...run,
+      totals,
       periodStart: dateToBd(run.periodStart),
       periodEnd: dateToBd(run.periodEnd),
       payDate: dateToBd(run.payDate),
       taxRuleSetName: rules?.name ?? null,
+      taxRuleEffectiveFrom: rules ? dateToBd(rules.effectiveFrom) : null,
       taxRulesSignedOff: Boolean(rules?.approvedNote),
       adjustments,
-      lines: lines.map(({ calcSnapshot, employee, ...l }) => ({
-        ...l,
-        unitName: units.get(l.unitId) ?? '',
-        employee: {
-          id: employee.id,
-          fullName: employee.fullName,
-          staffCode: employee.staffCode,
-          designation: employee.designation,
-        },
-        bankDetailsChanged: employee.bankDetailsChangedAt !== null,
-        advanceRepayments: ((calcSnapshot as { advanceRepayments?: unknown } | null)
-          ?.advanceRepayments ?? []) as unknown,
-      })),
+      comparison: {
+        previousNumber: previousRun?.number ?? null,
+        grossChangePct:
+          previousGross === null || previousGross.isZero()
+            ? null
+            : changePct(toMoneyString(gross), toMoneyString(previousGross)),
+        joined: previousRun ? lines.filter((l) => !prevBy.has(l.employeeId)).length : 0,
+        left: previousRun ? prev.filter((p) => !nowIds.has(p.employeeId)).length : 0,
+      },
+      lines: lines.map(({ calcSnapshot, employee, ...l }) => {
+        const before = prevBy.get(l.employeeId);
+        const hasBank = Boolean(employee.bankName && employee.bankAccountNoEnc);
+        return {
+          ...l,
+          unitName: units.get(l.unitId) ?? '',
+          employee: {
+            id: employee.id,
+            fullName: employee.fullName,
+            staffCode: employee.staffCode,
+            designation: employee.designation,
+          },
+          bankDetailsChanged: employee.bankDetailsChangedAt !== null,
+          hasBankDetails: hasBank,
+          checks: lineChecks(
+            {
+              netPay: l.netPay.toString(),
+              previousNetPay: before ? before.netPay.toString() : null,
+              overtimeHours: snapshotOvertimeHours(calcSnapshot),
+              previousOvertimeHours: before
+                ? (snapshotOvertimeHours(before.calcSnapshot) ?? '0')
+                : null,
+              flags: l.flags,
+              highlightForAdmin: l.highlightForAdmin,
+              hasBankDetails: hasBank,
+              bankDetailsChanged: employee.bankDetailsChangedAt !== null,
+            },
+            limits,
+          ),
+          advanceRepayments: ((calcSnapshot as { advanceRepayments?: unknown } | null)
+            ?.advanceRepayments ?? []) as unknown,
+        };
+      }),
     };
+  }
+
+  /** The totals of a set of lines, the same sums that are stored when a run is sent for approval. */
+  private totalsOf(
+    lines: {
+      unitId: string;
+      gross: Prisma.Decimal;
+      netPay: Prisma.Decimal;
+      paye: Prisma.Decimal;
+      advanceRecovery: Prisma.Decimal;
+      pensionEmployee: Prisma.Decimal;
+      pensionEmployer: Prisma.Decimal;
+      nhf: Prisma.Decimal;
+      nsitf: Prisma.Decimal;
+    }[],
+  ) {
+    return payrollRunTotals(
+      lines.map((l) => ({
+        unitId: l.unitId,
+        line: {
+          gross: l.gross.toString(),
+          netPay: l.netPay.toString(),
+          paye: l.paye.toString(),
+          advanceRecovery: l.advanceRecovery.toString(),
+          pensionEmployee: l.pensionEmployee.toString(),
+          pensionEmployer: l.pensionEmployer.toString(),
+          nhf: l.nhf.toString(),
+          nsitf: l.nsitf.toString(),
+          employerCost: toMoneyString(
+            money(l.gross).plus(money(l.pensionEmployer)).plus(money(l.nsitf)),
+          ),
+        } as PayrollLineResult,
+      })),
+    );
   }
 
   /**
@@ -626,24 +733,7 @@ export class PayrollRunsService {
       this.assertDraft(run);
       const lines = await tx.payrollLine.findMany({ where: { runId } });
       if (lines.length === 0) throw new AppError(ErrorCode.INVALID_STATE, 'This run has no lines.');
-      const totals = payrollRunTotals(
-        lines.map((l) => ({
-          unitId: l.unitId,
-          line: {
-            gross: l.gross.toString(),
-            netPay: l.netPay.toString(),
-            paye: l.paye.toString(),
-            advanceRecovery: l.advanceRecovery.toString(),
-            pensionEmployee: l.pensionEmployee.toString(),
-            pensionEmployer: l.pensionEmployer.toString(),
-            nhf: l.nhf.toString(),
-            nsitf: l.nsitf.toString(),
-            employerCost: toMoneyString(
-              money(l.gross).plus(money(l.pensionEmployer)).plus(money(l.nsitf)),
-            ),
-          } as PayrollLineResult,
-        })),
-      );
+      const totals = this.totalsOf(lines);
       await tx.payrollRun.update({
         where: { id: runId },
         data: {

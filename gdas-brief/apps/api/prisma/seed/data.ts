@@ -76,6 +76,10 @@ export const SETTINGS: ReadonlyArray<readonly [string, unknown]> = [
   ],
   ['supply.wasteAlertPct', '0.1000'],
   ['finance.expenseApprovalThreshold', '100000.00'],
+  // TODO(GDAS): Q31 how big a move in someone's net pay should the Admin be asked to look at on a payroll run? Default: 10%.
+  ['payroll.reviewPayChangePct', '0.1000'],
+  // TODO(GDAS): Q32 how many more overtime hours than the last run count as a spike on a payroll run? Default: 20 hours.
+  ['payroll.reviewOvertimeSpikeHours', 20],
   ['payroll.workingDaysPerMonth', 22],
   ['payroll.weekStartsOn', 'MONDAY'],
   ['payroll.weeklyPayDay', 'FRIDAY'],
