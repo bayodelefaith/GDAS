@@ -1,0 +1,288 @@
+# UI audit against the approved design
+
+Audited 25 Nov 2026 against `design-system/gdas-operations-platform/MASTER.md`, `docs/design/ui-handoff.md`, the reference layouts in
+`docs/design/canvas-source/` and `docs/design/screens/`, and the "UI design" section and non-negotiable rules in `CLAUDE.md`.
+**No code was changed.** Paths below are relative to `apps/web/src/`.
+
+**How it was done.** Code read for every screen, plus Playwright run against the live local app (web on 5173, API on 3000) as the
+managing director (Admin), manager (Operations Manager) and cashier (store attendant) demo accounts. Screenshots are in
+[`audit/`](audit/) (`NN-screen-role-width.png`; `ref-NB-*-1440.png` are the reference designs; `measurements.json` has the raw numbers).
+Contrast was calculated, not eyeballed.
+
+**Limits.**
+- There is no `design-system/gdas-operations-platform/pages/` folder, so nothing overrides MASTER.md.
+- The demo data has no payroll run, so the payroll run detail screen is judged from code only. `06-payroll-manager-1440.png` is the runs list.
+- The demo data has no supply orders, so `/supply` was captured in its empty state.
+- The "managing director" is the Admin account and the "store manager" is the Operations Manager account. There is no separate store-manager role.
+- Signing in to take the screenshots added login-history rows to the local database.
+
+## Summary
+
+| # | Screen | Route in the app | Status | Gaps (❌ + ⚠️) |
+|---|---|---|---|---|
+| 1 | Dashboard | `/` → `features/dashboard/DashboardPage.tsx` | Partial | 8 (4 ❌, 4 ⚠️) |
+| 2 | Cashier home | `/counter` | **MISSING** | 5 (4 ❌, 1 ⚠️) |
+| 3 | New sale | `/sales` → `features/sales/PosPage.tsx` | Partial | 5 (3 ❌, 2 ⚠️) |
+| 4 | Stock on hand | `/inventory` → `features/inventory/StockPages.tsx` | Partial | 5 (3 ❌, 2 ⚠️) |
+| 5 | Purchase order approval | `/purchasing/orders/:id` → `features/purchasing/OrderPages.tsx` (`OrderDetailPage`) and `SendOrderPage.tsx` | Partial | 5 (1 ❌, 4 ⚠️) |
+| 6 | Payroll run | `/payroll/runs/:id` → `features/payroll/RunPages.tsx` (`RunDetailPage`) | Partial | 3 (1 ❌, 2 ⚠️) |
+| 7 | Advisory consultation | `/advisory/consultations/new` and `/:id?step=1..5` → `features/advisory/ConsultationPages.tsx`, `PrescribeSteps.tsx` | Partial | 6 (2 ❌, 4 ⚠️) |
+| 8 | Supply & farms | `/supply` (+ `/farms`) → `features/supply/OrderPages.tsx` | Partial | 4 (3 ❌, 1 ⚠️) |
+| 9 | Design system board | none (visual reference only) | n/a | 0 |
+| – | Shared parts (theme, fonts, components, shell) | | Partial | 7 (5 ❌, 2 ⚠️) |
+
+"Done" means every requirement in that section of `ui-handoff.md` is met. Only the dashboard comes close. It is Partial because the 14-day sales trend, the margin bullet chart, the stock value and the stock alerts list need data the API does not send, and it has no location select.
+
+## P0: product-rule and accessibility failures
+
+**Status after the P0 pass (25 Nov 2026): all seven items and the design-system rules below are fixed.** Re-measured on the live app
+(`audit/measurements.json`): body font Public Sans on every screen, Lexend Mega on every page title, a 3px green focus ring, no rounded
+corners except native radio buttons, no blurred shadows, no page scrolling sideways at 375px, and no control under 44px except the
+text links listed under "Still open". Two corrections to the first audit are marked **(corrected)**.
+
+| # | Item | Status |
+|---|---|---|
+| 1 | Money hidden by role checks | **Fixed.** Farm sales, harvest allocations, supply sourcing and the supply money panel now follow the fields the API sent (`sentAny` in `lib/utils.ts`) and show `LockedField` where they are absent. **(corrected)** `features/inventory/shared.tsx:210` hides a navigation tab, which the design asks for ("hide items the role can't open"), so it is not a failure. The stock page itself still has no lock note: see screen 4. |
+| 2 | Send pattern | **Fixed** with one `SendButton` (`components/ui/send-button.tsx`): disabled with the reason in the label, "Sending…", then "Sent HH:MM" in Lagos time. Used on the purchase order, the send screen, payslips (also shown disabled before approval), the supply invoice and payment reminders. |
+| 3 | Advisory safety display | **Fixed for option cards.** They show days before harvest, keep-out hours, days between sprays, most sprays per season (crops) or the earliest sale of meat, milk and eggs (animals), protective equipment and the source, and say "Not set in the knowledge base" for anything missing. **(corrected)** Prescriptions already state the PHI in their dose text when it is set (`apps/api/src/advisory/prescription-text.ts:86`); what they lack is a placeholder for a missing value, which is API text and is still open. The **hazard class is not in the data model at all** (no such field in `schema.prisma`), so it cannot be shown: this needs a decision from GDAS. |
+| 4 | DEMO badge | **Fixed.** Black on yellow. The wording stays "DEMO: not for use" so the meaning is unmistakable. |
+| 5 | Contrast | **Fixed.** `Badge` now uses `NbBadge`: white or yellow with black text, white on red 6.5:1. The tinted pairs below 4.5:1 are gone. |
+| 6 | Focus ring | **Fixed.** One global 3px green outline with a 3px offset (`index.css`), measured on the dashboard. |
+| 7 | Touch targets | **Fixed.** `Button` is 48px (44px small), `Input` and `Select` 48px, an `xl` 60px size exists, the bell, tab links and checkbox labels are 44px. The point of sale still uses 48px for Pay and Hold; the 60px tablet size is applied in the point-of-sale pass. |
+| – | Square corners, Public Sans, no blur | **Fixed.** Radius tokens are 0, 9 `rounded-full` pills are square, the six blurred shadows are gone, the body font is Public Sans. |
+
+**Still open from this list:** text links inside dashboard tiles were 20px (fixed after the last measurement and checked in the next
+screen's re-run); the hazard class needs a data-model decision; prescription text has no "not set" placeholder.
+
+The original findings are kept below for reference.
+
+These come first because they break a rule in `CLAUDE.md`, MASTER.md's pre-delivery checklist, or the audit brief.
+
+### Product rules
+
+1. **Money is hidden by role checks in the UI, with no `LockedField`.**
+   The API also removes these fields, so nothing leaks, but the design rule is "the UI shows whatever the API sent, and a lock note where it is absent".
+   - `features/farms/SalesPages.tsx:205-229`: price, total and net columns behind `manager &&`.
+   - `features/farms/HarvestPages.tsx:234-266`: cost per kg and worth columns.
+   - `features/supply/OrderPanels.tsx:180-225`: price and cost columns.
+   - `features/supply/OrderPages.tsx:335`: `MoneyPanel` behind `manager &&`.
+   - `features/inventory/shared.tsx:210-218`: money tabs hidden by role.
+   - Done correctly, for reference: `features/inventory/StockPages.tsx:47` (cost columns show only when the API sent `avgCost`), `features/purchasing/OrderPages.tsx:674` (`showPrices = o.total !== undefined`).
+   - **Fix:** key every money column on the field being present, and render `LockedField` where it is absent.
+
+2. **No "Send" follows the Send pattern.** The rule is: disabled until approved, with the reason in the label, then "Sending…", then "Sent HH:MM".
+   - PO: "Send to the vendor" is a link that appears only when approved (`features/purchasing/OrderPages.tsx:811-815`). It is hidden rather than disabled with a reason.
+   - PO send screen: the button never changes to "Sending…" or "Sent" (`features/purchasing/SendOrderPage.tsx:234-236`). It confirms, then navigates away.
+   - Payslips: the panel is mounted only after approval (`features/payroll/RunPages.tsx:414`). Send is disabled only when none are made (`:803`). There is no "Sending…" or "Sent HH:MM".
+   - Supply invoice: "Sending…" exists (`features/supply/OrderPanels.tsx:633`) but there is no "Sent HH:MM". The button is not gated on approval.
+   - Reminders: approving the batch is the send (`features/customers/RemindersPage.tsx:123`). No "Sending…" or "Sent HH:MM".
+   - A search for "Sent HH:MM" style output finds none anywhere in the app.
+   - **Fix:** one shared `SendButton` used by all four.
+
+3. **Advisory options do not show PHI, withdrawal period or hazard class, and have no placeholder when a value is missing.**
+   `features/advisory/PrescribeSteps.tsx:147-264` renders the dose, stock, price and the server's warning list only. The PHI and withdrawal fields exist in the types (`features/advisory/shared.tsx:101-105`) but are never displayed. Rule 8 and the design require approved values or an explicit "not set" placeholder.
+
+4. **The DEMO badge differs from the design.** It is red text, "DEMO: not for use" (`features/advisory/shared.tsx:167`). The design says a black-on-yellow "DEMO". The badge is present wherever `isDemo` is true, so the rule is met; only the look is off.
+
+Checked and fine: no WhatsApp option anywhere (no match in `src/`). Naira is `₦1,234,567.89` through one formatter (`packages/shared/src/money.ts:74`). Dates are `25 Nov 2026` in Africa/Lagos (`packages/shared/src/dates.ts:64`). Amounts and dates are not formatted by hand in the screens.
+
+### Accessibility
+
+5. **Contrast below 4.5:1 on the existing `Badge`** (`components/ui/form.tsx:62-68`, calculated):
+   - good (green on tint): **4.09**
+   - warn (amber on tint): **4.47**
+   - bad (red on tint): **4.25**
+   - Fine: info 5.12, muted text 6.5 to 6.8, white on `#15803D` 5.02.
+   - **Fix:** use `NbBadge` (`components/ui/nb.tsx:50`) everywhere. Its pairs are all at least 5.0.
+
+6. **The 3px focus ring exists only on the dashboard.** Everywhere else buttons and inputs use `ring-2` with a 2px offset (`components/ui/button.tsx:7`, `components/ui/input.tsx:10`, `components/ui/form.tsx:6`). In the live app, tabbing from the dashboard header lands on a link with a `1px auto` outline. The `:focus-visible` rule is scoped to `.nb-page` (`styles/gdas-neubrutalism.css`), so the shell is outside it.
+
+7. **Touch targets under 44px.**
+   - `Button` default is 40px, `sm` is 36px, `icon` is 40px (`components/ui/button.tsx:20-24`). `Input` is 40px (`components/ui/input.tsx:10`).
+   - Header icons and profile link are 40px (`app/AppLayout.tsx:60-76`).
+   - Measured controls under 43.5px per page: dashboard 7 to 9, point of sale 6 to 10, stock 34 to 45, advisory form 25 to 27, farms 17, purchase order 17.
+   - The counter tablet needs 56 to 60px: "Pay (F9)" and "Hold" are `size="lg"`, which is 44px (`features/sales/PosPage.tsx:435,441`), and the quantity buttons are `size="icon"`, which is 40px (`:701,719,731`).
+
+### Design-system rules that fail everywhere except the dashboard
+
+These are not product or accessibility rules, but they decide whether the app looks like the approved design at all.
+- **Body font is the system font**, not Public Sans. The measured `font-family` of `body` is `-apple-system`. `font-body` is applied only inside the dashboard.
+- **Rounded corners:** 133 `rounded*` classes across 61 files. Measured rounded elements: 0 on the dashboard, 1 to 13 on every other screen.
+- **Blurred shadows or blur:** `components/ui/card.tsx:8` (`shadow-sm` and `rounded-xl`), `components/common/common.tsx:177`, `features/sales/PosPage.tsx:586`, `features/inventory/shared.tsx:111`, `features/purchasing/shared.tsx:165` (`shadow-lg`), and `app/AppLayout.tsx:120` (`backdrop-blur`).
+- Raw hex colours in components: **none** found in any `.tsx` file.
+
+## Shared parts
+
+- ✅ Theme imported from `styles/gdas-neubrutalism.css` at `index.css:2`. It is applied only through the `nb-*` classes, so older components still use the shadcn defaults (`--radius: 0.625rem`, grey 1px borders).
+- ✅ Fonts bundled, not loaded from Google (`main.tsx:2-5`), which matches the production Content-Security-Policy (`font-src 'self'`).
+- ✅ Lexend Mega on every page title (`PageHeader`, `components/common/common.tsx`) and card heading (`CardTitle`, `NbTitle`); measured on every screen.
+- ✅ Public Sans is the body font everywhere (`--font-sans` in `index.css`); measured on every screen.
+- ✅ `Button` `default` (green, white text).
+- ✅ `Button` `cta` (yellow, black text) exists (`components/ui/button.tsx`).
+- ✅ `Button` `destructive-outline` (white, red text) exists; used for rejecting reminder batches.
+- ✅ `Button` `outline` is white with a 3px border and hard shadow; every variant is square with a pressed state and a dashed disabled state.
+- ✅ `xl` button size (60px) exists. It is applied on the point-of-sale screen in its own pass.
+- ✅ `Card` is the `nb-card` surface: white, 3px black border, 4px hard shadow, square (`components/ui/card.tsx`). `NbCard` is the 5px bento version.
+- ✅ `Badge` is symbol + word + colour everywhere (`components/ui/form.tsx` delegates to `NbBadge`).
+- ❌ `StepIndicator`: none. Advisory has an inline stepper (`features/advisory/ConsultationPages.tsx:263-288`) that has `aria-current="step"` but a green outline, not the yellow fill.
+- ✅ `LockedField` exists (`components/ui/nb.tsx`) and is used on the dashboard, farm sales, harvests and supply orders. The stock page still lacks one.
+- ❌ `BulletChart`: none.
+- ❌ `DataTable`: none. `Table` (`components/ui/form.tsx`) now has the yellow header, 3px frame and 2px row lines and scrolls inside its box, but there is no TanStack Table, no checkbox column and no bulk bar.
+- ❌ `TrendChart`: none. `recharts` is not a dependency (`apps/web/package.json`).
+- ✅ Sidebar is 220px with a 3px right border and a yellow active item with a 3px border and hard shadow (`app/AppLayout.tsx`).
+- ⚠️ Sidebar items (`app/navigation.ts:38-73`): hides what a role cannot open (matches the design). It adds Approvals, Catalogue, Finance and Settings, splits Supply and Farms, and has no Piggery item.
+- ⚠️ Page header: the Lexend title is everywhere; the context line (date · WAT) is only on the dashboard.
+- ❌ Counter-tablet layout (header only, no sidebar) does not exist. Below 1024px the app uses a bottom tab bar (`app/AppLayout.tsx:139-153`).
+- ✅ Tables scroll inside their own box and the page does not scroll sideways at 375px (measured on stock, point of sale and the dashboard).
+- ✅ Reduced motion: buttons, `nb-press` and the nav links stop animating under `prefers-reduced-motion`.
+
+## Screen 1: Dashboard (`/`)
+
+Reference: `ref-NB-Dashboard-1440.png`. Ours: `01-dashboard-md-1440.png`, `01-dashboard-md-768.png`, `01-dashboard-manager-1440.png`, `01-dashboard-cashier-1440/768/375.png`.
+
+- ✅ Bento grid, 4 columns, 20px gap (`DashboardPage.tsx:426`).
+- ✅ Sales hero: green, span 2, total, change chip with ▲/▼ and words, sales count (`:452-480`).
+- ⚠️ Hero omits the average basket (the API does not send it). The chip says "on the last period", not "vs last Wed".
+- ❌ Margin MTD as a bullet chart against a target from settings. Ours is a "Profit" tile with a number and "18.4% margin" (`:484-500`); no target is stored or sent.
+- ❌ Stock value at cost tile. The dashboard API does not send it.
+- ✅ Margin and stock value replaced by a `LockedField` for roles without them (`:495`; seen in `01-dashboard-cashier-1440.png`).
+- ❌ Daily sales, 14 days, `TrendChart`, span 3. Needs `recharts` and a daily series from the API.
+- ✅ "Needs you" tile: yellow, links, symbol + word chips (`:428-449`).
+- ⚠️ Stock alerts: shown as counts in attention items and tiles, not as a named list with ● OUT SOON and ▲ LOW chips.
+- ✅ Credit owed / cash in drawer for the cashier: receivables card (`:519`) and Tills tile with expected cash.
+- ⚠️ Farms progress: numbers only, no harvest progress bar.
+- ❌ Location select, top right. There is a period toggle instead.
+- ✅ A dashboard per role (D25): "Admin dashboard", "Operations dashboard", "Store dashboard".
+- ✅ Lexend Mega on `h1` and card headings (measured); Public Sans body inside the page.
+- ✅ Focus ring is 3px green everywhere (measured on the dashboard).
+- ⚠️ Four text links in tile headers ("See who owes", "Open farms"...) measured 20px high; now 44px (`TileHead`), to be confirmed in the next re-run.
+- ✅ Reduced motion honoured; status shown as symbol + word + colour; naira, dates and "· WAT" correct.
+
+## Screen 2: Cashier home (`/counter`): MISSING
+
+Reference: `ref-NB-StoreHome-1440.png`. Ours: `02-counter-md-1440.png` is "Page not found"; the cashier lands on `/` (`01-dashboard-cashier-1440.png`).
+
+- ❌ Route and page do not exist (`app/router.tsx`: no `counter`).
+- ❌ Action tiles: New sale (yellow, 2×2), Advise a farmer, Take credit payment, Receive stock, Transfer stock, Close the day (red when a previous day is open). Each journey exists as its own screen (`/sales`, `/advisory/consultations/new`, `/customers`, `/purchasing/receiving/new`, `/inventory/transfers/new`, `/sales/shifts`) but there is no tile page.
+- ⚠️ "My till today": the dashboard's Tills tile shows the expected drawer cash and open shift (`DashboardPage.tsx:754`), but not sales count and takings by method together as the design shows.
+- ❌ Tablet header-only layout: green header with store, till status chip, date, notifications and user.
+- ❌ 56 to 60px touch targets on the tablet.
+
+## Screen 3: New sale (`/sales`)
+
+The design suggests `/sales/new`; the app uses `/sales`. Reference: `ref-NB-Sale-1440.png`. Ours: `03-sales-cashier-1440/768/375.png`.
+
+- ✅ Camera scan button (`features/sales/PosPage.tsx:303-304`) and F2 search.
+- ⚠️ Search field is 48px with a 3px black border (`PosPage.tsx:294-300`); the design asks for 56px with a 2px green border.
+- ❌ Product tiles with price and stock, ▲ for low stock, dashed "Request transfer" tile when out of stock. Results are list rows with a `size="sm"` button showing unit and price (`:625-650`); stock status is not shown (no "low" or "out" in the file).
+- ❌ Banner when items come from an advisory slip (no reference in `PosPage.tsx`).
+- ⚠️ ± quantity buttons are 44px (`size="icon"`, `PosPage.tsx:701,719`); the design asks for 48px.
+- ✅ Payment methods Cash / Transfer / Card / Credit, credit needs a customer, change to give (`features/sales/PayDialog.tsx:12,114,156`).
+- ❌ "Complete sale" yellow, 60px. Ours is "Pay (F9)", green, `size="lg"` = 48px (`PosPage.tsx:441`); the `xl` size and `cta` variant now exist for it.
+- ✅ Disabled state is a dashed border with no shadow (shared `Button`).
+- ✅ The cashier gets no cost or margin (the API omits them; none are rendered in `PosPage.tsx`).
+- ✅ Look: square corners, 3px black borders and hard shadows from the shared components (0 rounded elements measured).
+
+## Screen 4: Stock on hand (`/inventory`)
+
+Reference: `ref-NB-Stock-1440.png`. Ours: `04-inventory-md-1440.png`, `04-inventory-cashier-1440/768/375.png`, `04-inventory-manager-1440.png`.
+
+- ❌ Status tiles All / ✓ OK / ▲ Low / ● Out soon as filter toggles with `aria-pressed`. Ours is a single "Low stock only" checkbox (`StockPages.tsx:111-121`).
+- ✅ Filters: search, location, category (`:56-95`), plus expiring-within.
+- ❌ Checkbox column and green bulk bar (Draft purchase order, Request transfer, Set reorder level).
+- ⚠️ Columns: product with SKU, location, on hand, status, average cost, value are present (`:135-140`). Reorder-at, other-store stock, selling price and a Ledger link are missing; the product name links to its stock card (`:149`).
+- ✅ Caption "calculated from movements, never typed in" (`:53`).
+- ✅ Average cost and value come from the API and are absent for store staff (`:47`; `04-inventory-cashier-1440.png` has no cost columns).
+- ❌ No `LockedField` where the cost columns are absent.
+- ⚠️ "Low stock" is now a ▲ yellow chip, but "OK" is still plain text and there is no ● OUT SOON state (`StockPages.tsx:167-178`).
+- ✅ Yellow header row with 2px black row lines (shared `Table`).
+- ✅ Numbers right-aligned and tabular (`:137,158`). The table scrolls inside its box.
+- ✅ No control under 44px (measured).
+
+## Screen 5: Purchase order approval (`/purchasing/orders/:id`)
+
+Reference: `ref-NB-Purchasing-1440.png`. Ours: `05-purchase-order-md-1440/768.png`, `05-purchase-order-manager-1440.png`.
+
+- ❌ Step indicator Drafted → Approve → Send to vendor → Receive goods → Match invoice. Ours is a status pill (`OrderPages.tsx:692`).
+- ⚠️ Warning when over the approval limit (`:757-762`). It does not state the limit or its effective date from settings.
+- ⚠️ Items table (`:705-755`): qty, price per pack, line total are present. Missing: 4 decimal places on unit cost, the "last paid" flag with ▲, and separate subtotal and delivery lines (one Total only).
+- ⚠️ Decision card: Approve (green) is on the page (`:809`). Reject, with a required note, is on the Approvals page (`features/approvals/ApprovalsPage.tsx:60,68`), not on this screen. No red-outline Reject here.
+- ✅ Send channels are Email and SMS only (`SendOrderPage.tsx:168,202`), with a confirm dialog (`:240-252`).
+- ✅ Send is disabled until approved, with the reason in its label ("Send to the vendor · approve first", or "· an Admin has to send it" above the limit), and shows "Sent HH:MM" afterwards (`OrderPages.tsx`, `SendOrderPage.tsx`).
+- ⚠️ Audit trail: only "Messages to the vendor" (`OrderPages.tsx:857-880`); no approval history list.
+- ✅ Prices come from the API and are absent for others (`:674`).
+- ✅ Look: status chip with a symbol, thick borders, square table (see screenshot).
+
+## Screen 6: Payroll run (`/payroll/runs/:id`)
+
+Reference: `ref-NB-Payroll-1440.png`. Code only (no run in the demo data). Cashier is blocked: `x-denied-payroll-cashier-1440.png` shows "You do not have access to this page".
+
+- ✅ Admin, finance and payroll roles only (route guard `app/router.tsx:433-435`).
+- ❌ Step indicator Hours & changes in → Calculated → Review & approve → Send payslips. Ours is a status pill (`RunPages.tsx:267`).
+- ⚠️ Totals: Gross, Net, PAYE to remit, Cost to GDAS (`:289-295`). The design asks for staff paid, gross, PAYE + pension, and net (green).
+- ⚠️ "Checks to clear": the review panel lists changes since the last run, joiners and leavers, new bank details and the Operations Manager's own pay (`:449-488`). It is not a yellow tile and does not link to the rows. The Admin sees own-line highlights (`:384`).
+- ✅ Staff table with gross, PAYE, pension, other, net, brought forward, due (`:361-369`).
+- ✅ Payslips: before approval a disabled "Send the payslips · approve the run first" is shown; after it the panel says PDFs open only with the employee's password (`RunPages.tsx`).
+- ✅ "Sending…" then "Sent HH:MM" for payslips (`SendButton`).
+- ✅ Admin gives final approval; unsigned tax rules need an acknowledgement (`:320-350`).
+
+## Screen 7: Advisory consultation (`/advisory/consultations/new`)
+
+Reference: `ref-NB-Advisory-1440.png`. Ours: `07-advisory-new-md-1440/768.png`, `07-advisory-new-cashier-1440/768.png`.
+
+- ✅ DEMO badge wherever `isDemo` is true (`PrescribeSteps.tsx:158`, `ConsultationPages.tsx:560`), now black on yellow, still reading "DEMO: not for use".
+- ⚠️ The design is one screen (form on the left, options on the right). The app is a five-step flow (details, symptoms, problem, options, prescription), with a step indicator that has `aria-current="step"` (`ConsultationPages.tsx:263-288`). The Find options (yellow) button does not exist as such.
+- ⚠️ Form fields: where, crop, growth stage, farm size, animal, class, count, weight, age, notes (`ConsultationForm.tsx:221-428`). There is no For (Crop / Poultry / Pigs / Cattle) segmented control; the problem is chosen in step 3.
+- ⚠️ Option cards (`PrescribeSteps.tsx:147-264`): product, stock here and elsewhere, treatment price. Active ingredient appears only for substitutes (`:209-216`).
+- ✅ Rate and quantity for the area come from `doseSummary` (`:62,189`).
+- ✅ PHI, REI, spray interval, season maximum, earliest sale dates, protective equipment and source are shown with "Not set in the knowledge base" placeholders. The hazard class is not stored in the data model, so it is not shown: needs a GDAS decision.
+- ⚠️ Safety callout for note and PHI conflicts: server warnings in an amber box (`:79,218`), not the yellow callout.
+- ❌ Add to sale (not found in the advisory screens).
+- ✅ Print the advice slip: "Print or download" (`PrescriptionPages.tsx:222`).
+- ❌ Out-of-stock option offers Request transfer. Ours lists other locations with no action (`PrescribeSteps.tsx:190-202`).
+- ✅ Restricted products need Admin confirmation (`:377`).
+- ✅ Advisory content comes from the knowledge base through the API; nothing is invented in the UI.
+
+## Screen 8: Supply & farms (`/supply`, `/farms`)
+
+Reference: `ref-NB-Supply-1440.png`. Ours: `08-supply-md-1440/768.png` (empty state), `08b-farms-md-1440/768.png`.
+
+- ❌ Four columns Awaiting harvest → Packed → In transit → Delivered · to invoice. Ours is a table with a status filter (`features/supply/OrderPages.tsx:37-101`).
+- ❌ Cards with order number, produce, farm → buyer, quantity, date, ETA, driver.
+- ⚠️ Delivered: sent, delivered, turned-away and accepted kilograms are shown on the order (`features/supply/OrderPanels.tsx:419,444-447`). There is no "Review invoice" yellow action on a card.
+- ✅ Invoices are sent only by a person, with "Sending…" then "Sent HH:MM" (`OrderPanels.tsx`).
+- ❌ Below the board: Akure farm (harvest progress bar), Ibadan farm (next task, inputs drawn), Piggery (headcount, farrowings, sick pens). Farms is a separate route with its own page, and the piggery record lives under Finance.
+- ✅ Money columns follow what the API sent, with a lock note where it did not (`OrderPanels.tsx`, `OrderPages.tsx`).
+- ✅ Empty state is clear ("No supply orders").
+
+## Screen 9: Design system board (`NB-System`)
+
+Visual reference for tokens and components. No route is needed, so no gaps are counted. The components it shows are covered under "Shared parts".
+
+## Out of scope
+
+`ui-handoff.md` lists these as "still to design": customers and credit, piggery records, reports, settings, audit log, sign-in. They were not audited.
+
+## Incidental, not UI design
+
+- `features/purchasing/OverviewPage.tsx:70` subtracts two money values with JavaScript `Number` (`Number(total) - Number(CURRENT)`), and `features/purchasing/ReceivingPages.tsx:642` multiplies a unit cost by pack size with `Number`. `CLAUDE.md` rule 3 says money must use `decimal.js`. Both only feed what is displayed.
+- `pnpm exec prettier --check apps/web/src` flags `features/supply/supply.test.tsx`. That file was already committed this way.
+
+## Proposed fix order
+
+1. **Shared foundation (lifts every screen at once).**
+   - Body font to Public Sans.
+   - Global 3px focus ring and a 44px minimum height on `Button` and `Input`, with a 56 to 60px `xl` for the tablet.
+   - Add `cta` and `destructive-outline` button variants.
+   - Move `Card`, `Badge`, `Table` and `PageHeader` to the `nb-*` look, which also removes the rounded corners and the six blurred shadows.
+   - Restyle the sidebar and header (220px, yellow active item, Lexend titles).
+   - Fixes P0 items 5, 6 and 7 and most of "design-system rules that fail".
+2. **Product rules.**
+   - One shared `SendButton`: disabled with its reason, then "Sending…", then "Sent HH:MM". Use it for POs, supply invoices, payslips and reminders.
+   - `LockedField` wherever the API omits money.
+   - Replace the role checks around money columns with "is the field present".
+   - Fixes P0 items 1 and 2.
+3. **Advisory safety display.** Show PHI, withdrawal and hazard class on option cards and prescriptions, with "not set" placeholders. Restyle the DEMO badge. Fixes P0 items 3 and 4.
+4. **Missing components.** `StepIndicator`, then `DataTable` with a bulk bar and status-tile filters.
+5. **Screens, in this order.** Cashier home `/counter` and the tablet layout, point of sale (tiles, 60px Complete sale), stock on hand, purchase order, payroll run, advisory consultation, supply board.
+6. **API additions the design needs, then charts.** Add `recharts`, a daily sales series for the 14-day chart, a margin target setting, stock value, average basket and a named stock-alerts list. Then `TrendChart` and `BulletChart`.
