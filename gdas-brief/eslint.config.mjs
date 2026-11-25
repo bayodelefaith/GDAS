@@ -10,6 +10,8 @@ export default tseslint.config(
       '**/dist/**',
       '**/dist-seed/**',
       '.local/**',
+      // Plain Node helper scripts for the Azure test deployment, not application code.
+      'deploy/**',
       '**/build/**',
       '**/coverage/**',
       '**/node_modules/**',

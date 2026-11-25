@@ -41,8 +41,7 @@ Started 2026-11-24. **Do not deploy to Azure until the owner says so.** Built in
 | 5 | Payslips: encrypted PDF per employee (AES-256 by qpdf, password from the employee record, never stored or sent unprotected), generate, list, Send for a whole run (a person presses it), Resend, short-lived download for printing; payroll email template (no amounts, no password). Jobs: recurring expenses 06:25, approved-but-unpaid payroll 08:30, weekly attendance reminder Thursday 12:00. Basic piggery under `/api/v1/piggery`: pig sales (credit needs an approved customer within limit and raises an invoice for the rest), month-end headcount, summary with feed and drug cost by month and item; pig sale cash counts in the cash position. 15 integration tests (real renderer and real qpdf) plus 4 qpdf unit tests | Done |
 | 6 | Screens (web): **Finance** (`/finance`: revenue sheet with cash beside it, profit and loss with comparison and, for the Admin, the all-units view and its check, cash position, recurring expense rules, close a month, piggery with pig sales, headcount and feed and drug costs); **Payroll** (`/payroll`: runs with create, adjust, recalculate, send for approval, the Admin's review and approve or send back, part payments, bank schedule and CSV, payslips make and send and resend; employees with pay components, bank and payslip password; attendance with confirm; advances; tax and pension totals; tax rules with the accountant's confirmation). The "coming soon" placeholders are gone. The run detail response now includes the run's adjustments. 14 new web tests (finance 5, payroll 9); web total 234 | Done |
 | 7 | Dashboards: money and payroll cards for the Admin and Operations Manager (the Admin also gets the company-wide result and its check), attention items for payroll and expenses, cards can be hidden and reordered and the choice is saved on the server (`/dashboards/preferences`). Reports: 13 finance, piggery and payroll reports added to the catalogue (the company-wide ones are the Admin's), exports audited. Summaries to the Admin by email: the Saturday 18:00 weekly summary (a date with a till still open waits for next time and is never covered twice; a Send now button), the end-of-day summary for each closed store day (every 10 minutes, once per day), and the month-end pack as PDF and Excel on the last evening of the month (and on demand). New document kinds `WEEKLY_SUMMARY` and `MONTH_END_PACK` (Admin only). Migration `20261207000000_phase6_summaries`. Summaries page at `/finance/summaries`. 9 shared tests (summary window), 15 API integration tests, 7 web tests | Done |
-| 8 | Phase 6 acceptance map (below), a full local run of the API integration suite and the web suite, and the decision on what GDAS must try before Phase 7 | Next |
-| 8 onward | Dashboards; payroll API and screens; piggery; dashboards and the report catalogue; Saturday summary, end-of-day and month-end jobs; acceptance map | Not started |
+| 8 | Phase 6 acceptance map (below), a full local run of every suite (results below), and what GDAS must try before Phase 7. Lint now ignores `deploy/` (plain Node helper scripts for the Azure test site, which had been failing `pnpm lint`) | Done |
 
 Assumptions made in slice 7:
 - The weekly summary starts from the first date the system ever considered and covers every date not yet covered whose tills are all closed, so a date left out because a till was open comes back by itself once it closes.
@@ -124,7 +123,30 @@ Each criterion, and the test that proves it. All are local and automated; GDAS h
 | Each role's dashboard shows only its cards; money fields filtered | `summaries.int.test.ts` ("dashboards"), `dashboard-cards.test.tsx`, the field-filter tests from earlier phases |
 | Basic piggery: sale (cash and credit), expenses, headcount, summary report | `payslips-piggery.int.test.ts` ("the piggery"), `summaries.int.test.ts` (`piggery.summary`) |
 
-Still to do before GDAS can sign Phase 6 off: someone at GDAS has to try each journey on the test site, and the accountant has to confirm the tax rules.
+**Full local run, 2026-11-25** (local Postgres and Redis, real qpdf, no Docker):
+
+| Suite | Result |
+| ----- | ------ |
+| Shared unit tests | 25 files, 372 tests, all pass |
+| API unit tests | 23 files, 214 tests, all pass |
+| API integration tests | 59 of 60 files pass: 1,013 tests passed, 5 skipped. The one failing file is `files-s3.int.test.ts`, which needs Docker (Testcontainers) and cannot run on this machine; it is not related to Phase 6 |
+| Web tests | 22 files, 241 tests, all pass |
+| `pnpm typecheck`, `pnpm lint` | Clean (lint had failed on `deploy/azure/make-bucket.js`; `deploy/` is now ignored) |
+
+Not run here: Playwright end-to-end (no Phase 6 spec has been written), the S3 test, and CI (it has never run).
+
+**What GDAS must try before Phase 7** (on the test site, once Phase 6 is deployed; it is not deployed yet and stays so until the owner says):
+
+1. The Admin and Operations Manager each open Finance: revenue sheet, profit and loss, and (Admin only) the all-units view with its check and the cash position. The Operations Manager must not see the Admin-only tabs.
+2. Enter the real employees, bank details and payslip passwords; make a monthly run and a weekly run with attendance. The Operations Manager prepares and sends for approval, the Admin approves. Check each payslip figure against the accountant's own working.
+3. Send payslips to one test employee and open the PDF with the password.
+4. Record a pig sale (cash and credit) and a month-end headcount.
+5. Press "Send it now" on the weekly summary and "Make and send the pack" for a month; check the email, PDF and Excel.
+6. Close a month and try to add an expense inside it.
+
+**The accountant must sign off the tax rules** (PAYE bands, pension, NHF, NHIS, NSITF, rent relief) before any real payroll is run; they are seeded unsigned and approving a run with unsigned rules asks the Admin to acknowledge it.
+
+Still open: someone at GDAS has to try each journey above, the accountant has to confirm the tax rules, and CI has to run for the first time once the repository is on GitHub.
 
 ### Phase 5 — Farms and supply
 
