@@ -20,7 +20,7 @@ Contrast was calculated, not eyeballed.
 
 | # | Screen | Route in the app | Status | Gaps (❌ + ⚠️) |
 |---|---|---|---|---|
-| 1 | Dashboard | `/` → `features/dashboard/DashboardPage.tsx` | Partial | 8 (4 ❌, 4 ⚠️) |
+| 1 | Dashboard | `/` → `features/dashboard/DashboardPage.tsx` | Done (one ⚠️: no expected yield, so no harvest-done bar) | 1 (0 ❌, 1 ⚠️) |
 | 2 | Cashier home | `/counter` | **MISSING** | 5 (4 ❌, 1 ⚠️) |
 | 3 | New sale | `/sales` → `features/sales/PosPage.tsx` | Partial | 5 (3 ❌, 2 ⚠️) |
 | 4 | Stock on hand | `/inventory` → `features/inventory/StockPages.tsx` | Partial | 5 (3 ❌, 2 ⚠️) |
@@ -29,9 +29,9 @@ Contrast was calculated, not eyeballed.
 | 7 | Advisory consultation | `/advisory/consultations/new` and `/:id?step=1..5` → `features/advisory/ConsultationPages.tsx`, `PrescribeSteps.tsx` | Partial | 6 (2 ❌, 4 ⚠️) |
 | 8 | Supply & farms | `/supply` (+ `/farms`) → `features/supply/OrderPages.tsx` | Partial | 4 (3 ❌, 1 ⚠️) |
 | 9 | Design system board | none (visual reference only) | n/a | 0 |
-| – | Shared parts (theme, fonts, components, shell) | | Partial | 7 (5 ❌, 2 ⚠️) |
+| – | Shared parts (theme, fonts, components, shell) | | Partial | 5 (3 ❌, 2 ⚠️) |
 
-"Done" means every requirement in that section of `ui-handoff.md` is met. Only the dashboard comes close. It is Partial because the 14-day sales trend, the margin bullet chart, the stock value and the stock alerts list need data the API does not send, and it has no location select.
+"Done" means every requirement in that section of `ui-handoff.md` is met, apart from the noted data gap. The dashboard was finished in its own pass on 25 Nov 2026.
 
 ## P0: product-rule and accessibility failures
 
@@ -126,9 +126,9 @@ These are not product or accessibility rules, but they decide whether the app lo
 - ✅ `Badge` is symbol + word + colour everywhere (`components/ui/form.tsx` delegates to `NbBadge`).
 - ❌ `StepIndicator`: none. Advisory has an inline stepper (`features/advisory/ConsultationPages.tsx:263-288`) that has `aria-current="step"` but a green outline, not the yellow fill.
 - ✅ `LockedField` exists (`components/ui/nb.tsx`) and is used on the dashboard, farm sales, harvests and supply orders. The stock page still lacks one.
-- ❌ `BulletChart`: none.
+- ✅ `BulletChart` (`components/charts/BulletChart.tsx`) and `ProgressBar`: bar, 4px target tick, text figures.
 - ❌ `DataTable`: none. `Table` (`components/ui/form.tsx`) now has the yellow header, 3px frame and 2px row lines and scrolls inside its box, but there is no TanStack Table, no checkbox column and no bulk bar.
-- ❌ `TrendChart`: none. `recharts` is not a dependency (`apps/web/package.json`).
+- ✅ `TrendChart` (`components/charts/TrendChart.tsx`) on Recharts 3.11.1: solid green and dashed black 4px lines, end labels, "View as table".
 - ✅ Sidebar is 220px with a 3px right border and a yellow active item with a 3px border and hard shadow (`app/AppLayout.tsx`).
 - ⚠️ Sidebar items (`app/navigation.ts:38-73`): hides what a role cannot open (matches the design). It adds Approvals, Catalogue, Finance and Settings, splits Supply and Farms, and has no Piggery item.
 - ⚠️ Page header: the Lexend title is everywhere; the context line (date · WAT) is only on the dashboard.
@@ -140,22 +140,22 @@ These are not product or accessibility rules, but they decide whether the app lo
 
 Reference: `ref-NB-Dashboard-1440.png`. Ours: `01-dashboard-md-1440.png`, `01-dashboard-md-768.png`, `01-dashboard-manager-1440.png`, `01-dashboard-cashier-1440/768/375.png`.
 
-- ✅ Bento grid, 4 columns, 20px gap (`DashboardPage.tsx:426`).
+- ✅ Bento grid, 4 columns, 20px gap, in the design's order: sales hero, margin and stock value, the 14-day trend beside "Needs your attention", then stock alerts and the rest (`DashboardPage.tsx`).
 - ✅ Sales hero: green, span 2, total, change chip with ▲/▼ and words, sales count (`:452-480`).
-- ⚠️ Hero omits the average basket (the API does not send it). The chip says "on the last period", not "vs last Wed".
-- ❌ Margin MTD as a bullet chart against a target from settings. Ours is a "Profit" tile with a number and "18.4% margin" (`:484-500`); no target is stored or sent.
-- ❌ Stock value at cost tile. The dashboard API does not send it.
-- ✅ Margin and stock value replaced by a `LockedField` for roles without them (`:495`; seen in `01-dashboard-cashier-1440.png`).
-- ❌ Daily sales, 14 days, `TrendChart`, span 3. Needs `recharts` and a daily series from the API.
+- ✅ Hero shows the average sale (takings over the number of sales, worked out on the server). ⚠️ The chip says "on the last period", not "vs last Wed", because the period can be a day, a week or a month.
+- ✅ "Margin this month" is a bullet chart against `dashboard.marginTargetPct` from settings (default 20%, open item Q30), with the figures written out as text (`BulletChart`, API `sales.marginMtd`). Managers only.
+- ✅ "Stock value" at weighted average cost, with a line per location (API `sales.stockValue`, the same figure as the valuation report). Managers only.
+- ✅ Profit, margin and stock value are replaced by one `LockedField` for roles without them (seen in `01-dashboard-cashier-1440.png`).
+- ✅ "Daily sales · 14 days": a Recharts line chart (solid green, dashed black, 4px, end labels, 15% gridlines, no animation) with a description for screen readers and "View as table" (`TrendChart`, API `salesTrend`, same definition as "Money in"). An attendant gets their own store's line only.
 - ✅ "Needs you" tile: yellow, links, symbol + word chips (`:428-449`).
-- ⚠️ Stock alerts: shown as counts in attention items and tiles, not as a named list with ● OUT SOON and ▲ LOW chips.
+- ✅ "Stock alerts" names the five worst items with ● OUT SOON, ▲ LOW or OUT chips and the quantity, and links to all of them (API `stockAlerts`). "Out soon" is at or below half the reorder level (setting `inventory.outSoonFraction`, open item Q29).
 - ✅ Credit owed / cash in drawer for the cashier: receivables card (`:519`) and Tills tile with expected cash.
-- ⚠️ Farms progress: numbers only, no harvest progress bar.
-- ❌ Location select, top right. There is a period toggle instead.
+- ⚠️ Farms progress bar shows how much of the harvest has been shared out (`sharedOutPct`). The design's "62% harvest done" would need an expected yield, which is not recorded anywhere.
+- ✅ Location select, top right, for a manager or anyone with several stores; the dashboard asks the server for just that location (`locationId`), which refuses a store the person may not see. A person with one store gets no switch.
 - ✅ A dashboard per role (D25): "Admin dashboard", "Operations dashboard", "Store dashboard".
 - ✅ Lexend Mega on `h1` and card headings (measured); Public Sans body inside the page.
 - ✅ Focus ring is 3px green everywhere (measured on the dashboard).
-- ⚠️ Four text links in tile headers ("See who owes", "Open farms"...) measured 20px high; now 44px (`TileHead`), to be confirmed in the next re-run.
+- ✅ Tile header links are 44px high; no control under 44px on the dashboard (measured).
 - ✅ Reduced motion honoured; status shown as symbol + word + colour; naira, dates and "· WAT" correct.
 
 ## Screen 2: Cashier home (`/counter`): MISSING

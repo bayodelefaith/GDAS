@@ -87,6 +87,8 @@ export const DASHBOARD_SECTIONS = [
   'advisory',
   'myShift',
   'overdueCredit',
+  'salesTrend',
+  'stockAlerts',
 ] as const;
 export type DashboardSection = (typeof DASHBOARD_SECTIONS)[number];
 export const dashboardPreferenceSchema = z

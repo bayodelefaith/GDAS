@@ -1,10 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import {
+  averageSale,
   businessDate,
   dec,
   ErrorCode,
   periodRange,
   Role,
+  stockAlertLevel,
   toMoneyString,
   type DashboardPeriod,
 } from '@gdas/shared';
@@ -15,11 +17,13 @@ import { bdToDate, dateToBd } from '../common/business-date';
 import type { AuthUser } from '../common/request-context';
 import { StockService } from '../inventory/stock.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { SettingsService } from '../settings/settings.service';
 import { COUNTED_STATUSES, ReceivablesService } from '../receivables/receivables.service';
 import { conversionReport, problemsReport } from '../reports/advisory-reports';
 import { FinanceFiguresService } from '../finance/finance-figures.service';
 import { financeCard, payrollCard } from './finance-cards';
 import { farmCard, supplyCard } from './farm-supply-cards';
+import { salesTrend } from './trend-cards';
 import { periodTotals, profitBy, salesBy, type SalesScope } from '../reports/sales-reports';
 import { ShiftsService } from '../sales/shifts.service';
 
@@ -61,7 +65,17 @@ export class DashboardsService {
     private readonly shifts: ShiftsService,
     private readonly receivables: ReceivablesService,
     private readonly figures: FinanceFiguresService,
+    private readonly settings: SettingsService,
   ) {}
+
+  /** A number from settings, with the interim default from docs/12 when it has not been seeded yet. */
+  private async number(key: string, fallback: number): Promise<number> {
+    try {
+      return await this.settings.getNumber(key);
+    } catch {
+      return fallback;
+    }
+  }
 
   private locations(user: AuthUser, locationId?: string): string[] | null {
     const scope = locationScope(user);
@@ -82,7 +96,12 @@ export class DashboardsService {
 
     const [pendingApprovals, low, expired] = await Promise.all([
       this.approvals.pendingCount(user),
-      this.stock.list(user, { lowOnly: true, page: 1, pageSize: 1 }),
+      this.stock.list(user, {
+        lowOnly: true,
+        page: 1,
+        pageSize: 100,
+        ...(q.locationId ? { locationId: q.locationId } : {}),
+      }),
       this.stock.listBatches(user, { expired: true, page: 1, pageSize: 1 }),
     ]);
     const tiles = [
@@ -133,6 +152,28 @@ export class DashboardsService {
       });
 
     const sections: Record<string, unknown> = {};
+    if (low.total > 0) {
+      // The named items behind the "at or below reorder level" count: worst first, five of them.
+      const fraction = await this.number('inventory.outSoonFraction', 0.5);
+      const rank = { OUT: 0, OUT_SOON: 1, LOW: 2 } as const;
+      const items = low.items
+        .map((i) => ({
+          productId: i.productId,
+          name: i.name,
+          locationName: i.locationName,
+          qtyOnHand: i.qtyOnHand.toString(),
+          baseUom: i.baseUom,
+          level: stockAlertLevel({
+            qty: i.qtyOnHand.toString(),
+            minLevel: i.minLevel === null ? null : i.minLevel.toString(),
+            // Exact decimals never take a JavaScript number: the setting arrives as one, so pass its text.
+            outSoonFraction: String(fraction),
+          }),
+        }))
+        .filter((i): i is typeof i & { level: 'OUT' | 'OUT_SOON' | 'LOW' } => i.level !== null)
+        .sort((a, b) => rank[a.level] - rank[b.level] || Number(a.qtyOnHand) - Number(b.qtyOnHand));
+      sections.stockAlerts = { total: low.total, items: items.slice(0, 5) };
+    }
     if (sells) {
       const scope: SalesScope = { from: range.from, to: range.to, locationIds };
       const [cur, prev] = await Promise.all([
@@ -143,8 +184,11 @@ export class DashboardsService {
         ...cur,
         previousNetRevenue: prev.netRevenue,
         changePct: pct(cur.netRevenue, prev.netRevenue),
+        avgBasket: averageSale(cur.revenue, cur.sales),
       };
       sections.sales = sales;
+      // Selling prices only, so an attendant may have it for their own store.
+      sections.salesTrend = await salesTrend(this.prisma, { today, days: 14, locationIds });
 
       if (isManager) {
         const [profit, byStore, recv, shifts, reminders, failed, paused, near] = await Promise.all([
@@ -166,6 +210,24 @@ export class DashboardsService {
         ]);
         sales.grossProfit = profit.totals?.grossProfit ?? '0.00';
         sales.marginPct = profit.totals?.marginPct ?? null;
+        // Month to date against the target in settings, and what the stock on the shelves is worth. Managers only: these are
+        // profit and cost figures, so they are never built for anyone else.
+        const monthFrom = `${today.slice(0, 7)}-01`;
+        const [mtd, target, value] = await Promise.all([
+          profitBy(this.prisma, 'store', { from: monthFrom, to: today, locationIds }),
+          this.number('dashboard.marginTargetPct', 20),
+          this.stock.valuation(user, q.locationId ? { locationId: q.locationId } : {}),
+        ]);
+        sales.marginMtd = {
+          pct: mtd.totals?.marginPct ?? null,
+          targetPct: String(target),
+          from: monthFrom,
+          to: today,
+        };
+        sales.stockValue = {
+          total: value.valuation.total,
+          byLocation: value.valuation.byLocation,
+        };
         sections.byStore = byStore.rows;
         sections.receivables = { ...recv, pausedCustomers: paused, nearLimit: near };
         sections.shifts = shifts;
