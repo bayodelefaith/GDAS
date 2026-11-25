@@ -599,6 +599,66 @@ describe('catalogue', () => {
       expect(JSON.stringify(byProductBarcode.body)).not.toMatch(/avgCost|unitCost/);
     });
 
+    it('says how low the stock here is, and where else there is some when there is none here (quantities only)', async () => {
+      const oda = await locationId(t, 'LOC-ODA');
+      const adminUser = await t.createUser({ role: Role.ADMIN });
+      const mk = async (name: string, hereQty: string, odaQty: string, min?: string) => {
+        const p = await ops.post('/products', product({ name, sellingPrice: '1000.00' }));
+        for (const [loc, qty] of [
+          [cat, hereQty],
+          [oda, odaQty],
+        ] as const)
+          if (qty !== '0')
+            await t.prisma.$transaction((tx) =>
+              inv.post(tx, {
+                type: 'OPENING',
+                productId: p.body.id,
+                locationId: loc,
+                qty,
+                unitCost: '30',
+                refType: 'T',
+                refId: 'x',
+                createdById: adminUser.id,
+              }),
+            );
+        if (min)
+          await t.prisma.reorderSetting.create({
+            data: { productId: p.body.id, locationId: cat, minLevel: min },
+          });
+        return p.body.id as string;
+      };
+      await mk('Tile Plenty', '50', '0', '10'); // well above its reorder level
+      await mk('Tile Low', '8', '0', '10'); // at or below it, above half
+      await mk('Tile Out Soon', '4', '0', '10'); // at or below half of it
+      await mk('Tile No Level', '3', '0'); // no reorder level set: nothing to compare with
+      await mk('Tile Gone Here', '0', '3', '10'); // none here, 3 at Oda
+      await mk('Tile Gone Everywhere', '0', '0', '10');
+
+      const get = async (q: string) =>
+        (await att.get(`/products/lookup?q=${encodeURIComponent(q)}`)).body.items[0];
+      expect(await get('Tile Plenty')).toMatchObject({
+        qtyOnHand: '50',
+        stockLevel: null,
+        otherStores: [],
+      });
+      expect(await get('Tile Low')).toMatchObject({ qtyOnHand: '8', stockLevel: 'LOW' });
+      expect(await get('Tile Out Soon')).toMatchObject({ qtyOnHand: '4', stockLevel: 'OUT_SOON' });
+      expect(await get('Tile No Level')).toMatchObject({ qtyOnHand: '3', stockLevel: null });
+      expect(await get('Tile Gone Here')).toMatchObject({
+        qtyOnHand: '0',
+        stockLevel: 'OUT',
+        otherStores: [{ locationName: 'Oda store', qtyOnHand: '3' }],
+      });
+      expect(await get('Tile Gone Everywhere')).toMatchObject({
+        qtyOnHand: '0',
+        stockLevel: 'OUT',
+        otherStores: [],
+      });
+      // The cashier sees quantities and names, never cost.
+      const all = await att.get('/products/lookup?q=Tile');
+      expect(JSON.stringify(all.body)).not.toMatch(/avgCost|unitCost|stockValue/);
+    });
+
     it('scoped roles cannot ask about other locations; inactive and non-store products are hidden', async () => {
       expect(
         (await att.get(`/products/lookup?q=x&locationId=${await locationId(t, 'LOC-ODA')}`)).status,

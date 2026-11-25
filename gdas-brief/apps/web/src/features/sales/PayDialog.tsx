@@ -110,6 +110,7 @@ export function PayDialog({ sale, onPaid, onCancel, onAskCreditException }: Prop
           <Field label={label(m)} htmlFor={`pay-${m}`} className="col-span-2">
             <Input
               id={`pay-${m}`}
+              className="h-[52px] text-lg"
               inputMode="decimal"
               disabled={m === 'CREDIT' && blocked !== null}
               value={amounts[m]}
@@ -175,10 +176,17 @@ export function PayDialog({ sale, onPaid, onCancel, onAskCreditException }: Prop
         </div>
       )}
       <div className="flex justify-between gap-2">
-        <Button type="button" variant="outline" onClick={onCancel} disabled={complete.isPending}>
+        <Button
+          type="button"
+          variant="outline"
+          size="xl"
+          onClick={onCancel}
+          disabled={complete.isPending}
+        >
           Back to cart
         </Button>
-        <Button type="submit" size="lg" disabled={!check.split || complete.isPending}>
+        {/* The one "do this next" action: yellow, 60px (MASTER.md). */}
+        <Button type="submit" variant="cta" size="xl" disabled={!check.split || complete.isPending}>
           {complete.isPending ? 'Completing…' : 'Complete sale'}
         </Button>
       </div>

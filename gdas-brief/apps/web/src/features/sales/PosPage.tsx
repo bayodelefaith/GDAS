@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { Minus, PauseCircle, Plus, ScanLine, Trash2, UserRound } from 'lucide-react';
+import { FileText, Minus, PauseCircle, Plus, ScanLine, Trash2, UserRound } from 'lucide-react';
 import { dec } from '@gdas/shared';
 import { Button } from '@/components/ui/button';
 import { Badge, Field, Select } from '@/components/ui/form';
@@ -9,6 +9,7 @@ import { ErrorNote, Loading, PageHeader, Show } from '@/components/common/common
 import { useAuth } from '@/lib/auth';
 import { naira, qty as fmtQty } from '@/lib/format';
 import { useAction, useGet } from '@/lib/query';
+import { cn } from '@/lib/utils';
 import { useLocations } from '@/features/inventory/shared';
 import { ApprovalPanel, type ApprovalType } from './ApprovalPanel';
 import { CustomerPicker } from './CustomerPicker';
@@ -266,7 +267,7 @@ export function PosPage() {
   return (
     <div>
       <PageHeader
-        title="Point of sale"
+        title="New sale"
         actions={
           <>
             {storeChooser}
@@ -289,35 +290,59 @@ export function PosPage() {
       />
       <div className="grid gap-4 lg:grid-cols-[1fr_24rem]">
         <section aria-label="Find products" className="grid min-w-0 content-start gap-3">
-          <div className="flex items-end gap-2">
-            <Field
-              label="Search product, SKU or scan barcode (F2)"
-              htmlFor="pos-search"
-              className="flex-1"
-            >
-              <Input
+          <div className="flex gap-2">
+            <label className="flex min-h-14 flex-1 items-center gap-2.5 border-[3px] border-ink bg-card px-3.5 text-card-foreground focus-within:outline focus-within:outline-[3px] focus-within:outline-offset-[3px] focus-within:outline-primary">
+              <ScanLine className="size-5 shrink-0 text-primary" aria-hidden />
+              <span className="sr-only">Search product, SKU or scan barcode (F2)</span>
+              <input
                 id="pos-search"
                 ref={searchRef}
+                type="search"
                 autoFocus
                 autoComplete="off"
+                placeholder="Search or scan a barcode (F2)"
+                className="nb-bare min-w-0 flex-1 bg-transparent text-lg placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:appearance-none"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
-            </Field>
-            <Button variant="outline" onClick={() => setMode({ kind: 'scan' })}>
-              <ScanLine aria-hidden /> Scan
+            </label>
+            <Button
+              size="icon"
+              className="size-14 shrink-0"
+              onClick={() => setMode({ kind: 'scan' })}
+            >
+              <ScanLine aria-hidden />
+              <span className="sr-only">Scan</span>
             </Button>
           </div>
           {search.trim().length < 2 && <FavouritesGrid locationId={locationId} onAdd={addItem} />}
           <ProductResults term={search.trim()} locationId={locationId} onAdd={addItem} />
+          {sale?.prescription && (sale.itemsFromSlip ?? 0) > 0 && (
+            <aside
+              aria-label="Advisory slip"
+              className="nb-card flex flex-wrap items-center gap-2.5 px-3.5 py-3 text-sm"
+            >
+              <FileText className="size-5 shrink-0 text-primary" aria-hidden />
+              <span>
+                Advisory slip <strong className="tabular-nums">{sale.prescription.number}</strong>{' '}
+                added {sale.itemsFromSlip} {sale.itemsFromSlip === 1 ? 'item' : 'items'}
+                {sale.customer ? ` for ${sale.customer.name}` : ''}.
+              </span>
+              <Link
+                to={`/advisory/prescriptions/${sale.prescription.id}`}
+                className="ml-auto inline-flex min-h-11 items-center font-bold text-primary underline underline-offset-4"
+              >
+                Open slip
+              </Link>
+            </aside>
+          )}
         </section>
 
-        <section
-          aria-label="Cart"
-          className="grid content-start gap-3 rounded-lg border bg-card p-4"
-        >
+        <section aria-label="Cart" className="nb-card grid content-start gap-3 p-4">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="font-semibold">Cart</h2>
+            <h2 className="nb-heading text-[15px]">
+              Basket · {sale?.lines.length ?? 0} {sale?.lines.length === 1 ? 'item' : 'items'}
+            </h2>
             <Button variant="outline" size="sm" onClick={() => setMode({ kind: 'customer' })}>
               <UserRound aria-hidden />
               {sale?.customer ? sale.customer.name : 'Add customer'}
@@ -436,16 +461,27 @@ export function PosPage() {
           <div className="grid grid-cols-[auto_1fr] gap-2">
             <Button
               variant="outline"
-              size="lg"
+              size="xl"
               disabled={!sale || sale.lines.length === 0}
               onClick={() => setMode({ kind: 'hold' })}
             >
               <PauseCircle aria-hidden /> Hold
             </Button>
-            <Button size="lg" disabled={!canPay} onClick={() => setMode({ kind: 'pay' })}>
+            {/* The one "do this next" action: yellow, 60px (MASTER.md). */}
+            <Button
+              variant="cta"
+              size="xl"
+              disabled={!canPay}
+              onClick={() => setMode({ kind: 'pay' })}
+            >
               Pay {sale ? naira(sale.total) : ''} (F9)
             </Button>
           </div>
+          {me?.role === 'STORE_ATTENDANT' && (
+            <p className="text-xs font-semibold text-subtle">
+              Cost and margin aren&apos;t sent to the cashier role.
+            </p>
+          )}
         </section>
       </div>
 
@@ -550,9 +586,9 @@ export function PosPage() {
 
 function Row({ term, value, strong }: { term: string; value: string; strong?: boolean }) {
   return (
-    <div className={`flex justify-between ${strong ? 'text-lg font-semibold' : ''}`}>
+    <div className={`flex items-baseline justify-between ${strong ? 'text-lg font-semibold' : ''}`}>
       <dt>{term}</dt>
-      <dd>{value}</dd>
+      <dd className={strong ? 'text-[28px] font-extrabold tabular-nums' : ''}>{value}</dd>
     </div>
   );
 }
@@ -629,35 +665,96 @@ function ProductResults({
   if (!q.data?.items.length)
     return <p className="text-sm text-muted-foreground">Nothing found for “{term}”.</p>;
   return (
-    <ul className="grid gap-2" aria-label="Search results">
+    <ul
+      className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3"
+      aria-label="Search results"
+    >
       {q.data.items.map((p) => (
-        <li key={p.id} className="grid gap-2 rounded-md border bg-card p-3">
-          <div className="flex items-baseline justify-between gap-2">
-            <span className="font-medium">{p.name}</span>
-            <span className="text-xs text-muted-foreground">
-              {fmtQty(p.qtyOnHand, p.baseUom)} in stock
-            </span>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {p.sellingPrice !== null && (
-              <Button variant="secondary" size="sm" onClick={() => onAdd(p)}>
-                {p.baseUom.toLowerCase()} · {naira(p.sellingPrice)}
-              </Button>
-            )}
-            {p.packs
-              .filter((k) => k.sellingPrice !== null && k.isActive !== false)
-              .map((k) => (
-                <Button key={k.id} variant="secondary" size="sm" onClick={() => onAdd(p, k.id)}>
-                  {k.name} · {naira(k.sellingPrice)}
-                </Button>
-              ))}
-            {p.sellingPrice === null && p.packs.every((k) => k.sellingPrice === null) && (
-              <Badge tone="warn">No price set</Badge>
-            )}
-          </div>
-        </li>
+        <ProductTile key={p.id} p={p} onAdd={onAdd} />
       ))}
     </ul>
+  );
+}
+
+/**
+ * One product on the till (ui-handoff.md screen 3): its name, what is left, and a big button per way to sell it. Low stock says
+ * so with a symbol and a word; nothing left makes a dashed tile that says where else there is some and offers a transfer.
+ */
+function ProductTile({
+  p,
+  onAdd,
+}: {
+  p: LookupItem;
+  onAdd: (item: LookupItem, packId?: string) => void;
+}) {
+  const here = p.qtyOnHand;
+  const out = here !== null && dec(here).lte(0);
+  const low = !out && (p.stockLevel === 'LOW' || p.stockLevel === 'OUT_SOON');
+  const options = [
+    ...(p.sellingPrice !== null
+      ? [
+          {
+            key: 'unit',
+            label: `${p.baseUom.toLowerCase()} · ${naira(p.sellingPrice)}`,
+            packId: undefined,
+          },
+        ]
+      : []),
+    ...p.packs
+      .filter((k) => k.sellingPrice !== null && k.isActive !== false)
+      .map((k) => ({ key: k.id, label: `${k.name} · ${naira(k.sellingPrice)}`, packId: k.id })),
+  ];
+  const others = (p.otherStores ?? []).slice(0, 2);
+  return (
+    <li
+      className={cn(
+        'flex min-h-[120px] flex-col gap-1 p-3.5',
+        out ? 'border-[3px] border-dashed border-ink bg-panel text-subtle' : 'nb-card',
+      )}
+    >
+      <span className="text-base font-semibold">{p.name}</span>
+      {here !== null && (
+        <span className="text-[13px]">
+          {out ? (
+            <>
+              Out here ·{' '}
+              {others.length > 0
+                ? others.map((o) => `${fmtQty(o.qtyOnHand)} at ${o.locationName}`).join(', ')
+                : 'none in the other stores'}
+            </>
+          ) : low ? (
+            <span className="font-bold text-warning">
+              <span aria-hidden="true">▲ </span>Low · {fmtQty(here, p.baseUom)} left
+            </span>
+          ) : (
+            `${fmtQty(here, p.baseUom)} in stock`
+          )}
+        </span>
+      )}
+      <div className="mt-auto flex flex-wrap gap-2 pt-2">
+        {out ? (
+          <Link
+            to="/inventory/transfers/new"
+            className="inline-flex min-h-11 items-center text-sm font-bold text-primary underline underline-offset-4"
+          >
+            Request transfer
+          </Link>
+        ) : options.length > 0 ? (
+          options.map((o) => (
+            <Button
+              key={o.key}
+              variant="outline"
+              className="min-h-14 text-lg tabular-nums"
+              onClick={() => onAdd(p, o.packId)}
+            >
+              {o.label}
+            </Button>
+          ))
+        ) : (
+          <Badge tone="warn">No price set</Badge>
+        )}
+      </div>
+    </li>
   );
 }
 
@@ -688,7 +785,7 @@ function CartLine({
     if (next > 0) onQty(String(next));
   };
   return (
-    <li className="grid gap-2 rounded-md border p-3">
+    <li className="grid gap-2 border-b-2 border-ink pb-3 last:border-b-0">
       <div className="flex items-start justify-between gap-2">
         <div>
           <p className="font-medium">{line.productName}</p>
@@ -703,6 +800,7 @@ function CartLine({
         <Button
           variant="outline"
           size="icon"
+          className="size-12"
           aria-label={`Less ${line.productName}`}
           disabled={busy}
           onClick={() => step(-1)}
@@ -712,7 +810,7 @@ function CartLine({
         <Input
           aria-label={`Quantity of ${line.productName}`}
           inputMode="decimal"
-          className="w-24 text-center"
+          className="w-24 text-center text-lg"
           value={qty}
           onChange={(e) => setDraft(e.target.value)}
           onBlur={commit}
@@ -721,6 +819,7 @@ function CartLine({
         <Button
           variant="outline"
           size="icon"
+          className="size-12"
           aria-label={`More ${line.productName}`}
           disabled={busy}
           onClick={() => step(1)}
@@ -926,28 +1025,10 @@ function FavouritesGrid({
   return (
     <section aria-label="Quick picks" className="grid gap-2">
       <h2 className="text-sm font-medium text-muted-foreground">Quick picks</h2>
-      <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        {q.data.items.map((p) => {
-          const pack =
-            p.sellingPrice === null ? p.packs.find((k) => k.sellingPrice !== null) : undefined;
-          const price = p.sellingPrice ?? pack?.sellingPrice ?? null;
-          return (
-            <li key={p.id}>
-              <Button
-                variant="outline"
-                className="h-auto w-full flex-col items-start gap-0 whitespace-normal py-2 text-left"
-                disabled={price === null}
-                onClick={() => onAdd(p, pack?.id)}
-              >
-                <span className="font-medium">{p.name}</span>
-                <span className="text-xs text-muted-foreground">
-                  {price === null ? 'No price set' : naira(price)}
-                  {pack ? ` · ${pack.name}` : ''}
-                </span>
-              </Button>
-            </li>
-          );
-        })}
+      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {q.data.items.map((p) => (
+          <ProductTile key={p.id} p={p} onAdd={onAdd} />
+        ))}
       </ul>
     </section>
   );

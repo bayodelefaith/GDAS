@@ -170,9 +170,12 @@ export const routes: RouteObject[] = [
         element: <RequireAbility action="create" subject="Sale" />,
         children: [
           {
-            path: 'counter',
+            // The till shares the counter's header-only layout: a cashier never needs the sidebar here.
             element: <CounterLayout />,
-            children: [{ index: true, element: <CounterPage /> }],
+            children: [
+              { path: 'counter', element: <CounterPage /> },
+              { path: 'sales', element: <PosPage /> },
+            ],
           },
         ],
       },
@@ -377,10 +380,6 @@ export const routes: RouteObject[] = [
                 ],
               },
             ],
-          },
-          {
-            element: <RequireAbility action="create" subject="Sale" />,
-            children: [{ path: 'sales', element: <PosPage /> }],
           },
           {
             element: <RequireAbility action="read" subject="Sale" />,
