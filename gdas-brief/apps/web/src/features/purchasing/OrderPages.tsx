@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
-import { Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2, TriangleAlert } from 'lucide-react';
 import { Role, amendPoSchema, createPoSchema } from '@gdas/shared';
 import {
   ConfirmDialog,
@@ -11,7 +11,9 @@ import {
   Pagination,
 } from '@/components/common/common';
 import { Button } from '@/components/ui/button';
+import { NbBadge, NbCard, NbTitle } from '@/components/ui/nb';
 import { SendButton } from '@/components/ui/send-button';
+import { StepIndicator } from '@/components/ui/step-indicator';
 import { Badge, Field, Select, Table, Td, Textarea, Th } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/lib/auth';
@@ -55,6 +57,10 @@ interface OrderLine {
   lineTotal?: string | null;
   qtyReceivedPacks: string;
   note: string | null;
+  /** Admin and Operations Manager only: the price last billed for this item, and whether today's price has risen beyond tolerance. */
+  lastPaid?: string | null;
+  lastPaidOn?: string | null;
+  priceRise?: boolean;
 }
 export interface Order extends Omit<OrderRow, 'lineCount'> {
   revision: number;
@@ -70,6 +76,11 @@ export interface Order extends Omit<OrderRow, 'lineCount'> {
   lines: OrderLine[];
   needsAdmin?: boolean;
   openApprovalId?: string | null;
+  createdByName?: string | null;
+  /** Managers only. */
+  approvalLimit?: { amount: string; effectiveFrom: string } | null;
+  trail?: { at: string; actor: string; text: string }[];
+  sendTo?: { email: string | null; sms: string | null };
 }
 
 export const deliverTo = (o: Pick<OrderRow, 'deliverToPiggery' | 'deliveryLocation'>) =>
@@ -603,6 +614,19 @@ interface MessageRow {
   createdAt: string;
 }
 
+/** Where an order is in its life (ui-handoff.md screen 5). A cancelled order has no progress to show. */
+const PO_STEPS = ['Drafted', 'Approve', 'Send to vendor', 'Receive goods', 'Match invoice'];
+const PO_STEP_OF: Record<string, number> = {
+  DRAFT: 0,
+  PENDING_APPROVAL: 1,
+  APPROVED: 2,
+  SENT: 3,
+  CONFIRMED: 3,
+  PARTIALLY_RECEIVED: 3,
+  RECEIVED: 4,
+  CLOSED: 5,
+};
+
 export function OrderDetailPage() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
@@ -633,6 +657,12 @@ export function OrderDetailPage() {
 
   const submit = useAction(() => ({ path: `/purchase-orders/${id}/submit` }), inv);
   const approve = useAction(() => ({ path: `/purchase-orders/${id}/approve` }), inv);
+  const [note, setNote] = useState('');
+  // Rejecting goes through the approval request the order is waiting on; it sends the order back to its draft.
+  const reject = useAction<unknown, string>(
+    (approvalId) => ({ path: `/approvals/${approvalId}/reject`, body: { note: note.trim() } }),
+    { invalidate: inv.invalidate, onSuccess: () => setNote('') },
+  );
   const fill = useAction(() => ({ path: `/purchase-orders/${id}/fill-prices` }), inv);
   const setPrice = useAction(
     () => ({
@@ -682,233 +712,395 @@ export function OrderDetailPage() {
     (l) => showPrices && (l.unitPrice === null || l.unitPrice === undefined),
   );
 
+  const showLast = o.lines.some((l) => l.lastPaid !== undefined);
+  const cols = 4 + (showPrices ? 1 : 0) + (showLast ? 1 : 0) + (showPrices ? 0 : 0);
+  const canDecide = manager && ['DRAFT', 'PENDING_APPROVAL'].includes(o.status) && !overLimit;
+  const sendable =
+    manager &&
+    ['DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'SENT', 'CONFIRMED', 'PARTIALLY_RECEIVED'].includes(
+      o.status,
+    );
+  const step = PO_STEP_OF[o.status];
+  const rejectLabel = !o.openApprovalId
+    ? 'Reject · not sent for approval'
+    : !note.trim()
+      ? 'Reject · write a note'
+      : 'Reject';
+
   return (
     <section>
       <PageHeader
         title={o.displayNumber}
-        description={`${o.vendor.name} · deliver to ${deliverTo(o)}`}
+        description={`${o.vendor.name} · for ${deliverTo(o)}${o.createdByName ? ` · raised by ${o.createdByName}` : ''} on ${date(o.orderDate)}`}
         back={{ to: '/purchasing/orders', label: 'Orders' }}
         actions={
           <>
             {o.splitFlagged && <Badge tone="warn">Split order: flagged to Admin</Badge>}
-            <Status value={o.status} />
+            {canDecide && o.status === 'PENDING_APPROVAL' ? (
+              <NbBadge tone="low">Awaiting your approval</NbBadge>
+            ) : (
+              <Status value={o.status} />
+            )}
           </>
         }
       />
-      <dl className="mb-4 grid gap-x-8 gap-y-1 text-sm sm:grid-cols-2">
-        <Meta k="Ordered" v={date(o.orderDate)} />
-        <Meta k="Expected" v={date(o.expectedDate)} />
-        {o.promisedDate && <Meta k="Vendor promised" v={date(o.promisedDate)} />}
-        {o.sentAt && <Meta k="Sent" v={dateTime(o.sentAt)} />}
-        {o.cancelReason && <Meta k="Cancelled because" v={o.cancelReason} />}
-        {o.notes && <Meta k="Notes" v={o.notes} />}
-      </dl>
-
-      <Table>
-        <thead>
-          <tr>
-            <Th>Item</Th>
-            <Th>Pack</Th>
-            <Th className="text-right">Ordered</Th>
-            <Th className="text-right">Received</Th>
-            {showPrices && <Th className="text-right">Price per pack</Th>}
-            {showPrices && <Th className="text-right">Total</Th>}
-          </tr>
-        </thead>
-        <tbody>
-          {o.lines.map((l) => (
-            <tr key={l.id}>
-              <Td>{l.product.name}</Td>
-              <Td>{l.pack.name}</Td>
-              <Td className="text-right tabular-nums">{qty(l.qtyPacks)}</Td>
-              <Td className="text-right tabular-nums">{qty(l.qtyReceivedPacks)}</Td>
-              {showPrices && (
-                <Td className="text-right tabular-nums">
-                  {l.unitPrice !== null && l.unitPrice !== undefined ? (
-                    naira(l.unitPrice)
-                  ) : o.status === 'DRAFT' ? (
-                    <Input
-                      aria-label={`Price for ${l.product.name}`}
-                      className="ml-auto w-32 text-right"
-                      inputMode="decimal"
-                      placeholder="₦ per pack"
-                      value={prices[l.lineNo] ?? ''}
-                      onChange={(e) => setPrices({ ...prices, [l.lineNo]: e.target.value })}
-                    />
-                  ) : (
-                    'Not priced'
-                  )}
-                </Td>
+      {step !== undefined && (
+        <div className="mb-5">
+          <StepIndicator label="Purchase order progress" steps={PO_STEPS} current={step} />
+        </div>
+      )}
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:items-start">
+        <div className="grid min-w-0 gap-5">
+          {overLimit && ['DRAFT', 'PENDING_APPROVAL', 'APPROVED'].includes(o.status) && (
+            <div role="note" className="nb-card flex items-start gap-3 px-4 py-3.5 text-[15px]">
+              <TriangleAlert className="mt-0.5 size-6 shrink-0 text-warning" aria-hidden />
+              {o.approvalLimit ? (
+                <p>
+                  <b>Over the {naira(o.approvalLimit.amount)} limit for the Operations Manager.</b>{' '}
+                  It needs an Admin&apos;s approval before it can be sent. The limit is a setting
+                  (effective from {date(o.approvalLimit.effectiveFrom)}).
+                </p>
+              ) : (
+                <p>
+                  This order is above the Operations Manager&apos;s limit, so an Admin has to
+                  approve and send it.
+                </p>
               )}
-              {showPrices && <Td className="text-right tabular-nums">{naira(l.lineTotal)}</Td>}
-            </tr>
-          ))}
-        </tbody>
-        {showPrices && (
-          <tfoot>
-            <tr>
-              <Td colSpan={5} className="text-right font-medium">
-                Total
-              </Td>
-              <Td className="text-right font-semibold tabular-nums">{naira(o.total)}</Td>
-            </tr>
-          </tfoot>
-        )}
-      </Table>
-
-      {overLimit && ['DRAFT', 'PENDING_APPROVAL', 'APPROVED'].includes(o.status) && (
-        <p className="mt-3 rounded-md bg-amber-500/10 px-3 py-2 text-sm">
-          This order is above the Operations Manager&apos;s limit, so an Admin has to approve and
-          send it.
-        </p>
-      )}
-      {o.status === 'PENDING_APPROVAL' && (
-        <p className="mt-3 rounded-md bg-muted px-3 py-2 text-sm">
-          Waiting for approval. Approving does not send the order to the vendor: that is a separate
-          step.
-        </p>
-      )}
-      {toldVendor && (
-        <p className="mt-3 rounded-md bg-amber-500/10 px-3 py-2 text-sm">
-          The vendor had already been sent this order.{' '}
-          <Link className={linkClass} to={`/purchasing/orders/${id}/send?mode=cancel`}>
-            Tell them it is cancelled
-          </Link>
-        </p>
-      )}
-
-      <div className="mt-5 flex flex-wrap gap-2">
-        {o.status === 'DRAFT' && (mine || manager) && (
-          <Button variant="outline" asChild>
-            <Link to={`/purchasing/orders/${id}/edit`}>Change items</Link>
-          </Button>
-        )}
-        {o.status === 'DRAFT' && manager && unpriced.length > 0 && (
-          <>
-            <Button variant="outline" disabled={fill.isPending} onClick={() => fill.mutate()}>
-              Fill prices from the vendor list
-            </Button>
-            <Button
-              variant="outline"
-              disabled={setPrice.isPending || !Object.values(prices).some((v) => isAmount(v))}
-              onClick={() => setPrice.mutate()}
-            >
-              Save the prices I typed
-            </Button>
-          </>
-        )}
-        {o.status === 'DRAFT' && !manager && mine && (
-          <Button disabled={submit.isPending} onClick={() => submit.mutate()}>
-            Send for approval
-          </Button>
-        )}
-        {o.status === 'DRAFT' && manager && overLimit && (
-          <Button disabled={submit.isPending} onClick={() => submit.mutate()}>
-            Send for Admin approval
-          </Button>
-        )}
-        {manager && ['DRAFT', 'PENDING_APPROVAL'].includes(o.status) && !overLimit && (
-          <Button onClick={() => setDialog('approve')}>Approve</Button>
-        )}
-        {manager && ['DRAFT', 'PENDING_APPROVAL', 'APPROVED'].includes(o.status) && (
-          <SendButton
-            label="Send to the vendor"
-            ready={o.status === 'APPROVED' && !overLimit}
-            notReady={overLimit ? 'an Admin has to send it' : 'approve first'}
-            onClick={() => void navigate(`/purchasing/orders/${id}/send`)}
-          />
-        )}
-        {manager && o.sentAt && out && (
-          <SendButton label="Send to the vendor" ready sentAt={o.sentAt} />
-        )}
-        {manager && out && (
-          <Button variant="outline" asChild>
-            <Link to={`/purchasing/orders/${id}/send`}>Send again</Link>
-          </Button>
-        )}
-        {manager && o.status === 'SENT' && (
-          <Button variant="outline" onClick={() => setDialog('confirm')}>
-            Vendor confirmed
-          </Button>
-        )}
-        {manager && out && (
-          <Button variant="outline" asChild>
-            <Link to={`/purchasing/orders/${id}/amend`}>Change the order</Link>
-          </Button>
-        )}
-        {out && can('create', 'GoodsReceipt') && (
-          <Button asChild>
-            <Link to={`/purchasing/receiving/new?poId=${id}`}>Receive goods</Link>
-          </Button>
-        )}
-        {manager && ['PARTIALLY_RECEIVED', 'RECEIVED'].includes(o.status) && (
-          <Button variant="outline" onClick={() => setDialog('close')}>
-            {o.status === 'RECEIVED' ? 'Close the order' : 'Close what is still owed'}
-          </Button>
-        )}
-        {manager && o.status === 'CANCELLED' && o.sentAt && (
-          <Button variant="outline" asChild>
-            <Link to={`/purchasing/orders/${id}/send?mode=cancel`}>Tell the vendor</Link>
-          </Button>
-        )}
-        {['DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'SENT', 'CONFIRMED'].includes(o.status) &&
-          (manager || (mine && o.status === 'DRAFT')) && (
-            <Button variant="outline" onClick={() => setDialog('cancel')}>
-              Cancel the order
-            </Button>
+            </div>
           )}
-      </div>
-      <div className="mt-3 grid gap-2">
-        <ErrorNote error={submit.error ?? fill.error ?? setPrice.error} />
-      </div>
-
-      {manager && (
-        <>
-          <h2 className="mb-2 mt-8 text-lg font-semibold">Messages to the vendor</h2>
-          {messages.data && messages.data.items.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              Nothing has been sent for this order yet.
+          {o.status === 'PENDING_APPROVAL' && (
+            <p className="text-sm font-semibold">
+              Waiting for approval. Approving does not send the order to the vendor: that is a
+              separate step.
             </p>
-          ) : (
-            <Table>
-              <thead>
-                <tr>
-                  <Th>When</Th>
-                  <Th>How</Th>
-                  <Th>To</Th>
-                  <Th>Status</Th>
-                </tr>
-              </thead>
-              <tbody>
-                {messages.data?.items.map((m) => (
-                  <tr key={m.id}>
-                    <Td className="whitespace-nowrap">{dateTime(m.createdAt)}</Td>
-                    <Td>{m.channel === 'SMS' ? 'SMS' : 'Email'}</Td>
-                    <Td>{m.toAddress}</Td>
-                    <Td>
-                      <Status value={m.status} />
-                      {m.lastError && (
-                        <div className="text-xs text-muted-foreground">{m.lastError}</div>
+          )}
+          {toldVendor && (
+            <p className="nb-card px-4 py-3 text-sm font-semibold">
+              The vendor had already been sent this order.{' '}
+              <Link className={linkClass} to={`/purchasing/orders/${id}/send?mode=cancel`}>
+                Tell them it is cancelled
+              </Link>
+            </p>
+          )}
+          <dl className="grid gap-x-8 gap-y-1 text-sm sm:grid-cols-2">
+            <Meta k="Ordered" v={date(o.orderDate)} />
+            <Meta k="Expected" v={date(o.expectedDate)} />
+            {o.promisedDate && <Meta k="Vendor promised" v={date(o.promisedDate)} />}
+            {o.sentAt && <Meta k="Sent" v={dateTime(o.sentAt)} />}
+            {o.cancelReason && <Meta k="Cancelled because" v={o.cancelReason} />}
+            {o.notes && <Meta k="Notes" v={o.notes} />}
+          </dl>
+
+          <Table>
+            <caption className="nb-heading p-3 text-left text-[13px]">
+              Items · {o.lines.length} {o.lines.length === 1 ? 'line' : 'lines'}
+            </caption>
+            <thead>
+              <tr>
+                <Th>Item</Th>
+                <Th>Pack</Th>
+                <Th className="text-right">Ordered</Th>
+                <Th className="text-right">Received</Th>
+                {showPrices && <Th className="text-right">Price per pack</Th>}
+                {showLast && <Th className="text-right">Last paid</Th>}
+                {showPrices && <Th className="text-right">Total</Th>}
+              </tr>
+            </thead>
+            <tbody>
+              {o.lines.map((l) => (
+                <tr key={l.id}>
+                  <Td className="font-bold">{l.product.name}</Td>
+                  <Td>{l.pack.name}</Td>
+                  <Td className="text-right tabular-nums">{qty(l.qtyPacks)}</Td>
+                  <Td className="text-right tabular-nums">{qty(l.qtyReceivedPacks)}</Td>
+                  {showPrices && (
+                    <Td className="text-right tabular-nums">
+                      {l.unitPrice !== null && l.unitPrice !== undefined ? (
+                        naira(l.unitPrice)
+                      ) : o.status === 'DRAFT' ? (
+                        <Input
+                          aria-label={`Price for ${l.product.name}`}
+                          className="ml-auto w-32 text-right"
+                          inputMode="decimal"
+                          placeholder="₦ per pack"
+                          value={prices[l.lineNo] ?? ''}
+                          onChange={(e) => setPrices({ ...prices, [l.lineNo]: e.target.value })}
+                        />
+                      ) : (
+                        'Not priced'
                       )}
                     </Td>
+                  )}
+                  {showLast && (
+                    <Td className="whitespace-nowrap text-right tabular-nums">
+                      {l.lastPaid ? (
+                        l.priceRise ? (
+                          <span className="font-extrabold text-warning">
+                            {naira(l.lastPaid)} <span aria-hidden="true">▲</span>
+                            <span className="sr-only"> (today&apos;s price is higher)</span>
+                          </span>
+                        ) : (
+                          naira(l.lastPaid)
+                        )
+                      ) : (
+                        '—'
+                      )}
+                    </Td>
+                  )}
+                  {showPrices && (
+                    <Td className="text-right font-bold tabular-nums">{naira(l.lineTotal)}</Td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+            {showPrices && (
+              <tfoot>
+                {o.subtotal !== undefined && o.subtotal !== o.total && (
+                  <tr>
+                    <Td colSpan={cols} className="text-right">
+                      Subtotal
+                    </Td>
+                    <Td className="text-right tabular-nums">{naira(o.subtotal)}</Td>
                   </tr>
-                ))}
-              </tbody>
-            </Table>
-          )}
-          {revisions.data && revisions.data.items.length > 0 && (
+                )}
+                <tr>
+                  <Td colSpan={cols} className="text-right text-lg font-extrabold">
+                    Total
+                  </Td>
+                  <Td className="text-right text-lg font-extrabold tabular-nums">
+                    {naira(o.total)}
+                  </Td>
+                </tr>
+              </tfoot>
+            )}
+          </Table>
+
+          <div className="flex flex-wrap gap-2">
+            {o.status === 'DRAFT' && (mine || manager) && (
+              <Button variant="outline" asChild>
+                <Link to={`/purchasing/orders/${id}/edit`}>Change items</Link>
+              </Button>
+            )}
+            {o.status === 'DRAFT' && manager && unpriced.length > 0 && (
+              <>
+                <Button variant="outline" disabled={fill.isPending} onClick={() => fill.mutate()}>
+                  Fill prices from the vendor list
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={setPrice.isPending || !Object.values(prices).some((v) => isAmount(v))}
+                  onClick={() => setPrice.mutate()}
+                >
+                  Save the prices I typed
+                </Button>
+              </>
+            )}
+            {o.status === 'DRAFT' && !manager && mine && (
+              <Button disabled={submit.isPending} onClick={() => submit.mutate()}>
+                Send for approval
+              </Button>
+            )}
+            {o.status === 'DRAFT' && manager && overLimit && (
+              <Button disabled={submit.isPending} onClick={() => submit.mutate()}>
+                Send for Admin approval
+              </Button>
+            )}
+            {manager && out && (
+              <Button variant="outline" asChild>
+                <Link to={`/purchasing/orders/${id}/send`}>Send again</Link>
+              </Button>
+            )}
+            {manager && o.status === 'SENT' && (
+              <Button variant="outline" onClick={() => setDialog('confirm')}>
+                Vendor confirmed
+              </Button>
+            )}
+            {manager && out && (
+              <Button variant="outline" asChild>
+                <Link to={`/purchasing/orders/${id}/amend`}>Change the order</Link>
+              </Button>
+            )}
+            {out && can('create', 'GoodsReceipt') && (
+              <Button asChild>
+                <Link to={`/purchasing/receiving/new?poId=${id}`}>Receive goods</Link>
+              </Button>
+            )}
+            {manager && ['PARTIALLY_RECEIVED', 'RECEIVED'].includes(o.status) && (
+              <Button variant="outline" onClick={() => setDialog('close')}>
+                {o.status === 'RECEIVED' ? 'Close the order' : 'Close what is still owed'}
+              </Button>
+            )}
+            {manager && o.status === 'CANCELLED' && o.sentAt && (
+              <Button variant="outline" asChild>
+                <Link to={`/purchasing/orders/${id}/send?mode=cancel`}>Tell the vendor</Link>
+              </Button>
+            )}
+            {['DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'SENT', 'CONFIRMED'].includes(o.status) &&
+              (manager || (mine && o.status === 'DRAFT')) && (
+                <Button variant="destructive-outline" onClick={() => setDialog('cancel')}>
+                  Cancel the order
+                </Button>
+              )}
+          </div>
+          <div className="grid gap-2">
+            <ErrorNote error={submit.error ?? fill.error ?? setPrice.error} />
+          </div>
+
+          {manager && (
             <>
-              <h2 className="mb-2 mt-8 text-lg font-semibold">Changes since it was sent</h2>
-              <ul className="grid gap-1 text-sm">
-                {revisions.data.items.map((r) => (
-                  <li key={r.id}>
-                    Revision {r.revision + 1}, {dateTime(r.changedAt)}: {r.reason}
-                  </li>
-                ))}
-              </ul>
+              <h2 className="nb-heading text-[13px]">Messages to the vendor</h2>
+              {messages.data && messages.data.items.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  Nothing has been sent for this order yet.
+                </p>
+              ) : (
+                <Table>
+                  <thead>
+                    <tr>
+                      <Th>When</Th>
+                      <Th>How</Th>
+                      <Th>To</Th>
+                      <Th>Status</Th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {messages.data?.items.map((m) => (
+                      <tr key={m.id}>
+                        <Td className="whitespace-nowrap">{dateTime(m.createdAt)}</Td>
+                        <Td>{m.channel === 'SMS' ? 'SMS' : 'Email'}</Td>
+                        <Td>{m.toAddress}</Td>
+                        <Td>
+                          <Status value={m.status} />
+                          {m.lastError && (
+                            <div className="text-xs text-muted-foreground">{m.lastError}</div>
+                          )}
+                        </Td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </Table>
+              )}
+              {revisions.data && revisions.data.items.length > 0 && (
+                <>
+                  <h2 className="nb-heading text-[13px]">Changes since it was sent</h2>
+                  <ul className="grid gap-1 text-sm">
+                    {revisions.data.items.map((r) => (
+                      <li key={r.id}>
+                        Revision {r.revision + 1}, {dateTime(r.changedAt)}: {r.reason}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
             </>
           )}
-        </>
+        </div>
+
+        {manager && (
+          <aside className="grid min-w-0 gap-5">
+            {(canDecide || sendable) && (
+              <NbCard aria-label={canDecide ? 'Your decision' : 'Sending'} className="gap-3">
+                <NbTitle>{canDecide ? 'Your decision' : 'Sending'}</NbTitle>
+                {canDecide && (
+                  <>
+                    <Field label="Note (required if you reject)" htmlFor="po-decision-note">
+                      <Textarea
+                        id="po-decision-note"
+                        rows={3}
+                        value={note}
+                        onChange={(e) => setNote(e.target.value)}
+                      />
+                    </Field>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <Button
+                        className="min-h-[52px] text-base"
+                        onClick={() => setDialog('approve')}
+                      >
+                        Approve
+                      </Button>
+                      <Button
+                        variant="destructive-outline"
+                        className="min-h-[52px] whitespace-normal text-base"
+                        disabled={!o.openApprovalId || !note.trim() || reject.isPending}
+                        onClick={() => o.openApprovalId && reject.mutate(o.openApprovalId)}
+                      >
+                        {rejectLabel}
+                      </Button>
+                    </div>
+                    <ErrorNote error={reject.error} />
+                  </>
+                )}
+                {sendable && (
+                  <div
+                    className={
+                      canDecide ? 'grid gap-2 border-t-[3px] border-ink pt-3' : 'grid gap-2'
+                    }
+                  >
+                    <p className="font-extrabold">
+                      {canDecide ? 'Then send to vendor' : 'Send to vendor'}
+                    </p>
+                    {o.sendTo && (o.sendTo.email || o.sendTo.sms) ? (
+                      <ul className="grid gap-1 text-[15px]">
+                        {o.sendTo.email && (
+                          <li>
+                            <span aria-hidden="true">✓ </span>Email · {o.sendTo.email}
+                          </li>
+                        )}
+                        {o.sendTo.sms && (
+                          <li>
+                            <span aria-hidden="true">✓ </span>SMS notice · {o.sendTo.sms}
+                          </li>
+                        )}
+                      </ul>
+                    ) : (
+                      <p className="text-sm font-semibold">
+                        The vendor has no email address or phone number yet.
+                      </p>
+                    )}
+                    {['DRAFT', 'PENDING_APPROVAL', 'APPROVED'].includes(o.status) && (
+                      <SendButton
+                        label="Send to the vendor"
+                        ready={o.status === 'APPROVED' && !overLimit}
+                        notReady={overLimit ? 'an Admin has to send it' : 'approve first'}
+                        onClick={() => void navigate(`/purchasing/orders/${id}/send`)}
+                      />
+                    )}
+                    {o.sentAt && out && (
+                      <SendButton label="Send to the vendor" ready sentAt={o.sentAt} />
+                    )}
+                    <p className="text-[13px] font-semibold">
+                      Nothing is sent automatically. You choose who it goes to and check the message
+                      on the next screen, then you&apos;ll see &quot;Sending…&quot; and
+                      &quot;Sent&quot; with the time.
+                    </p>
+                  </div>
+                )}
+              </NbCard>
+            )}
+            {o.trail && (
+              <NbCard aria-label="Audit trail" className="gap-2 text-sm">
+                <NbTitle>Audit trail</NbTitle>
+                {o.trail.length === 0 ? (
+                  <p>Nothing has been recorded yet.</p>
+                ) : (
+                  <ul className="grid gap-2">
+                    {o.trail.map((e, i) => (
+                      <li key={`${e.at}-${i}`}>
+                        <b className="tabular-nums">{dateTime(e.at)}</b> · {e.actor} {e.text}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </NbCard>
+            )}
+          </aside>
+        )}
+      </div>
+      {manager && (
+        <p className="mt-5 text-[13px] font-semibold">
+          Prices, last paid and totals are visible to purchasing, finance and the managing director
+          only.
+        </p>
       )}
 
       <ConfirmDialog

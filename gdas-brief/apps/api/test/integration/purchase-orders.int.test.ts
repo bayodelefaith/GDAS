@@ -631,6 +631,164 @@ describe('reorder list and purchase orders', () => {
   });
 
   // =================================================================================================== cancel
+  describe('what the order screen shows beyond the order (last paid, the limit, the history, where it goes)', () => {
+    const invoice = (
+      vendorId: string,
+      x: { id: string; packId: string },
+      unitPrice: string,
+      invoiceDate: string,
+      cancelled = false,
+    ) =>
+      t.prisma.vendorInvoice.create({
+        data: {
+          vendorId,
+          invoiceNo: `INV-${++n}`,
+          invoiceDate: new Date(`${invoiceDate}T00:00:00Z`),
+          dueDate: new Date('2026-12-31T00:00:00Z'),
+          amount: unitPrice,
+          enteredById: adminId,
+          ...(cancelled ? { cancelledAt: new Date() } : {}),
+          lines: {
+            create: [{ lineNo: 1, productId: x.id, packId: x.packId, qtyPacks: '1', unitPrice }],
+          },
+        },
+      });
+
+    it('shows the price last paid for each line, newest invoice first, ignoring cancelled ones, and flags a rise beyond the 2% tolerance', async () => {
+      const v = await vendor();
+      const up = await item({ name: 'Rose 3 percent' });
+      const small = await item({ name: 'Rose 1 percent' });
+      const never = await item({ name: 'Never billed' });
+      const onlyCancelled = await item({ name: 'Only a cancelled invoice' });
+      await invoice(v, up, '900', '2026-09-01'); // older: not the one
+      await invoice(v, up, '1000', '2026-10-01'); // the last paid
+      await invoice(v, small, '1000', '2026-10-01');
+      await invoice(v, onlyCancelled, '500', '2026-10-05', true);
+      const o = await mkPo(ops, v, [
+        { productId: up.id, packId: up.packId, qtyPacks: '1', unitPrice: '1030' },
+        { productId: small.id, packId: small.packId, qtyPacks: '1', unitPrice: '1010' },
+        { productId: never.id, packId: never.packId, qtyPacks: '1', unitPrice: '700' },
+        {
+          productId: onlyCancelled.id,
+          packId: onlyCancelled.packId,
+          qtyPacks: '1',
+          unitPrice: '600',
+        },
+      ]);
+      const body = (await ops.get(`/purchase-orders/${o.id}`)).body;
+      const by = (name: string) =>
+        body.lines.find((l: { product: { name: string } }) => l.product.name === name);
+      expect(by('Rose 3 percent')).toMatchObject({
+        unitPrice: '1030.00',
+        lastPaid: '1000.00',
+        lastPaidOn: '2026-10-01',
+        priceRise: true, // +3%
+      });
+      expect(by('Rose 1 percent')).toMatchObject({ lastPaid: '1000.00', priceRise: false }); // +1%
+      expect(by('Never billed')).toMatchObject({
+        lastPaid: null,
+        lastPaidOn: null,
+        priceRise: false,
+      });
+      expect(by('Only a cancelled invoice')).toMatchObject({ lastPaid: null });
+    });
+
+    it('does not flag a price that has fallen, however far', async () => {
+      const v = await vendor();
+      const x = await item();
+      await invoice(v, x, '1000', '2026-10-01');
+      const o = await mkPo(ops, v, [
+        { productId: x.id, packId: x.packId, qtyPacks: '1', unitPrice: '500' },
+      ]);
+      const l = (await ops.get(`/purchase-orders/${o.id}`)).body.lines[0];
+      expect(l).toMatchObject({ lastPaid: '1000.00', priceRise: false });
+    });
+
+    it('gives the Admin and Operations Manager the limit and when it took effect, and nobody else', async () => {
+      const v = await vendor();
+      const x = await item({ vendorId: v, price: '1000' });
+      const o = await mkPo(att, v, [{ productId: x.id, packId: x.packId, qtyPacks: '1' }]);
+      const asOps = (await ops.get(`/purchase-orders/${o.id}`)).body;
+      expect(asOps.approvalLimit).toMatchObject({ amount: '200000.00' });
+      expect(asOps.approvalLimit.effectiveFrom).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      const asAtt = (await att.get(`/purchase-orders/${o.id}`)).body;
+      for (const k of ['approvalLimit', 'trail', 'sendTo']) expect(asAtt).not.toHaveProperty(k);
+      for (const k of ['lastPaid', 'lastPaidOn', 'priceRise'])
+        expect(asAtt.lines[0]).not.toHaveProperty(k);
+      expect(JSON.stringify(asAtt)).not.toMatch(/emails|phones|orders@/);
+    });
+
+    it('names who raised it, for everyone who may see it', async () => {
+      const boss = await t.createUser({ role: Role.OPS_MANAGER, name: 'Olu Manager' });
+      const asBoss = await t.as(boss);
+      const v = await vendor();
+      const x = await item({ vendorId: v, price: '1000' });
+      const o = await mkPo(asBoss, v, [{ productId: x.id, packId: x.packId, qtyPacks: '1' }]);
+      expect((await asBoss.get(`/purchase-orders/${o.id}`)).body.createdByName).toBe('Olu Manager');
+      expect((await admin.get(`/purchase-orders/${o.id}`)).body.createdByName).toBe('Olu Manager');
+    });
+
+    it('tells the story in plain words with who and when, including a rejection and its reason', async () => {
+      const clerk = await t.createUser({
+        role: Role.STORE_ATTENDANT,
+        locationCodes: ['LOC-CAT'],
+        name: 'Chidi Okafor',
+      });
+      const boss = await t.createUser({ role: Role.OPS_MANAGER, name: 'Olu Manager' });
+      const asClerk = await t.as(clerk);
+      const asBoss = await t.as(boss);
+      const v = await vendor();
+      const x = await item({ vendorId: v, price: '1000' });
+      const o = await mkPo(asClerk, v, [{ productId: x.id, packId: x.packId, qtyPacks: '1' }]);
+      await asClerk.post(`/purchase-orders/${o.id}/submit`);
+      const req = await t.prisma.approvalRequest.findFirstOrThrow({
+        where: { entityId: o.id, type: 'PO' },
+      });
+      await asBoss.post(`/approvals/${req.id}/reject`, { note: 'Wrong vendor' });
+      await asClerk.post(`/purchase-orders/${o.id}/submit`);
+      await asBoss.post(`/purchase-orders/${o.id}/approve`);
+
+      const trail = (await asBoss.get(`/purchase-orders/${o.id}`)).body.trail as {
+        at: string;
+        actor: string;
+        text: string;
+      }[];
+      expect(trail.map((e) => `${e.actor} ${e.text}`)).toEqual([
+        'Chidi Okafor created the draft',
+        'Chidi Okafor sent it for approval',
+        'Olu Manager rejected it: Wrong vendor',
+        'Chidi Okafor sent it for approval',
+        'Olu Manager approved it',
+      ]);
+      expect(trail.every((e) => !Number.isNaN(Date.parse(e.at)))).toBe(true);
+      // Oldest first, and nothing from the audit rows' before and after is passed on.
+      expect([...trail].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))).toEqual(trail);
+      expect(JSON.stringify(trail)).not.toMatch(/before|after|snapshot|ip\b/);
+    });
+
+    it('says where it will be sent: the first email and the first phone number, with the middle of the number hidden', async () => {
+      const r = await admin.post('/vendors', {
+        name: `Agrovet ${++n}`,
+        emails: ['orders@agrovet.ng', 'accounts@agrovet.ng'],
+        phones: ['08032212210'],
+      });
+      expect(r.status, JSON.stringify(r.body)).toBe(201);
+      const x = await item({ vendorId: r.body.id, price: '1000' });
+      const o = await mkPo(ops, r.body.id, [{ productId: x.id, packId: x.packId, qtyPacks: '1' }]);
+      expect((await ops.get(`/purchase-orders/${o.id}`)).body.sendTo).toEqual({
+        email: 'orders@agrovet.ng',
+        sms: '0803 *** 2210',
+      });
+      const bare = await vendor();
+      const y = await item({ vendorId: bare, price: '1000' });
+      const o2 = await mkPo(ops, bare, [{ productId: y.id, packId: y.packId, qtyPacks: '1' }]);
+      expect((await ops.get(`/purchase-orders/${o2.id}`)).body.sendTo).toEqual({
+        email: null,
+        sms: null,
+      });
+    });
+  });
+
   describe('cancelling', () => {
     it('needs a reason, is audited, and an owner may cancel their own draft', async () => {
       const v = await vendor();
