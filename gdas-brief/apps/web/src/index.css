@@ -7,22 +7,23 @@
    Primary, ring and the page background follow the Neubrutalism harvest palette (design-system/.../MASTER.md). */
 :root {
   --background: #fffbeb;
-  --foreground: oklch(0.2 0.02 150);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.2 0.02 150);
+  --foreground: #000000;
+  --card: #ffffff;
+  --card-foreground: #000000;
   --primary: #15803d;
   --primary-foreground: #ffffff;
   --secondary: oklch(0.95 0.015 145);
   --secondary-foreground: oklch(0.25 0.03 150);
-  --muted: oklch(0.96 0.008 145);
-  --muted-foreground: oklch(0.47 0.02 150);
-  --accent: oklch(0.94 0.03 145);
-  --accent-foreground: oklch(0.25 0.04 150);
-  --destructive: oklch(0.55 0.2 27);
+  --muted: #f5f5f4;
+  --muted-foreground: #262626;
+  --accent: #bbf7d0;
+  --accent-foreground: #000000;
+  --destructive: #b91c1c;
   --border: oklch(0.9 0.01 145);
   --input: oklch(0.9 0.01 145);
   --ring: #15803d;
-  --radius: 0.625rem;
+  /* The design has square corners everywhere. */
+  --radius: 0rem;
 }
 
 .dark {
@@ -64,20 +65,23 @@
 
   /* Neubrutalism harvest: see styles/gdas-neubrutalism.css */
   --color-ink: var(--nb-ink);
-  --color-paper: var(--nb-paper);
+  --color-paper: var(--card);
   --color-cta: var(--nb-cta);
+  --color-cta-foreground: #000000;
   --color-ok: var(--nb-ok);
-  --color-panel: var(--nb-muted);
-  --color-subtle: var(--nb-muted-text);
+  --color-panel: var(--muted);
+  --color-subtle: var(--muted-foreground);
   --color-warning: var(--nb-warning);
   --color-danger: var(--nb-danger);
   --font-heading: 'Lexend Mega', system-ui, sans-serif;
-  --font-body: 'Public Sans Variable', system-ui, sans-serif;
+  /* Public Sans for body text, tables and figures; Lexend Mega is for page titles and card headings only. */
+  --font-sans: 'Public Sans Variable', system-ui, sans-serif;
+  --font-body: var(--font-sans);
 
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --radius-sm: 0;
+  --radius-md: 0;
+  --radius-lg: 0;
+  --radius-xl: 0;
 }
 
 @layer base {
@@ -90,4 +94,18 @@
   body {
     @apply bg-background text-foreground antialiased;
   }
+}
+
+/* Focus: 3px green outline with a 3px offset on every interactive element, never removed (MASTER.md). Outside the layers so it
+   wins over utility classes such as `focus-visible:outline-none`. */
+:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 3px;
+}
+
+/* A checkbox or radio is pressed through its label, so the label is at least 44px tall (MASTER.md touch targets). */
+label:has(> input[type='checkbox']),
+label:has(> input[type='radio']) {
+  min-height: 2.75rem;
+  align-items: center;
 }

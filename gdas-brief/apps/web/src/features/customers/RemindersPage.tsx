@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { SendButton } from '@/components/ui/send-button';
 import { Badge, Field, Table, Td, Th, Textarea } from '@/components/ui/form';
 import {
   ConfirmDialog,
@@ -117,12 +118,17 @@ function BatchCard({ batch }: { batch: Batch }) {
         </div>
         <Show when={can('approve', 'Credit')}>
           <div className="flex gap-2">
-            <Button variant="outline" onClick={() => setConfirm('reject')}>
+            <Button variant="destructive-outline" onClick={() => setConfirm('reject')}>
               Reject
             </Button>
-            <Button disabled={sending === 0} onClick={() => setConfirm('approve')}>
-              Approve and send
-            </Button>
+            <SendButton
+              label="Approve and send"
+              ready={sending > 0}
+              notReady="nobody to contact"
+              pending={approve.isPending}
+              sentAt={approve.isSuccess ? new Date(approve.submittedAt) : null}
+              onClick={() => setConfirm('approve')}
+            />
           </div>
         </Show>
       </div>

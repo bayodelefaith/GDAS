@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Badge, Field, Textarea } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { apiFetch } from '@/lib/api-client';
-import { naira, qty } from '@/lib/format';
+import { date, naira, qty } from '@/lib/format';
 import { useAction } from '@/lib/query';
 import type { Consultation } from './ConsultationForm';
 import { DemoBadge, SEVERITY_WORD, Status, type Warning } from './shared';
@@ -50,7 +50,15 @@ interface OptionCard {
   packPrice?: string | null;
   treatmentPrice?: string | null;
   warnings: Warning[];
-  safety: { method: string | null; ppe: string | null; sourceRef: string | null };
+  safety: {
+    phiDays?: number | null;
+    reiHours?: number | null;
+    intervalDays?: number | null;
+    maxApplicationsPerSeason?: number | null;
+    method: string | null;
+    ppe: string | null;
+    sourceRef: string | null;
+  };
   rank: number;
 }
 interface OptionsResult {
@@ -71,6 +79,51 @@ export function doseSummary(o: Pick<OptionCard, 'dose' | 'packName'>, rounds?: n
     return `${each}, ${n} application${n === 1 ? '' : 's'}. Total ${qty(d.totalQtyBase, unit)}. Buy ${pack}.`;
   }
   return `${qty(d.perDayBase, unit)} a day for ${d.assumed.durationDays ?? 1} day${(d.assumed.durationDays ?? 1) === 1 ? '' : 's'}. Total ${qty(d.totalQtyBase, unit)}. Buy ${pack}.`;
+}
+
+const NOT_SET = 'Not set in the knowledge base';
+
+/**
+ * What the knowledge base says about waiting periods and safety. A value that has not been set says so: it is never left blank
+ * and never filled in by the screen (CLAUDE.md rule 8). The hazard class is not stored anywhere yet, so it is not shown.
+ */
+function SafetyFacts({ o }: { o: OptionCard }) {
+  const s = o.safety;
+  const days = (v: number | null | undefined, unit: string) =>
+    v === null || v === undefined ? null : `${v} ${unit}${v === 1 ? '' : 's'}`;
+  const sale = o.dose.earliestSaleDates;
+  const rows: [string, string | null][] =
+    o.dose.kind === 'CROP'
+      ? [
+          ['Days before harvest (PHI)', days(s.phiDays, 'day')],
+          ['Keep out after spraying (REI)', days(s.reiHours, 'hour')],
+          ['Days between sprays', days(s.intervalDays, 'day')],
+          [
+            'Most sprays in a season',
+            s.maxApplicationsPerSeason === null || s.maxApplicationsPerSeason === undefined
+              ? null
+              : String(s.maxApplicationsPerSeason),
+          ],
+        ]
+      : [
+          ['Earliest sale of meat', sale?.meat ? date(sale.meat) : null],
+          ['Earliest sale of milk', sale?.milk ? date(sale.milk) : null],
+          ['Earliest sale of eggs', sale?.eggs ? date(sale.eggs) : null],
+        ];
+  rows.push(['Protective equipment', s.ppe], ['Source', s.sourceRef]);
+  return (
+    <dl
+      aria-label={`Safety for ${o.productName}`}
+      className="mt-2 grid gap-x-6 gap-y-1 border-t-2 border-ink pt-2 text-sm sm:grid-cols-2"
+    >
+      {rows.map(([term, value]) => (
+        <div key={term} className="flex flex-wrap gap-x-2">
+          <dt className="font-bold">{term}:</dt>
+          <dd className={value ? '' : 'font-bold text-warning'}>{value ?? NOT_SET}</dd>
+        </div>
+      ))}
+    </dl>
+  );
 }
 
 const tone = (s: Warning['severity']) =>
@@ -187,6 +240,7 @@ export function OptionsStep({
                 </label>
               </div>
               <p className="mt-2 text-sm">{doseSummary(o)}</p>
+              <SafetyFacts o={o} />
               <p className="mt-2 flex flex-wrap items-center gap-2 text-sm">
                 <Status value={o.stock.status} />
                 <span>

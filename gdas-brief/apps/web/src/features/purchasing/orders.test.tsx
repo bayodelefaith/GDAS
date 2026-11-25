@@ -212,17 +212,37 @@ describe('purchase order detail: what each person can do', () => {
     expect(screen.queryByText(/above the Operations Manager.s limit/)).not.toBeInTheDocument();
   });
 
+  it('Send is disabled until the order is approved, and says why', async () => {
+    mockApi({ ...ops, ...poRoutes(order({ status: 'DRAFT' })) });
+    renderAt('/purchasing/orders/po1');
+    expect(
+      await screen.findByRole('button', { name: 'Send to the vendor · approve first' }),
+    ).toBeDisabled();
+  });
+
+  it('above the limit an Operations Manager sees Send disabled: an Admin has to send it', async () => {
+    mockApi({
+      ...ops,
+      ...poRoutes(order({ status: 'APPROVED', total: '250000.00', needsAdmin: true })),
+    });
+    renderAt('/purchasing/orders/po1');
+    expect(
+      await screen.findByRole('button', { name: 'Send to the vendor · an Admin has to send it' }),
+    ).toBeDisabled();
+  });
+
   it('an approved order offers Send, as a separate step; a sent one offers resend, confirm, amend, receive and cancel', async () => {
     mockApi({ ...ops, ...poRoutes(order({ status: 'APPROVED' })) });
     const { unmount } = renderAt('/purchasing/orders/po1');
-    const send = await screen.findByRole('link', { name: 'Send to the vendor' });
-    expect(send).toHaveAttribute('href', '/purchasing/orders/po1/send');
+    expect(await screen.findByRole('button', { name: 'Send to the vendor' })).toBeEnabled();
     unmount();
     vi.unstubAllGlobals();
 
     mockApi({ ...ops, ...poRoutes(order({ status: 'SENT', sentAt: '2026-11-21T09:00:00Z' })) });
     renderAt('/purchasing/orders/po1');
     await screen.findByRole('link', { name: 'Send again' });
+    // 09:00 UTC is 10:00 in Lagos: the Send button says when it went.
+    expect(screen.getByRole('button', { name: 'Sent 10:00' })).toBeDisabled();
     for (const name of ['Vendor confirmed', 'Cancel the order'])
       expect(screen.getByRole('button', { name })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Change the order' })).toHaveAttribute(
@@ -506,15 +526,15 @@ describe('the Send screen', () => {
     renderAt('/purchasing/orders/po1/send');
     await screen.findByRole('heading', { name: 'Send PO-2026-000001' });
     await userEvent.click(screen.getByRole('button', { name: 'Remove orders@agro.example' }));
-    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^Send · add a recipient/ })).toBeDisabled();
     await userEvent.type(screen.getByLabelText('Add to send to'), 'orders@agro.example');
     await userEvent.click(screen.getAllByRole('button', { name: 'Add' })[0]!);
-    expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /^Send/ })).toBeEnabled();
     const sms = screen.getByLabelText('Text');
     await userEvent.clear(sms);
     await userEvent.type(sms, 'x'.repeat(321), { delay: null });
     expect(screen.getByText('321 of 320 characters')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^Send/ })).toBeDisabled();
   });
 
   it('shows the server’s reason if sending is refused (over the limit)', async () => {

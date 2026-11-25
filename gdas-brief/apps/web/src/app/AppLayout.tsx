@@ -34,18 +34,19 @@ function ThemeToggle() {
   );
 }
 
+/** The current item is yellow with a 3px border and hard shadow; `aria-current="page"` comes from NavLink. */
 const linkClass = ({ isActive }: { isActive: boolean }) =>
   cn(
-    'flex min-h-11 items-center gap-3 rounded-md px-3 text-sm font-medium transition-colors',
+    'nb-press flex min-h-11 items-center gap-3 border-[3px] px-3 text-sm',
     isActive
-      ? 'bg-accent text-accent-foreground'
-      : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
+      ? 'border-ink bg-cta font-extrabold text-cta-foreground shadow-[3px_3px_0_0_var(--nb-ink)]'
+      : 'border-transparent font-semibold text-foreground hover:bg-accent hover:text-accent-foreground',
   );
 
 const tabClass = ({ isActive }: { isActive: boolean }) =>
   cn(
-    'flex min-h-14 flex-1 flex-col items-center justify-center gap-1 text-xs font-medium',
-    isActive ? 'text-primary' : 'text-muted-foreground',
+    'flex min-h-14 flex-1 flex-col items-center justify-center gap-1 text-xs font-bold',
+    isActive ? 'bg-cta text-cta-foreground' : 'text-foreground',
   );
 
 function UserMenu() {
@@ -59,7 +60,7 @@ function UserMenu() {
     <div className="flex items-center gap-1">
       <Link
         to="/profile"
-        className="flex min-h-10 items-center gap-2 rounded-md px-2 text-sm hover:bg-accent"
+        className="flex min-h-11 items-center gap-2 px-2 text-sm font-semibold hover:bg-accent hover:text-accent-foreground"
         aria-label="Your profile"
       >
         <UserCircle className="size-5" aria-hidden />
@@ -88,7 +89,7 @@ export function AppLayout() {
   const badge = (to: string) =>
     to === '/approvals' && pending.data?.count ? (
       <span
-        className="ml-auto rounded-full bg-primary px-2 py-0.5 text-xs text-primary-foreground"
+        className="nb-chip ml-auto bg-primary text-primary-foreground"
         aria-label={`${pending.data.count} waiting`}
       >
         {pending.data.count}
@@ -96,14 +97,19 @@ export function AppLayout() {
     ) : null;
 
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[16rem_1fr]">
-      <aside className="hidden border-r bg-card lg:flex lg:flex-col">
-        <div className="flex h-16 items-center gap-2 px-5 font-semibold">
-          <Sprout className="size-6 text-primary" aria-hidden />
-          GDAS Operations
+    <div className="min-h-dvh lg:grid lg:grid-cols-[220px_1fr]">
+      <aside className="hidden border-r-[3px] border-ink bg-card text-card-foreground lg:flex lg:flex-col">
+        <div className="flex items-center gap-2.5 px-4 pb-4 pt-5">
+          <span
+            aria-hidden="true"
+            className="nb-heading grid size-10 shrink-0 place-items-center border-[3px] border-ink bg-primary text-[13px] text-primary-foreground shadow-[3px_3px_0_0_var(--nb-ink)]"
+          >
+            GD
+          </span>
+          <span className="nb-heading text-sm">GDAS Ops</span>
         </div>
         <nav
-          className="flex flex-1 flex-col gap-1 overflow-y-auto p-3"
+          className="flex flex-1 flex-col gap-1.5 overflow-y-auto px-3.5 pb-4"
           aria-label="Main navigation"
         >
           {items.map(({ to, label, icon: Icon }) => (
@@ -116,11 +122,11 @@ export function AppLayout() {
         </nav>
       </aside>
 
-      <div className="flex min-h-dvh flex-col">
-        <header className="sticky top-0 z-10 flex h-14 items-center justify-between border-b bg-background/95 px-4 backdrop-blur lg:h-16 lg:px-8">
+      <div className="flex min-h-dvh min-w-0 flex-col">
+        <header className="sticky top-0 z-10 flex h-14 items-center justify-between border-b-[3px] border-ink bg-background px-4 lg:h-16 lg:px-8">
           <div className="flex items-center gap-2 font-semibold lg:hidden">
             <Sprout className="size-5 text-primary" aria-hidden />
-            GDAS
+            <span className="nb-heading text-sm">GDAS</span>
           </div>
           <div className="hidden text-sm text-muted-foreground lg:block">
             Green Development and Agro-Allied Services
@@ -137,7 +143,7 @@ export function AppLayout() {
         </main>
 
         <nav
-          className="fixed inset-x-0 bottom-0 z-10 flex border-t bg-card pb-[env(safe-area-inset-bottom)] lg:hidden"
+          className="fixed inset-x-0 bottom-0 z-10 flex border-t-[3px] border-ink bg-card pb-[env(safe-area-inset-bottom)] lg:hidden"
           aria-label="Quick navigation"
         >
           {tabs.map(({ to, label, icon: Icon }) => (

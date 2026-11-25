@@ -108,7 +108,7 @@ export function ProductPicker({
       />
       {text.trim().length >= 2 && (
         <ul
-          className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-md border bg-card shadow-lg"
+          className="absolute z-20 mt-1 max-h-64 w-full overflow-auto nb-card"
           aria-label="Matching products"
         >
           {q.isPending && <li className="px-3 py-2 text-sm text-muted-foreground">Searching…</li>}
@@ -221,7 +221,7 @@ export function InventoryLayout() {
             end={t.end}
             className={({ isActive }) =>
               cn(
-                'whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-medium',
+                'flex min-h-11 items-center whitespace-nowrap border-b-[3px] px-3 text-sm font-bold',
                 isActive
                   ? 'border-primary text-foreground'
                   : 'border-transparent text-muted-foreground hover:text-foreground',

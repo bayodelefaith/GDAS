@@ -267,12 +267,12 @@ export function ConsultationPage() {
                   type="button"
                   aria-current={step === i + 1 ? 'step' : undefined}
                   className={cn(
-                    'flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm',
+                    'flex items-center gap-2 rounded-none border px-3 py-1.5 text-sm',
                     step === i + 1 ? 'border-primary bg-primary/10 font-medium' : 'hover:bg-accent',
                   )}
                   onClick={() => go(i + 1)}
                 >
-                  <span className="grid size-5 place-items-center rounded-full bg-muted text-xs">
+                  <span className="grid size-5 place-items-center rounded-none bg-muted text-xs">
                     {i + 1 < step || (i === 2 && c.confirmedProblemId) ? (
                       <Check className="size-3" aria-hidden />
                     ) : (

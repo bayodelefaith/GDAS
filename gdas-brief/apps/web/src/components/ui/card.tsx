@@ -1,13 +1,10 @@
 import * as React from 'react';
 import { cn } from '@/lib/utils';
 
+/** A surface: white, 3px black border, hard 4px shadow, square corners (MASTER.md). */
 const Card = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
   ({ className, ...props }, ref) => (
-    <div
-      ref={ref}
-      className={cn('rounded-xl border bg-card text-card-foreground shadow-sm', className)}
-      {...props}
-    />
+    <div ref={ref} className={cn('nb-card', className)} {...props} />
   ),
 );
 Card.displayName = 'Card';
@@ -19,13 +16,10 @@ const CardHeader = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDiv
 );
 CardHeader.displayName = 'CardHeader';
 
+/** Card heading: 13px Lexend Mega, uppercase. */
 const CardTitle = React.forwardRef<HTMLHeadingElement, React.HTMLAttributes<HTMLHeadingElement>>(
   ({ className, ...props }, ref) => (
-    <h2
-      ref={ref}
-      className={cn('text-xl font-semibold leading-none tracking-tight', className)}
-      {...props}
-    />
+    <h2 ref={ref} className={cn('nb-heading text-[13px] leading-snug', className)} {...props} />
   ),
 );
 CardTitle.displayName = 'CardTitle';

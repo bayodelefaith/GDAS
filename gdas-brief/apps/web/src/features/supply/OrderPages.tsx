@@ -13,6 +13,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Field, Select, Table, Td, Textarea, Th } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
+import { LockedField } from '@/components/ui/nb';
 import { ApiError } from '@/lib/api-client';
 import { date, label, qty } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
@@ -332,7 +333,13 @@ export function OrderDetailPage() {
       <SourcingPanel order={o} />
       <TransportPanel order={o} />
       <DeliveryPanel order={o} />
-      {manager && <MoneyPanel order={o} />}
+      {o.purchaseCost !== undefined || o.result !== undefined ? (
+        <MoneyPanel order={o} />
+      ) : (
+        <LockedField>
+          Prices, costs and the result of this order aren&apos;t sent to your role.
+        </LockedField>
+      )}
 
       <ConfirmDialog
         open={cancelling}

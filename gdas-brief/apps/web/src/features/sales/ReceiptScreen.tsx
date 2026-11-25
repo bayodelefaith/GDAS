@@ -162,7 +162,7 @@ export function ReceiptScreen({
 }) {
   return (
     <div className="mx-auto grid max-w-md gap-4 rounded-lg border bg-card p-6 text-center">
-      <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary">
+      <div className="mx-auto flex size-12 items-center justify-center rounded-none bg-primary/10 text-primary">
         <Check aria-hidden />
       </div>
       <h2 className="text-xl font-semibold">Sale complete</h2>

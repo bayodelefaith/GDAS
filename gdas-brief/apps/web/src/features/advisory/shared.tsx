@@ -1,6 +1,7 @@
 import { NavLink, Outlet } from 'react-router';
 import { Role } from '@gdas/shared';
 import { Badge, Select } from '@/components/ui/form';
+import { NbBadge } from '@/components/ui/nb';
 import { useAuth } from '@/lib/auth';
 import { label } from '@/lib/format';
 import { type Page, useGet } from '@/lib/query';
@@ -164,7 +165,7 @@ export const OUTCOME_WORDS: Record<string, string> = {
 
 /** Demonstration content is always marked, so nobody mistakes made-up doses for advice (docs/modules/advisory.md §2). */
 export const DemoBadge = ({ show }: { show: boolean | undefined }) =>
-  show ? <Badge tone="bad">DEMO: not for use</Badge> : null;
+  show ? <NbBadge tone="demo">DEMO: not for use</NbBadge> : null;
 
 export const SEVERITY_WORD: Record<Warning['severity'], string> = {
   INFO: 'For your information',
@@ -262,7 +263,7 @@ export function AdvisoryLayout() {
               end={t.end}
               className={({ isActive }) =>
                 cn(
-                  'whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-medium',
+                  'flex min-h-11 items-center whitespace-nowrap border-b-[3px] px-3 text-sm font-bold',
                   isActive
                     ? 'border-primary text-foreground'
                     : 'border-transparent text-muted-foreground hover:text-foreground',

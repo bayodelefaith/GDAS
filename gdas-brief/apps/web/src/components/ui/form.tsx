@@ -1,15 +1,16 @@
 import * as React from 'react';
 import { cn } from '@/lib/utils';
 import { Label } from '@/components/ui/label';
+import { NbBadge } from '@/components/ui/nb';
 
 const control =
-  'flex w-full rounded-md border border-input bg-background px-3 py-2 text-base placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 md:text-sm';
+  'flex w-full rounded-none border-[3px] border-ink bg-card px-3 py-2 text-base text-card-foreground placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:border-dashed disabled:bg-panel disabled:text-subtle md:text-sm';
 
 export const Select = React.forwardRef<
   HTMLSelectElement,
   React.SelectHTMLAttributes<HTMLSelectElement>
 >(({ className, ...props }, ref) => (
-  <select ref={ref} className={cn(control, 'h-10', className)} {...props} />
+  <select ref={ref} className={cn(control, 'h-12', className)} {...props} />
 ));
 Select.displayName = 'Select';
 
@@ -51,7 +52,7 @@ export function Field({
   );
 }
 
-/** Status is always icon-free text on a pill, never colour alone. */
+/** Status is always a symbol, a word and a colour, never colour alone (MASTER.md). */
 export function Badge({
   children,
   tone = 'neutral',
@@ -59,29 +60,21 @@ export function Badge({
   children: React.ReactNode;
   tone?: 'neutral' | 'good' | 'warn' | 'bad' | 'info';
 }) {
-  const tones = {
-    neutral: 'bg-muted text-muted-foreground',
-    good: 'bg-primary/15 text-primary',
-    warn: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
-    bad: 'bg-destructive/15 text-destructive',
-    info: 'bg-sky-500/15 text-sky-700 dark:text-sky-300',
-  };
-  return (
-    <span
-      className={cn(
-        'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium',
-        tones[tone],
-      )}
-    >
-      {children}
-    </span>
-  );
+  const map = { neutral: 'neutral', good: 'ok', warn: 'low', bad: 'out', info: 'info' } as const;
+  return <NbBadge tone={map[tone]}>{children}</NbBadge>;
 }
 
 export function Table({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
-    <div className="overflow-x-auto rounded-lg border">
-      <table className={cn('w-full text-left text-sm', className)}>{children}</table>
+    <div className="overflow-x-auto border-[3px] border-ink bg-card text-card-foreground">
+      <table
+        className={cn(
+          'w-full text-left text-sm [&_tbody_tr:last-child_td]:border-b-0 [&_tfoot_td]:border-b-0 [&_tfoot_td]:border-t-2',
+          className,
+        )}
+      >
+        {children}
+      </table>
     </div>
   );
 }
@@ -89,7 +82,7 @@ export const Th = ({ children, className }: { children?: React.ReactNode; classN
   <th
     scope="col"
     className={cn(
-      'whitespace-nowrap bg-muted/50 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground',
+      'whitespace-nowrap border-b-[3px] border-ink bg-cta px-3 py-2.5 text-xs font-extrabold uppercase tracking-wide text-cta-foreground',
       className,
     )}
   >
@@ -105,7 +98,7 @@ export const Td = ({
   className?: string;
   colSpan?: number;
 }) => (
-  <td colSpan={colSpan} className={cn('border-t px-3 py-2 align-top', className)}>
+  <td colSpan={colSpan} className={cn('border-b-2 border-ink px-3 py-2.5 align-top', className)}>
     {children}
   </td>
 );

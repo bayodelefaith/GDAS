@@ -4,6 +4,7 @@ import { X } from 'lucide-react';
 import { ConfirmDialog, ErrorNote, Loading, PageHeader } from '@/components/common/common';
 import { DocumentButton } from '@/features/common/DocumentButton';
 import { Button } from '@/components/ui/button';
+import { SendButton } from '@/components/ui/send-button';
 import { Field, Textarea } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { newIdempotencyKey } from '@/lib/format';
@@ -50,12 +51,12 @@ function Recipients({
       {items.length === 0 && <p className="text-sm text-muted-foreground">None chosen.</p>}
       <ul className="flex flex-wrap gap-2">
         {items.map((v) => (
-          <li key={v} className="flex items-center gap-1 rounded-full border px-3 py-1 text-sm">
+          <li key={v} className="flex items-center gap-1 rounded-none border px-3 py-1 text-sm">
             {v}
             <button
               type="button"
               aria-label={`Remove ${v}`}
-              className="rounded-full p-0.5 hover:bg-accent"
+              className="rounded-none p-0.5 hover:bg-accent"
               onClick={() => onChange(items.filter((x) => x !== v))}
             >
               <X className="size-3.5" aria-hidden />
@@ -231,9 +232,13 @@ export function SendOrderPage() {
 
         <ErrorNote error={send.error} />
         <div>
-          <Button disabled={!valid || send.isPending} onClick={() => setConfirming(true)}>
-            {mode === 'cancel' ? 'Send the notice' : 'Send'}
-          </Button>
+          <SendButton
+            label={mode === 'cancel' ? 'Send the notice' : 'Send'}
+            ready={valid}
+            notReady="add a recipient and a message"
+            pending={send.isPending}
+            onClick={() => setConfirming(true)}
+          />
         </div>
       </div>
 

@@ -22,7 +22,7 @@ export const NbCard = React.forwardRef<
 >(({ tone = 'default', className, ...props }, ref) => (
   <section
     ref={ref}
-    className={cn('nb-card flex flex-col gap-3 p-5 font-body', TONE[tone], className)}
+    className={cn('nb-card nb-card-bento flex flex-col gap-3 p-5', TONE[tone], className)}
     {...props}
   />
 ));
@@ -33,21 +33,23 @@ export function NbTitle({ className, ...props }: React.HTMLAttributes<HTMLHeadin
   return <h2 className={cn('nb-heading text-[13px] leading-snug', className)} {...props} />;
 }
 
-type BadgeTone = 'ok' | 'low' | 'out' | 'info';
+type BadgeTone = 'ok' | 'low' | 'out' | 'info' | 'neutral' | 'demo';
 
-const BADGE: Record<BadgeTone, { cls: string; mark: string }> = {
-  ok: { cls: 'bg-paper text-ink', mark: '✓' },
-  low: { cls: 'bg-cta text-ink', mark: '▲' },
+const BADGE: Record<BadgeTone, { cls: string; mark: string | null }> = {
+  ok: { cls: 'bg-card text-card-foreground', mark: '✓' },
+  low: { cls: 'bg-cta text-cta-foreground', mark: '▲' },
   out: { cls: 'bg-danger text-white', mark: '●' },
-  info: { cls: 'bg-paper text-ink', mark: 'i' },
+  info: { cls: 'bg-card text-card-foreground', mark: 'i' },
+  neutral: { cls: 'bg-panel text-subtle', mark: null },
+  demo: { cls: 'bg-black text-cta', mark: null },
 };
 
 /** Status chip: symbol, word, colour. The symbol is decoration for the eye; the word carries the meaning. */
 export function NbBadge({ tone, children }: { tone: BadgeTone; children: React.ReactNode }) {
   const b = BADGE[tone];
   return (
-    <span className={cn('nb-chip uppercase', b.cls)}>
-      <span aria-hidden="true">{b.mark} </span>
+    <span className={cn('nb-chip inline-flex items-center uppercase', b.cls)}>
+      {b.mark && <span aria-hidden="true">{b.mark}&nbsp;</span>}
       {children}
     </span>
   );

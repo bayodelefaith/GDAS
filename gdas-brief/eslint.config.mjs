@@ -12,6 +12,8 @@ export default tseslint.config(
       '.local/**',
       // Plain Node helper scripts for the Azure test deployment, not application code.
       'deploy/**',
+      // The design handoff bundle (reference files and an optional third-party plugin), not application code.
+      'gdas-ui-handoff/**',
       '**/build/**',
       '**/coverage/**',
       '**/node_modules/**',

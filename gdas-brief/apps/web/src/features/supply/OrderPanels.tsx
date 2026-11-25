@@ -4,8 +4,11 @@ import { ErrorNote } from '@/components/common/common';
 import { Button } from '@/components/ui/button';
 import { Field, Select, Table, Td, Th } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
+import { LockedField } from '@/components/ui/nb';
+import { SendButton } from '@/components/ui/send-button';
 import { date, dateTime, label, naira, qty } from '@/lib/format';
 import { useAction, useGet } from '@/lib/query';
+import { sentAny } from '@/lib/utils';
 import { DocumentButton } from '../common/DocumentButton';
 import { Facts, Panel } from '../farms/shared';
 import { type Order, type OrderLine, SourceSelect, useIsManager } from './shared';
@@ -146,6 +149,9 @@ function AddCollection({ order, line }: { order: Order; line: OrderLine }) {
 
 export function SourcingPanel({ order }: { order: Order }) {
   const manager = useIsManager();
+  const sourcings = order.lines.flatMap((l) => l.sourcings);
+  // Prices come from the API only for roles that may see them: follow what arrived, not the role.
+  const showMoney = sentAny(sourcings, 'purchasePricePerKg', 'totalPurchaseCost');
   const early = order.status === 'ORDERED' || order.status === 'SOURCED';
   const [pricing, setPricing] = useState<Record<string, string>>({});
   const remove = useAction<unknown, string>(
@@ -162,6 +168,11 @@ export function SourcingPanel({ order }: { order: Order }) {
   );
   return (
     <Panel title="What was asked for, and what has been collected">
+      {sourcings.length > 0 && !showMoney && (
+        <LockedField className="mb-4">
+          What was paid for the produce isn&apos;t sent to your role.
+        </LockedField>
+      )}
       {order.lines.map((l) => (
         <div key={l.id} className="mb-5">
           <p className="mb-2 text-sm font-medium">
@@ -177,8 +188,8 @@ export function SourcingPanel({ order }: { order: Order }) {
                   <Th>Collected (kg)</Th>
                   <Th>Sorted out (kg)</Th>
                   <Th>Good (kg)</Th>
-                  {manager && <Th>Price per kg</Th>}
-                  {manager && <Th>Cost</Th>}
+                  {showMoney && <Th>Price per kg</Th>}
+                  {showMoney && <Th>Cost</Th>}
                   <Th />
                 </tr>
               </thead>
@@ -195,10 +206,12 @@ export function SourcingPanel({ order }: { order: Order }) {
                     <Td>{qty(s.qtyCollectedKg)}</Td>
                     <Td>{qty(s.wasteAtPickupKg)}</Td>
                     <Td>{qty(s.goodKg)}</Td>
-                    {manager && (
+                    {showMoney && (
                       <Td>
                         {s.purchasePricePerKg ? (
                           naira(s.purchasePricePerKg)
+                        ) : !manager ? (
+                          '—'
                         ) : (
                           <span className="inline-flex items-center gap-1">
                             <Input
@@ -222,7 +235,7 @@ export function SourcingPanel({ order }: { order: Order }) {
                         )}
                       </Td>
                     )}
-                    {manager && <Td>{s.totalPurchaseCost ? naira(s.totalPurchaseCost) : '—'}</Td>}
+                    {showMoney && <Td>{s.totalPurchaseCost ? naira(s.totalPurchaseCost) : '—'}</Td>}
                     <Td className="text-right">
                       {early && (
                         <Button size="sm" variant="ghost" onClick={() => remove.mutate(s.id)}>
@@ -629,9 +642,13 @@ export function MoneyPanel({ order }: { order: Order }) {
                 onChange={(e) => setEmail(e.target.value)}
               />
             </Field>
-            <Button onClick={() => send.mutate()} disabled={send.isPending}>
-              {send.isPending ? 'Sending…' : 'Send the invoice'}
-            </Button>
+            <SendButton
+              label="Send the invoice"
+              ready
+              pending={send.isPending}
+              sentAt={send.isSuccess ? new Date(send.submittedAt) : null}
+              onClick={() => send.mutate()}
+            />
           </div>
           {send.isSuccess && (
             <p role="status" className="text-sm text-green-700">

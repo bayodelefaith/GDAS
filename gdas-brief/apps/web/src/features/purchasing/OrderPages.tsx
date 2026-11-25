@@ -11,6 +11,7 @@ import {
   Pagination,
 } from '@/components/common/common';
 import { Button } from '@/components/ui/button';
+import { SendButton } from '@/components/ui/send-button';
 import { Badge, Field, Select, Table, Td, Textarea, Th } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/lib/auth';
@@ -604,6 +605,7 @@ interface MessageRow {
 
 export function OrderDetailPage() {
   const { id = '' } = useParams();
+  const navigate = useNavigate();
   const { me, can } = useAuth();
   const manager = useIsManager();
   const po = useGet<Order>(`/purchase-orders/${id}`);
@@ -808,10 +810,16 @@ export function OrderDetailPage() {
         {manager && ['DRAFT', 'PENDING_APPROVAL'].includes(o.status) && !overLimit && (
           <Button onClick={() => setDialog('approve')}>Approve</Button>
         )}
-        {manager && o.status === 'APPROVED' && !overLimit && (
-          <Button asChild>
-            <Link to={`/purchasing/orders/${id}/send`}>Send to the vendor</Link>
-          </Button>
+        {manager && ['DRAFT', 'PENDING_APPROVAL', 'APPROVED'].includes(o.status) && (
+          <SendButton
+            label="Send to the vendor"
+            ready={o.status === 'APPROVED' && !overLimit}
+            notReady={overLimit ? 'an Admin has to send it' : 'approve first'}
+            onClick={() => void navigate(`/purchasing/orders/${id}/send`)}
+          />
+        )}
+        {manager && o.sentAt && out && (
+          <SendButton label="Send to the vendor" ready sentAt={o.sentAt} />
         )}
         {manager && out && (
           <Button variant="outline" asChild>

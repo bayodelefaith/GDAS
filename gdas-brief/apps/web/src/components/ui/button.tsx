@@ -3,24 +3,39 @@ import { type VariantProps, cva } from 'class-variance-authority';
 import * as React from 'react';
 import { cn } from '@/lib/utils';
 
+/**
+ * Neubrutalism harvest buttons (design-system/gdas-operations-platform/MASTER.md): 3px black border, hard offset shadow, square
+ * corners. Pressed moves 2px into the shadow. Disabled is a dashed border with no shadow, so the label should say why.
+ * Focus is the global 3px green outline (index.css).
+ */
+const solid =
+  'border-[3px] border-ink shadow-[3px_3px_0_0_var(--nb-ink)] active:translate-x-0.5 active:translate-y-0.5 active:shadow-[1px_1px_0_0_var(--nb-ink)] motion-reduce:transition-none disabled:cursor-not-allowed disabled:border-dashed disabled:bg-panel disabled:text-subtle disabled:opacity-100 disabled:shadow-none disabled:active:translate-x-0 disabled:active:translate-y-0';
+
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0',
+  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-none text-sm font-extrabold transition-[transform,box-shadow,background-color] duration-150 [&_svg]:size-4 [&_svg]:shrink-0',
   {
     variants: {
       variant: {
-        default: 'bg-primary text-primary-foreground hover:bg-primary/90',
-        destructive: 'bg-destructive text-white hover:bg-destructive/90',
-        outline: 'border border-input bg-background hover:bg-accent hover:text-accent-foreground',
-        secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
-        ghost: 'hover:bg-accent hover:text-accent-foreground',
-        link: 'text-primary underline-offset-4 hover:underline',
+        /** The approve / done action: green, white text. */
+        default: `${solid} bg-primary text-primary-foreground hover:bg-primary/90`,
+        /** The one "do this next" action in an area: yellow, black text. */
+        cta: `${solid} bg-cta text-cta-foreground hover:bg-cta/90`,
+        outline: `${solid} bg-card text-card-foreground hover:bg-accent hover:text-accent-foreground`,
+        secondary: `${solid} bg-card text-card-foreground hover:bg-accent hover:text-accent-foreground`,
+        /** Reject, cancel, remove: white with red text. */
+        'destructive-outline': `${solid} bg-card text-danger hover:bg-accent`,
+        destructive: `${solid} bg-danger text-white hover:bg-danger/90`,
+        ghost:
+          'border-[3px] border-transparent text-foreground hover:bg-accent hover:text-accent-foreground disabled:cursor-not-allowed disabled:text-muted-foreground',
+        link: 'text-primary underline-offset-4 hover:underline disabled:text-muted-foreground',
       },
-      // Touch targets stay at least 44px tall on `lg` for tablet POS use.
+      // 48px by default, never under 44px; `xl` (60px) is for the counter tablet.
       size: {
-        default: 'h-10 px-4 py-2',
-        sm: 'h-9 rounded-md px-3',
-        lg: 'h-11 rounded-md px-8 text-base',
-        icon: 'size-10',
+        default: 'min-h-12 px-5 py-2',
+        sm: 'min-h-11 px-3 py-1.5',
+        lg: 'min-h-12 px-8 text-base',
+        xl: 'min-h-[3.75rem] px-8 text-lg',
+        icon: 'size-11',
       },
     },
     defaultVariants: { variant: 'default', size: 'default' },
