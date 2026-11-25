@@ -75,6 +75,9 @@ export const dashboardQuerySchema = z
   .object({ period: z.enum(DASHBOARD_PERIODS).default('today'), locationId: idStr.optional() })
   .strict();
 
+/** The cashier's counter screen: one store, the signed-in person's own till and sales for today. */
+export const counterQuerySchema = z.object({ locationId: idStr.optional() }).strict();
+
 /** The dashboard cards a person may hide or move. "Needs your attention" and the top tiles are always shown. */
 export const DASHBOARD_SECTIONS = [
   'sales',

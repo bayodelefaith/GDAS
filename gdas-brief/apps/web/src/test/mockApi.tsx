@@ -122,6 +122,8 @@ export function meOf(role: Me['role'], over: Partial<Me> = {}): Me {
       { action: ['create', 'read'], subject: 'Expense' },
       { action: ['read', 'update'], subject: 'Requisition' },
       { action: ['create', 'read', 'update'], subject: 'PiggeryIssue' },
+      // Attendants move stock to and from their own store (apps/api/src/authz/abilities.ts).
+      { action: ['create', 'read', 'update'], subject: 'Transfer' },
       // An advisor (the default in these tests) advises, and reads the knowledge base.
       { action: ['create', 'read', 'update'], subject: 'Consultation' },
       { action: 'read', subject: 'KnowledgeBase' },

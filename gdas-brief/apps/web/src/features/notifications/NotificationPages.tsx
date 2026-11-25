@@ -8,9 +8,10 @@ import { Empty, ErrorNote, Loading, PageHeader, Pagination } from '@/components/
 import { apiFetch } from '@/lib/api-client';
 import { dateTime } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
+import { cn } from '@/lib/utils';
 
 /** The bell in the header: a link to the inbox with the unread count, refreshed every minute. */
-export function NotificationBell() {
+export function NotificationBell({ className }: { className?: string } = {}) {
   const q = useQuery({
     queryKey: ['notifications', 'unread-count'],
     queryFn: () => apiFetch<{ unread: number }>('/notifications/unread-count'),
@@ -20,7 +21,7 @@ export function NotificationBell() {
   return (
     <Link
       to="/notifications"
-      className="relative flex size-11 items-center justify-center hover:bg-accent"
+      className={cn('relative flex size-11 items-center justify-center hover:bg-accent', className)}
       aria-label={n > 0 ? `Notifications, ${n} unread` : 'Notifications'}
       title="Notifications"
     >

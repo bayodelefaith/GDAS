@@ -146,7 +146,9 @@ import {
 import { SupplyLayout } from '@/features/supply/shared';
 import { PayingSourcesPage, SourcesPage } from '@/features/supply/SourcePages';
 import { NewTripPage, TripDetailPage, TripsPage } from '@/features/supply/TripPages';
+import { CounterPage } from '@/features/counter/CounterPage';
 import { AppLayout } from './AppLayout';
+import { CounterLayout } from './CounterLayout';
 import { RequireAbility, RequireAuth } from './guards';
 
 export const routes: RouteObject[] = [
@@ -163,6 +165,17 @@ export const routes: RouteObject[] = [
     element: <RequireAuth />,
     errorElement: <RouteErrorPage />,
     children: [
+      {
+        // The counter tablet has no sidebar: its own header-only layout (ui-handoff.md, "Shared shell").
+        element: <RequireAbility action="create" subject="Sale" />,
+        children: [
+          {
+            path: 'counter',
+            element: <CounterLayout />,
+            children: [{ index: true, element: <CounterPage /> }],
+          },
+        ],
+      },
       {
         element: <AppLayout />,
         children: [
