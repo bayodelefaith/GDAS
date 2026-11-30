@@ -152,7 +152,11 @@ describe('point of sale', () => {
     });
     renderAt('/sales');
     await userEvent.click(await screen.findByRole('button', { name: 'Held carts' }));
-    await userEvent.click(await screen.findByRole('button', { name: /x/ }));
+    await userEvent.click(
+      await within(await screen.findByRole('dialog', { name: 'Held carts' })).findByRole('button', {
+        name: /x/,
+      }),
+    );
     await userEvent.click(await screen.findByRole('button', { name: /Pay ₦2,500.00/ }));
     const cash = await screen.findByLabelText('Cash');
     await userEvent.clear(cash);
@@ -184,7 +188,11 @@ describe('point of sale', () => {
     });
     renderAt('/sales');
     await userEvent.click(await screen.findByRole('button', { name: 'Held carts' }));
-    await userEvent.click(await screen.findByRole('button', { name: /x/ }));
+    await userEvent.click(
+      await within(await screen.findByRole('dialog', { name: 'Held carts' })).findByRole('button', {
+        name: /x/,
+      }),
+    );
     await userEvent.click(await screen.findByRole('button', { name: /Pay ₦2,500.00/ }));
     expect(await screen.findByLabelText('Credit')).toBeDisabled();
     expect(screen.getByText(/Mrs Bello is not approved for credit/)).toBeInTheDocument();
@@ -207,7 +215,11 @@ describe('point of sale', () => {
     });
     renderAt('/sales');
     await userEvent.click(await screen.findByRole('button', { name: 'Held carts' }));
-    await userEvent.click(await screen.findByRole('button', { name: /x/ }));
+    await userEvent.click(
+      await within(await screen.findByRole('dialog', { name: 'Held carts' })).findByRole('button', {
+        name: /x/,
+      }),
+    );
     await userEvent.click(await screen.findByRole('button', { name: /Pay ₦2,500.00/ }));
     const credit = await screen.findByLabelText('Credit');
     const cash = screen.getByLabelText('Cash');
