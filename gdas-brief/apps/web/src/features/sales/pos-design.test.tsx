@@ -216,16 +216,16 @@ describe('the basket and the till around it', () => {
     );
   });
 
-  it('puts the one "do this next" action in yellow at 60px: Pay, then Complete sale', async () => {
+  it('puts the one "do this next" action in green at 60px: Pay, then Complete sale', async () => {
     mockApi(withCart());
     renderAt('/sales');
     await fill();
     const pay = screen.getByRole('button', { name: /Pay ₦5,000.00/ });
-    expect(pay.className).toContain('bg-cta');
+    expect(pay.className).toContain('bg-brand');
     expect(pay.className).toContain('min-h-[3.75rem]');
     await userEvent.click(pay);
     const complete = await screen.findByRole('button', { name: 'Complete sale' });
-    expect(complete.className).toContain('bg-cta');
+    expect(complete.className).toContain('bg-brand');
     expect(complete.className).toContain('min-h-[3.75rem]');
   });
 
