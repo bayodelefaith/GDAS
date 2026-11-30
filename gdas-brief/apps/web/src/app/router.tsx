@@ -168,22 +168,22 @@ export const routes: RouteObject[] = [
     errorElement: <RouteErrorPage />,
     children: [
       {
-        // The counter tablet has no sidebar: its own header-only layout (ui-handoff.md, "Shared shell").
-        element: <RequireAbility action="create" subject="Sale" />,
-        children: [
-          {
-            // The till shares the counter's header-only layout: a cashier never needs the sidebar here.
-            element: <CounterLayout />,
-            children: [
-              { path: 'counter', element: <CounterPage /> },
-              { path: 'sales', element: <PosPage /> },
-            ],
-          },
-        ],
-      },
-      {
         element: <AppLayout />,
         children: [
+          {
+            // The counter home and the till sit inside the app shell too, so the side navigation is on every screen;
+            // a slim strip above them shows the store and the till.
+            element: <RequireAbility action="create" subject="Sale" />,
+            children: [
+              {
+                element: <CounterLayout />,
+                children: [
+                  { path: 'counter', element: <CounterPage /> },
+                  { path: 'sales', element: <PosPage /> },
+                ],
+              },
+            ],
+          },
           { index: true, element: <DashboardPage /> },
           { path: 'more', element: <MorePage /> },
           { path: 'search', element: <SearchPage /> },

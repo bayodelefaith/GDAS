@@ -72,6 +72,9 @@ function TopSearch() {
   const { can } = useAuth();
   const navigate = useNavigate();
   const [term, setTerm] = useState('');
+  const { pathname } = useLocation();
+  // The till and the counter home have their own product search; one search box per screen.
+  if (pathname === '/sales' || pathname === '/counter') return null;
   if (!can('read', 'Product') && !can('read', 'Customer')) return null;
   return (
     <form
@@ -243,6 +246,21 @@ export function AppLayout() {
   const main = items.filter((i) => i.to !== '/settings');
   const settings = items.find((i) => i.to === '/settings');
 
+  // Tooltips for the icon rail: drawn above the page (the rail scrolls, so a CSS tooltip inside it would be clipped).
+  // Shown on mouse hover and on keyboard focus while the rail shows icons only.
+  const [tip, setTip] = useState<{ text: string; top: number } | null>(null);
+  const tipFor = (text: string) => ({
+    onMouseEnter: (e: React.MouseEvent<HTMLElement>) => showTip(text, e.currentTarget),
+    onFocus: (e: React.FocusEvent<HTMLElement>) => showTip(text, e.currentTarget),
+    onMouseLeave: () => setTip(null),
+    onBlur: () => setTip(null),
+  });
+  const showTip = (text: string, el: HTMLElement) => {
+    if (railOpen) return;
+    const r = el.getBoundingClientRect();
+    setTip({ text, top: r.top + r.height / 2 });
+  };
+
   return (
     <div className="min-h-dvh">
       <header className="shell-topbar">
@@ -279,7 +297,12 @@ export function AppLayout() {
         >
           <div className="rail-group rail-scroll">
             {main.map(({ to, label: text, icon: Icon }) => (
-              <NavLink key={to} to={to} end={to === '/'} data-tip={text}>
+              <NavLink
+                key={to}
+                to={to}
+                end={to === '/'}
+                {...tipFor(to === '/approvals' && count > 0 ? `${text} · ${count} waiting` : text)}
+              >
                 <Icon className="size-[19px] shrink-0" aria-hidden />
                 <span className="rail-label">{text}</span>
                 {badge(to)}
@@ -288,7 +311,7 @@ export function AppLayout() {
           </div>
           <div className="rail-group rail-bottom">
             {settings && (
-              <NavLink to={settings.to} data-tip={settings.label}>
+              <NavLink to={settings.to} {...tipFor(settings.label)}>
                 <settings.icon className="size-[19px] shrink-0" aria-hidden />
                 <span className="rail-label">{settings.label}</span>
               </NavLink>
@@ -298,7 +321,7 @@ export function AppLayout() {
               onClick={() => logout.mutate()}
               disabled={logout.isPending}
               aria-label="Sign out"
-              title="Sign out"
+              {...tipFor('Sign out')}
             >
               <LogOut className="size-[19px] shrink-0" aria-hidden />
               <span className="rail-label">Sign out</span>
@@ -308,6 +331,7 @@ export function AppLayout() {
               onClick={toggleRail}
               aria-label={railOpen ? 'Collapse menu' : 'Expand menu'}
               aria-expanded={railOpen}
+              {...tipFor('Show labels')}
             >
               {railOpen ? (
                 <ChevronLeft className="size-[18px] shrink-0" aria-hidden />
@@ -318,6 +342,11 @@ export function AppLayout() {
             </button>
           </div>
         </nav>
+        {tip && !railOpen && (
+          <div role="tooltip" className="rail-tip hidden lg:block" style={{ top: tip.top }}>
+            {tip.text}
+          </div>
+        )}
 
         <main className="min-w-0 px-3 pb-28 pt-4 sm:px-4 lg:px-6 lg:pb-12 lg:pt-[22px]">
           <Outlet />

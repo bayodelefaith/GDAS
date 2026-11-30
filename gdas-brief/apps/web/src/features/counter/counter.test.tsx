@@ -136,15 +136,14 @@ describe('the cashier home on the counter tablet', () => {
     expect(screen.queryByRole('link', { name: /Advise a farmer/ })).not.toBeInTheDocument();
   });
 
-  it('has the counter header: the store, the till as a yellow chip, the date and who is signed in; and no sidebar', async () => {
+  it('shows the store and the till in a strip, inside the app shell with the side navigation', async () => {
     mockApi(routes());
     renderAt('/counter');
-    expect(await screen.findByText('GDAS · Oda store')).toBeInTheDocument();
-    expect(await screen.findByText('Till open since 08:02')).toBeInTheDocument();
-    expect(screen.getByText('Bola Ade · Cashier')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Back office' })).toHaveAttribute('href', '/');
+    const strip = within(await screen.findByRole('region', { name: 'Store and till' }));
+    expect(await strip.findByText('Oda store')).toBeInTheDocument();
+    expect(await strip.findByText('Till open since 08:02')).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Main navigation' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
-    expect(screen.queryByRole('navigation', { name: 'Main navigation' })).not.toBeInTheDocument();
   });
 
   it('says "No till open" in the header when there is none', async () => {
