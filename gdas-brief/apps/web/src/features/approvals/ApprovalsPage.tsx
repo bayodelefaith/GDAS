@@ -56,6 +56,7 @@ export function ApprovalsPage() {
   const status = params.get('status') ?? 'PENDING';
   const [page, setPage] = useState(1);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [kind, setKind] = useState('');
   const canApprove = can('approve', 'Approval');
   const list = useGet<Page<Approval>>('/approvals', {
     status: status === 'ALL' ? undefined : status,
@@ -98,7 +99,9 @@ export function ApprovalsPage() {
     setPinMode(false);
   };
 
-  const items = list.data?.items ?? [];
+  const loaded = list.data?.items ?? [];
+  const kinds = [...new Set(loaded.map((a) => a.type))];
+  const items = kind ? loaded.filter((a) => a.type === kind) : loaded;
   const selected = items.find((a) => a.id === selectedId) ?? items[0];
   const mineOf = (a: Approval) => a.requestedByName !== null && me?.name === a.requestedByName;
 
@@ -130,6 +133,18 @@ export function ApprovalsPage() {
           </button>
         ))}
       </nav>
+      {kinds.length > 1 && (
+        <div role="group" aria-label="Kind of request" className="cats mb-4">
+          <button type="button" aria-pressed={kind === ''} onClick={() => setKind('')}>
+            Every kind
+          </button>
+          {kinds.map((k) => (
+            <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}>
+              {label(k)} · {loaded.filter((a) => a.type === k).length}
+            </button>
+          ))}
+        </div>
+      )}
       {list.isPending && <Loading />}
       <ErrorNote error={list.error} />
       {list.data && items.length === 0 && (
