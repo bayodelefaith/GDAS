@@ -5,7 +5,7 @@ import { Link, useSearchParams } from 'react-router';
 import { z } from 'zod';
 import { ErrorNote } from '@/components/common/common';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { AuthBody, AuthHeader, AuthText, AuthTitle } from './AuthLayout';
 import { Field } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { apiFetch } from '@/lib/api-client';
@@ -26,17 +26,17 @@ export function ForgotPasswordPage() {
       apiFetch('/auth/password/forgot', { method: 'POST', body }),
   });
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Reset your password</CardTitle>
-        <CardDescription>
+    <div>
+      <AuthHeader>
+        <AuthTitle>Reset your password</AuthTitle>
+        <AuthText>
           Enter your email or phone number. If we find your account, we email you a link that works
           for 30 minutes.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="grid gap-4">
+        </AuthText>
+      </AuthHeader>
+      <AuthBody className="grid gap-4">
         {send.isSuccess ? (
-          <p role="status" className="rounded-md bg-muted px-3 py-2 text-sm">
+          <p role="status" className="rounded-xl bg-ok-bg px-3.5 py-3 text-[13px] text-ok-fg">
             If that account exists and has an email address, a reset link is on its way. No email?
             Ask your administrator to reset it for you.
           </p>
@@ -55,11 +55,14 @@ export function ForgotPasswordPage() {
             </Button>
           </form>
         )}
-        <Link to="/login" className="text-sm text-primary underline-offset-4 hover:underline">
+        <Link
+          to="/login"
+          className="text-[13px] font-medium text-brand-text underline-offset-4 hover:underline"
+        >
           Back to sign in
         </Link>
-      </CardContent>
-    </Card>
+      </AuthBody>
+    </div>
   );
 }
 
@@ -86,14 +89,12 @@ export function ResetPasswordPage() {
       }),
   });
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Choose a new password</CardTitle>
-        <CardDescription>
-          This link works once. After you save, sign in with the new password.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="grid gap-4">
+    <div>
+      <AuthHeader>
+        <AuthTitle>Choose a new password</AuthTitle>
+        <AuthText>This link works once. After you save, sign in with the new password.</AuthText>
+      </AuthHeader>
+      <AuthBody className="grid gap-4">
         {!token ? (
           <p role="alert" className="text-sm text-destructive">
             This link is missing its token. Open the link from your email again, or ask for a new
@@ -101,7 +102,7 @@ export function ResetPasswordPage() {
           </p>
         ) : reset.isSuccess ? (
           <>
-            <p role="status" className="rounded-md bg-muted px-3 py-2 text-sm">
+            <p role="status" className="rounded-xl bg-ok-bg px-3.5 py-3 text-[13px] text-ok-fg">
               Your password is saved.
             </p>
             <Button asChild size="lg">
@@ -137,7 +138,7 @@ export function ResetPasswordPage() {
             </Button>
           </form>
         )}
-      </CardContent>
-    </Card>
+      </AuthBody>
+    </div>
   );
 }

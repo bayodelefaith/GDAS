@@ -7,7 +7,6 @@ import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/components/common/common';
 import { useAuth } from '@/lib/auth';
 import { type Page, useGet } from '@/lib/query';
-import { cn } from '@/lib/utils';
 
 export interface LocationRow {
   id: string;
@@ -210,24 +209,9 @@ export function InventoryLayout() {
   const sees = me?.role === Role.ADMIN || me?.role === Role.OPS_MANAGER;
   return (
     <div>
-      <nav
-        aria-label="Inventory sections"
-        className="-mx-1 mb-5 flex gap-1 overflow-x-auto border-b px-1"
-      >
+      <nav aria-label="Inventory sections" className="tabs mb-[18px]">
         {TABS.filter((t) => (!t.money || sees) && (!t.ability || can(...t.ability))).map((t) => (
-          <NavLink
-            key={t.to}
-            to={t.to}
-            end={t.end}
-            className={({ isActive }) =>
-              cn(
-                'flex min-h-11 items-center whitespace-nowrap border-b-[3px] px-3 text-sm font-bold',
-                isActive
-                  ? 'border-primary text-foreground'
-                  : 'border-transparent text-muted-foreground hover:text-foreground',
-              )
-            }
-          >
+          <NavLink key={t.to} to={t.to} end={t.end}>
             {t.label}
           </NavLink>
         ))}

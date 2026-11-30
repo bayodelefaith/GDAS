@@ -1,5 +1,4 @@
 import { NavLink, Outlet } from 'react-router';
-import { cn } from '@/lib/utils';
 
 const TABS: { to: string; label: string; end?: boolean }[] = [
   { to: '/payroll', label: 'Payroll runs', end: true },
@@ -14,24 +13,9 @@ const TABS: { to: string; label: string; end?: boolean }[] = [
 export function PayrollLayout() {
   return (
     <div>
-      <nav
-        aria-label="Payroll sections"
-        className="-mx-1 mb-5 flex gap-1 overflow-x-auto border-b px-1"
-      >
+      <nav aria-label="Payroll sections" className="tabs mb-[18px]">
         {TABS.map((t) => (
-          <NavLink
-            key={t.to}
-            to={t.to}
-            end={t.end}
-            className={({ isActive }) =>
-              cn(
-                'flex min-h-11 items-center whitespace-nowrap border-b-[3px] px-3 text-sm font-bold',
-                isActive
-                  ? 'border-primary text-foreground'
-                  : 'border-transparent text-muted-foreground hover:text-foreground',
-              )
-            }
-          >
+          <NavLink key={t.to} to={t.to} end={t.end}>
             {t.label}
           </NavLink>
         ))}

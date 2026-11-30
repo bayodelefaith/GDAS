@@ -114,7 +114,7 @@ function SafetyFacts({ o }: { o: OptionCard }) {
   return (
     <dl
       aria-label={`Safety for ${o.productName}`}
-      className="mt-2 grid gap-x-6 gap-y-1 border-t-2 border-ink pt-2 text-sm sm:grid-cols-2"
+      className="mt-2 grid gap-x-6 gap-y-1 border-t border-line pt-2 text-sm sm:grid-cols-2"
     >
       {rows.map(([term, value]) => (
         <div key={term} className="flex flex-wrap gap-x-2">
@@ -187,7 +187,7 @@ export function OptionsStep({
       )}
       {skipped.length > 0 && (
         <ul
-          className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm"
+          className="rounded-xl bg-warn-bg text-warn-fg p-3 text-sm"
           aria-label="Options that could not be worked out"
         >
           {skipped.map((s) => (
@@ -424,10 +424,7 @@ export function PrescriptionStep({
   return (
     <div className="grid max-w-3xl gap-5">
       {p.requiresAdminConfirmation && (
-        <p
-          role="note"
-          className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm"
-        >
+        <p role="note" className="rounded-xl bg-warn-bg text-warn-fg px-3 py-2 text-sm">
           This prescription includes a restricted product. An Admin has to confirm it before it can
           be issued or sold.
         </p>

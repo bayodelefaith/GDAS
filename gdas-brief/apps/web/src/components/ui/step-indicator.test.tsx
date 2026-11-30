@@ -41,11 +41,13 @@ describe('StepIndicator', () => {
     }
   });
 
-  it('gives the current step the yellow fill and a done step the green one', () => {
+  it('gives the current step the dark tile and a done step a green tick', () => {
     render(<StepIndicator label="Progress" steps={STEPS} current={1} />);
     const items = screen.getAllByRole('listitem');
-    expect(items[0]!.className).toContain('bg-primary');
-    expect(items[1]!.className).toContain('bg-cta');
-    expect(items[2]!.className).not.toMatch(/bg-primary|bg-cta/);
+    const mark = (li: HTMLElement) => li.querySelector('[data-step-mark]')!.className;
+    expect(mark(items[0]!)).toContain('bg-brand-bright');
+    expect(items[1]!.className).toContain('bg-dark');
+    expect(items[2]!.className).not.toContain('bg-dark');
+    expect(mark(items[2]!)).not.toContain('bg-brand-bright');
   });
 });

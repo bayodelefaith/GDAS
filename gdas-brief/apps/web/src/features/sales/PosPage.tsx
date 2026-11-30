@@ -1,6 +1,16 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { FileText, Minus, PauseCircle, Plus, ScanLine, Trash2, UserRound } from 'lucide-react';
+import {
+  ChevronDown,
+  FileText,
+  Minus,
+  PauseCircle,
+  Plus,
+  ScanLine,
+  Search,
+  Trash2,
+  UserRound,
+} from 'lucide-react';
 import { dec } from '@gdas/shared';
 import { Button } from '@/components/ui/button';
 import { Badge, Field, Select } from '@/components/ui/form';
@@ -220,7 +230,7 @@ export function PosPage() {
     return (
       <div>
         <PageHeader title="Point of sale" />
-        <p role="status" className="rounded-lg border bg-card p-6 text-sm">
+        <p role="status" className="banner warn">
           Your cash count is waiting for a manager’s approval. You can sell again once the shift is
           closed and a new one is opened.
         </p>
@@ -288,11 +298,11 @@ export function PosPage() {
           </>
         }
       />
-      <div className="grid gap-4 lg:grid-cols-[1fr_24rem]">
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_410px]">
         <section aria-label="Find products" className="grid min-w-0 content-start gap-3">
           <div className="flex gap-2">
-            <label className="flex min-h-14 flex-1 items-center gap-2.5 border-[3px] border-ink bg-card px-3.5 text-card-foreground focus-within:outline focus-within:outline-[3px] focus-within:outline-offset-[3px] focus-within:outline-primary">
-              <ScanLine className="size-5 shrink-0 text-primary" aria-hidden />
+            <label className="flex min-h-12 flex-1 items-center gap-2.5 rounded-[10px] border border-line bg-surface px-3.5 text-ink transition-[border-color,box-shadow] focus-within:border-brand-bright focus-within:shadow-[0_0_0_3px_rgba(76,174,27,.28)]">
+              <Search className="size-[17px] shrink-0 text-ink-3" aria-hidden />
               <span className="sr-only">Search product, SKU or scan barcode (F2)</span>
               <input
                 id="pos-search"
@@ -301,28 +311,25 @@ export function PosPage() {
                 autoFocus
                 autoComplete="off"
                 placeholder="Search or scan a barcode (F2)"
-                className="nb-bare min-w-0 flex-1 bg-transparent text-lg placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:appearance-none"
+                className="nb-bare min-h-11 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-ink-3 md:text-[13.5px] [&::-webkit-search-cancel-button]:appearance-none"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
             </label>
             <Button
-              size="icon"
-              className="size-14 shrink-0"
+              variant="outline"
+              className="min-h-12 shrink-0 rounded-[10px] px-3.5"
               onClick={() => setMode({ kind: 'scan' })}
             >
               <ScanLine aria-hidden />
-              <span className="sr-only">Scan</span>
+              <span className="sr-only sm:not-sr-only">Scan</span>
             </Button>
           </div>
           {search.trim().length < 2 && <FavouritesGrid locationId={locationId} onAdd={addItem} />}
           <ProductResults term={search.trim()} locationId={locationId} onAdd={addItem} />
           {sale?.prescription && (sale.itemsFromSlip ?? 0) > 0 && (
-            <aside
-              aria-label="Advisory slip"
-              className="nb-card flex flex-wrap items-center gap-2.5 px-3.5 py-3 text-sm"
-            >
-              <FileText className="size-5 shrink-0 text-primary" aria-hidden />
+            <aside aria-label="Advisory slip" className="banner flex-wrap items-center">
+              <FileText className="size-4 shrink-0" aria-hidden />
               <span>
                 Advisory slip <strong className="tabular-nums">{sale.prescription.number}</strong>{' '}
                 added {sale.itemsFromSlip} {sale.itemsFromSlip === 1 ? 'item' : 'items'}
@@ -330,7 +337,7 @@ export function PosPage() {
               </span>
               <Link
                 to={`/advisory/prescriptions/${sale.prescription.id}`}
-                className="ml-auto inline-flex min-h-11 items-center font-bold text-primary underline underline-offset-4"
+                className="ml-auto inline-flex min-h-10 items-center font-medium underline underline-offset-4"
               >
                 Open slip
               </Link>
@@ -338,18 +345,22 @@ export function PosPage() {
           )}
         </section>
 
-        <section aria-label="Cart" className="nb-card grid content-start gap-3 p-4">
+        <section
+          aria-label="Cart"
+          className="nb-card grid content-start gap-3 p-[18px] lg:sticky lg:top-[76px]"
+        >
           <div className="flex items-center justify-between gap-2">
-            <h2 className="nb-heading text-[15px]">
+            <h2 className="card-title">
               Basket · {sale?.lines.length ?? 0} {sale?.lines.length === 1 ? 'item' : 'items'}
             </h2>
             <Button variant="outline" size="sm" onClick={() => setMode({ kind: 'customer' })}>
               <UserRound aria-hidden />
               {sale?.customer ? sale.customer.name : 'Add customer'}
+              <ChevronDown aria-hidden />
             </Button>
           </div>
           {sale?.customer && (
-            <div className="flex gap-2 text-xs text-muted-foreground">
+            <div className="flex items-center gap-2 rounded-[13px] border border-line bg-surface-2 px-3 py-2 text-xs text-ink-3">
               <span>{sale.customer.phone}</span>
               <Button
                 variant="link"
@@ -363,10 +374,7 @@ export function PosPage() {
           )}
 
           {sale && sale.priceChanges.length > 0 && (
-            <div
-              role="status"
-              className="grid gap-2 rounded-md border border-amber-500/50 bg-amber-50 p-3 text-sm text-amber-950"
-            >
+            <div role="status" className="banner warn grid gap-2">
               <p>Prices changed since these items were added:</p>
               <ul className="list-disc pl-5">
                 {sale.priceChanges.map((p) => (
@@ -382,11 +390,11 @@ export function PosPage() {
           )}
 
           {!sale || sale.lines.length === 0 ? (
-            <p className="py-6 text-center text-sm text-muted-foreground">
+            <p className="rounded-[13px] bg-surface-2 px-4 py-8 text-center text-[13px] text-ink-3">
               The cart is empty. Search for a product to add it.
             </p>
           ) : (
-            <ul className="grid gap-2" aria-label="Cart items">
+            <ul className="grid" aria-label="Cart items">
               {sale.lines.map((l) => (
                 <CartLine
                   key={l.id}
@@ -420,7 +428,7 @@ export function PosPage() {
                 value={sale.billDiscount}
                 onChange={(d) => void changeLines((ls) => ls.map(payloadOf), d)}
               />
-              <dl className="grid gap-1 border-t pt-3 text-sm">
+              <dl className="grid gap-1.5 border-t border-line pt-3 text-[13px]">
                 <Row term="Subtotal" value={naira(sale.subtotal)} />
                 {Number(sale.discountTotal) > 0 && (
                   <Row term="Discounts" value={`−${naira(sale.discountTotal)}`} />
@@ -431,10 +439,7 @@ export function PosPage() {
           )}
 
           {(needsDiscount || needsRestricted) && (
-            <div
-              role="alert"
-              className="grid gap-2 rounded-md border border-amber-500/50 bg-amber-50 p-3 text-sm text-amber-950"
-            >
+            <div role="alert" className="banner warn grid gap-2">
               <p>
                 {needsRestricted
                   ? 'A restricted product is in the cart. A manager must approve before you can take payment.'
@@ -467,7 +472,7 @@ export function PosPage() {
             >
               <PauseCircle aria-hidden /> Hold
             </Button>
-            {/* The one "do this next" action: yellow, 60px (MASTER.md). */}
+            {/* The one "do this next" action: green, 60px (templates/pos.html "Pay"). */}
             <Button
               variant="cta"
               size="xl"
@@ -478,7 +483,7 @@ export function PosPage() {
             </Button>
           </div>
           {me?.role === 'STORE_ATTENDANT' && (
-            <p className="text-xs font-semibold text-subtle">
+            <p className="text-[11.5px] text-ink-3">
               Cost and margin aren&apos;t sent to the cashier role.
             </p>
           )}
@@ -586,9 +591,11 @@ export function PosPage() {
 
 function Row({ term, value, strong }: { term: string; value: string; strong?: boolean }) {
   return (
-    <div className={`flex items-baseline justify-between ${strong ? 'text-lg font-semibold' : ''}`}>
-      <dt>{term}</dt>
-      <dd className={strong ? 'text-[28px] font-extrabold tabular-nums' : ''}>{value}</dd>
+    <div
+      className={`flex items-baseline justify-between ${strong ? 'pt-1.5 text-[22px] font-semibold tracking-[-0.02em]' : ''}`}
+    >
+      <dt className={strong ? '' : 'text-ink-3'}>{term}</dt>
+      <dd className="tabular-nums">{value}</dd>
     </div>
   );
 }
@@ -623,11 +630,11 @@ function Modal({
       ref={ref}
       aria-label={title}
       onCancel={onClose}
-      className="nb-card m-auto w-[min(32rem,calc(100vw-2rem))] p-0 backdrop:bg-black/40"
+      className="m-auto mb-0 max-h-[92dvh] w-full max-w-none rounded-t-[22px] border-0 bg-surface p-0 text-ink shadow-[var(--shadow-lg)] backdrop:bg-[rgba(13,16,12,.38)] backdrop:backdrop-blur-[2px] sm:mb-auto sm:w-[min(34rem,calc(100vw-2rem))] sm:rounded-[20px]"
     >
       {open && (
-        <div className="grid gap-4 p-6">
-          <h2 className="text-lg font-semibold">{title}</h2>
+        <div className="grid gap-4 p-[22px] pb-[calc(22px+env(safe-area-inset-bottom))]">
+          <h2 className="text-lg font-semibold tracking-[-0.01em]">{title}</h2>
           {children}
         </div>
       )}
@@ -663,10 +670,10 @@ function ProductResults({
   if (term.length < 2) return null;
   if (q.isLoading) return <Loading />;
   if (!q.data?.items.length)
-    return <p className="text-sm text-muted-foreground">Nothing found for “{term}”.</p>;
+    return <p className="text-[13px] text-ink-3">Nothing found for “{term}”.</p>;
   return (
     <ul
-      className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3"
+      className="grid grid-cols-2 gap-2.5 sm:grid-cols-[repeat(auto-fill,minmax(180px,1fr))] sm:gap-3"
       aria-label="Search results"
     >
       {q.data.items.map((p) => (
@@ -708,13 +715,24 @@ function ProductTile({
   return (
     <li
       className={cn(
-        'flex min-h-[120px] flex-col gap-1 p-3.5',
-        out ? 'border-[3px] border-dashed border-ink bg-panel text-subtle' : 'nb-card',
+        'flex min-h-[120px] flex-col gap-2 rounded-2xl p-2.5',
+        out
+          ? 'border border-dashed border-line-2 bg-surface-2 text-ink-3'
+          : 'product-tile cursor-default',
       )}
     >
-      <span className="text-base font-semibold">{p.name}</span>
+      <span
+        aria-hidden="true"
+        className={cn(
+          'grid h-16 place-items-center rounded-xl text-xl font-semibold',
+          out ? 'bg-surface-3 text-ink-3' : 'bg-brand-soft text-brand-text',
+        )}
+      >
+        {p.name.trim().charAt(0).toUpperCase()}
+      </span>
+      <span className="text-[13px] font-medium leading-snug">{p.name}</span>
       {here !== null && (
-        <span className="text-[13px]">
+        <span className="text-[11.5px] text-ink-3">
           {out ? (
             <>
               Out here ·{' '}
@@ -723,19 +741,19 @@ function ProductTile({
                 : 'none in the other stores'}
             </>
           ) : low ? (
-            <span className="font-bold text-warning">
-              <span aria-hidden="true">▲ </span>Low · {fmtQty(here, p.baseUom)} left
+            <span className="chip warn">
+              <span aria-hidden="true">▲</span>Low · {fmtQty(here, p.baseUom)} left
             </span>
           ) : (
             `${fmtQty(here, p.baseUom)} in stock`
           )}
         </span>
       )}
-      <div className="mt-auto flex flex-wrap gap-2 pt-2">
+      <div className="mt-auto flex flex-wrap gap-1.5 pt-1">
         {out ? (
           <Link
             to="/inventory/transfers/new"
-            className="inline-flex min-h-11 items-center text-sm font-bold text-primary underline underline-offset-4"
+            className="inline-flex min-h-10 items-center text-[13px] font-medium text-brand-text underline underline-offset-4"
           >
             Request transfer
           </Link>
@@ -744,7 +762,8 @@ function ProductTile({
             <Button
               key={o.key}
               variant="outline"
-              className="min-h-14 text-lg tabular-nums"
+              size="sm"
+              className="min-h-11 w-full justify-between font-semibold tabular-nums"
               onClick={() => onAdd(p, o.packId)}
             >
               {o.label}
@@ -785,47 +804,49 @@ function CartLine({
     if (next > 0) onQty(String(next));
   };
   return (
-    <li className="grid gap-2 border-b-2 border-ink pb-3 last:border-b-0">
+    <li className="grid gap-2 border-b border-line py-3 last:border-b-0">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <p className="font-medium">{line.productName}</p>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-[13px] font-medium">{line.productName}</p>
+          <p className="text-[11.5px] text-ink-3">
             {line.packName ? `${line.packName} · ` : ''}
             {naira(line.unitPrice)} each
           </p>
         </div>
-        <p className="font-medium">{naira(line.lineTotal)}</p>
+        <p className="text-[13px] font-semibold tabular-nums">{naira(line.lineTotal)}</p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <Button
-          variant="outline"
-          size="icon"
-          className="size-12"
-          aria-label={`Less ${line.productName}`}
-          disabled={busy}
-          onClick={() => step(-1)}
-        >
-          <Minus aria-hidden />
-        </Button>
-        <Input
-          aria-label={`Quantity of ${line.productName}`}
-          inputMode="decimal"
-          className="w-24 text-center text-lg"
-          value={qty}
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={commit}
-          onKeyDown={(e) => e.key === 'Enter' && commit()}
-        />
-        <Button
-          variant="outline"
-          size="icon"
-          className="size-12"
-          aria-label={`More ${line.productName}`}
-          disabled={busy}
-          onClick={() => step(1)}
-        >
-          <Plus aria-hidden />
-        </Button>
+        <div className="stepper-qty">
+          <Button
+            variant="secondary"
+            size="icon"
+            className="size-12 rounded-none"
+            aria-label={`Less ${line.productName}`}
+            disabled={busy}
+            onClick={() => step(-1)}
+          >
+            <Minus aria-hidden />
+          </Button>
+          <Input
+            aria-label={`Quantity of ${line.productName}`}
+            inputMode="decimal"
+            className="h-12 w-16 rounded-none border-0 bg-surface px-1 text-center font-semibold tabular-nums focus:shadow-none"
+            value={qty}
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={commit}
+            onKeyDown={(e) => e.key === 'Enter' && commit()}
+          />
+          <Button
+            variant="secondary"
+            size="icon"
+            className="size-12 rounded-none"
+            aria-label={`More ${line.productName}`}
+            disabled={busy}
+            onClick={() => step(1)}
+          >
+            <Plus aria-hidden />
+          </Button>
+        </div>
         <Button variant="ghost" size="sm" onClick={() => setEditing((v) => !v)}>
           Discount
         </Button>
@@ -840,7 +861,7 @@ function CartLine({
         </Button>
       </div>
       {Number(line.discountAmount) > 0 && (
-        <p className="text-xs text-muted-foreground">Discount −{naira(line.discountAmount)}</p>
+        <p className="text-[11.5px] text-ink-3">Discount −{naira(line.discountAmount)}</p>
       )}
       {line.needsManagerApproval && <Badge tone="warn">Needs manager approval</Badge>}
       {editing && (
@@ -961,21 +982,21 @@ function HeldList({
   const items = q.data?.items ?? [];
   return (
     <div className="grid gap-2">
-      {items.length === 0 && <p className="text-sm text-muted-foreground">No carts are on hold.</p>}
+      {items.length === 0 && <p className="text-[13px] text-ink-3">No carts are on hold.</p>}
       {items.map((s) => (
         <button
           key={s.id}
           type="button"
-          className="flex items-center justify-between rounded-md border px-3 py-2 text-left hover:bg-accent"
+          className="list-row min-h-14 w-full rounded-xl px-2 text-left hover:bg-surface-2"
           onClick={() => onResume(s.id)}
         >
           <span>
             <span className="font-medium">{s.heldLabel || 'Unnamed cart'}</span>
             {s.customer && (
-              <span className="block text-xs text-muted-foreground">{s.customer.name}</span>
+              <span className="block text-[11.5px] text-ink-3">{s.customer.name}</span>
             )}
           </span>
-          <span>{naira(s.total)}</span>
+          <span className="ml-auto font-medium tabular-nums">{naira(s.total)}</span>
         </button>
       ))}
       <ErrorNote error={error} />
@@ -1024,8 +1045,8 @@ function FavouritesGrid({
   if (!q.data?.items.length) return null;
   return (
     <section aria-label="Quick picks" className="grid gap-2">
-      <h2 className="text-sm font-medium text-muted-foreground">Quick picks</h2>
-      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <h2 className="text-xs font-medium text-ink-3">Quick picks</h2>
+      <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-[repeat(auto-fill,minmax(180px,1fr))] sm:gap-3">
         {q.data.items.map((p) => (
           <ProductTile key={p.id} p={p} onAdd={onAdd} />
         ))}

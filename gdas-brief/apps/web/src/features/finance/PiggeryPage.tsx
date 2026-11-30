@@ -298,7 +298,7 @@ export function PiggeryPage() {
 
 function Stat({ title, value, hint }: { title: string; value: string; hint?: string }) {
   return (
-    <div className="rounded-lg border bg-card p-4">
+    <div className="nb-card p-[18px]">
       <p className="text-sm text-muted-foreground">{title}</p>
       <p className="mt-1 text-xl font-semibold tabular-nums">{value}</p>
       {hint && <p className="text-xs text-muted-foreground">{hint}</p>}

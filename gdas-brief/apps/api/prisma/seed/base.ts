@@ -1,3 +1,4 @@
+import { GDAS_ACTIVE_INGREDIENTS, ingredientKey } from '@gdas/shared';
 import { hashSecret } from '../../src/auth/password';
 import { Prisma, type PrismaClient } from '../../src/generated/prisma/client';
 import {
@@ -12,6 +13,45 @@ import {
   TEMPLATES,
   UNITS,
 } from './data';
+import { GDAS_PRODUCT_INGREDIENTS } from './gdas-product-ingredients';
+
+/**
+ * The active ingredients in GDAS's own stock (live inventory workbook), so products can be given their ingredients from a
+ * list instead of typed names. Create-if-missing only: mode-of-action groups and notes are left for GDAS to fill in.
+ * Products whose name matches the workbook and that have no ingredients yet are linked to theirs.
+ */
+async function seedGdasIngredients(prisma: PrismaClient): Promise<void> {
+  const ids = new Map<string, string>();
+  for (const i of GDAS_ACTIVE_INGREDIENTS) {
+    // An earlier typed spelling (an alias) is kept as it is rather than duplicated.
+    const existing = await prisma.activeIngredient.findMany({
+      where: { name: { in: [i.name, ...(i.aliases ?? [])], mode: 'insensitive' } },
+      take: 1,
+    });
+    const row =
+      existing[0] ??
+      (await prisma.activeIngredient.create({ data: { name: i.name, isDemo: false } }));
+    ids.set(ingredientKey(i.name), row.id);
+  }
+  for (const p of GDAS_PRODUCT_INGREDIENTS) {
+    const product = await prisma.product.findFirst({
+      where: { name: { equals: p.product, mode: 'insensitive' } },
+      select: { id: true, _count: { select: { ingredients: true } } },
+    });
+    if (!product || product._count.ingredients > 0) continue;
+    for (const ing of p.ingredients) {
+      const activeIngredientId = ids.get(ingredientKey(ing.name));
+      if (!activeIngredientId) continue;
+      await prisma.productIngredient.create({
+        data: {
+          productId: product.id,
+          activeIngredientId,
+          concentration: ing.concentration ?? null,
+        },
+      });
+    }
+  }
+}
 
 /**
  * Base seed. Idempotent: safe to run on every deploy. It never overwrites values an Admin has changed
@@ -96,6 +136,8 @@ export async function runBaseSeed(
   for (const [name, kind] of CATEGORIES) {
     await prisma.category.upsert({ where: { name }, update: {}, create: { name, kind } });
   }
+
+  await seedGdasIngredients(prisma);
 
   for (const t of TEMPLATES) {
     await prisma.notificationTemplate.upsert({

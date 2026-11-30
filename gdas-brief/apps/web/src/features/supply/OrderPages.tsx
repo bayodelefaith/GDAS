@@ -1,6 +1,16 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { Plus, Trash2 } from 'lucide-react';
+import {
+  CalendarDays,
+  ClipboardList,
+  KanbanSquare,
+  List,
+  PackageCheck,
+  Plus,
+  ShoppingBasket,
+  Trash2,
+  Truck,
+} from 'lucide-react';
 import { SUPPLY_STATUSES } from '@gdas/shared';
 import {
   ConfirmDialog,
@@ -13,7 +23,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Field, Select, Table, Td, Textarea, Th } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
-import { LockedField } from '@/components/ui/nb';
+import { Kpi, LockedField } from '@/components/ui/nb';
 import { ApiError } from '@/lib/api-client';
 import { date, label, qty } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
@@ -34,80 +44,188 @@ interface OrderRow {
   lines: { productName: string; qtyRequestedKg: string }[];
 }
 
+/** The board's columns (templates/supply.html): the orders still moving, by where they are. */
+const BOARD = [
+  { status: 'ORDERED', title: 'Ordered', cap: 'Waiting to be sourced' },
+  { status: 'SOURCED', title: 'Sourced', cap: 'Ready to go out' },
+  { status: 'DISPATCHED', title: 'Out for delivery', cap: 'On a trip now' },
+  { status: 'DELIVERED', title: 'Delivered', cap: 'Not yet invoiced' },
+] as const;
+
+function useColumn(status: string) {
+  return useGet<Page<OrderRow>>('/supply-orders', { status, pageSize: 50 });
+}
+
+/** A supply order card (template `.task`): number, who it is for, the produce and when it is wanted. */
+function OrderCard({ o }: { o: OrderRow }) {
+  return (
+    <Link to={`/supply/orders/${o.id}`} className="task-card no-underline">
+      <span className="flex items-center justify-between gap-2">
+        <span className="text-[11.5px] text-ink-3">{o.number}</span>
+        <StatusPill status={o.status} />
+      </span>
+      <span className="text-[13.5px] font-medium">{o.customerName ?? 'Our own store'}</span>
+      <span className="text-xs text-ink-3">
+        {o.lines.map((l) => `${l.productName} ${qty(l.qtyRequestedKg)} kg`).join(' · ')}
+      </span>
+      {o.requiredDate && (
+        <span className="inline-flex items-center gap-1.5 text-[11.5px] text-ink-2">
+          <CalendarDays className="size-3.5" aria-hidden />
+          Wanted by {date(o.requiredDate)}
+        </span>
+      )}
+    </Link>
+  );
+}
+
 export function OrdersPage() {
   const [status, setStatus] = useState('');
   const [page, setPage] = useState(1);
-  const list = useGet<Page<OrderRow>>('/supply-orders', { status, page, pageSize: 25 });
+  const [view, setView] = useState<'board' | 'list'>('board');
+  const list = useGet<Page<OrderRow>>(
+    '/supply-orders',
+    { status, page, pageSize: 25 },
+    { enabled: view === 'list' },
+  );
+  const columns = [
+    useColumn('ORDERED'),
+    useColumn('SOURCED'),
+    useColumn('DISPATCHED'),
+    useColumn('DELIVERED'),
+  ];
   return (
     <section>
       <PageHeader
         title="Supply orders"
         description="Produce to find, send and invoice."
         actions={
-          <Button asChild>
-            <Link to="/supply/orders/new">
-              <Plus aria-hidden /> New order
-            </Link>
-          </Button>
+          <>
+            <div role="group" aria-label="View" className="seg">
+              <button
+                type="button"
+                aria-pressed={view === 'board'}
+                onClick={() => setView('board')}
+              >
+                <KanbanSquare className="size-3.5" aria-hidden /> Board
+              </button>
+              <button type="button" aria-pressed={view === 'list'} onClick={() => setView('list')}>
+                <List className="size-3.5" aria-hidden /> List
+              </button>
+            </div>
+            <Button asChild>
+              <Link to="/supply/orders/new">
+                <Plus aria-hidden /> New order
+              </Link>
+            </Button>
+          </>
         }
       />
-      <div className="mb-4 max-w-xs">
-        <Select
-          aria-label="Status"
-          value={status}
-          onChange={(e) => {
-            setPage(1);
-            setStatus(e.target.value);
-          }}
-        >
-          <option value="">All orders</option>
-          {SUPPLY_STATUSES.map((s) => (
-            <option key={s} value={s}>
-              {label(s)}
-            </option>
-          ))}
-        </Select>
+      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+        {BOARD.map((b, i) => (
+          <Kpi
+            key={b.status}
+            tone={i === 0 ? 'brand' : 'white'}
+            icon={
+              i === 2 ? Truck : i === 3 ? PackageCheck : i === 1 ? ShoppingBasket : ClipboardList
+            }
+            label={b.title}
+            value={columns[i]!.data?.total ?? '…'}
+            caption={b.cap}
+          />
+        ))}
       </div>
-      {list.isPending && <Loading />}
-      <ErrorNote error={list.error} />
-      {list.data?.items.length === 0 && <Empty title="No supply orders" />}
-      {list.data && list.data.items.length > 0 && (
-        <Table>
-          <thead>
-            <tr>
-              <Th>Order</Th>
-              <Th>For</Th>
-              <Th>Produce</Th>
-              <Th>Wanted by</Th>
-              <Th>Status</Th>
-            </tr>
-          </thead>
-          <tbody>
-            {list.data.items.map((o) => (
-              <tr key={o.id}>
-                <Td>
-                  <Link
-                    className="font-medium text-primary underline-offset-4 hover:underline"
-                    to={`/supply/orders/${o.id}`}
-                  >
-                    {o.number}
-                  </Link>
-                </Td>
-                <Td>{o.customerName ?? 'Our own store'}</Td>
-                <Td>
-                  {o.lines.map((l) => `${l.productName} ${qty(l.qtyRequestedKg)} kg`).join(', ')}
-                </Td>
-                <Td>{o.requiredDate ? date(o.requiredDate) : '—'}</Td>
-                <Td>
-                  <StatusPill status={o.status} />
-                </Td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
+      {view === 'board' && (
+        <>
+          {columns.map((c, i) => (
+            <ErrorNote key={BOARD[i]!.status} error={c.error} />
+          ))}
+          <div className="board">
+            {BOARD.map((b, i) => {
+              const items = columns[i]!.data?.items ?? [];
+              return (
+                <section key={b.status} className="board-col" aria-label={b.title}>
+                  <h2 className="board-col-head">
+                    <span>
+                      {b.title}
+                      <span className="n">{columns[i]!.data?.total ?? 0}</span>
+                    </span>
+                  </h2>
+                  {columns[i]!.isPending ? (
+                    <Loading />
+                  ) : items.length === 0 ? (
+                    <p className="px-1 text-[12.5px] text-ink-3">None right now.</p>
+                  ) : (
+                    items.map((o) => <OrderCard key={o.id} o={o} />)
+                  )}
+                </section>
+              );
+            })}
+          </div>
+        </>
       )}
-      {list.data && (
-        <Pagination page={page} pageSize={25} total={list.data.total} onPage={setPage} />
+      {view === 'list' && (
+        <>
+          <div className="mb-4 max-w-xs">
+            <Select
+              aria-label="Status"
+              value={status}
+              onChange={(e) => {
+                setPage(1);
+                setStatus(e.target.value);
+              }}
+            >
+              <option value="">All orders</option>
+              {SUPPLY_STATUSES.map((s) => (
+                <option key={s} value={s}>
+                  {label(s)}
+                </option>
+              ))}
+            </Select>
+          </div>
+          {list.isPending && <Loading />}
+          <ErrorNote error={list.error} />
+          {list.data?.items.length === 0 && <Empty title="No supply orders" />}
+          {list.data && list.data.items.length > 0 && (
+            <Table>
+              <thead>
+                <tr>
+                  <Th>Order</Th>
+                  <Th>For</Th>
+                  <Th>Produce</Th>
+                  <Th>Wanted by</Th>
+                  <Th>Status</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {list.data.items.map((o) => (
+                  <tr key={o.id}>
+                    <Td>
+                      <Link
+                        className="font-medium text-primary underline-offset-4 hover:underline"
+                        to={`/supply/orders/${o.id}`}
+                      >
+                        {o.number}
+                      </Link>
+                    </Td>
+                    <Td>{o.customerName ?? 'Our own store'}</Td>
+                    <Td>
+                      {o.lines
+                        .map((l) => `${l.productName} ${qty(l.qtyRequestedKg)} kg`)
+                        .join(', ')}
+                    </Td>
+                    <Td>{o.requiredDate ? date(o.requiredDate) : '—'}</Td>
+                    <Td>
+                      <StatusPill status={o.status} />
+                    </Td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          )}
+          {list.data && (
+            <Pagination page={page} pageSize={25} total={list.data.total} onPage={setPage} />
+          )}
+        </>
       )}
     </section>
   );

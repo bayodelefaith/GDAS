@@ -21,16 +21,13 @@ export function NotificationBell({ className }: { className?: string } = {}) {
   return (
     <Link
       to="/notifications"
-      className={cn('relative flex size-11 items-center justify-center hover:bg-accent', className)}
+      className={cn('relative flex size-11 items-center justify-center rounded-full', className)}
       aria-label={n > 0 ? `Notifications, ${n} unread` : 'Notifications'}
       title="Notifications"
     >
       <Bell className="size-5" aria-hidden />
       {n > 0 && (
-        <span
-          aria-hidden
-          className="absolute right-1 top-1 min-w-4 rounded-none bg-primary px-1 text-center text-[10px] leading-4 text-primary-foreground"
-        >
+        <span aria-hidden className="count-dot absolute -right-1 -top-1">
           {n > 99 ? '99+' : n}
         </span>
       )}

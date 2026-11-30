@@ -1,48 +1,29 @@
 @import 'tailwindcss';
-@import './styles/gdas-neubrutalism.css';
+@import './styles/gdas-leaf.css';
 
 @custom-variant dark (&:is(.dark *));
 
-/* GDAS theme: shadcn/ui CSS variables, green primary. Light by default; `.dark` on <html> for dark.
-   Primary, ring and the page background follow the Neubrutalism harvest palette (design-system/.../MASTER.md). */
+/* GDAS theme: the "Leaf" direction (templates/assets/css/gdas.css). Inter, soft rounded surfaces, forest-green rail and top bar.
+   Light by default; `.dark` on <html> for dark. Leaf tokens (`--surface-2`, `--brand-soft`, `--ok-bg` ...) live in
+   styles/gdas-leaf.css; the shadcn/ui variables below are mapped onto them. */
 :root {
-  --background: #fffbeb;
-  --foreground: #000000;
-  --card: #ffffff;
-  --card-foreground: #000000;
-  --primary: #15803d;
+  --background: var(--bg);
+  --foreground: var(--ink);
+  --card: var(--surface);
+  --card-foreground: var(--ink);
+  --primary: var(--brand);
   --primary-foreground: #ffffff;
-  --secondary: oklch(0.95 0.015 145);
-  --secondary-foreground: oklch(0.25 0.03 150);
-  --muted: #f5f5f4;
-  --muted-foreground: #262626;
-  --accent: #bbf7d0;
-  --accent-foreground: #000000;
-  --destructive: #b91c1c;
-  --border: oklch(0.9 0.01 145);
-  --input: oklch(0.9 0.01 145);
-  --ring: #15803d;
-  /* The design has square corners everywhere. */
-  --radius: 0rem;
-}
-
-.dark {
-  --background: oklch(0.18 0.012 150);
-  --foreground: oklch(0.96 0.01 145);
-  --card: oklch(0.22 0.014 150);
-  --card-foreground: oklch(0.96 0.01 145);
-  --primary: oklch(0.7 0.15 150);
-  --primary-foreground: oklch(0.18 0.03 150);
-  --secondary: oklch(0.28 0.02 150);
-  --secondary-foreground: oklch(0.96 0.01 145);
-  --muted: oklch(0.26 0.016 150);
-  --muted-foreground: oklch(0.72 0.02 145);
-  --accent: oklch(0.3 0.03 150);
-  --accent-foreground: oklch(0.96 0.01 145);
-  --destructive: oklch(0.65 0.2 25);
-  --border: oklch(0.32 0.02 150);
-  --input: oklch(0.32 0.02 150);
-  --ring: oklch(0.7 0.15 150);
+  --secondary: var(--surface-2);
+  --secondary-foreground: var(--ink);
+  --muted: var(--surface-2);
+  --muted-foreground: var(--ink-3);
+  --accent: var(--brand-soft);
+  --accent-foreground: var(--brand-text);
+  --destructive: var(--bad-fg);
+  --border: var(--line);
+  --input: var(--line);
+  --ring: var(--brand-bright);
+  --radius: 18px;
 }
 
 @theme inline {
@@ -63,25 +44,57 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
-  /* Neubrutalism harvest: see styles/gdas-neubrutalism.css */
-  --color-ink: var(--nb-ink);
-  --color-paper: var(--card);
-  --color-cta: var(--nb-cta);
-  --color-cta-foreground: #000000;
-  --color-ok: var(--nb-ok);
-  --color-panel: var(--muted);
-  --color-subtle: var(--muted-foreground);
-  --color-warning: var(--nb-warning);
-  --color-danger: var(--nb-danger);
-  --font-heading: 'Lexend Mega', system-ui, sans-serif;
-  /* Public Sans for body text, tables and figures; Lexend Mega is for page titles and card headings only. */
-  --font-sans: 'Public Sans Variable', system-ui, sans-serif;
+  /* Leaf tokens as Tailwind colours: `bg-surface-2`, `text-ink-3`, `bg-ok-bg text-ok-fg` ... */
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-line: var(--line);
+  --color-line-2: var(--line-2);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-text: var(--brand-text);
+  --color-brand-bright: var(--brand-bright);
+  --color-brand-lime: var(--brand-lime);
+  --color-brand-pale: var(--brand-pale);
+  --color-brand-soft: var(--brand-soft);
+  --color-yellow: var(--yellow);
+  --color-yellow-ink: var(--yellow-ink);
+  --color-yellow-soft: var(--yellow-soft);
+  --color-ok-bg: var(--ok-bg);
+  --color-ok-fg: var(--ok-fg);
+  --color-warn-bg: var(--warn-bg);
+  --color-warn-fg: var(--warn-fg);
+  --color-bad-bg: var(--bad-bg);
+  --color-bad-fg: var(--bad-fg);
+  --color-info-bg: var(--info-bg);
+  --color-info-fg: var(--info-fg);
+  --color-mute-bg: var(--mute-bg);
+  --color-mute-fg: var(--mute-fg);
+  --color-dark: var(--dark);
+  --color-on-dark: var(--on-dark);
+  --color-rail: var(--rail-bg);
+
+  /* Older names still used by some screens, mapped onto Leaf. */
+  --color-paper: var(--surface);
+  --color-cta: var(--yellow);
+  --color-cta-foreground: var(--yellow-ink);
+  --color-ok: var(--ok-bg);
+  --color-panel: var(--surface-2);
+  --color-subtle: var(--ink-3);
+  --color-warning: var(--warn-fg);
+  --color-danger: var(--bad-fg);
+
+  --font-sans: 'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-heading: var(--font-sans);
   --font-body: var(--font-sans);
 
-  --radius-sm: 0;
-  --radius-md: 0;
-  --radius-lg: 0;
-  --radius-xl: 0;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-xl: 20px;
 }
 
 @layer base {
@@ -93,23 +106,41 @@
   }
   body {
     @apply bg-background text-foreground antialiased;
+    font-size: 14px;
+    line-height: 1.45;
+  }
+  ::selection {
+    background: var(--brand-pale);
   }
 }
 
-/* Focus: 3px green outline with a 3px offset on every interactive element, never removed (MASTER.md). Outside the layers so it
-   wins over utility classes such as `focus-visible:outline-none`. */
+/* Focus: a 2px bright-green outline on every interactive element, never removed. Outside the layers so it wins over utility
+   classes such as `focus-visible:outline-none`. */
 :focus-visible {
-  outline: 3px solid var(--ring);
-  outline-offset: 3px;
+  outline: 2px solid var(--brand-bright);
+  outline-offset: 2px;
 }
 /* An input inside a box that draws the ring itself (the till's search field): the box shows the focus, not the bare input. */
 .nb-bare:focus-visible {
   outline: none;
 }
 
-/* A checkbox or radio is pressed through its label, so the label is at least 44px tall (MASTER.md touch targets). */
+/* A checkbox or radio is pressed through its label, so the label is at least 44px tall (touch targets). */
 label:has(> input[type='checkbox']),
 label:has(> input[type='radio']) {
   min-height: 2.75rem;
   align-items: center;
+}
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: var(--brand);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
 }
