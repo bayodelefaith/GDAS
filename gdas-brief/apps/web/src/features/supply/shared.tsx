@@ -2,7 +2,6 @@ import { NavLink, Outlet } from 'react-router';
 import { Select } from '@/components/ui/form';
 import { useAuth } from '@/lib/auth';
 import { type Page, useGet } from '@/lib/query';
-import { cn } from '@/lib/utils';
 
 export interface Sourcing {
   id: string;
@@ -150,24 +149,9 @@ export function SupplyLayout() {
   const manager = useIsManager();
   return (
     <div>
-      <nav
-        aria-label="Supply sections"
-        className="-mx-1 mb-5 flex gap-1 overflow-x-auto border-b px-1"
-      >
+      <nav aria-label="Supply sections" className="tabs mb-[18px]">
         {TABS.filter((t) => !t.money || manager).map((t) => (
-          <NavLink
-            key={t.to}
-            to={t.to}
-            end={t.end}
-            className={({ isActive }) =>
-              cn(
-                'flex min-h-11 items-center whitespace-nowrap border-b-[3px] px-3 text-sm font-bold',
-                isActive
-                  ? 'border-primary text-foreground'
-                  : 'border-transparent text-muted-foreground hover:text-foreground',
-              )
-            }
-          >
+          <NavLink key={t.to} to={t.to} end={t.end}>
             {t.label}
           </NavLink>
         ))}

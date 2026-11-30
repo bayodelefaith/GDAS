@@ -51,12 +51,12 @@ function Recipients({
       {items.length === 0 && <p className="text-sm text-muted-foreground">None chosen.</p>}
       <ul className="flex flex-wrap gap-2">
         {items.map((v) => (
-          <li key={v} className="flex items-center gap-1 rounded-none border px-3 py-1 text-sm">
+          <li key={v} className="flex items-center gap-1 rounded-[10px] border px-3 py-1 text-sm">
             {v}
             <button
               type="button"
               aria-label={`Remove ${v}`}
-              className="rounded-none p-0.5 hover:bg-accent"
+              className="rounded-[10px] p-0.5 hover:bg-accent"
               onClick={() => onChange(items.filter((x) => x !== v))}
             >
               <X className="size-3.5" aria-hidden />

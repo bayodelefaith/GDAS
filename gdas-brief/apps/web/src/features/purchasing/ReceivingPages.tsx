@@ -545,7 +545,7 @@ export function ReceiveGoodsPage() {
         )}
 
         {over.length > 0 && (
-          <div className="rounded-md bg-amber-500/10 px-3 py-2 text-sm">
+          <div className="rounded-xl bg-warn-bg text-warn-fg px-3 py-2 text-sm">
             <p>More arrived than was ordered for {over.map((l) => l.name).join(', ')}.</p>
             {manager ? (
               <Field label="Why are you receiving more? (required)" htmlFor="rg-over">
@@ -737,7 +737,7 @@ export function GrnDetailPage() {
         </tbody>
       </Table>
       {manager && r.status === 'POSTED' && !r.costConfirmed && (
-        <p className="mt-3 rounded-md bg-amber-500/10 px-3 py-2 text-sm">
+        <p className="mt-3 rounded-xl bg-warn-bg text-warn-fg px-3 py-2 text-sm">
           The cost on this receipt is the order price. When the vendor&apos;s invoice arrives with
           different prices, confirm the real cost.
         </p>

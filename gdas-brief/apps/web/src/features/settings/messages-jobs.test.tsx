@@ -355,11 +355,12 @@ describe('the settings hub', () => {
   it('links to the message log and the background jobs', async () => {
     mockApi({ ...admin });
     renderAt('/settings');
-    expect(await screen.findByRole('link', { name: /Message log/ })).toHaveAttribute(
+    const hub = within(await screen.findByRole('list', { name: 'Settings areas' }));
+    expect(hub.getByRole('link', { name: /Message log/ })).toHaveAttribute(
       'href',
       '/settings/messages',
     );
-    expect(screen.getByRole('link', { name: /Background jobs/ })).toHaveAttribute(
+    expect(hub.getByRole('link', { name: /Background jobs/ })).toHaveAttribute(
       'href',
       '/settings/jobs',
     );

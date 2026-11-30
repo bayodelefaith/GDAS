@@ -443,7 +443,7 @@ export function TransferDetailPage() {
         </tbody>
       </Table>
       {tr.status === 'RECEIVED_WITH_DISCREPANCY' && (
-        <p className="mt-3 rounded-md bg-amber-500/10 px-3 py-2 text-sm">
+        <p className="mt-3 rounded-xl bg-warn-bg text-warn-fg px-3 py-2 text-sm">
           Some stock did not arrive.{' '}
           {tr.pendingApprovalId
             ? 'An Admin or Operations Manager must approve the loss before it is written off.'
