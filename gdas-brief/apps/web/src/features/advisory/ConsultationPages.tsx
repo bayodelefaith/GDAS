@@ -225,10 +225,7 @@ export function ConsultationPage() {
         )}
       </div>
       {c.repeatProblem && (
-        <p
-          role="note"
-          className="mb-4 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm"
-        >
+        <p role="note" className="mb-4 rounded-xl bg-warn-bg text-warn-fg px-3 py-2 text-sm">
           {c.repeatProblem.message}{' '}
           <Link
             to={`/advisory/prescriptions/${c.repeatProblem.prescriptionId}`}
@@ -260,38 +257,78 @@ export function ConsultationPage() {
         </Card>
       ) : (
         <>
-          <ol aria-label="Steps" className="mb-6 flex flex-wrap gap-2">
-            {STEPS.map((name, i) => (
-              <li key={name}>
-                <button
-                  type="button"
-                  aria-current={step === i + 1 ? 'step' : undefined}
-                  className={cn(
-                    'flex items-center gap-2 rounded-none border px-3 py-1.5 text-sm',
-                    step === i + 1 ? 'border-primary bg-primary/10 font-medium' : 'hover:bg-accent',
-                  )}
-                  onClick={() => go(i + 1)}
-                >
-                  <span className="grid size-5 place-items-center rounded-none bg-muted text-xs">
-                    {i + 1 < step || (i === 2 && c.confirmedProblemId) ? (
-                      <Check className="size-3" aria-hidden />
-                    ) : (
-                      i + 1
+          <ol aria-label="Steps" className="mb-4 grid grid-cols-5 gap-1.5">
+            {STEPS.map((name, i) => {
+              const now = step === i + 1;
+              const done = i + 1 < step || (i === 2 && Boolean(c.confirmedProblemId));
+              return (
+                <li key={name} className="min-w-0">
+                  <button
+                    type="button"
+                    aria-current={now ? 'step' : undefined}
+                    className={cn(
+                      'flex min-h-11 w-full min-w-0 items-center justify-center gap-2 rounded-xl border px-2.5 py-2 text-[12.5px] lg:justify-start',
+                      now
+                        ? 'border-transparent bg-dark text-on-dark'
+                        : 'border-[var(--card-line)] bg-surface text-ink-3 hover:text-ink',
+                      done && !now && 'text-ink-2',
                     )}
-                  </span>
-                  {name}
-                </button>
-              </li>
-            ))}
+                    onClick={() => go(i + 1)}
+                  >
+                    <span
+                      className={cn(
+                        'grid size-6 shrink-0 place-items-center rounded-full text-[11.5px] font-semibold',
+                        now || done ? 'bg-brand-bright text-white' : 'bg-surface-3 text-ink-2',
+                      )}
+                    >
+                      {done && !now ? <Check className="size-3.5" aria-hidden /> : i + 1}
+                    </span>
+                    <span className="hidden truncate lg:inline">{name}</span>
+                    <span className="sr-only lg:hidden">{name}</span>
+                  </button>
+                </li>
+              );
+            })}
           </ol>
 
-          {step === 1 && <DetailsStep c={c} onSaved={() => go(2)} />}
-          {step === 2 && <SymptomsStep c={c} onMatched={() => go(3)} />}
-          {step === 3 && <ProblemStep c={c} onConfirmed={() => go(4)} />}
-          {step === 4 && (
-            <OptionsStep c={c} chosen={chosen} setChosen={setChosen} onNext={() => go(5)} />
-          )}
-          {step === 5 && <PrescriptionStep c={c} chosen={chosen} onBack={() => go(4)} />}
+          <div className="grid items-start gap-4 lg:grid-cols-12">
+            <aside
+              className="nb-card p-[18px] lg:sticky lg:top-[76px] lg:col-span-3"
+              aria-label="Consultation summary"
+            >
+              <div className="flex items-center gap-2.5">
+                <span className="avatar">
+                  {(c.customerName ?? 'F').trim().charAt(0).toUpperCase()}
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate font-medium">{c.customerName ?? 'No customer'}</p>
+                  <p className="text-[11.5px] text-ink-3">
+                    {c.mode === 'FARM' ? 'Farm consultation' : 'Store consultation'}
+                  </p>
+                </div>
+              </div>
+              <hr className="my-3.5 border-line" />
+              <dl className="kv [&_dd]:text-left">
+                <dt>About</dt>
+                <dd>{about || '—'}</dd>
+                <dt>Where</dt>
+                <dd>{c.locationName}</dd>
+                <dt>Started</dt>
+                <dd>{dateTime(c.createdAt)}</dd>
+                <dt>Problem</dt>
+                <dd>{c.confirmedProblemName ?? 'Not confirmed yet'}</dd>
+              </dl>
+            </aside>
+            <div className="min-w-0 lg:col-span-9">
+              {step === 1 && <DetailsStep c={c} onSaved={() => go(2)} />}
+              {step === 2 && <SymptomsStep c={c} onMatched={() => go(3)} />}
+              {step === 3 && <ProblemStep c={c} onConfirmed={() => go(4)} />}
+              {step === 4 && (
+                <OptionsStep c={c} chosen={chosen} setChosen={setChosen} onNext={() => go(5)} />
+              )}
+              {step === 5 && <PrescriptionStep c={c} chosen={chosen} onBack={() => go(4)} />}
+            </div>
+          </div>
         </>
       )}
 
