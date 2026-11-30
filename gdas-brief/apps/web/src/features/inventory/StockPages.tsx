@@ -54,18 +54,24 @@ interface Counts {
   outSoon: number;
 }
 
-const TILES: { status: Status; label: string; count: keyof Counts }[] = [
-  { status: '', label: 'All items', count: 'all' },
-  { status: 'OK', label: '✓ OK', count: 'ok' },
-  { status: 'LOW', label: '▲ Low', count: 'low' },
-  { status: 'OUT_SOON', label: '● Out or out soon', count: 'outSoon' },
+const TILES: { status: Status; label: string; count: keyof Counts; cap: string }[] = [
+  { status: '', label: 'All items', count: 'all', cap: 'Everything you can see' },
+  { status: 'OK', label: '✓ OK', count: 'ok', cap: 'Above the reorder level' },
+  { status: 'LOW', label: '▲ Low', count: 'low', cap: 'At or below the reorder level' },
+  {
+    status: 'OUT_SOON',
+    label: '● Out or out soon',
+    count: 'outSoon',
+    cap: 'Order or transfer now',
+  },
 ];
 
-const TILE_LOOK: Record<string, string> = {
-  '': 'bg-card text-card-foreground',
-  OK: 'bg-card text-card-foreground',
-  LOW: 'bg-cta text-cta-foreground',
-  OUT_SOON: 'bg-danger text-white',
+/** The mark's colour on a tile that is not selected: the status colour (template chips). */
+const TILE_MARK: Record<string, string> = {
+  '': 'text-ink-2',
+  OK: 'text-ok-fg',
+  LOW: 'text-warn-fg',
+  OUT_SOON: 'text-bad-fg',
 };
 
 /** The four status tiles: they filter the list, and their counts do not change with the filter. */
@@ -82,11 +88,10 @@ function StatusTiles({
     <div
       role="group"
       aria-label="Show items by status"
-      className="mb-4 grid grid-cols-2 gap-5 lg:grid-cols-4"
+      className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4"
     >
       {TILES.map((tile) => {
         const pressed = status === tile.status;
-        const black = pressed && tile.status === '';
         return (
           <button
             key={tile.label}
@@ -94,18 +99,15 @@ function StatusTiles({
             aria-pressed={pressed}
             onClick={() => onPick(tile.status)}
             className={cn(
-              'nb-press flex min-h-[76px] flex-col items-start border-[3px] border-ink px-4 py-3.5 text-left shadow-[4px_4px_0_0_var(--nb-ink)]',
-              TILE_LOOK[tile.status],
-              black && 'bg-black text-white shadow-[4px_4px_0_0_var(--nb-green)]',
-              // Pressed in, with an inner frame, so it never relies on colour alone.
-              pressed &&
-                'translate-x-0.5 translate-y-0.5 outline outline-[3px] -outline-offset-[9px] outline-current',
+              'kpi min-h-[96px] items-start text-left transition-colors',
+              pressed ? 'brand' : 'white hover:border-line-2',
             )}
           >
-            <span className="text-[13px] font-extrabold uppercase">{tile.label}</span>
-            <span className="text-[28px] font-extrabold tabular-nums">
-              {counts ? counts[tile.count] : '—'}
+            <span className={cn('kpi-label', !pressed && TILE_MARK[tile.status])}>
+              {tile.label}
             </span>
+            <span className="kpi-value my-2.5">{counts ? counts[tile.count] : '—'}</span>
+            <span className="kpi-cap">{pressed ? 'Showing these' : tile.cap}</span>
           </button>
         );
       })}
@@ -483,7 +485,7 @@ export function StockPage() {
                 </Td>
                 <Td>
                   <Link
-                    className="font-extrabold text-primary underline-offset-4 hover:underline"
+                    className="font-semibold text-primary underline-offset-4 hover:underline"
                     to={`/inventory/products/${i.productId}`}
                   >
                     {i.name}
@@ -505,7 +507,7 @@ export function StockPage() {
                   </div>
                 </Td>
                 <Td className="text-right tabular-nums">
-                  <div className="font-extrabold">{qty(i.qtyOnHand, i.baseUom)}</div>
+                  <div className="font-semibold">{qty(i.qtyOnHand, i.baseUom)}</div>
                   {i.packBreakdown &&
                     i.packBreakdown !== `${i.qtyOnHand} ${i.baseUom.toLowerCase()}` && (
                       <div className="text-xs text-muted-foreground">{i.packBreakdown}</div>
