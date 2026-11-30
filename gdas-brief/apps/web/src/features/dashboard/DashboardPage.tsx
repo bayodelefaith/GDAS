@@ -1,3 +1,20 @@
+import {
+  ArrowUpRight,
+  Banknote,
+  BadgeCheck,
+  Boxes,
+  ChevronRight,
+  Receipt,
+  RotateCcw,
+  ShoppingCart,
+  Sparkles,
+  Sprout,
+  Stethoscope,
+  Tag,
+  Truck,
+  Users,
+  Wallet,
+} from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Empty, ErrorNote, Loading } from '@/components/common/common';
@@ -6,9 +23,9 @@ import { ProgressBar } from '@/components/charts/ProgressBar';
 import { TrendChart } from '@/components/charts/TrendChart';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/form';
-import { LockedField, NbBadge, NbCard, NbTitle } from '@/components/ui/nb';
+import { Kpi, LockedField, NbBadge, NbCard, NbTitle } from '@/components/ui/nb';
 import { useAuth } from '@/lib/auth';
-import { date, dateTime, label, naira, qty } from '@/lib/format';
+import { clock, date, dateTime, label, naira, qty } from '@/lib/format';
 import { useAction, useGet } from '@/lib/query';
 import { cn } from '@/lib/utils';
 import { useLocations } from '../inventory/shared';
@@ -179,17 +196,18 @@ const SEVERITY_WORD: Record<string, string> = {
 };
 
 /**
- * Bento grid (MASTER.md): four columns on a wide screen with a 20px gap, two on a tablet, one on a phone. A tile takes half the
- * row, or the whole row for the lists that need the room.
+ * The template's 12-column dashboard (templates/dashboard.html): a KPI strip across the top, then cards of 8, 6, 4 or 3
+ * columns on a wide screen, two columns on a tablet and one on a phone.
  */
-const HALF = 'lg:col-span-2';
-const FULL = 'md:col-span-2 lg:col-span-4';
-const QUARTER = 'lg:col-span-1';
+const HALF = 'lg:col-span-6';
+const FULL = 'md:col-span-2 lg:col-span-12';
 
-const linkClass = 'font-bold text-primary underline underline-offset-4 hover:text-foreground';
-const listClass = 'grid text-[15px]';
-const rowClass = 'flex justify-between gap-2 border-b-2 border-ink py-2 last:border-b-0';
+const linkClass = 'font-medium text-brand-text underline-offset-4 hover:underline';
+const listClass = 'grid text-[13px]';
+const rowClass =
+  'flex items-center justify-between gap-3 border-b border-line py-2.5 last:border-b-0';
 
+/** A figure with its label above (template: `.small.muted` over a `.strong` value). */
 function Stat({
   term,
   value,
@@ -201,26 +219,24 @@ function Stat({
   term: string;
   value: ReactNode;
   hint?: ReactNode;
-  /** On the green hero tile: white text. */
+  /** On a green card: white text. */
   inverse?: boolean;
   big?: boolean;
   className?: string;
 }) {
   return (
     <div className={cn('min-w-0', className)}>
-      <dt className={cn('text-sm font-bold', inverse ? 'text-white' : 'text-subtle')}>{term}</dt>
+      <dt className={cn('text-xs', inverse ? 'text-white/85' : 'text-ink-3')}>{term}</dt>
       <dd
         className={cn(
-          'break-words font-extrabold tabular-nums',
-          big ? 'text-3xl sm:text-4xl' : 'text-2xl',
+          'mt-0.5 break-words tabular-nums',
+          big ? 'text-[30px] font-light tracking-[-0.03em]' : 'text-lg font-semibold',
         )}
       >
         {value}
       </dd>
       {hint && (
-        <dd className={cn('text-[13px] font-semibold', inverse ? 'text-white' : 'text-subtle')}>
-          {hint}
-        </dd>
+        <dd className={cn('text-[11.5px]', inverse ? 'text-white/85' : 'text-ink-3')}>{hint}</dd>
       )}
     </div>
   );
@@ -235,14 +251,14 @@ function change(pct: string | number | null | undefined): string | null {
   return `${n > 0 ? 'Up' : 'Down'} ${Math.abs(n)}% on the last period`;
 }
 
-/** The yellow chip under the main sales figure: a symbol, the words, and a yellow fill. */
+/** The trend under the main sales figure: a symbol and the words. */
 function ChangeChip({ pct }: { pct: string | number | null | undefined }) {
   const text = change(pct);
   if (!text) return null;
   const n = Number(pct);
   return (
-    <span className="nb-chip w-fit bg-cta text-cta-foreground">
-      <span aria-hidden="true">{n > 0 ? '▲' : n < 0 ? '▼' : '='} </span>
+    <span className="trend text-white">
+      <span aria-hidden="true">{n > 0 ? '▲' : n < 0 ? '▼' : '='}</span>
       {text}
     </span>
   );
@@ -311,17 +327,17 @@ function Customise({
   };
   return (
     <NbCard className="gap-4">
-      <NbTitle>Choose what you see</NbTitle>
+      <div>
+        <NbTitle>Choose what you see</NbTitle>
+        <p className="card-sub">Tick the cards you want and move them up or down.</p>
+      </div>
       <ul className="grid">
         {seq.map((k, i) => (
-          <li
-            key={k}
-            className="flex items-center justify-between gap-2 border-b-2 border-ink py-1 text-[15px] last:border-b-0"
-          >
-            <label className="flex min-h-11 items-center gap-3 font-bold">
+          <li key={k} className={rowClass}>
+            <label className="flex min-h-11 items-center gap-3 text-[13.5px] font-medium">
               <input
                 type="checkbox"
-                className="size-5 accent-primary"
+                className="size-[18px]"
                 checked={!off.includes(k)}
                 onChange={(e) =>
                   setOff(e.target.checked ? off.filter((x) => x !== k) : [...off, k])
@@ -333,7 +349,6 @@ function Customise({
               <Button
                 variant="outline"
                 size="sm"
-
                 aria-label={`Move ${SECTION_LABEL[k] ?? k} up`}
                 disabled={i === 0}
                 onClick={() => move(i, -1)}
@@ -343,7 +358,6 @@ function Customise({
               <Button
                 variant="outline"
                 size="sm"
-
                 aria-label={`Move ${SECTION_LABEL[k] ?? k} down`}
                 disabled={i === seq.length - 1}
                 onClick={() => move(i, 1)}
@@ -355,7 +369,7 @@ function Customise({
         ))}
       </ul>
       <ErrorNote error={save.error} />
-      <div className="flex gap-3">
+      <div className="flex gap-2">
         <Button disabled={save.isPending} onClick={() => save.mutate()}>
           Save
         </Button>
@@ -367,21 +381,38 @@ function Customise({
   );
 }
 
-/** A tile heading with an optional link on the right. */
-function TileHead({ children, to, link }: { children: ReactNode; to?: string; link?: string }) {
+/** A card heading with a subtitle and an optional link on the right (template `.card-head`). */
+function TileHead({
+  children,
+  sub,
+  to,
+  link,
+}: {
+  children: ReactNode;
+  sub?: ReactNode;
+  to?: string;
+  link?: string;
+}) {
   return (
-    <div className="flex flex-wrap items-baseline justify-between gap-2">
-      <NbTitle>{children}</NbTitle>
+    <div className="card-head mb-0">
+      <div className="min-w-0">
+        <NbTitle>{children}</NbTitle>
+        {sub && <p className="card-sub">{sub}</p>}
+      </div>
       {to && link && (
-        <Link to={to} className={cn(linkClass, 'inline-flex min-h-11 items-center text-sm')}>
+        <Link
+          to={to}
+          className="inline-flex min-h-10 items-center gap-1 rounded-[9px] border border-line-2 bg-surface px-3 text-[12.5px] font-medium hover:bg-surface-2"
+        >
           {link}
+          <ArrowUpRight className="size-3.5" aria-hidden />
         </Link>
       )}
     </div>
   );
 }
 
-/** One dashboard per role (decision D25): attention items first, then the cards that role is allowed to see. */
+/** One dashboard per role (decision D25): the KPI strip and attention items first, then the cards that role may see. */
 export function DashboardPage() {
   const { me } = useAuth();
   const [period, setPeriod] = useState<'today' | 'week' | 'month'>('today');
@@ -412,73 +443,60 @@ export function DashboardPage() {
     ? ` · ${date(data.range.from)}${data.range.from === data.range.to ? '' : ` to ${date(data.range.to)}`}`
     : '';
   return (
-    <section className="nb-page mx-auto max-w-6xl font-body">
-      <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
+    <section className="mx-auto max-w-[1400px]">
+      <header className="mb-[18px] flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-sm font-bold">
-            {me ? `Welcome, ${me.name.split(' ')[0]}. ` : ''}
-            {date(new Date())} · WAT
+          <h1 className="page-title">{data?.title ?? 'Dashboard'}</h1>
+          <p className="mt-1 text-[13px] text-ink-3">
+            {me ? `Welcome, ${me.name.split(' ')[0]} · ` : ''}
+            {date(new Date())}
+            {data?.updatedAt ? ` · Updated ${clock(data.updatedAt)} WAT` : ' · WAT'}
           </p>
-          <h1 className="nb-heading mt-1.5 text-[26px] leading-tight">
-            {data?.title ?? 'Dashboard'}
-          </h1>
         </div>
-        <div className="flex flex-wrap items-end gap-3">
-          {mine.length > 1 && (
-            <label className="grid gap-1 text-sm font-bold">
-              Location
-              <Select
-                aria-label="Location"
-                className="min-w-44 shadow-[3px_3px_0_0_var(--nb-ink)]"
-                value={locationId}
-                onChange={(e) => setLocationId(e.target.value)}
-              >
-                <option value="">
-                  {me?.locationIds?.length ? 'All my locations' : 'All locations'}
-                </option>
-                {mine.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.name}
-                  </option>
-                ))}
-              </Select>
-            </label>
-          )}
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           {s?.sales && (
-            <div
-              role="group"
-              aria-label="Period"
-              className="flex border-[3px] border-ink bg-card text-card-foreground shadow-[3px_3px_0_0_var(--nb-ink)]"
-            >
+            <div role="group" aria-label="Period" className="seg w-full sm:w-auto">
               {PERIODS.map(([k, name]) => (
                 <button
                   key={k}
                   type="button"
                   aria-pressed={period === k}
                   onClick={() => setPeriod(k)}
-                  className={cn(
-                    'nb-press min-h-11 border-l-[3px] border-ink px-4 text-sm font-bold first:border-l-0',
-                    period === k ? 'bg-primary text-primary-foreground' : 'bg-card hover:bg-accent',
-                  )}
+                  className="flex-1 justify-center sm:flex-none"
                 >
                   {name}
                 </button>
               ))}
             </div>
           )}
+          {mine.length > 1 && (
+            <Select
+              aria-label="Location"
+              className="h-10 w-auto min-w-44 flex-1 rounded-[9px] border-line-2 bg-surface text-[12.5px] sm:flex-none"
+              value={locationId}
+              onChange={(e) => setLocationId(e.target.value)}
+            >
+              <option value="">
+                {me?.locationIds?.length ? 'All my locations' : 'All locations'}
+              </option>
+              {mine.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.name}
+                </option>
+              ))}
+            </Select>
+          )}
+          {data && available.length > 1 && !customising && (
+            <Button variant="outline" size="sm" onClick={() => setCustomising(true)}>
+              Customise
+            </Button>
+          )}
         </div>
       </header>
       {isPending && <Loading />}
       <ErrorNote error={error} />
-      {data && available.length > 1 && !customising && (
-        <div className="mb-4 flex justify-end">
-          <Button variant="outline" onClick={() => setCustomising(true)}>
-            Customise
-          </Button>
-        </div>
-      )}
       {data && customising && (
-        <div className="mb-5">
+        <div className="mb-4">
           <Customise
             available={[...available]}
             hidden={pref.hidden}
@@ -488,49 +506,71 @@ export function DashboardPage() {
         </div>
       )}
       {data && (
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-flow-dense lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-flow-dense lg:grid-cols-12 lg:gap-4">
           {s?.sales && vis('sales') && (
-            <NbCard tone="hero" className={HALF} style={{ order: pos('sales') }}>
-              <NbTitle>{`Sales${rangeText}`}</NbTitle>
-              <dl className="grid gap-4 lg:grid-cols-2">
-                <Stat
-                  inverse
-                  big
-                  className="lg:col-span-2"
-                  term="Money in (after returns)"
-                  value={naira(s.sales.netRevenue)}
-                  hint={<ChangeChip pct={s.sales.changePct} />}
-                />
-                <Stat inverse term="Sales made" value={s.sales.sales} />
-                {s.sales.avgBasket ? (
-                  <Stat inverse term="Average sale" value={naira(s.sales.avgBasket)} />
-                ) : null}
-                <Stat inverse term="Returns" value={naira(s.sales.returns)} />
-                <Stat inverse term="Discounts given" value={naira(s.sales.discounts)} />
-              </dl>
-              <ul
-                className="flex flex-wrap gap-x-6 gap-y-1 border-t-2 border-white pt-3 text-sm"
-                aria-label="By payment method"
+            <section
+              aria-label={`Sales${rangeText}`}
+              className={cn(FULL, 'grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4')}
+              style={{ order: pos('sales') }}
+            >
+              <Kpi
+                tone="brand"
+                className="col-span-2 lg:col-span-1"
+                icon={ShoppingCart}
+                label="Money in (after returns)"
+                value={naira(s.sales.netRevenue)}
+                caption={<ChangeChip pct={s.sales.changePct} />}
               >
-                {Object.entries(s.sales.byMethod).map(([m, amt]) => (
-                  <li key={m}>
-                    {label(m)}: <span className="font-extrabold">{naira(amt)}</span>
-                  </li>
-                ))}
-              </ul>
-            </NbCard>
+                <ul
+                  className="mt-2 flex flex-wrap gap-x-4 gap-y-0.5 border-t border-white/20 pt-2 text-[11.5px] text-white/85"
+                  aria-label="By payment method"
+                >
+                  {Object.entries(s.sales.byMethod).map(([m, amt]) => (
+                    <li key={m}>
+                      {label(m)}: <span className="font-semibold text-white">{naira(amt)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </Kpi>
+              <Kpi
+                tone="white"
+                icon={Receipt}
+                label="Sales made"
+                value={s.sales.sales}
+                unit="sales"
+                caption={
+                  s.sales.avgBasket ? (
+                    <span className="flex flex-wrap gap-1">
+                      <span>Average sale</span>
+                      <span className="font-medium text-ink-2">{naira(s.sales.avgBasket)}</span>
+                    </span>
+                  ) : undefined
+                }
+              />
+              <Kpi tone="white" icon={RotateCcw} label="Returns" value={naira(s.sales.returns)} />
+              <Kpi
+                tone="white"
+                icon={Tag}
+                label="Discounts given"
+                value={naira(s.sales.discounts)}
+              />
+            </section>
           )}
 
           {s?.sales && vis('sales') && s.sales.grossProfit !== undefined && (
-            <NbCard className={QUARTER} style={{ order: pos('sales') }}>
-              <NbTitle>{s.sales.marginMtd ? 'Margin this month' : 'Profit'}</NbTitle>
+            <NbCard className={cn(HALF, 'md:col-span-1')} style={{ order: pos('sales') }}>
+              <TileHead sub={s.sales.marginMtd ? 'Month to date' : undefined}>
+                {s.sales.marginMtd ? 'Margin this month' : 'Profit'}
+              </TileHead>
               {s.sales.marginMtd && (
                 <>
                   <p className="flex flex-wrap items-baseline gap-x-2">
-                    <span className="text-3xl font-extrabold tabular-nums">
+                    <span className="text-[30px] font-light tracking-[-0.03em] tabular-nums">
                       {s.sales.marginMtd.pct === null ? '—' : `${s.sales.marginMtd.pct}%`}
                     </span>
-                    <span className="text-sm font-bold">target {s.sales.marginMtd.targetPct}%</span>
+                    <span className="text-xs text-ink-3">
+                      target {s.sales.marginMtd.targetPct}%
+                    </span>
                   </p>
                   {s.sales.marginMtd.pct !== null ? (
                     <BulletChart
@@ -539,7 +579,7 @@ export function DashboardPage() {
                       label="Margin this month"
                     />
                   ) : (
-                    <p className="text-sm font-semibold text-subtle">No sales this month yet.</p>
+                    <p className="text-[13px] text-ink-3">No sales this month yet.</p>
                   )}
                 </>
               )}
@@ -553,17 +593,16 @@ export function DashboardPage() {
             </NbCard>
           )}
           {s?.sales && vis('sales') && s.sales.stockValue && (
-            <NbCard className={QUARTER} style={{ order: pos('sales') }}>
-              <NbTitle>Stock value</NbTitle>
-              <p className="text-2xl font-extrabold tabular-nums">
+            <NbCard className={cn(HALF, 'md:col-span-1')} style={{ order: pos('sales') }}>
+              <TileHead sub="At weighted average cost">Stock value</TileHead>
+              <p className="text-[26px] font-light tracking-[-0.03em] tabular-nums">
                 {naira(s.sales.stockValue.total)}
               </p>
-              <p className="text-sm font-semibold text-subtle">At weighted average cost</p>
               <ul className={listClass}>
                 {s.sales.stockValue.byLocation.map((l) => (
                   <li key={l.locationId} className={rowClass}>
-                    <span className="font-bold">{l.locationName}</span>
-                    <span className="font-extrabold tabular-nums">{naira(l.value)}</span>
+                    <span>{l.locationName}</span>
+                    <span className="font-medium tabular-nums">{naira(l.value)}</span>
                   </li>
                 ))}
               </ul>
@@ -576,8 +615,8 @@ export function DashboardPage() {
           )}
 
           {s?.salesTrend && vis('salesTrend') && (
-            <NbCard className="md:col-span-2 lg:col-span-3" style={{ order: pos('salesTrend') }}>
-              <NbTitle>Daily sales · 14 days</NbTitle>
+            <NbCard className="md:col-span-2 lg:col-span-8" style={{ order: pos('salesTrend') }}>
+              <TileHead sub="Money in each day, by store">Daily sales · 14 days</TileHead>
               <TrendChart
                 days={s.salesTrend.days}
                 series={s.salesTrend.series.map((x) => ({
@@ -596,26 +635,35 @@ export function DashboardPage() {
 
           {data.attention && data.attention.length > 0 && (
             <NbCard
-              tone="cta"
+              tone="hero"
               aria-label="Needs your attention"
-              className={s?.salesTrend ? 'md:col-span-2 lg:col-span-1' : HALF}
+              className={s?.salesTrend ? 'md:col-span-2 lg:col-span-4' : HALF}
               style={{ order: attentionOrder }}
             >
-              <NbTitle>Needs your attention</NbTitle>
-              <ul className="grid gap-2.5">
+              <div>
+                <NbTitle>Needs your attention</NbTitle>
+                <p className="card-sub text-white/80">Most urgent first</p>
+              </div>
+              <ul className="grid gap-2">
                 {data.attention.map((a) => (
                   <li key={a.key}>
                     <Link
                       to={a.link}
-                      className="nb-press flex min-h-14 items-center justify-between gap-3 border-[3px] border-ink bg-card px-3 py-2 text-card-foreground no-underline hover:bg-accent"
+                      className="flex min-h-14 items-center gap-3 rounded-xl bg-white/12 px-3 py-2.5 text-white no-underline hover:bg-white/20"
                     >
-                      <span className="flex flex-wrap items-center gap-2 font-bold">
-                        <NbBadge tone={severityTone(a.severity)}>
-                          {SEVERITY_WORD[a.severity] ?? 'Note'}
-                        </NbBadge>
-                        {a.label}
+                      <span className="list-ico bg-white text-brand">
+                        <BadgeCheck className="size-4" aria-hidden />
                       </span>
-                      <span className="text-xl font-extrabold tabular-nums">{a.count}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="mb-0.5 block">
+                          <NbBadge tone={severityTone(a.severity)}>
+                            {SEVERITY_WORD[a.severity] ?? 'Note'}
+                          </NbBadge>
+                        </span>
+                        <span className="block font-medium">{a.label}</span>
+                      </span>
+                      <span className="text-xl font-light tabular-nums">{a.count}</span>
+                      <ChevronRight className="size-4 shrink-0" aria-hidden />
                     </Link>
                   </li>
                 ))}
@@ -625,14 +673,22 @@ export function DashboardPage() {
 
           {s?.stockAlerts && vis('stockAlerts') && (
             <NbCard className={HALF} style={{ order: pos('stockAlerts') }}>
-              <TileHead to="/inventory?status=ATTENTION" link={`See all ${s.stockAlerts.total}`}>
+              <TileHead
+                sub="Worst first"
+                to="/inventory?status=ATTENTION"
+                link={`See all ${s.stockAlerts.total}`}
+              >
                 Stock alerts
               </TileHead>
-              <ul className={listClass}>
+              <ul className="grid">
                 {s.stockAlerts.items.map((i) => (
-                  <li key={`${i.productId}-${i.locationName}`} className={rowClass}>
-                    <span className="font-bold">
-                      {i.name} <span className="font-normal text-subtle">· {i.locationName}</span>
+                  <li key={`${i.productId}-${i.locationName}`} className="list-row">
+                    <span className={cn('list-ico', i.level === 'LOW' ? 'warn' : 'bad')}>
+                      <Boxes className="size-4" aria-hidden />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[13px] font-medium">{i.name}</span>
+                      <span className="block text-[11.5px] text-ink-3">{i.locationName}</span>
                     </span>
                     <NbBadge tone={i.level === 'LOW' ? 'low' : 'out'}>
                       {i.level === 'OUT' ? 'Out' : i.level === 'OUT_SOON' ? 'Out soon' : 'Low'} ·{' '}
@@ -646,12 +702,12 @@ export function DashboardPage() {
 
           {s?.byStore && s.byStore.length > 0 && vis('byStore') && (
             <NbCard className={HALF} style={{ order: pos('byStore') }}>
-              <NbTitle>By store</NbTitle>
+              <TileHead sub={`Money in${rangeText}`}>By store</TileHead>
               <ul className={listClass}>
                 {s.byStore.map((r) => (
                   <li key={r.label} className={rowClass}>
-                    <span className="font-bold">{r.label}</span>
-                    <span className="font-extrabold tabular-nums">
+                    <span>{r.label}</span>
+                    <span className="font-medium tabular-nums">
                       {naira(r.netRevenue ?? r.revenue ?? r.amount)}
                     </span>
                   </li>
@@ -662,21 +718,29 @@ export function DashboardPage() {
 
           {s?.receivables && vis('receivables') && (
             <NbCard className={HALF} style={{ order: pos('receivables') }}>
-              <TileHead to="/customers/receivables" link="See who owes">
+              <TileHead sub="Credit customers" to="/customers/receivables" link="See who owes">
                 Money owed to us
               </TileHead>
-              <dl className="grid gap-4 lg:grid-cols-2">
-                <Stat term="Total owed" value={naira(s.receivables.total)} />
+              <dl className="grid grid-cols-2 gap-4 lg:grid-cols-3">
+                <Stat
+                  big
+                  term="Total owed"
+                  value={naira(s.receivables.total)}
+                  className="col-span-2 lg:col-span-1"
+                />
                 <Stat
                   term="Overdue"
-                  value={naira(s.receivables.overdue)}
+                  value={<span className="text-bad-fg">{naira(s.receivables.overdue)}</span>}
                   hint={`${s.receivables.overdueCustomers} customers`}
                 />
                 <Stat term="Credit paused" value={s.receivables.pausedCustomers} hint="customers" />
               </dl>
               {s.receivables.nearLimit.length > 0 && (
-                <p className="text-sm font-semibold text-subtle">
-                  Close to their credit limit:{' '}
+                <p className="text-[12.5px] text-ink-3">
+                  <span className="chip warn mr-1.5">
+                    <span aria-hidden="true">!</span>
+                    Near their limit
+                  </span>
                   {s.receivables.nearLimit.map((c) => `${c.name} (${c.usedPct}%)`).join(', ')}
                 </p>
               )}
@@ -685,13 +749,28 @@ export function DashboardPage() {
 
           {s?.farm && vis('farm') && (
             <NbCard className={HALF} style={{ order: pos('farm') }}>
-              <TileHead to="/farms" link="Open farms">
+              <TileHead sub="All farms" to="/farms" link="Open farms">
                 Farms
               </TileHead>
-              <dl className="grid grid-cols-2 gap-4 md:grid-cols-1 lg:grid-cols-2">
-                <Stat term="Crop cycles going" value={s.farm.activeCycles} />
-                <Stat term="Tasks due today" value={s.farm.tasksDueToday} />
-                <Stat term="Tasks that are late" value={s.farm.tasksOverdue} />
+              <div className="grid grid-cols-3 gap-2.5">
+                <Kpi
+                  icon={Sprout}
+                  label="Crop cycles going"
+                  value={s.farm.activeCycles}
+                  className="[&_.kpi-value]:my-2 [&_.kpi-value]:text-2xl"
+                />
+                <Kpi
+                  label="Tasks due today"
+                  value={s.farm.tasksDueToday}
+                  className="[&_.kpi-value]:my-2 [&_.kpi-value]:text-2xl"
+                />
+                <Kpi
+                  label="Tasks that are late"
+                  value={s.farm.tasksOverdue}
+                  className="[&_.kpi-value]:my-2 [&_.kpi-value]:text-2xl"
+                />
+              </div>
+              <dl className="grid grid-cols-2 gap-x-6 gap-y-3">
                 <Stat
                   term="Treatments planned this week"
                   value={s.farm.treatmentsPlannedThisWeek}
@@ -712,15 +791,28 @@ export function DashboardPage() {
 
           {s?.supply && vis('supply') && (
             <NbCard className={HALF} style={{ order: pos('supply') }}>
-              <TileHead to="/supply" link="Open supply">
+              <TileHead sub="Produce to buyers and our own stores" to="/supply" link="Open supply">
                 Supply
               </TileHead>
-              <dl className="grid grid-cols-2 gap-4 md:grid-cols-1 lg:grid-cols-2">
+              <div className="flex flex-wrap items-end gap-6">
+                <div>
+                  <p className="text-[30px] font-light tracking-[-0.03em] tabular-nums">
+                    {s.supply.suppliedKg}
+                  </p>
+                  <p className="text-[11.5px] text-ink-3">Supplied (kg)</p>
+                </div>
+                {s.supply.wastePct && (
+                  <span className="chip ok">
+                    <Truck className="size-3.5" aria-hidden />
+                    Waste {s.supply.wastePct}%
+                  </span>
+                )}
+              </div>
+              <dl className="grid grid-cols-2 gap-x-6 gap-y-3">
                 <Stat term="Waiting to be sourced" value={s.supply.ordersOrdered} />
                 <Stat term="Sourced, ready to go" value={s.supply.ordersSourced} />
                 <Stat term="Out for delivery" value={s.supply.ordersOut} />
                 <Stat term="Due today or tomorrow" value={s.supply.deliveriesDueTodayOrTomorrow} />
-                <Stat term="Supplied (kg)" value={s.supply.suppliedKg} />
                 <Stat
                   term="Waste (kg)"
                   value={s.supply.wasteKg}
@@ -738,14 +830,19 @@ export function DashboardPage() {
 
           {s?.advisory && vis('advisory') && (
             <NbCard className={HALF} style={{ order: pos('advisory') }}>
-              <TileHead to="/advisory" link="Open advisory">
+              <TileHead
+                sub={rangeText ? rangeText.slice(3) : undefined}
+                to="/advisory"
+                link="Open advisory"
+              >
                 Advisory
               </TileHead>
               {s.advisory.consultations !== undefined && (
-                <dl className="grid gap-4 sm:grid-cols-3">
-                  <Stat term="Consultations" value={s.advisory.consultations} />
-                  <Stat term="Prescriptions" value={s.advisory.prescriptions ?? 0} />
+                <dl className="grid grid-cols-3 gap-4">
+                  <Stat big term="Consultations" value={s.advisory.consultations} />
+                  <Stat big term="Prescriptions" value={s.advisory.prescriptions ?? 0} />
                   <Stat
+                    big
                     term="Led to a sale"
                     value={
                       s.advisory.conversionPct === null || s.advisory.conversionPct === undefined
@@ -755,7 +852,8 @@ export function DashboardPage() {
                   />
                 </dl>
               )}
-              <p className="text-[15px] font-semibold">
+              <p className="flex flex-wrap items-center gap-2 text-[13px]">
+                <Stethoscope className="size-4 text-ink-3" aria-hidden />
                 <Link to="/advisory/follow-ups" className={linkClass}>
                   {s.advisory.followUpsDueThisWeek} follow-up
                   {s.advisory.followUpsDueThisWeek === 1 ? '' : 's'} due this week
@@ -766,13 +864,13 @@ export function DashboardPage() {
                 <ul className={listClass} aria-label="Most common problems">
                   {s.advisory.topProblems.map((p) => (
                     <li key={`${p.problem}-${p.host}`} className={rowClass}>
-                      <span className="font-bold">
+                      <span>
                         {p.problem}
-                        <span className="font-normal text-subtle"> · {p.host}</span>
+                        <span className="text-ink-3"> · {p.host}</span>
                       </span>
-                      <span className="font-bold">
+                      <span className="font-medium">
                         {p.consultations}{' '}
-                        <span className="font-normal text-subtle">
+                        <span className="font-normal text-ink-3">
                           ({p.trend === 'Up' ? 'rising' : p.trend === 'Down' ? 'falling' : 'steady'}
                           )
                         </span>
@@ -788,7 +886,7 @@ export function DashboardPage() {
                       <Link to={`/advisory/prescriptions/${r.id}`} className={linkClass}>
                         {r.number}
                       </Link>
-                      <span className="text-subtle">· {r.customerName ?? 'no customer'}</span>
+                      <span className="text-ink-3">· {r.customerName ?? 'no customer'}</span>
                     </li>
                   ))}
                 </ul>
@@ -798,18 +896,17 @@ export function DashboardPage() {
 
           {s?.finance && vis('finance') && (
             <NbCard className={FULL} style={{ order: pos('finance') }}>
-              <div className="flex flex-wrap items-baseline gap-x-1">
-                <NbTitle>
-                  <Link to="/finance" className="underline underline-offset-4">
-                    Money
-                  </Link>
-                  {rangeText}
-                </NbTitle>
-              </div>
+              <TileHead
+                sub={rangeText ? `Totals only${rangeText}` : 'Totals only'}
+                to="/finance"
+                link="Open finance"
+              >
+                Money
+              </TileHead>
               {s.finance.company && (
                 <dl className="grid gap-4 sm:grid-cols-3">
-                  <Stat term="Revenue (all units)" value={naira(s.finance.company.revenue)} />
-                  <Stat term="Result (all units)" value={naira(s.finance.company.result)} />
+                  <Stat big term="Revenue (all units)" value={naira(s.finance.company.revenue)} />
+                  <Stat big term="Result (all units)" value={naira(s.finance.company.result)} />
                   <Stat
                     term="Checks"
                     value={
@@ -823,27 +920,33 @@ export function DashboardPage() {
                   />
                 </dl>
               )}
-              <div className="grid gap-5 sm:grid-cols-2">
+              <div className="grid gap-6 sm:grid-cols-2">
                 <div>
-                  <h3 className="mb-1 text-sm font-extrabold uppercase">Revenue by unit</h3>
-                  <ul className={listClass}>
-                    {s.finance.revenueByUnit.map((u) => (
-                      <li key={u.unitId} className={rowClass}>
-                        <span className="font-bold">{u.name}</span>
-                        <span className="font-extrabold tabular-nums">{naira(u.revenue)}</span>
-                      </li>
-                    ))}
-                  </ul>
+                  <h3 className="mb-2 text-xs font-medium text-ink-3">Revenue by unit</h3>
+                  <UnitMeters
+                    rows={s.finance.revenueByUnit.map((u) => ({
+                      id: u.unitId,
+                      name: u.name,
+                      value: u.revenue,
+                    }))}
+                  />
                 </div>
                 <div>
-                  <h3 className="mb-1 text-sm font-extrabold uppercase">
+                  <h3 className="mb-2 text-xs font-medium text-ink-3">
                     Result by unit, best first
                   </h3>
                   <ul className={listClass}>
                     {s.finance.unitResults.map((u) => (
                       <li key={u.unitId} className={rowClass}>
-                        <span className="font-bold">{u.name}</span>
-                        <span className="font-extrabold tabular-nums">{naira(u.result)}</span>
+                        <span>{u.name}</span>
+                        <span
+                          className={cn(
+                            'font-medium tabular-nums',
+                            Number(u.result) < 0 && 'text-bad-fg',
+                          )}
+                        >
+                          {naira(u.result)}
+                        </span>
                       </li>
                     ))}
                   </ul>
@@ -854,45 +957,62 @@ export function DashboardPage() {
 
           {s?.payroll && vis('payroll') && (
             <NbCard className={FULL} style={{ order: pos('payroll') }}>
-              <NbTitle>
-                <Link to="/payroll" className="underline underline-offset-4">
-                  Payroll
-                </Link>
-              </NbTitle>
-              <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <Stat term="Cost this month" value={naira(s.payroll.costThisMonth)} />
-                <Stat
-                  term="Advances owed back"
-                  value={naira(s.payroll.advancesOutstanding)}
-                  hint={`${s.payroll.advancesRunning} running`}
+              <TileHead sub="Current runs" to="/payroll" link="Open payroll">
+                Payroll
+              </TileHead>
+              <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+                <Kpi
+                  icon={Wallet}
+                  label="Cost this month"
+                  value={naira(s.payroll.costThisMonth)}
+                  className="[&_.kpi-value]:my-2 [&_.kpi-value]:text-2xl"
                 />
-                <Stat
-                  term="Runs in progress"
+                <Kpi
+                  icon={Banknote}
+                  label="Advances owed back"
+                  value={naira(s.payroll.advancesOutstanding)}
+                  caption={`${s.payroll.advancesRunning} running`}
+                  className="[&_.kpi-value]:my-2 [&_.kpi-value]:text-2xl"
+                />
+                <Kpi
+                  icon={Users}
+                  label="Runs in progress"
                   value={
                     s.payroll.runsInProgress.draft +
                     s.payroll.runsInProgress.inReview +
                     s.payroll.runsInProgress.approved +
                     s.payroll.runsInProgress.partlyPaid
                   }
-                  hint={`${s.payroll.runsInProgress.inReview} waiting for approval`}
+                  caption={`${s.payroll.runsInProgress.inReview} waiting for approval`}
+                  className="[&_.kpi-value]:my-2 [&_.kpi-value]:text-2xl"
                 />
-                <Stat
-                  term="Weekly staff with no attendance"
+                <Kpi
+                  label="Weekly staff with no attendance"
                   value={s.payroll.weeklyAttendanceMissing}
+                  className="[&_.kpi-value]:my-2 [&_.kpi-value]:text-2xl"
                 />
-              </dl>
+              </div>
               {s.payroll.nextPayDates.length > 0 && (
                 <div>
-                  <h3 className="mb-1 text-sm font-extrabold uppercase">Next pay dates</h3>
-                  <ul className={listClass}>
+                  <h3 className="mb-1 text-xs font-medium text-ink-3">Next pay dates</h3>
+                  <ul className="grid">
                     {s.payroll.nextPayDates.map((r) => (
-                      <li key={r.id} className={rowClass}>
-                        <Link to={`/payroll/runs/${r.id}`} className={linkClass}>
-                          {r.number}
-                        </Link>
-                        <span className="font-bold">
-                          {date(r.payDate)} · {label(r.status)}
+                      <li key={r.id} className="list-row">
+                        <span className="list-ico brand">
+                          <Banknote className="size-4" aria-hidden />
                         </span>
+                        <span className="min-w-0 flex-1">
+                          <Link
+                            to={`/payroll/runs/${r.id}`}
+                            className={cn(linkClass, 'text-[13px]')}
+                          >
+                            {r.number}
+                          </Link>
+                          <span className="block text-[11.5px] text-ink-3">
+                            {label(r.frequency)} · pay date {date(r.payDate)}
+                          </span>
+                        </span>
+                        <span className="chip">{label(r.status)}</span>
                       </li>
                     ))}
                   </ul>
@@ -904,23 +1024,23 @@ export function DashboardPage() {
           {(s?.shifts || s?.myShift !== undefined || s?.heldCarts !== undefined) &&
             vis('myShift') && (
               <NbCard className={HALF} style={{ order: pos('myShift') }}>
-                <NbTitle>Tills</NbTitle>
+                <TileHead sub="Shifts and held carts">Tills</TileHead>
                 {s.shifts && (
-                  <p className="text-[15px] font-bold">
+                  <p className="text-[13.5px] font-medium">
                     {s.shifts.open} open · {s.shifts.waitingForApproval} waiting for approval
                   </p>
                 )}
                 {s.myShift !== undefined &&
                   (s.myShift ? (
-                    <p className="text-[15px]">
+                    <p className="text-[13.5px]">
                       Your shift opened {dateTime(s.myShift.openedAt)}. The drawer should hold{' '}
-                      <strong>{naira(s.myShift.expectedCashNow)}</strong>.{' '}
+                      <strong className="font-semibold">{naira(s.myShift.expectedCashNow)}</strong>.{' '}
                       <Link to="/sales" className={linkClass}>
                         Open the till
                       </Link>
                     </p>
                   ) : (
-                    <p className="text-[15px]">
+                    <p className="text-[13.5px]">
                       You have no open shift.{' '}
                       <Link to="/sales" className={linkClass}>
                         Open your till
@@ -928,7 +1048,7 @@ export function DashboardPage() {
                     </p>
                   ))}
                 {s.heldCarts !== undefined && s.heldCarts > 0 && (
-                  <p className="text-[15px] font-bold">
+                  <p className="text-[13.5px] font-medium">
                     {s.heldCarts} held carts are waiting to be completed.
                   </p>
                 )}
@@ -937,18 +1057,17 @@ export function DashboardPage() {
 
           {s?.overdueCredit && s.overdueCredit.length > 0 && vis('overdueCredit') && (
             <NbCard className={HALF} style={{ order: pos('overdueCredit') }}>
-              <NbTitle>Customers at your store who are overdue</NbTitle>
+              <TileHead sub="Credit customers past their due date">
+                Customers at your store who are overdue
+              </TileHead>
               <ul className={listClass}>
                 {s.overdueCredit.map((c) => (
                   <li key={`${c.customerName}-${c.dueDate}`} className={rowClass}>
-                    <span className="font-bold">
+                    <span>
                       {c.customerName}
-                      <span className="font-normal text-subtle">
-                        {' '}
-                        · {c.daysOverdue} days overdue
-                      </span>
+                      <span className="text-ink-3"> · {c.daysOverdue} days overdue</span>
                     </span>
-                    <span className="font-extrabold tabular-nums">{naira(c.amountDue)}</span>
+                    <span className="font-medium tabular-nums">{naira(c.amountDue)}</span>
                   </li>
                 ))}
               </ul>
@@ -956,22 +1075,29 @@ export function DashboardPage() {
           )}
 
           {data.tiles.length > 0 && (
-            <ul className={cn(FULL, 'grid gap-5 sm:grid-cols-3')} style={{ order: 100 }}>
+            <ul
+              className={cn(FULL, 'grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 lg:gap-4')}
+              style={{ order: 100 }}
+            >
               {data.tiles.map((t) => (
                 <li key={t.key}>
                   <Link
                     to={t.link}
-                    className="nb-card nb-press block h-full p-5 no-underline hover:bg-accent"
+                    className="kpi white h-full no-underline transition-colors hover:border-line-2"
                   >
-                    <p className="text-3xl font-extrabold tabular-nums">{t.value}</p>
-                    <p className="mt-1 text-sm font-bold text-subtle">{t.label}</p>
+                    <span className="kpi-label">{t.label}</span>
+                    <span className="kpi-value">{t.value}</span>
+                    <span className="kpi-cap inline-flex items-center gap-1">
+                      Open <ArrowUpRight className="size-3" aria-hidden />
+                    </span>
                   </Link>
                 </li>
               ))}
             </ul>
           )}
           {data.placeholder && (
-            <p className={cn(FULL, 'text-sm font-semibold text-subtle')} style={{ order: 101 }}>
+            <p className={cn(FULL, 'insight flex items-start gap-2')} style={{ order: 101 }}>
+              <Sparkles className="mt-0.5 size-4 shrink-0" aria-hidden />
               More information will appear here as the other parts of the system are switched on.
             </p>
           )}
@@ -983,5 +1109,29 @@ export function DashboardPage() {
         </div>
       )}
     </section>
+  );
+}
+
+/** Revenue per unit as meter rows (template "Revenue by unit"): name, a bar against the biggest unit, and the amount. */
+function UnitMeters({ rows }: { rows: { id: string; name: string; value: string }[] }) {
+  const max = Math.max(...rows.map((r) => Math.abs(Number(r.value))), 0);
+  return (
+    <ul className="grid gap-3.5">
+      {rows.map((r) => {
+        const pct = max > 0 ? Math.round((Math.abs(Number(r.value)) / max) * 100) : 0;
+        return (
+          <li
+            key={r.id}
+            className="grid grid-cols-[minmax(0,110px)_1fr_auto] items-center gap-3 text-[12.5px]"
+          >
+            <span className="truncate">{r.name}</span>
+            <span className="progress h-4 rounded-md" aria-hidden="true">
+              <span className="rounded-md" style={{ width: `${pct}%` }} />
+            </span>
+            <span className="text-right font-medium tabular-nums">{naira(r.value)}</span>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
