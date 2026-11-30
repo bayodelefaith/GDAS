@@ -28,7 +28,7 @@ export function ProfilePage() {
   );
   if (!me) return null;
   return (
-    <section className="mx-auto grid max-w-2xl gap-5">
+    <section className="grid max-w-2xl gap-5">
       <PageHeader title="Your profile" />
       <Card>
         <CardHeader>
