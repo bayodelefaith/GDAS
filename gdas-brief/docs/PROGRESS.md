@@ -30,7 +30,14 @@ http://localhost:5173 and emails land in Mailpit at http://localhost:8025. Demo 
 
 ### Phase 6 — Finance, payroll, piggery, dashboards
 
-Started 2026-11-24. **Do not deploy to Azure until the owner says so.** Built in slices, calculations first (CLAUDE.md).
+Started 2026-11-24. Built in slices, calculations first (CLAUDE.md).
+
+**Azure test site, 2026-11-30:** the owner lifted the "do not deploy to Azure" hold and asked for automatic deploys of the
+**test** site on every push to `main`. The workflow is `.github/workflows/deploy-azure-test.yml` at the **repository root**
+(GitHub ignores `gdas-brief/.github/`, which is why `ci.yml` has never run). It runs typecheck and unit tests, then
+`deploy/azure/deploy.sh build`, `migrate`, `apps`. The deploy job stays off until the repository variable `AZURE_CLIENT_ID`
+is set. **Blocked:** the Azure for Students subscription is disabled (read-only), so the deploy identity could not be
+created; the test database shows `Disabled` and the apps are stopped. The one-time setup steps are in the workflow's header.
 
 | Slice | Contents | State |
 | ----- | -------- | ----- |
