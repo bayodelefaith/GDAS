@@ -5,14 +5,17 @@ import {
   Clock,
   Leaf,
   LogOut,
+  MapPin,
   Menu,
+  Search,
   Monitor,
   Moon,
   Sun,
   UserRound,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation } from 'react-router';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
+import { useLocations } from '@/features/inventory/shared';
 import { apiFetch } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth';
 import { clock, label } from '@/lib/format';
@@ -60,6 +63,52 @@ function WatClock() {
     <span className="pill hidden sm:inline-flex" title="Business time (Africa/Lagos, WAT)">
       <Clock className="size-[15px]" aria-hidden />
       <span className="tnum">{clock(now)}</span> WAT
+    </span>
+  );
+}
+
+/** The search box in the top bar: products and customers, for people who may look them up (`/search`). */
+function TopSearch() {
+  const { can } = useAuth();
+  const navigate = useNavigate();
+  const [term, setTerm] = useState('');
+  if (!can('read', 'Product') && !can('read', 'Customer')) return null;
+  return (
+    <form
+      role="search"
+      className="pill hidden xl:inline-flex"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (term.trim().length >= 2) void navigate(`/search?q=${encodeURIComponent(term.trim())}`);
+      }}
+    >
+      <Search className="size-[15px]" aria-hidden />
+      <input
+        type="search"
+        aria-label="Search products and customers"
+        placeholder="Search products, customers…"
+        value={term}
+        onChange={(e) => setTerm(e.target.value)}
+      />
+    </form>
+  );
+}
+
+/** Where this person works: their store or farm, or all locations for the managers. Shown, not switched. */
+function LocationPill() {
+  const { me } = useAuth();
+  const { locations } = useLocations();
+  if (!me) return null;
+  const mine = me.locationIds.length ? locations.filter((l) => me.locationIds.includes(l.id)) : [];
+  const text = !me.locationIds.length
+    ? 'All locations'
+    : mine.length === 1
+      ? mine[0]!.name
+      : `${me.locationIds.length} locations`;
+  return (
+    <span className="pill hidden md:inline-flex" title="Your locations">
+      <MapPin className="size-[15px]" aria-hidden />
+      {text}
     </span>
   );
 }
@@ -208,6 +257,8 @@ export function AppLayout() {
           {here?.label === 'Dashboard' ? 'Operations overview' : (here?.label ?? 'GDAS')}
         </span>
         <div className="ml-auto flex items-center gap-2">
+          <TopSearch />
+          <LocationPill />
           <WatClock />
           <NotificationBell className="pill relative w-11 justify-center px-0" />
           <UserMenu />
