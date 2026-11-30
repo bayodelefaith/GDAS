@@ -61,10 +61,7 @@ export function AcknowledgePanel({
   onChange: (v: boolean) => void;
 }) {
   return (
-    <div
-      role="alert"
-      className="grid gap-2 rounded-md border border-amber-500/50 bg-amber-500/10 p-3 text-sm"
-    >
+    <div role="alert" className="grid gap-2 rounded-xl bg-warn-bg text-warn-fg p-3 text-sm">
       <p className="font-medium">
         Some of these invoices do not match what was ordered and received:
       </p>

@@ -7,9 +7,10 @@ import { z } from 'zod';
 import { loginSchema } from '@gdas/shared';
 import { ErrorNote } from '@/components/common/common';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { AuthBody, AuthHeader, AuthText, AuthTitle } from './AuthLayout';
 import { Field } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
+import { Eye, EyeOff, LockKeyhole, Mail } from 'lucide-react';
 import { apiFetch } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth';
 
@@ -57,7 +58,7 @@ export function LoginPage() {
   }, [me, step, navigate]);
 
   return (
-    <Card>
+    <div>
       {current === 'credentials' && (
         <CredentialsStep
           onDone={(r) => {
@@ -84,7 +85,7 @@ export function LoginPage() {
         />
       )}
       {current === 'change-password' && <ChangePasswordStep onDone={() => void finish()} />}
-    </Card>
+    </div>
   );
 }
 
@@ -105,51 +106,81 @@ function CredentialsStep({ onDone }: { onDone: (r: LoginResult) => void }) {
       apiFetch<LoginResult>('/auth/login', { method: 'POST', body }),
     onSuccess: onDone,
   });
+  const [showPassword, setShowPassword] = useState(false);
   return (
     <>
-      <CardHeader>
-        <CardTitle>Sign in</CardTitle>
-        <CardDescription>Use your email or phone number and your password.</CardDescription>
-      </CardHeader>
-      <CardContent>
+      <AuthHeader>
+        <AuthTitle>Sign in to your account</AuthTitle>
+        <AuthText>
+          Stores, farms, supply, purchasing and payroll in one place. Staff accounts only.
+        </AuthText>
+      </AuthHeader>
+      <AuthBody>
         <form noValidate className="grid gap-4" onSubmit={handleSubmit((v) => login.mutate(v))}>
           <Field
             label="Email or phone number"
             htmlFor="identifier"
             error={errors.identifier?.message}
           >
-            <Input
-              id="identifier"
-              autoComplete="username"
-              aria-invalid={!!errors.identifier}
-              {...register('identifier')}
-            />
+            <div className="relative">
+              <Mail
+                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3"
+                aria-hidden
+              />
+              <Input
+                id="identifier"
+                autoComplete="username"
+                className="pl-[38px]"
+                aria-invalid={!!errors.identifier}
+                {...register('identifier')}
+              />
+            </div>
           </Field>
           <Field label="Password" htmlFor="password" error={errors.password?.message}>
-            <Input
-              id="password"
-              type="password"
-              autoComplete="current-password"
-              aria-invalid={!!errors.password}
-              {...register('password')}
-            />
+            <div className="relative">
+              <LockKeyhole
+                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3"
+                aria-hidden
+              />
+              <Input
+                id="password"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="current-password"
+                className="pl-[38px] pr-12"
+                aria-invalid={!!errors.password}
+                {...register('password')}
+              />
+              <button
+                type="button"
+                className="absolute right-1 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-full text-ink-2 hover:bg-surface-3"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                onClick={() => setShowPassword((s) => !s)}
+              >
+                {showPassword ? (
+                  <EyeOff className="size-4" aria-hidden />
+                ) : (
+                  <Eye className="size-4" aria-hidden />
+                )}
+              </button>
+            </div>
           </Field>
+          <div className="-mt-1 flex justify-end">
+            <Link
+              to="/forgot-password"
+              className="text-[12.5px] font-medium text-brand-text underline-offset-4 hover:underline"
+            >
+              Forgot your password?
+            </Link>
+          </div>
           <ErrorNote error={login.error} />
-          <Button type="submit" size="lg" disabled={login.isPending}>
+          <Button type="submit" size="lg" className="w-full" disabled={login.isPending}>
             {login.isPending ? 'Signing in…' : 'Sign in'}
           </Button>
-          <Link
-            to="/forgot-password"
-            className="text-center text-sm text-primary underline-offset-4 hover:underline"
-          >
-            Forgot your password?
-          </Link>
         </form>
-      </CardContent>
+      </AuthBody>
     </>
   );
 }
-
 function VerifyStep({ onDone }: { onDone: () => void }) {
   const [useRecovery, setUseRecovery] = useState(false);
   const [value, setValue] = useState('');
@@ -163,15 +194,15 @@ function VerifyStep({ onDone }: { onDone: () => void }) {
   });
   return (
     <>
-      <CardHeader>
-        <CardTitle>Two-step verification</CardTitle>
-        <CardDescription>
+      <AuthHeader>
+        <AuthTitle>Two-step verification</AuthTitle>
+        <AuthText>
           {useRecovery
             ? 'Enter one of your recovery codes. Each works once.'
             : 'Enter the 6-digit code from your authenticator app.'}
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
+        </AuthText>
+      </AuthHeader>
+      <AuthBody>
         <form
           className="grid gap-4"
           onSubmit={(e) => {
@@ -190,12 +221,17 @@ function VerifyStep({ onDone }: { onDone: () => void }) {
             />
           </Field>
           <ErrorNote error={verify.error} />
-          <Button type="submit" size="lg" disabled={verify.isPending || value.trim().length < 6}>
+          <Button
+            type="submit"
+            size="lg"
+            className="w-full"
+            disabled={verify.isPending || value.trim().length < 6}
+          >
             Verify
           </Button>
           <button
             type="button"
-            className="text-sm text-primary underline-offset-4 hover:underline"
+            className="min-h-10 text-[13px] font-medium text-brand-text underline-offset-4 hover:underline"
             onClick={() => {
               setUseRecovery(!useRecovery);
               setValue('');
@@ -204,7 +240,7 @@ function VerifyStep({ onDone }: { onDone: () => void }) {
             {useRecovery ? 'Use my authenticator app instead' : 'Use a recovery code instead'}
           </button>
         </form>
-      </CardContent>
+      </AuthBody>
     </>
   );
 }
@@ -231,24 +267,24 @@ function EnrolStep({ onDone }: { onDone: (codes: string[]) => void }) {
   const secret = start.data ? new URL(start.data.otpauthUrl).searchParams.get('secret') : null;
   return (
     <>
-      <CardHeader>
-        <CardTitle>Set up two-step verification</CardTitle>
-        <CardDescription>
+      <AuthHeader>
+        <AuthTitle>Set up two-step verification</AuthTitle>
+        <AuthText>
           Your role needs it. Scan the code with an authenticator app (Google Authenticator,
           Microsoft Authenticator, Authy), then enter the 6-digit code it shows.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="grid gap-4">
+        </AuthText>
+      </AuthHeader>
+      <AuthBody className="grid gap-4">
         <ErrorNote error={start.error} />
         {start.data && (
           <div className="grid justify-items-center gap-2">
             <img
               src={start.data.qrDataUrl}
               alt="QR code to add GDAS to your authenticator app"
-              className="size-48 rounded-md border bg-white p-2"
+              className="size-48 rounded-xl border border-line bg-white p-2"
             />
             {secret && (
-              <p className="break-all text-center text-xs text-muted-foreground">
+              <p className="break-all text-center text-xs text-ink-3">
                 Cannot scan? Enter this key by hand: <span className="font-mono">{secret}</span>
               </p>
             )}
@@ -279,7 +315,7 @@ function EnrolStep({ onDone }: { onDone: (codes: string[]) => void }) {
             Turn on
           </Button>
         </form>
-      </CardContent>
+      </AuthBody>
     </>
   );
 }
@@ -288,16 +324,16 @@ function RecoveryCodesStep({ codes, onDone }: { codes: string[]; onDone: () => v
   const [saved, setSaved] = useState(false);
   return (
     <>
-      <CardHeader>
-        <CardTitle>Save your recovery codes</CardTitle>
-        <CardDescription>
+      <AuthHeader>
+        <AuthTitle>Save your recovery codes</AuthTitle>
+        <AuthText>
           If you lose your phone, each code lets you sign in once. They are shown only now. Keep
           them somewhere safe, not on the same phone.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="grid gap-4">
+        </AuthText>
+      </AuthHeader>
+      <AuthBody className="grid gap-4">
         <ul
-          className="grid grid-cols-2 gap-2 rounded-md border bg-muted/40 p-3 font-mono text-sm"
+          className="grid grid-cols-2 gap-2 rounded-xl border border-line bg-surface-2 p-3 font-mono text-sm"
           aria-label="Recovery codes"
         >
           {codes.map((c) => (
@@ -313,10 +349,10 @@ function RecoveryCodesStep({ codes, onDone }: { codes: string[]; onDone: () => v
           />
           I have saved these codes.
         </label>
-        <Button size="lg" disabled={!saved} onClick={onDone}>
+        <Button size="lg" className="w-full" disabled={!saved} onClick={onDone}>
           Continue
         </Button>
-      </CardContent>
+      </AuthBody>
     </>
   );
 }
@@ -375,7 +411,7 @@ export function ChangePasswordForm({
         <Input id="confirm" type="password" autoComplete="new-password" {...register('confirm')} />
       </Field>
       <ErrorNote error={change.error} />
-      <Button type="submit" size="lg" disabled={change.isPending}>
+      <Button type="submit" size="lg" className="w-full" disabled={change.isPending}>
         {submitLabel}
       </Button>
     </form>
@@ -385,13 +421,13 @@ export function ChangePasswordForm({
 function ChangePasswordStep({ onDone }: { onDone: () => void }) {
   return (
     <>
-      <CardHeader>
-        <CardTitle>Choose a new password</CardTitle>
-        <CardDescription>You need to set your own password before you continue.</CardDescription>
-      </CardHeader>
-      <CardContent>
+      <AuthHeader>
+        <AuthTitle>Choose a new password</AuthTitle>
+        <AuthText>You need to set your own password before you continue.</AuthText>
+      </AuthHeader>
+      <AuthBody>
         <ChangePasswordForm onDone={onDone} submitLabel="Save and continue" />
-      </CardContent>
+      </AuthBody>
     </>
   );
 }

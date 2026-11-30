@@ -267,7 +267,7 @@ export function HarvestDetailPage() {
                     <Td>
                       {a.unitCost ? naira(a.unitCost) : '—'}
                       {a.costPending && (
-                        <span className="ml-1 text-xs text-amber-700">no cost yet</span>
+                        <span className="ml-1 text-xs text-warn-fg">no cost yet</span>
                       )}
                     </Td>
                   )}
