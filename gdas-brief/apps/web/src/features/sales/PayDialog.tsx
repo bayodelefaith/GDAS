@@ -102,12 +102,12 @@ export function PayDialog({ sale, onPaid, onCancel, onAskCreditException }: Prop
         if (check.split) complete.mutate();
       }}
     >
-      <p className="text-center text-3xl font-semibold" aria-label="Amount to pay">
+      <p className="readout" aria-label="Amount to pay">
         {naira(sale.total)}
       </p>
       {METHODS.map((m) => (
-        <div key={m} className="grid grid-cols-[6rem_1fr_auto] items-end gap-2">
-          <Field label={label(m)} htmlFor={`pay-${m}`} className="col-span-2">
+        <div key={m} className="grid grid-cols-[1fr_auto] items-end gap-2">
+          <Field label={label(m)} htmlFor={`pay-${m}`}>
             <Input
               id={`pay-${m}`}
               className="h-[52px] text-lg"
@@ -134,7 +134,7 @@ export function PayDialog({ sale, onPaid, onCancel, onAskCreditException }: Prop
         </div>
       ))}
       {blocked && (
-        <p id="credit-blocked" className="text-sm text-muted-foreground">
+        <p id="credit-blocked" className="banner">
           {blocked}
         </p>
       )}
@@ -148,18 +148,18 @@ export function PayDialog({ sale, onPaid, onCancel, onAskCreditException }: Prop
         </Field>
       )}
       {check.error && rows.length > 0 && (
-        <p role="status" className="text-sm text-muted-foreground">
+        <p role="status" className="text-[13px] text-ink-3">
           {check.error}
         </p>
       )}
       {check.split && check.split.change.gt(0) && (
-        <p role="status" className="text-lg font-medium">
+        <p role="status" className="flex justify-between text-[13px] text-ink-3">
           Change to give: {naira(check.split.change.toFixed(2))}
         </p>
       )}
       <ErrorNote error={complete.error} />
       {creditExceeded && (
-        <div className="grid gap-2 rounded-md border p-3 text-sm">
+        <div className="banner warn grid gap-2">
           <p>
             {err?.details?.reason === 'OVER_LIMIT'
               ? 'This is over the customer’s credit limit.'
@@ -175,7 +175,7 @@ export function PayDialog({ sale, onPaid, onCancel, onAskCreditException }: Prop
           </Button>
         </div>
       )}
-      <div className="flex justify-between gap-2">
+      <div className="flex flex-wrap justify-end gap-2 [&>*]:flex-auto sm:[&>*]:flex-none">
         <Button
           type="button"
           variant="outline"
@@ -185,7 +185,7 @@ export function PayDialog({ sale, onPaid, onCancel, onAskCreditException }: Prop
         >
           Back to cart
         </Button>
-        {/* The one "do this next" action: yellow, 60px (MASTER.md). */}
+        {/* The one "do this next" action: green, 60px (templates/pos.html "Complete sale"). */}
         <Button type="submit" variant="cta" size="xl" disabled={!check.split || complete.isPending}>
           {complete.isPending ? 'Completing…' : 'Complete sale'}
         </Button>
