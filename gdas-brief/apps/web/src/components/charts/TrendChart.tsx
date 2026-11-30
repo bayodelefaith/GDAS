@@ -1,22 +1,17 @@
 import { useState } from 'react';
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, XAxis, YAxis } from 'recharts';
 import { Table, Td, Th } from '@/components/ui/form';
 import { date, naira } from '@/lib/format';
 
 export interface TrendSeries {
   key: string;
   name: string;
-  /** Decimal strings from the API, one per day. Only drawn as a line here; the table shows them exactly. */
+  /** Decimal strings from the API, one per day. Only used to size the bars; the table shows them exactly. */
   values: string[];
 }
 
-// The first line is solid green, the second dashed black, any further ones dotted (MASTER.md: "solid green vs dashed black").
-const LOOK = [
-  { stroke: 'var(--brand-bright)', dash: undefined },
-  { stroke: 'var(--ink-2)', dash: '10 6' },
-  { stroke: '#e0a21b', dash: '2 6' },
-  { stroke: 'var(--red)', dash: '14 4 2 4' },
-] as const;
+const WEEKDAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+/** Short weekday of a business date (YYYY-MM-DD), read as a calendar date so the time zone cannot shift it. */
+const weekday = (d: string) => WEEKDAY[new Date(`${d}T00:00:00Z`).getUTCDay()] ?? '';
 
 const compact = (n: number): string =>
   n >= 1_000_000
@@ -26,9 +21,8 @@ const compact = (n: number): string =>
       : `₦${n}`;
 
 /**
- * Line chart of money by day (MASTER.md): 4px strokes, direct labels at the line ends, 15% gridlines, no animation, and a
- * "View as table" switch so the exact figures are always one press away. Values arrive as exact decimal strings; they are
- * only converted to numbers to place the lines.
+ * Money by day as bars (templates/dashboard.html "Sales this week"): one bar per day for all the series together, the
+ * latest day highlighted, and a "View as table" switch so the exact figures per series are always one press away.
  */
 export function TrendChart({
   days,
@@ -37,25 +31,14 @@ export function TrendChart({
 }: {
   days: string[];
   series: TrendSeries[];
-  /** One sentence for screen readers: what the lines show. */
+  /** One sentence for screen readers: what the bars show. */
   description: string;
 }) {
   const [asTable, setAsTable] = useState(false);
-  const data = days.map((d, i) => ({
-    day: d,
-    ...Object.fromEntries(series.map((s) => [s.key, Number(s.values[i] ?? 0)])),
-  }));
   const last = days.length - 1;
-  const lineEnd =
-    (name: string, stroke: string) =>
-    ({ x, y, index }: { x?: number | string; y?: number | string; index?: number }) =>
-      index === last ? (
-        <text x={Number(x) + 8} y={Number(y) + 4} fill={stroke} fontSize={13} fontWeight={800}>
-          {name.replace(/\s+store$/i, '').toUpperCase()}
-        </text>
-      ) : (
-        <g />
-      );
+  // Heights only: each day's total across the series, as a number to size the bar. The table shows the exact figures.
+  const totals = days.map((_, i) => series.reduce((sum, s) => sum + Number(s.values[i] ?? 0), 0));
+  const max = Math.max(...totals, 0);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="mb-2 flex justify-end">
@@ -63,7 +46,7 @@ export function TrendChart({
           type="button"
           aria-pressed={asTable}
           onClick={() => setAsTable((v) => !v)}
-          className="min-h-11 px-1 text-sm font-bold text-primary underline underline-offset-4 hover:text-foreground"
+          className="min-h-10 px-1 text-[12.5px] font-medium text-brand-text underline-offset-4 hover:underline"
         >
           {asTable ? 'View as chart' : 'View as table'}
         </button>
@@ -94,49 +77,32 @@ export function TrendChart({
           </tbody>
         </Table>
       ) : (
-        <div role="img" aria-label={description} className="min-h-[230px] w-full flex-1 font-body">
-          <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={data} margin={{ top: 8, right: 96, bottom: 4, left: 0 }}>
-              <CartesianGrid
-                vertical={false}
-                stroke="var(--line)"
-                strokeOpacity={0.15}
-                strokeWidth={2}
-              />
-              <XAxis
-                dataKey="day"
-                tickLine={false}
-                axisLine={{ stroke: 'var(--ink-2)', strokeWidth: 3 }}
-                interval={Math.max(0, Math.floor(days.length / 3))}
-                tickFormatter={(d: string) => date(d).slice(0, 6)}
-                tick={{ fontSize: 12, fontWeight: 700 }}
-              />
-              <YAxis
-                width={56}
-                tickLine={false}
-                axisLine={false}
-                tickFormatter={compact}
-                tick={{ fontSize: 12, fontWeight: 700 }}
-              />
-              {series.map((s, i) => {
-                const look = LOOK[i % LOOK.length]!;
-                return (
-                  <Line
-                    key={s.key}
-                    dataKey={s.key}
-                    name={s.name}
-                    type="monotone"
-                    stroke={look.stroke}
-                    strokeWidth={4}
-                    strokeDasharray={look.dash}
-                    dot={false}
-                    isAnimationActive={false}
-                    label={lineEnd(s.name, look.stroke)}
-                  />
-                );
-              })}
-            </LineChart>
-          </ResponsiveContainer>
+        <div role="img" aria-label={description} className="w-full">
+          <div className="legend mb-3 justify-end">
+            <span>
+              <i className="sw" style={{ background: 'var(--brand-bright)' }} />
+              Latest day
+            </span>
+            <span>
+              <i className="sw" style={{ background: 'var(--brand-lime)' }} />
+              Other days
+            </span>
+          </div>
+          <div className="bars" aria-hidden="true">
+            {totals.map((t, i) => (
+              <div key={days[i]} className="bar-col">
+                <div className="bar-track">
+                  <div
+                    className={i === last ? 'bar hi' : 'bar'}
+                    style={{ height: `${max > 0 ? Math.max(2, (t / max) * 100) : 2}%` }}
+                  >
+                    {t > 0 && <span className="bar-tag">{compact(t)}</span>}
+                  </div>
+                </div>
+                <span className="bar-label">{weekday(days[i]!)}</span>
+              </div>
+            ))}
+          </div>
         </div>
       )}
     </div>

@@ -24,6 +24,39 @@ interface RevenueView {
   cashCollected: { byUnit: Record<string, string>; unattributed: string; total: string };
 }
 
+/** Revenue per week as bars (templates/finance.html "Total revenue"); the latest week is highlighted. */
+function WeekBars({ weeks }: { weeks: { start: string; end: string; total: string }[] }) {
+  // Heights only; the table below shows the exact amounts.
+  const totals = weeks.map((w) => Number(w.total));
+  const max = Math.max(...totals, 0);
+  if (max <= 0) return null;
+  return (
+    <section className="nb-card mb-4 p-[18px]" aria-label="Revenue by week, as bars">
+      <div className="card-head">
+        <div>
+          <h2 className="card-title">Revenue by week</h2>
+          <p className="card-sub">External sales from all units · internal transfers excluded</p>
+        </div>
+      </div>
+      <div className="bars" aria-hidden="true">
+        {weeks.map((w, i) => (
+          <div key={w.start} className="bar-col">
+            <div className="bar-track">
+              <div
+                className={i === weeks.length - 1 ? 'bar hi' : 'bar'}
+                style={{ height: `${Math.max(2, (totals[i]! / max) * 100)}%` }}
+              >
+                {totals[i]! > 0 && <span className="bar-tag">{naira(w.total)}</span>}
+              </div>
+            </div>
+            <span className="bar-label">{date(w.start).replace(/ \d{4}$/, '')}</span>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 /** The old Revenue tracker sheet: weeks down, units across, with cash collected beside it so the two are never confused. */
 export function RevenuePage() {
   const [month, setMonth] = useState(currentMonth());
@@ -70,6 +103,7 @@ export function RevenuePage() {
               caption="In this month"
             />
           </div>
+          <WeekBars weeks={v.grid.weeks} />
           <Table>
             <thead>
               <tr>

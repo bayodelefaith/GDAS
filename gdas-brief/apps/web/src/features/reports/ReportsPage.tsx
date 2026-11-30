@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { Download, FileBarChart } from 'lucide-react';
+import { Download, FileBarChart, Mail } from 'lucide-react';
+import { Link } from 'react-router';
+import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Field, Select, Table, Td, Th } from '@/components/ui/form';
@@ -54,6 +56,7 @@ const numeric = (t: Column['type']) =>
   t === 'money' || t === 'qty' || t === 'int' || t === 'percent';
 
 export function ReportsPage() {
+  const { can } = useAuth();
   const defs = useGet<{ items: Def[] }>('/reports');
   const [key, setKey] = useState('');
   const [from, setFrom] = useState('');
@@ -111,6 +114,22 @@ export function ReportsPage() {
       />
       <div className="grid items-start gap-4 lg:grid-cols-12">
         <nav aria-label="Report catalogue" className="grid gap-3 lg:col-span-4">
+          {can('read', 'Finance') && (
+            <section className="nb-card nb-card-hero p-[18px]">
+              <h2 className="card-title flex items-center gap-2">
+                <Mail className="size-4" aria-hidden /> Weekly summary
+              </h2>
+              <p className="card-sub text-white/80">
+                Sales and inventory, emailed to the Admin every week
+              </p>
+              <Link
+                to="/finance/summaries"
+                className="mt-3 inline-flex min-h-10 items-center rounded-[9px] bg-white px-3 text-[12.5px] font-medium text-brand"
+              >
+                See the summaries
+              </Link>
+            </section>
+          )}
           {[...new Set(items.map((d) => d.module))].map((m) => (
             <section key={m} className="nb-card p-[18px]">
               <h2 className="card-title mb-3 flex items-center gap-2.5">

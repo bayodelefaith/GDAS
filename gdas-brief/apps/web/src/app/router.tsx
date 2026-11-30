@@ -32,6 +32,7 @@ import { PrescriptionPage, PrescriptionsPage } from '@/features/advisory/Prescri
 import { NewProblemPage, ProblemPage, ProblemsPage } from '@/features/advisory/ProblemPages';
 import { NewProtocolPage, ProtocolPage, ProtocolsPage } from '@/features/advisory/ProtocolPages';
 import { MorePage, NotFoundPage, RouteErrorPage } from '@/features/common/pages';
+import { SearchPage } from '@/features/common/SearchPage';
 import { DashboardPage } from '@/features/dashboard/DashboardPage';
 import { CountDetailPage, CountsPage, NewCountPage } from '@/features/inventory/CountPages';
 import { InventoryLayout } from '@/features/inventory/shared';
@@ -185,6 +186,7 @@ export const routes: RouteObject[] = [
         children: [
           { index: true, element: <DashboardPage /> },
           { path: 'more', element: <MorePage /> },
+          { path: 'search', element: <SearchPage /> },
           { path: 'profile', element: <ProfilePage /> },
           { path: 'profile/history', element: <LoginHistoryPage own /> },
           { path: 'notifications', element: <NotificationsPage /> },
@@ -412,6 +414,7 @@ export const routes: RouteObject[] = [
                 element: <SettingsLayout />,
                 children: [
                   { path: 'settings', element: <SettingsHubPage /> },
+                  { path: 'settings/account', element: <ProfilePage /> },
                   { path: 'settings/users', element: <UsersPage /> },
                   { path: 'settings/users/:id/history', element: <LoginHistoryPage /> },
                   { path: 'settings/categories', element: <CategoriesPage /> },

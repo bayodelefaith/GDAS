@@ -102,7 +102,7 @@ describe('dashboard tiles from the design', () => {
     expect(await screen.findByText('Daily sales · 14 days')).toBeInTheDocument();
     expect(
       screen.getByRole('img', {
-        name: 'Line chart of money in each day for the last 14 days, for Cathedral store and Oda store.',
+        name: 'Bar chart of money in each day for the last 14 days, for Cathedral store and Oda store.',
       }),
     ).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'View as table' }));

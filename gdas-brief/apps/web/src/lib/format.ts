@@ -27,9 +27,28 @@ export function clock(v: string | Date | null | undefined): string {
 }
 
 /** Turns SCREAMING_SNAKE enum values into "Sentence case" labels. */
+/** Short codes that stay in capitals when a code is turned into words (PO_SEND_NOTICE -> PO send notice). */
+const ACRONYMS = new Set([
+  'PO',
+  'POS',
+  'SMS',
+  'GRN',
+  'VAT',
+  'PAYE',
+  'NHF',
+  'NHIS',
+  'NSITF',
+  'NAFDAC',
+  'PDF',
+  'ID',
+]);
+
 export function label(v: string | null | undefined): string {
   if (!v) return '—';
-  const t = v.toLowerCase().replace(/_/g, ' ');
+  const t = v
+    .split('_')
+    .map((w) => (ACRONYMS.has(w.toUpperCase()) && w === w.toUpperCase() ? w : w.toLowerCase()))
+    .join(' ');
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
