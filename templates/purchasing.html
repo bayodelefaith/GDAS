@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#173f12">
+<title>Purchase orders · GDAS Operations</title>
+<script>document.documentElement.dataset.theme=localStorage.getItem('gdas-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')</script>
+<link rel="stylesheet" href="assets/css/gdas.css">
+<style>
+  .a4 { background: #fff; color: #111; border: 1px solid #dfe2db; border-radius: 10px; padding: 18px; font-size: 10.5px; line-height: 1.5; box-shadow: 0 10px 30px -12px rgba(0,0,0,.2); }
+  .a4 table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+  .a4 td, .a4 th { border-bottom: 1px solid #eee; padding: 4px 2px; text-align: left; }
+  .a4 .r { text-align: right; }
+</style>
+</head>
+<body data-page="purchasing" data-module="Purchasing">
+<main class="page">
+  <div class="page-head">
+    <div>
+      <h1>Purchase orders</h1>
+      <p class="sub">POs up to ₦200,000.00: Operations manager or Admin approves and sends. Above that: Admin only. Nothing is sent automatically.</p>
+    </div>
+    <div class="page-actions">
+      <button class="btn btn-outline btn-sm"><i data-icon="users" data-size="15"></i>Vendors</button>
+      <button class="btn btn-dark btn-sm" data-toast="New PO draft created"><i data-icon="plus" data-size="15"></i>New purchase order</button>
+    </div>
+  </div>
+
+  <div class="grid g-4 mb-16">
+    <div class="kpi white"><div class="kpi-label"><span class="kpi-ico"><i data-icon="file-text" data-size="13"></i></span>Open POs</div><div class="kpi-value">11</div><div class="kpi-cap">₦3,412,800.00 total</div></div>
+    <div class="kpi brand"><div class="kpi-label"><span class="kpi-ico"><i data-icon="send" data-size="13"></i></span>Approved, not sent</div><div class="kpi-value">2</div><div class="kpi-cap">Waiting for someone to press Send</div></div>
+    <div class="kpi white"><div class="kpi-label"><span class="kpi-ico"><i data-icon="clock" data-size="13"></i></span>Late deliveries</div><div class="kpi-value">1</div><div class="kpi-cap">VetCare · 3 days late</div></div>
+    <div class="kpi white"><div class="kpi-label"><span class="kpi-ico"><i data-icon="wallet" data-size="13"></i></span>Payables due this week</div><div class="kpi-value" style="font-size:28px">₦1,208,400</div><div class="kpi-cap">4 vendor invoices</div></div>
+  </div>
+
+  <div class="grid g-12">
+    <section class="card flush s-5 lg-s-12">
+      <div style="padding:14px 16px 10px" class="stack-sm">
+        <div class="input-wrap"><i data-icon="search" data-size="16"></i><input class="input" placeholder="Search PO number or vendor" style="height:40px"></div>
+        <div class="seg" style="align-self:flex-start"><button class="on">All</button><button>Needs action</button><button>Sent</button><button>Received</button></div>
+      </div>
+      <div class="table-wrap"><table class="table" id="poTable">
+        <thead><tr><th>PO</th><th>Status</th><th class="num">Total</th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+    </section>
+
+    <section class="s-7 lg-s-12 stack" id="detail"></section>
+  </div>
+</main>
+
+<!-- Send screen -->
+<div class="modal-wrap" id="sendModal"><div class="modal wide" role="dialog" aria-modal="true" aria-labelledby="sTitle">
+  <div class="modal-head"><div><h3 id="sTitle">Send PO-2026-000014</h3><p class="small muted mt-4">Check the PDF, recipients and message. The vendor gets an email with the PDF and an SMS.</p></div><button class="icon-btn" data-close aria-label="Close"><i data-icon="x" data-size="16"></i></button></div>
+  <div class="grid g-2" style="gap:20px">
+    <div>
+      <div class="small muted mb-8">PDF preview</div>
+      <div class="a4">
+        <div class="row between"><b style="font-size:13px">GDAS · Purchase order</b><span>PO-2026-000014 · rev 1</span></div>
+        <div style="margin-top:6px">Green Development and Agro-Allied Services Ltd<br>Date: 29 Nov 2026 · Expected: 2 Dec 2026</div>
+        <div class="row between" style="margin-top:8px;align-items:flex-start"><div><b>Vendor</b><br>Agro Supplies Ltd<br>Ibadan</div><div style="text-align:right"><b>Deliver to</b><br>Cathedral store</div></div>
+        <table><thead><tr><th>Product</th><th>Pack</th><th class="r">Qty</th><th class="r">Unit</th><th class="r">Total</th></tr></thead><tbody>
+          <tr><td>NPK 15-15-15</td><td>50 kg</td><td class="r">4</td><td class="r">33,000.00</td><td class="r">132,000.00</td></tr>
+          <tr><td>Hybrid maize seed</td><td>2 kg</td><td class="r">5</td><td class="r">6,300.00</td><td class="r">31,500.00</td></tr>
+          <tr><td>Contact fungicide</td><td>500 g</td><td class="r">5</td><td class="r">4,200.00</td><td class="r">21,000.00</td></tr>
+        </tbody></table>
+        <div class="row between" style="margin-top:8px"><span>Payment terms: 30 days</span><b>Total ₦184,500.00</b></div>
+        <div style="margin-top:8px">Authorised by: Tunde Bakare (Operations manager)</div>
+      </div>
+    </div>
+    <div class="stack-sm" style="gap:12px">
+      <div class="field"><label>Email to</label><input class="input" value="orders@agrosupplies.example, ade@agrosupplies.example"></div>
+      <div class="field"><label>Subject</label><input class="input" value="Purchase order PO-2026-000014 from GDAS"></div>
+      <div class="field"><label>Message</label><textarea class="textarea" style="min-height:110px">Good day,
+
+Please find attached purchase order PO-2026-000014 for delivery to our Cathedral store by 2 Dec 2026.
+
+Thank you,
+GDAS Purchasing</textarea></div>
+      <div class="field"><label>SMS to</label><input class="input" value="0802 *** 7781"></div>
+      <div class="field"><label for="smsText">SMS text</label><textarea class="textarea" id="smsText" style="min-height:70px">GDAS: PO-2026-000014 (N184,500.00) sent to your email. Deliver to Cathedral store by 2 Dec. Call 0809 *** 1100 with questions.</textarea><span class="hint" id="smsCount"></span></div>
+    </div>
+  </div>
+  <div class="modal-foot"><button class="btn btn-outline" data-close>Cancel</button><button class="btn btn-primary" id="confirmSend"><i data-icon="send" data-size="16"></i>Send to vendor</button></div>
+</div></div>
+
+<script src="assets/js/gdas.js"></script>
+<script>
+(function () {
+  const N = GDAS.naira, R = GDAS.role;
+  const LIMIT = 20000000; // ₦200,000.00 in kobo (setting; D21)
+  const POS = [
+    { no: 'PO-2026-000016', v: 'Agro Supplies Ltd', loc: 'Oda store', t: 7800000, st: 'Pending approval', d: '29 Nov', split: true, by: 'Tunde Bakare' },
+    { no: 'PO-2026-000015', v: 'Harvest Inputs Nig. Ltd', loc: 'Akure farm', t: 64200000, st: 'Pending approval', d: '29 Nov', by: 'Tunde Bakare' },
+    { no: 'PO-2026-000014', v: 'Agro Supplies Ltd', loc: 'Cathedral store', t: 18450000, st: 'Approved', d: '29 Nov', by: 'Tunde Bakare', approver: 'Tunde Bakare', sel: true },
+    { no: 'PO-2026-000013', v: 'VetCare Distributors', loc: 'Piggery', t: 9680000, st: 'Sent', d: '24 Nov', by: 'Tunde Bakare', approver: 'Tunde Bakare', late: true },
+    { no: 'PO-2026-000012', v: 'Agro Supplies Ltd', loc: 'Oda store', t: 12100000, st: 'Partly received', d: '20 Nov', by: 'Adaeze Okafor', approver: 'Adaeze Okafor' },
+    { no: 'PO-2026-000011', v: 'Farmgate Feeds Ltd', loc: 'Cathedral store', t: 38500000, st: 'Received', d: '16 Nov', by: 'Tunde Bakare', approver: 'Adaeze Okafor' }
+  ];
+  const CH = { 'Draft': 'chip', 'Pending approval': 'chip warn', 'Approved': 'chip info', 'Sent': 'chip ok', 'Partly received': 'chip warn', 'Received': 'chip ok' };
+  const SYM = { 'Draft': '○', 'Pending approval': '◔', 'Approved': '✓', 'Sent': '➤', 'Partly received': '◐', 'Received': '✓' };
+  let sel = POS.find(p => p.sel);
+
+  function canAct(p) { return R === 'ADMIN' || (R === 'OPS_MANAGER' && p.t <= LIMIT); }
+
+  function table() {
+    document.querySelector('#poTable tbody').innerHTML = POS.map(p =>
+      '<tr class="' + (p === sel ? 'sel' : '') + '" data-no="' + p.no + '" tabindex="0" style="cursor:pointer">' +
+      '<td><div class="cell-main">' + p.no + (p.split ? ' <span class="chip warn" title="Split PO flag">⚑ Split</span>' : '') + '</div><div class="cell-sub">' + p.v + ' · ' + p.d + '</div></td>' +
+      '<td><span class="' + CH[p.st] + '">' + SYM[p.st] + ' ' + p.st + '</span>' + (p.late ? '<div class="xs" style="color:var(--bad-fg);margin-top:3px">3 days late</div>' : '') + '</td>' +
+      '<td class="num">' + N(p.t) + '</td></tr>').join('');
+  }
+
+  function detail(p) {
+    const order = ['Draft', 'Pending approval', 'Approved', 'Sent', 'Received'];
+    const idx = Math.max(0, order.indexOf(p.st === 'Partly received' ? 'Sent' : p.st));
+    const steps = order.map((s, i) => '<div class="sl-step ' + (i < idx ? 'done' : i === idx ? 'now' : '') + '"><span class="sl-dot">' + (i < idx ? GDAS.icon('check', 12) : '') + '</span>' + s + '</div>').join('');
+    const over = p.t > LIMIT;
+    let action = '';
+    if (p.st === 'Approved') {
+      action = canAct(p)
+        ? '<button class="btn btn-primary" data-open="sendModal">' + GDAS.icon('send', 16) + 'Send to vendor</button>'
+        : '<button class="btn btn-primary" disabled title="Above ₦200,000.00: Admin sends">' + GDAS.icon('lock', 16) + 'Send (Admin only)</button>';
+    } else if (p.st === 'Pending approval') {
+      action = canAct(p)
+        ? '<button class="btn btn-danger" id="rejectBtn">Reject</button><button class="btn btn-dark" id="approveBtn">' + GDAS.icon('check', 16) + 'Approve</button>'
+        : '<button class="btn btn-dark" disabled>' + GDAS.icon('lock', 16) + 'Admin approval needed</button>';
+    } else if (p.st === 'Sent' || p.st === 'Partly received') {
+      action = '<button class="btn btn-outline" data-toast="PO resent by email and SMS">' + GDAS.icon('refresh', 16) + 'Resend</button><button class="btn btn-dark" data-toast="Receiving screen opens here">' + GDAS.icon('truck', 16) + 'Receive goods</button>';
+    } else {
+      action = '<button class="btn btn-outline" data-toast="GRN-2026-000233 opened">' + GDAS.icon('file-text', 16) + 'View GRN</button>';
+    }
+    document.getElementById('detail').innerHTML =
+      '<div class="card">' +
+        '<div class="card-head"><div><div class="row wrap"><span class="card-title" style="font-size:18px;font-weight:600">' + p.no + '</span><span class="' + CH[p.st] + '">' + SYM[p.st] + ' ' + p.st + '</span>' + (p.split ? '<span class="chip warn">⚑ Split PO flagged to Admin</span>' : '') + '</div>' +
+        '<div class="card-sub">' + p.v + ' → ' + p.loc + ' · raised by ' + p.by + ' · revision 1</div></div><button class="icon-btn" aria-label="More"><i data-icon="more" data-size="16"></i></button></div>' +
+        '<div class="status-line mb-16">' + steps + '</div>' +
+        (p.split ? '<div class="banner warn mb-12">' + GDAS.icon('alert', 16) + '<div>This PO and PO-2026-000014 go to <b>Agro Supplies Ltd</b> on the same day and together come to <b>₦262,500.00</b>, above the ₦200,000.00 threshold. Admin has been told.</div></div>' : '') +
+        (over && R === 'OPS_MANAGER' ? '<div class="banner mb-12">' + GDAS.icon('info', 16) + '<div>Above ₦200,000.00. Only Admin can approve and send this PO (D21).</div></div>' : '') +
+        '<div class="table-wrap"><table class="table">' +
+          '<thead><tr><th>Product</th><th>Pack</th><th class="num">Qty</th><th class="num">Unit price</th><th class="num">Total</th></tr></thead><tbody>' +
+          '<tr><td class="cell-main">NPK 15-15-15 fertiliser</td><td>50 kg bag</td><td class="num">4</td><td class="num">₦33,000.0000</td><td class="num">₦132,000.00</td></tr>' +
+          '<tr><td class="cell-main">Hybrid maize seed</td><td>2 kg pack</td><td class="num">5</td><td class="num">₦6,300.0000</td><td class="num">₦31,500.00</td></tr>' +
+          '<tr><td class="cell-main">Contact fungicide</td><td>500 g pack</td><td class="num">5</td><td class="num">₦4,200.0000</td><td class="num">₦21,000.00</td></tr>' +
+          '</tbody></table></div>' +
+        '<div class="row between mt-12 wrap" style="gap:16px">' +
+          '<dl class="kv left small" style="grid-template-columns:auto auto"><dt>Expected</dt><dd>2 Dec 2026</dd><dt>Payment terms</dt><dd>30 days</dd><dt>Approved by</dt><dd>' + (p.approver || '—') + '</dd></dl>' +
+          '<div class="right"><div class="small muted">Total</div><div style="font-size:26px;font-weight:600;letter-spacing:-.02em">' + N(p.t) + '</div><div class="xs ' + (over ? '' : 'brand-text') + '">' + (over ? 'Above ₦200,000.00 threshold' : 'Within ₦200,000.00 threshold') + '</div></div>' +
+        '</div>' +
+        '<div class="modal-foot" style="margin-top:16px">' + action + '</div>' +
+      '</div>' +
+      '<div class="grid g-2">' +
+        '<div class="card"><div class="card-head"><div class="card-title">Message log</div></div>' +
+          (p.st === 'Sent' || p.st === 'Partly received' || p.st === 'Received'
+            ? '<div class="list"><div class="list-item"><span class="list-ico brand">' + GDAS.icon('mail', 16) + '</span><div class="grow small"><div class="medium">Email · 2 recipients</div><div class="xs muted">' + p.d + ' · 11:04</div></div><span class="chip ok">✓ Delivered</span></div><div class="list-item"><span class="list-ico brand">' + GDAS.icon('sms', 16) + '</span><div class="grow small"><div class="medium">SMS · 1 recipient</div><div class="xs muted">' + p.d + ' · 11:04</div></div><span class="chip ok">✓ Delivered</span></div></div>'
+            : '<p class="small muted">Nothing sent yet. Messages appear here with delivery status after someone presses Send.</p>') + '</div>' +
+        '<div class="card"><div class="card-head"><div class="card-title">History</div></div><div class="timeline">' +
+          '<div class="tl-item done"><span class="tl-dot">' + GDAS.icon('plus', 12) + '</span><div><div class="tl-title">Created</div><div class="tl-sub">' + p.by + ' · ' + p.d + ' 09:12</div></div></div>' +
+          (p.approver ? '<div class="tl-item done"><span class="tl-dot">' + GDAS.icon('check', 12) + '</span><div><div class="tl-title">Approved</div><div class="tl-sub">' + p.approver + ' · ' + p.d + ' 10:40</div></div></div>' : '') +
+          '<div class="tl-item"><span class="tl-dot">' + GDAS.icon('send', 12) + '</span><div><div class="tl-title">' + (p.st === 'Approved' || p.st === 'Pending approval' ? 'Not sent yet' : 'Sent') + '</div><div class="tl-sub">Every action is written to the audit log</div></div></div>' +
+        '</div></div>' +
+      '</div>';
+    GDAS.wire(document.getElementById('detail'));
+    const ap = document.getElementById('approveBtn');
+    if (ap) ap.addEventListener('click', async () => { if (await GDAS.confirm({ title: 'Approve ' + p.no + '?', body: N(p.t) + ' to ' + p.v + '. It will still need someone to press Send.', ok: 'Approve', icon: 'check' })) { p.st = 'Approved'; p.approver = GDAS.roleInfo.user; table(); detail(p); GDAS.toast(p.no + ' approved'); } });
+    const rj = document.getElementById('rejectBtn');
+    if (rj) rj.addEventListener('click', () => GDAS.toast('A note is required to reject', 'info'));
+  }
+
+  document.getElementById('poTable').addEventListener('click', e => { const tr = e.target.closest('tr[data-no]'); if (!tr) return; sel = POS.find(p => p.no === tr.dataset.no); table(); detail(sel); });
+  const sms = document.getElementById('smsText');
+  const count = () => { const n = sms.value.length; document.getElementById('smsCount').textContent = n + ' characters · ' + Math.ceil(n / 160) + ' SMS'; };
+  sms.addEventListener('input', count); count();
+  document.getElementById('confirmSend').addEventListener('click', async () => {
+    GDAS.closeModal('sendModal');
+    const ok = await GDAS.confirm({ title: 'Send PO-2026-000014 to Agro Supplies Ltd?', body: 'By email (2 recipients, PDF attached) and SMS (1 recipient). This is recorded in the audit log.', ok: 'Yes, send now', icon: 'send' });
+    if (ok) { sel.st = 'Sent'; table(); detail(sel); GDAS.toast('PO-2026-000014 sent by email and SMS', 'send'); }
+  });
+  table(); detail(sel);
+})();
+</script>
+</body>
+</html>

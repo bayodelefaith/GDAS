@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#173f12">
+<title>Farm monitoring · GDAS Operations</title>
+<script>document.documentElement.dataset.theme=localStorage.getItem('gdas-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')</script>
+<link rel="stylesheet" href="assets/css/gdas.css">
+</head>
+<body data-page="farms" data-module="Farm monitoring">
+<main class="page">
+  <div class="page-head">
+    <div>
+      <div class="row wrap"><h1>Plot A3 · Tomato (Roma VF)</h1><span class="chip ok"><i data-icon="sprout" data-size="12"></i>Fruiting</span></div>
+      <p class="sub">Akure farm · cycle CYC-AKR-2026-000031 · started 14 Oct 2026 · 0.50 ha</p>
+    </div>
+    <div class="page-actions">
+      <div class="seg" data-hide-roles="FARM_MANAGER"><button class="on">Akure</button><button>Ibadan</button></div>
+      <a class="btn btn-outline btn-sm" href="advisory.html"><i data-icon="stethoscope" data-size="15"></i>Get advice</a>
+      <button class="btn btn-outline btn-sm" data-open="treatModal"><i data-icon="spray" data-size="15"></i>Add treatment</button>
+      <button class="btn btn-dark btn-sm" data-open="harvestModal"><i data-icon="basket" data-size="15"></i>Add harvest</button>
+    </div>
+  </div>
+
+  <div class="grid g-12">
+    <!-- Hero -->
+    <section class="card s-8 lg-s-12">
+      <div class="row between" style="align-items:flex-start">
+        <div>
+          <div class="small muted">Sun 29 Nov</div>
+          <div class="row" style="gap:10px;align-items:flex-start"><div class="temp mt-4">29<sup>°C</sup></div><i data-icon="sun" data-size="26" style="color:#e9b800;margin-top:10px"></i></div>
+          <div class="xs muted">Sunny · H 32° L 23° · humidity 64%</div>
+        </div>
+        <span class="tag"><i data-icon="pin" data-size="12"></i>&nbsp;Akure, Ondo</span>
+      </div>
+      <div class="hero-visual mt-8" id="plot" style="height:330px">
+        <span class="float-tag" style="top:24px;left:22%"><span class="ft-dot"><i data-icon="sprout" data-size="12"></i></span>Day 46 of about 120</span>
+        <span class="float-tag" style="top:46%;right:7%"><span class="ft-dot warn"><i data-icon="bug" data-size="12"></i></span>Leaf miner seen · row 4</span>
+        <span class="float-tag" style="bottom:20px;left:9%"><span class="ft-dot"><i data-icon="basket" data-size="12"></i></span>Next pick: Tue 1 Dec</span>
+      </div>
+      <div class="grid g-4 mt-12" style="gap:10px">
+        <div class="kpi brand"><div class="kpi-label"><span class="kpi-ico"><i data-icon="basket" data-size="13"></i></span>Harvest to date</div><div class="kpi-value">1,240<small>kg</small></div><div class="kpi-cap">5 picks · grade A 82%</div></div>
+        <div class="kpi"><div class="kpi-label"><span class="kpi-ico"><i data-icon="calendar" data-size="13"></i></span>Expected end</div><div class="kpi-value" style="font-size:26px">11 Feb</div><div class="kpi-cap">74 days to go</div></div>
+        <div class="kpi"><div class="kpi-label"><span class="kpi-ico"><i data-icon="activity" data-size="13"></i></span>Yield per ha</div><div class="kpi-value">2.48<small>t</small></div><div class="kpi-cap">Target 6 t for the cycle</div></div>
+        <div class="kpi"><div class="kpi-label"><span class="kpi-ico"><i data-icon="bug" data-size="13"></i></span>Pest incidence</div><div class="kpi-value" style="font-size:26px">Moderate</div><div class="kpi-cap">▲ from low last week</div></div>
+      </div>
+    </section>
+
+    <!-- Alerts + activity -->
+    <div class="s-4 lg-s-12 stack">
+      <section class="card brand">
+        <div class="card-head"><div><div class="card-title">Due today</div><div class="card-sub">Tasks and planned treatments</div></div><span class="chip" style="background:rgba(255,255,255,.18);color:#fff">3</span></div>
+        <div class="stack-sm" id="dueList">
+          <label class="row" style="background:rgba(255,255,255,.12);border-radius:12px;padding:10px 12px;cursor:pointer"><span class="list-ico" style="background:#fff;color:var(--brand)"><i data-icon="spray" data-size="16"></i></span><span class="grow"><span class="xs" style="opacity:.85;display:block">Treatment · Plot A3</span><span class="medium">Spray for leaf miner, round 1</span></span><input type="checkbox" style="width:20px;height:20px;accent-color:#fff" aria-label="Mark done"></label>
+          <label class="row" style="background:rgba(255,255,255,.12);border-radius:12px;padding:10px 12px;cursor:pointer"><span class="list-ico" style="background:#fff;color:var(--brand)"><i data-icon="sprout" data-size="16"></i></span><span class="grow"><span class="xs" style="opacity:.85;display:block">Nursery · batch NB-AKR-014</span><span class="medium">Transplant pepper seedlings to B1</span></span><input type="checkbox" style="width:20px;height:20px;accent-color:#fff" aria-label="Mark done"></label>
+          <label class="row" style="background:rgba(255,255,255,.12);border-radius:12px;padding:10px 12px;cursor:pointer"><span class="list-ico" style="background:#fff;color:var(--brand)"><i data-icon="tool" data-size="16"></i></span><span class="grow"><span class="xs" style="opacity:.85;display:block">Equipment</span><span class="medium">Service the water pump</span></span><input type="checkbox" checked style="width:20px;height:20px;accent-color:#fff" aria-label="Mark done"></label>
+        </div>
+      </section>
+      <section class="card">
+        <div class="card-head"><div><div class="card-title">Cycle timeline</div><div class="card-sub">Nursery to harvest</div></div><button class="icon-btn ghost" aria-label="More"><i data-icon="more" data-size="16"></i></button></div>
+        <div class="timeline">
+          <div class="tl-item done"><span class="tl-dot"><i data-icon="seed" data-size="13"></i></span><div><div class="tl-title">Nursery sown</div><div class="tl-sub">14 Oct · batch NB-AKR-011 · 2 sachets</div></div></div>
+          <div class="tl-item done"><span class="tl-dot"><i data-icon="sprout" data-size="13"></i></span><div><div class="tl-title">Transplanted</div><div class="tl-sub">4 Nov · 2,850 seedlings</div></div></div>
+          <div class="tl-item done"><span class="tl-dot"><i data-icon="spray" data-size="13"></i></span><div><div class="tl-title">Fungicide applied</div><div class="tl-sub">15 Nov · 6 knapsacks</div></div></div>
+          <div class="tl-item now"><span class="tl-dot"><i data-icon="basket" data-size="13"></i></span><div><div class="tl-title">Harvesting</div><div class="tl-sub">Today · 214.500 kg picked</div></div></div>
+        </div>
+      </section>
+    </div>
+
+    <section class="card s-4 lg-s-6 md-s-12">
+      <div class="card-head"><div><div class="card-title">Harvest by week</div><div class="card-sub">kg, Plot A3</div></div></div>
+      <div id="harvestBars"></div>
+    </section>
+
+    <section class="card s-4 lg-s-6 md-s-12">
+      <div class="card-head"><div><div class="card-title">Harvest allocation</div><div class="card-sub">Where the 1,240 kg went</div></div></div>
+      <div class="stack-sm" style="gap:14px">
+        <div class="meter-row" style="grid-template-columns:110px 1fr 76px"><span>Stores</span><div class="progress lg"><span style="width:52%"></span></div><span class="right tnum">644 kg</span></div>
+        <div class="meter-row" style="grid-template-columns:110px 1fr 76px"><span>Supply</span><div class="progress lg"><span style="width:31%;background:var(--brand-lime)"></span></div><span class="right tnum">385 kg</span></div>
+        <div class="meter-row" style="grid-template-columns:110px 1fr 76px"><span>Direct sale</span><div class="progress lg yellow"><span style="width:13%"></span></div><span class="right tnum">166 kg</span></div>
+        <div class="meter-row" style="grid-template-columns:110px 1fr 76px"><span>Waste</span><div class="progress lg bad"><span style="width:4%"></span></div><span class="right tnum">45 kg</span></div>
+      </div>
+      <hr class="divider">
+      <div class="card-title mb-8" style="font-size:14px">Inputs used this cycle</div>
+      <dl class="kv small"><dt>NPK 15-15-15</dt><dd>8 bags</dd><dt>Contact fungicide</dt><dd>6 packs</dd><dt>Insecticide</dt><dd>2 bottles</dd></dl>
+    </section>
+
+    <section class="card s-4 lg-s-12">
+      <div class="card-head"><div><div class="card-title">Cycle money</div><div class="card-sub">Admin and Operations manager</div></div></div>
+      <div data-money-card="Farm costs and profit">
+        <dl class="kv">
+          <dt>Costs to date</dt><dd>₦1,184,600.00</dd>
+          <dt>Cost per kg</dt><dd>₦955.3226</dd>
+          <dt>Income to date</dt><dd>₦1,612,000.00</dd>
+        </dl>
+        <hr class="divider">
+        <div class="row between"><span class="medium">Profit to date</span><span class="strong" style="font-size:20px;color:var(--ok-fg)">▲ ₦427,400.00</span></div>
+        <p class="xs muted mt-8">Produce moved to GDAS stores and supply is valued at cost; profit is counted on the final sale (D15).</p>
+      </div>
+    </section>
+
+    <section class="card flush s-12">
+      <div class="row between" style="padding:16px 18px 6px"><div><div class="card-title">Crop cycles at a glance</div><div class="card-sub">Akure farm</div></div><button class="btn btn-sm btn-outline"><i data-icon="plus" data-size="14"></i>New cycle</button></div>
+      <div class="table-wrap"><table class="table">
+        <thead><tr><th>Plot</th><th>Crop</th><th>Stage</th><th class="num">Day</th><th>Expected harvest</th><th class="num">Harvest to date</th><th>Health</th></tr></thead>
+        <tbody>
+          <tr class="sel"><td class="cell-main">A3</td><td>Tomato (Roma VF)</td><td>Fruiting</td><td class="num">46</td><td>Now – 11 Feb</td><td class="num">1,240.000 kg</td><td><span class="chip warn">! Leaf miner</span></td></tr>
+          <tr><td class="cell-main">A1</td><td>Maize (hybrid)</td><td>Tasseling</td><td class="num">61</td><td>28 Dec</td><td class="num">—</td><td><span class="chip ok">✓ Good</span></td></tr>
+          <tr><td class="cell-main">A2</td><td>Cucumber</td><td>Flowering</td><td class="num">29</td><td>12 Dec</td><td class="num">—</td><td><span class="chip ok">✓ Good</span></td></tr>
+          <tr><td class="cell-main">B1</td><td>Tatashe pepper</td><td>Nursery</td><td class="num">18</td><td>Mar 2027</td><td class="num">—</td><td><span class="chip info">→ Transplant today</span></td></tr>
+          <tr><td class="cell-main">B2</td><td>Ugu (fluted pumpkin)</td><td>Vegetative</td><td class="num">40</td><td>Weekly cuts</td><td class="num">312.000 kg</td><td><span class="chip ok">✓ Good</span></td></tr>
+        </tbody>
+      </table></div>
+    </section>
+  </div>
+</main>
+
+<!-- Treatment -->
+<div class="modal-wrap" id="treatModal"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="trTitle">
+  <div class="modal-head"><div><h3 id="trTitle">Add treatment</h3><p class="small muted mt-4">Products come from Akure farm stock. Quantities only.</p></div><button class="icon-btn" data-close aria-label="Close"><i data-icon="x" data-size="16"></i></button></div>
+  <div class="form-grid">
+    <div class="field"><label>Product (farm stock)</label><select class="select"><option>Insecticide, broad spectrum · 1 L (4 in stock)</option><option>Contact fungicide · 500 g (3 in stock)</option></select></div>
+    <div class="field"><label>Problem</label><input class="input" value="Tomato leaf miner"></div>
+    <div class="field"><label>Knapsacks</label><input class="input" inputmode="decimal" value="10"></div>
+    <div class="field"><label>Dose per knapsack</label><input class="input" placeholder="From approved KB entry"></div>
+    <div class="field"><label>Severity</label><div class="seg"><button>Mild</button><button class="on">Moderate</button><button>Severe</button></div></div>
+    <div class="field"><label>Photo</label><button class="btn btn-outline" style="height:44px"><i data-icon="camera" data-size="16"></i>Add photo</button></div>
+  </div>
+  <div class="modal-foot"><a class="btn btn-ghost" href="advisory.html"><i data-icon="stethoscope" data-size="16"></i>Get advice</a><button class="btn btn-outline" data-close>Cancel</button><button class="btn btn-dark" data-close data-toast="Treatment recorded · stock issued">Save treatment</button></div>
+</div></div>
+
+<!-- Harvest -->
+<div class="modal-wrap" id="harvestModal"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="hvTitle">
+  <div class="modal-head"><div><h3 id="hvTitle">Add harvest</h3><p class="small muted mt-4">Weigh first, then say where it goes.</p></div><button class="icon-btn" data-close aria-label="Close"><i data-icon="x" data-size="16"></i></button></div>
+  <div class="form-grid">
+    <div class="field"><label>Weight (kg)</label><input class="input" inputmode="decimal" value="214.500" style="font-size:18px;font-weight:600"></div>
+    <div class="field"><label>Grade</label><div class="seg"><button class="on">A</button><button>B</button><button>C</button></div></div>
+  </div>
+  <div class="card-title mt-16 mb-8" style="font-size:14px">Allocate</div>
+  <div class="form-grid">
+    <div class="field"><label>To Cathedral store</label><input class="input" inputmode="decimal" value="120.000"></div>
+    <div class="field"><label>To supply</label><input class="input" inputmode="decimal" value="80.000"></div>
+    <div class="field"><label>Direct sale</label><input class="input" inputmode="decimal" value="10.000"></div>
+    <div class="field"><label>Waste</label><input class="input" inputmode="decimal" value="4.500"></div>
+  </div>
+  <div class="banner ok mt-12"><i data-icon="check" data-size="16"></i><div>Allocated 214.500 kg of 214.500 kg.</div></div>
+  <div class="modal-foot"><button class="btn btn-outline" data-close>Cancel</button><button class="btn btn-dark" data-close data-toast="Harvest saved · transfers created">Save harvest</button></div>
+</div></div>
+
+<script src="assets/js/gdas.js"></script>
+<script>
+GDAS.plot(document.getElementById('plot'), { kind: 'tomato', cols: 11, rows: 9, tile: 36, seed: 42, path: 4, label: 'Illustration of tomato plot A3' });
+GDAS.bars(document.getElementById('harvestBars'), [
+  { l: 'W44', v: 0 }, { l: 'W45', v: 96, tag: '96' }, { l: 'W46', v: 188, tag: '188' }, { l: 'W47', v: 262, tag: '262' }, { l: 'W48', v: 480, tag: '480', hi: true }, { l: 'W49', v: 214, tag: '214 so far', cls: 'yellow' }
+], { height: 210 });
+</script>
+</body>
+</html>

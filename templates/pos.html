@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#173f12">
+<title>Point of sale · GDAS Operations</title>
+<script>document.documentElement.dataset.theme=localStorage.getItem('gdas-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')</script>
+<link rel="stylesheet" href="assets/css/gdas.css">
+</head>
+<body data-page="pos" data-module="Point of sale">
+<main class="page">
+  <div class="page-head">
+    <div>
+      <div class="row wrap"><h1>Cathedral store</h1><span class="chip ok"><i data-icon="check" data-size="12"></i>Shift open since 08:02</span></div>
+      <p class="sub">Cashier: Bisi Adeyemi · Float ₦20,000.00 · <kbd>F2</kbd> search · <kbd>Enter</kbd> add · <kbd>F9</kbd> pay</p>
+    </div>
+    <div class="page-actions">
+      <button class="btn btn-outline btn-sm" id="rxBtn"><i data-icon="clipboard" data-size="15"></i>Load prescription</button>
+      <button class="btn btn-outline btn-sm" data-open="heldModal"><i data-icon="pause" data-size="15"></i>Held carts<span class="count-dot" style="background:var(--dark);color:var(--on-dark)">2</span></button>
+      <button class="btn btn-outline btn-sm" data-open="closeShiftModal"><i data-icon="logout" data-size="15"></i>Close shift</button>
+    </div>
+  </div>
+
+  <div class="pos">
+    <!-- Product side -->
+    <section>
+      <div class="pos-bar">
+        <div class="input-wrap grow" style="min-width:240px">
+          <i data-icon="search" data-size="17"></i>
+          <input class="input" id="search" type="search" placeholder="Search name or scan barcode (F2)" autocomplete="off" style="height:48px;background:var(--surface)">
+          <span class="trail tag"><i data-icon="scan" data-size="13"></i>&nbsp;Scan</span>
+        </div>
+      </div>
+      <div class="cats mb-16" id="cats" role="tablist" aria-label="Categories"></div>
+      <div class="products" id="products"></div>
+    </section>
+
+    <!-- Cart -->
+    <aside class="card cart" aria-label="Cart">
+      <div class="card-head" style="margin-bottom:10px">
+        <div><div class="card-title">Current sale</div><div class="card-sub" id="cartCount">0 items</div></div>
+        <div class="row"><button class="icon-btn" id="holdBtn" aria-label="Hold cart"><i data-icon="pause" data-size="15"></i></button><button class="icon-btn" id="clearBtn" aria-label="Clear cart"><i data-icon="trash" data-size="15"></i></button></div>
+      </div>
+
+      <button class="row" id="custChip" style="width:100%;border:1px solid var(--line);background:var(--surface-2);border-radius:13px;padding:10px 12px;text-align:left;cursor:pointer" data-open="custModal">
+        <span class="avatar a2">OA</span>
+        <div class="grow">
+          <div class="medium small">Olawale Adeyemi</div>
+          <div class="xs muted">0803 *** 4412 · <span class="brand-text medium">✓ Credit approved</span> · available ₦150,000.00</div>
+        </div>
+        <i data-icon="chevron-down" data-size="16"></i>
+      </button>
+
+      <div class="cart-lines mt-8" id="cartLines"></div>
+
+      <div class="totals">
+        <div class="t-row"><span class="muted">Subtotal</span><span class="tnum" id="tSub">₦0.00</span></div>
+        <div class="t-row"><button class="btn btn-ghost btn-sm" style="padding:0;height:auto" data-open="discModal"><i data-icon="percent" data-size="14"></i>Bill discount</button><span class="tnum" id="tDisc">₦0.00</span></div>
+        <div class="t-row t-grand"><span>Total</span><span class="tnum" id="tTotal">₦0.00</span></div>
+      </div>
+      <button class="btn btn-primary btn-lg btn-block mt-12" id="payBtn"><i data-icon="cash" data-size="18"></i>Pay <span id="payAmt"></span><span class="tag" style="background:rgba(255,255,255,.15);border:0;color:#fff">F9</span></button>
+    </aside>
+  </div>
+</main>
+
+<!-- Phone and tablet: running total pinned above the tab bar -->
+<div class="pos-mbar" id="posMbar" aria-live="polite">
+  <div><div class="xs" id="mCount">0 items</div><div class="strong tnum" style="font-size:17px" id="mTotal">₦0.00</div></div>
+  <div class="row">
+    <button class="btn btn-sm" style="background:rgba(255,255,255,.14);color:inherit" id="mCart">View cart</button>
+    <button class="btn btn-primary" id="mPay"><i data-icon="cash" data-size="16"></i>Pay</button>
+  </div>
+</div>
+
+<!-- Weight keypad -->
+<div class="modal-wrap" id="weightModal"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="wTitle">
+  <div class="modal-head"><div><h3 id="wTitle">Tomatoes</h3><p class="small muted mt-4" id="wPrice">₦1,200.00 per kg · 182.500 kg in store</p></div><button class="icon-btn" data-close aria-label="Close"><i data-icon="x" data-size="16"></i></button></div>
+  <div class="readout" id="wOut" aria-live="polite">0.000 <span style="font-size:18px">kg</span></div>
+  <div class="row between small mt-8"><span class="muted">Line total</span><span class="strong tnum" id="wTotal">₦0.00</span></div>
+  <div class="keypad mt-12" id="wPad"><button>1</button><button>2</button><button>3</button><button>4</button><button>5</button><button>6</button><button>7</button><button>8</button><button>9</button><button>.</button><button>0</button><button data-k="del" aria-label="Delete">⌫</button></div>
+  <div class="modal-foot"><button class="btn btn-outline" data-close>Cancel</button><button class="btn btn-dark" id="wAdd">Add to cart</button></div>
+</div></div>
+
+<!-- Pay -->
+<div class="modal-wrap" id="payModal"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="pTitle">
+  <div class="modal-head"><div><h3 id="pTitle">Take payment</h3><p class="small muted mt-4">Split payments are allowed. Total due <b class="tnum" id="pDue"></b></p></div><button class="icon-btn" data-close aria-label="Close"><i data-icon="x" data-size="16"></i></button></div>
+  <div class="pay-methods" id="methods">
+    <button class="pay-method on" data-m="Cash"><i data-icon="cash" data-size="20"></i>Cash</button>
+    <button class="pay-method" data-m="Transfer"><i data-icon="bank" data-size="20"></i>Transfer</button>
+    <button class="pay-method" data-m="Card"><i data-icon="card" data-size="20"></i>Card</button>
+    <button class="pay-method" data-m="Credit"><i data-icon="credit" data-size="20"></i>Credit</button>
+  </div>
+  <div class="mt-16" id="cashBox">
+    <div class="field"><label for="tendered">Cash tendered (₦)</label><input class="input" id="tendered" inputmode="decimal" style="height:52px;font-size:20px"></div>
+    <div class="row wrap mt-8" id="quickCash"></div>
+    <div class="row between mt-12"><span class="muted">Change</span><span class="strong tnum" style="font-size:22px" id="change">₦0.00</span></div>
+  </div>
+  <div class="banner mt-16" id="creditNote" hidden><i data-icon="info" data-size="16"></i><div>Credit is available because <b>Olawale Adeyemi</b> is approved. Available ₦150,000.00. The new balance prints on the receipt.</div></div>
+  <div class="modal-foot"><button class="btn btn-outline" data-close>Back to cart</button><button class="btn btn-primary btn-lg" id="complete"><i data-icon="check" data-size="18"></i>Complete sale</button></div>
+</div></div>
+
+<!-- Receipt -->
+<div class="modal-wrap" id="receiptModal"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="rTitle">
+  <div class="modal-head"><div class="row"><span class="list-ico brand"><i data-icon="check" data-size="18"></i></span><div><h3 id="rTitle">Sale complete</h3><p class="small muted">RCT-CTH-2026-004812 · thank-you SMS queued</p></div></div><button class="icon-btn" data-close aria-label="Close"><i data-icon="x" data-size="16"></i></button></div>
+  <div class="receipt" id="receipt"></div>
+  <div class="modal-foot"><button class="btn btn-outline" data-toast="Sent to 80 mm printer"><i data-icon="printer" data-size="16"></i>Print 80 mm</button><button class="btn btn-outline" data-toast="Sent to 58 mm printer">58 mm</button><button class="btn btn-outline" data-toast="Receipt emailed to customer"><i data-icon="mail" data-size="16"></i>Email</button><button class="btn btn-dark" id="newSale">New sale</button></div>
+</div></div>
+
+<!-- Customer -->
+<div class="modal-wrap" id="custModal"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="cTitle">
+  <div class="modal-head"><h3 id="cTitle">Customer</h3><button class="icon-btn" data-close aria-label="Close"><i data-icon="x" data-size="16"></i></button></div>
+  <div class="input-wrap"><i data-icon="search" data-size="16"></i><input class="input" placeholder="Search by phone or name" inputmode="search"></div>
+  <div class="list mt-12">
+    <div class="list-item"><span class="avatar a2">OA</span><div class="grow"><div class="medium small">Olawale Adeyemi</div><div class="xs muted">0803 *** 4412 · Ondo Rd farm</div></div><span class="chip ok">✓ Credit approved</span></div>
+    <div class="list-item"><span class="avatar a3">KA</span><div class="grow"><div class="medium small">Kemi Adebayo</div><div class="xs muted">0816 *** 2290</div></div><span class="chip bad">⏸ Credit paused</span></div>
+    <div class="list-item"><span class="avatar a6">OV</span><div class="grow"><div class="medium small">Ogun Valley Growers</div><div class="xs muted">0705 *** 1187</div></div><span class="chip">— Cash only</span></div>
+  </div>
+  <hr class="divider">
+  <div class="card-title mb-12">Quick add</div>
+  <div class="form-grid"><div class="field"><label>Name</label><input class="input"></div><div class="field"><label>Phone</label><input class="input" inputmode="tel"></div></div>
+  <div class="stack-sm mt-12"><label class="check"><input type="checkbox" checked>Agrees to receive SMS (receipts, follow-ups)</label><label class="check"><input type="checkbox">Agrees to receive email</label></div>
+  <div class="modal-foot"><button class="btn btn-outline" data-close>Walk-in, no customer</button><button class="btn btn-dark" data-close>Save and use</button></div>
+</div></div>
+
+<!-- Discount -->
+<div class="modal-wrap" id="discModal"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="dTitle">
+  <div class="modal-head"><div><h3 id="dTitle">Bill discount</h3><p class="small muted mt-4">Your limit without approval is 5% (set in Sales settings).</p></div><button class="icon-btn" data-close aria-label="Close"><i data-icon="x" data-size="16"></i></button></div>
+  <div class="seg"><button class="on">Percent</button><button>Amount</button></div>
+  <div class="field mt-12"><label for="discPct">Discount %</label><input class="input" id="discPct" inputmode="decimal" value="8"></div>
+  <div class="banner warn mt-12"><i data-icon="alert" data-size="16"></i><div><b>Needs approval.</b> 8% is above your 5% limit. A manager can enter their PIN now, or you can send a request.</div></div>
+  <div class="field mt-12"><label for="mgrPin">Manager PIN</label><input class="input" id="mgrPin" type="password" inputmode="numeric" maxlength="4" placeholder="••••"></div>
+  <div class="modal-foot"><button class="btn btn-outline" data-close data-toast="Discount request sent to Operations manager">Request approval</button><button class="btn btn-dark" id="applyDisc">Apply with PIN</button></div>
+</div></div>
+
+<!-- Held carts -->
+<div class="modal-wrap" id="heldModal"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="hTitle">
+  <div class="modal-head"><h3 id="hTitle">Held carts</h3><button class="icon-btn" data-close aria-label="Close"><i data-icon="x" data-size="16"></i></button></div>
+  <div class="list">
+    <div class="list-item"><span class="list-ico"><i data-icon="pause" data-size="16"></i></span><div class="grow"><div class="medium small">Mama Titi: waiting for transfer</div><div class="xs muted">4 items · held 08:47</div></div><button class="btn btn-sm btn-soft" data-close>Resume</button></div>
+    <div class="list-item"><span class="list-ico"><i data-icon="pause" data-size="16"></i></span><div class="grow"><div class="medium small">Poultry farmer, Ilesa road</div><div class="xs muted">2 items · held 09:05</div></div><button class="btn btn-sm btn-soft" data-close>Resume</button></div>
+  </div>
+</div></div>
+
+<!-- Close shift -->
+<div class="modal-wrap" id="closeShiftModal"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="csTitle">
+  <div class="modal-head"><div><h3 id="csTitle">Close shift</h3><p class="small muted mt-4">Count the cash in the drawer. Counting by denomination is optional.</p></div><button class="icon-btn" data-close aria-label="Close"><i data-icon="x" data-size="16"></i></button></div>
+  <div class="form-grid">
+    <div class="field"><label>₦1,000 notes</label><input class="input" inputmode="numeric" value="412"></div>
+    <div class="field"><label>₦500 notes</label><input class="input" inputmode="numeric" value="96"></div>
+    <div class="field"><label>₦200 notes</label><input class="input" inputmode="numeric" value="40"></div>
+    <div class="field"><label>Other</label><input class="input" inputmode="decimal" value="2,350.00"></div>
+  </div>
+  <div class="field mt-12"><label>Total cash counted (required)</label><input class="input" inputmode="decimal" value="₦470,350.00" style="font-weight:600"></div>
+  <div class="modal-foot"><button class="btn btn-outline" data-close>Cancel</button><button class="btn btn-dark" data-close data-toast="Shift closed · variance recorded for review">Close shift</button></div>
+</div></div>
+
+<script src="assets/js/gdas.js"></script>
+<script>
+(function () {
+  const N = GDAS.naira;
+  // Prices in kobo. Produce price is per kg; quantities for produce are in grams.
+  const P = [
+    { id: 1, n: 'NPK 15-15-15 fertiliser', pack: '50 kg bag', p: 3850000, s: '6', c: 'Fertilisers', ic: 'package', tint: '#e8f3dc', low: true },
+    { id: 2, n: 'Urea 46% N fertiliser', pack: '50 kg bag', p: 3400000, s: '22', c: 'Fertilisers', ic: 'package', tint: '#e8f3dc' },
+    { id: 3, n: 'Hybrid maize seed', pack: '2 kg pack', p: 780000, s: '9', c: 'Seeds', ic: 'seed', tint: '#fbf3cf', low: true },
+    { id: 4, n: 'Tomato seed F1', pack: '10 g sachet', p: 420000, s: '41', c: 'Seeds', ic: 'seed', tint: '#fde6e1' },
+    { id: 5, n: 'Insecticide, broad spectrum', pack: '1 L bottle', p: 650000, s: '28', c: 'Crop protection', ic: 'flask', tint: '#e5eefa' },
+    { id: 6, n: 'Contact fungicide', pack: '500 g pack', p: 520000, s: '17', c: 'Crop protection', ic: 'flask', tint: '#e5eefa' },
+    { id: 7, n: 'Glyphosate herbicide', pack: '1 L bottle', p: 480000, s: '35', c: 'Crop protection', ic: 'flask', tint: '#e5eefa' },
+    { id: 8, n: 'Broiler starter feed', pack: '25 kg bag', p: 1950000, s: '14', c: 'Feeds', ic: 'basket', tint: '#f3e9dc' },
+    { id: 9, n: 'Layer mash', pack: '25 kg bag', p: 1680000, s: '20', c: 'Feeds', ic: 'basket', tint: '#f3e9dc' },
+    { id: 10, n: 'Poultry multivitamin', pack: '100 g sachet', p: 230000, s: '33', c: 'Animal health', ic: 'pill', tint: '#efe6f6' },
+    { id: 11, n: 'Oxytetracycline 20% injectable', pack: '100 ml vial', p: 390000, s: '8', c: 'Animal health', ic: 'pill', tint: '#efe6f6', restricted: true },
+    { id: 12, n: 'Knapsack sprayer', pack: '16 L', p: 2800000, s: '5', c: 'Equipment', ic: 'spray', tint: '#eceee9' },
+    { id: 13, n: 'Tomatoes', pack: 'per kg', p: 120000, s: '182.500 kg', c: 'Produce', ic: 'sprout', tint: '#fde6e1', kg: true },
+    { id: 14, n: 'Tatashe pepper', pack: 'per kg', p: 180000, s: '64.250 kg', c: 'Produce', ic: 'sprout', tint: '#fde6e1', kg: true },
+    { id: 15, n: 'Ugu leaves', pack: 'bunch', p: 50000, s: '40', c: 'Produce', ic: 'leaf', tint: '#e8f3dc' },
+    { id: 16, n: 'Cucumber', pack: 'per kg', p: 90000, s: '51.000 kg', c: 'Produce', ic: 'sprout', tint: '#e8f3dc', kg: true }
+  ];
+  const cats = ['All', 'Fertilisers', 'Seeds', 'Crop protection', 'Animal health', 'Feeds', 'Equipment', 'Produce'];
+  let cat = 'All', q = '', discKobo = 0, method = 'Cash';
+  let cart = [{ id: 1, q: 2 }, { id: 5, q: 1 }, { id: 13, q: 3500 }];
+
+  const $ = id => document.getElementById(id);
+  const byId = id => P.find(p => p.id === id);
+  const lineTotal = l => { const p = byId(l.id); return p.kg ? Math.round(l.q * p.p / 1000) : l.q * p.p; };
+  const sub = () => cart.reduce((a, l) => a + lineTotal(l), 0);
+  const total = () => Math.max(0, sub() - discKobo);
+
+  $('cats').innerHTML = cats.map(c => '<button role="tab" class="' + (c === cat ? 'on' : '') + '" data-c="' + c + '">' + c + '</button>').join('');
+  $('cats').addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (!b) return; cat = b.dataset.c; $('cats').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); renderProducts(); });
+  $('search').addEventListener('input', e => { q = e.target.value.toLowerCase(); renderProducts(); });
+  $('search').addEventListener('keydown', e => { if (e.key === 'Enter') { const first = list()[0]; if (first) add(first); } });
+
+  function list() { return P.filter(p => (cat === 'All' || p.c === cat) && (!q || p.n.toLowerCase().includes(q))); }
+
+  function renderProducts() {
+    const items = list();
+    $('products').innerHTML = items.map(p =>
+      '<button class="product" data-id="' + p.id + '">' +
+        '<div class="thumb" style="background:' + p.tint + ';color:#3a4a33"><i data-icon="' + p.ic + '" data-size="30"></i></div>' +
+        '<div><div class="p-name">' + GDAS.esc(p.n) + '</div><div class="p-pack">' + p.pack + '</div></div>' +
+        '<div class="p-foot"><span class="p-price">' + N(p.p) + (p.kg ? '<span class="xs muted">/kg</span>' : '') + '</span>' +
+        (p.restricted ? '<span class="chip bad" title="Needs Admin confirmation">⚠ Restricted</span>' : '<span class="chip ' + (p.low ? 'warn' : '') + '">' + (p.low ? '▼ ' : '') + p.s + '</span>') + '</div>' +
+      '</button>').join('') || '<div class="card" style="grid-column:1/-1"><div class="empty"><div class="e-ico"><i data-icon="search" data-size="24"></i></div><h3>No products match</h3><p>Check the spelling, try the barcode, or pick another category.</p></div></div>';
+    GDAS.hydrate($('products'));
+  }
+
+  $('products').addEventListener('click', e => { const b = e.target.closest('[data-id]'); if (b) add(byId(+b.dataset.id)); });
+
+  let weighing = null, wStr = '';
+  function add(p) {
+    if (p.kg) { weighing = p; wStr = ''; $('wTitle').textContent = p.n; $('wPrice').textContent = N(p.p) + ' per kg · ' + p.s + ' in store'; drawW(); GDAS.openModal('weightModal'); return; }
+    const l = cart.find(x => x.id === p.id);
+    if (l) l.q++; else cart.push({ id: p.id, q: 1 });
+    renderCart();
+    if (p.restricted) GDAS.toast('Restricted product: Admin must confirm before the sale completes', 'shield');
+  }
+  function grams() { const v = wStr || '0'; const [a, b = ''] = v.split('.'); return (+a) * 1000 + +(b + '000').slice(0, 3); }
+  function drawW() { const g = grams(); $('wOut').innerHTML = (wStr || '0') + ' <span style="font-size:18px">kg</span>'; $('wTotal').textContent = N(Math.round(g * weighing.p / 1000)); }
+  $('wPad').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.k === 'del') wStr = wStr.slice(0, -1);
+    else if (b.textContent === '.') { if (!wStr.includes('.')) wStr = (wStr || '0') + '.'; }
+    else if (!(wStr.includes('.') && wStr.split('.')[1].length >= 3)) wStr += b.textContent;
+    drawW();
+  });
+  $('wAdd').addEventListener('click', () => {
+    const g = grams(); if (!g) { GDAS.toast('Enter a weight first', 'info'); return; }
+    const l = cart.find(x => x.id === weighing.id); if (l) l.q += g; else cart.push({ id: weighing.id, q: g });
+    GDAS.closeModal('weightModal'); renderCart();
+  });
+
+  function renderCart() {
+    $('cartLines').innerHTML = cart.map((l, i) => {
+      const p = byId(l.id);
+      const qty = p.kg ? GDAS.kg(l.q) : l.q + ' × ' + p.pack;
+      return '<div class="cart-line">' +
+        '<div><div class="cl-name">' + GDAS.esc(p.n) + (p.restricted ? ' <span class="chip bad">⚠ Needs Admin</span>' : '') + '</div><div class="cl-sub">' + qty + ' · ' + N(p.p) + (p.kg ? '/kg' : ' each') + '</div></div>' +
+        '<div class="strong tnum right">' + N(lineTotal(l)) + '</div>' +
+        '<div>' + (p.kg ? '<button class="btn btn-sm btn-ghost" data-w="' + i + '" style="padding:0 6px"><i data-icon="scale" data-size="14"></i>Re-weigh</button>'
+          : '<div class="stepper-qty"><button data-d="' + i + '" aria-label="Decrease"><i data-icon="minus" data-size="14"></i></button><span>' + l.q + '</span><button data-u="' + i + '" aria-label="Increase"><i data-icon="plus" data-size="14"></i></button></div>') + '</div>' +
+        '<div class="right"><button class="icon-btn ghost" data-r="' + i + '" aria-label="Remove ' + GDAS.esc(p.n) + '"><i data-icon="trash" data-size="15"></i></button></div>' +
+      '</div>';
+    }).join('') || '<div class="empty" style="padding:28px 8px"><div class="e-ico"><i data-icon="cart" data-size="24"></i></div><h3>Cart is empty</h3><p>Tap a product, search, or scan a barcode to start a sale.</p></div>';
+    const count = cart.length;
+    $('cartCount').textContent = count + (count === 1 ? ' item' : ' items');
+    $('tSub').textContent = N(sub());
+    $('tDisc').textContent = discKobo ? '−' + N(discKobo) : N(0);
+    $('tTotal').textContent = N(total());
+    $('payAmt').textContent = N(total());
+    $('payBtn').disabled = !count;
+    $('mCount').textContent = count + (count === 1 ? ' item' : ' items');
+    $('mTotal').textContent = N(total());
+    $('mPay').disabled = !count;
+    GDAS.hydrate($('cartLines'));
+  }
+  $('cartLines').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.u) cart[+b.dataset.u].q++;
+    if (b.dataset.d) { const l = cart[+b.dataset.d]; l.q--; if (l.q <= 0) cart.splice(+b.dataset.d, 1); }
+    if (b.dataset.r) cart.splice(+b.dataset.r, 1);
+    if (b.dataset.w) { const l = cart[+b.dataset.w]; cart.splice(+b.dataset.w, 1); add(byId(l.id)); }
+    renderCart();
+  });
+  $('clearBtn').addEventListener('click', async () => { if (!cart.length) return; if (await GDAS.confirm({ title: 'Clear this cart?', body: 'All ' + cart.length + ' lines will be removed. This sale has not been saved.', ok: 'Clear cart', danger: true, tone: 'bad', icon: 'trash' })) { cart = []; discKobo = 0; renderCart(); } });
+  $('holdBtn').addEventListener('click', () => { if (!cart.length) return; cart = []; discKobo = 0; renderCart(); GDAS.toast('Cart held as “Olawale Adeyemi”'); });
+  $('rxBtn').addEventListener('click', () => { cart.push({ id: 6, q: 2 }, { id: 12, q: 1 }); renderCart(); GDAS.toast('RX-CTH-2026-000318 loaded: 2 lines added', 'clipboard'); });
+  $('applyDisc').addEventListener('click', () => { discKobo = Math.round(sub() * 8 / 100); GDAS.closeModal('discModal'); renderCart(); GDAS.toast('8% discount approved by Tunde Bakare (PIN)'); });
+
+  // Payment
+  function openPay() {
+    if (!cart.length) return;
+    const t = total();
+    $('pDue').textContent = N(t);
+    const notes = [t, Math.ceil(t / 100000) * 100000, Math.ceil(t / 500000) * 500000, Math.ceil(t / 1000000) * 1000000].filter((v, i, a) => a.indexOf(v) === i).slice(0, 4);
+    $('quickCash').innerHTML = notes.map(v => '<button class="chip lg outline" data-v="' + v + '" style="cursor:pointer">' + (v === t ? 'Exact ' : '') + N(v, { noKobo: true }) + '</button>').join('');
+    $('tendered').value = ''; $('change').textContent = N(0);
+    const restricted = cart.some(l => byId(l.id).restricted);
+    $('complete').disabled = restricted;
+    $('complete').innerHTML = restricted ? GDAS.icon('shield', 18) + 'Awaiting Admin confirmation' : GDAS.icon('check', 18) + 'Complete sale';
+    GDAS.openModal('payModal');
+  }
+  $('payBtn').addEventListener('click', openPay);
+  document.addEventListener('keydown', e => {
+    if (e.key === 'F2') { e.preventDefault(); $('search').focus(); }
+    if (e.key === 'F9') { e.preventDefault(); openPay(); }
+  });
+  $('quickCash').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (!b) return; const v = +b.dataset.v; $('tendered').value = (v / 100).toFixed(2); calcChange(); });
+  $('tendered').addEventListener('input', calcChange);
+  function calcChange() {
+    const raw = $('tendered').value.replace(/[^\d.]/g, ''); const [a, b = ''] = raw.split('.');
+    const k = (+a || 0) * 100 + +(b + '00').slice(0, 2);
+    $('change').textContent = N(Math.max(0, k - total()));
+  }
+  $('methods').addEventListener('click', e => {
+    const b = e.target.closest('[data-m]'); if (!b) return; method = b.dataset.m;
+    $('methods').querySelectorAll('.pay-method').forEach(x => x.classList.toggle('on', x === b));
+    $('cashBox').hidden = method !== 'Cash'; $('creditNote').hidden = method !== 'Credit';
+  });
+  $('complete').addEventListener('click', () => {
+    const lines = cart.map(l => { const p = byId(l.id); return '<div>' + GDAS.esc(p.n) + '</div><div class="r-row"><span>&nbsp;&nbsp;' + (p.kg ? GDAS.kg(l.q) : l.q + ' x ' + N(p.p)) + '</span><span>' + N(lineTotal(l)) + '</span></div>'; }).join('');
+    $('receipt').innerHTML =
+      '<div style="text-align:center"><b>GDAS · CATHEDRAL STORE</b><br>Green Development &amp; Agro-Allied Services Ltd<br>Receipt RCT-CTH-2026-004812<br>29 Nov 2026 · 10:42 · Cashier: Bisi</div><hr>' +
+      '<div>Customer: Olawale Adeyemi</div><hr>' + lines + '<hr>' +
+      '<div class="r-row"><span>Subtotal</span><span>' + N(sub()) + '</span></div>' +
+      (discKobo ? '<div class="r-row"><span>Bill discount</span><span>-' + N(discKobo) + '</span></div>' : '') +
+      '<div class="r-row"><b>TOTAL</b><b>' + N(total()) + '</b></div>' +
+      '<div class="r-row"><span>Paid (' + method + ')</span><span>' + N(total()) + '</span></div><hr>' +
+      '<div style="text-align:center">Thank you for buying from GDAS.<br>Keep this receipt for any return.</div>';
+    GDAS.closeModal('payModal'); GDAS.openModal('receiptModal');
+  });
+  $('newSale').addEventListener('click', () => { cart = []; discKobo = 0; renderCart(); GDAS.closeModal('receiptModal'); $('search').focus(); });
+
+  // Phone bar: jump to the cart or pay; hide the bar while the cart itself is on screen
+  $('mCart').addEventListener('click', () => document.querySelector('.cart').scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  $('mPay').addEventListener('click', openPay);
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(es => es.forEach(e => $('posMbar').classList.toggle('away', e.isIntersecting)), { threshold: 0.25 })
+      .observe(document.querySelector('.cart .totals'));
+  }
+
+  renderProducts(); renderCart();
+})();
+</script>
+</body>
+</html>

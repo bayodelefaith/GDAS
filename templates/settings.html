@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#173f12">
+<title>Settings · GDAS Operations</title>
+<script>document.documentElement.dataset.theme=localStorage.getItem('gdas-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')</script>
+<link rel="stylesheet" href="assets/css/gdas.css">
+</head>
+<body data-page="settings" data-module="Settings">
+<main class="page">
+  <div class="settings">
+    <nav class="card settings-nav" data-tabs="set" aria-label="Settings sections">
+      <a class="on" data-tab="account"><i data-icon="user" data-size="16"></i>Account and security</a>
+      <a data-tab="company" data-roles="ADMIN"><i data-icon="store" data-size="16"></i>Company profile</a>
+      <a data-tab="users" data-roles="ADMIN"><i data-icon="users" data-size="16"></i>Users and roles</a>
+      <a data-tab="limits" data-roles="ADMIN"><i data-icon="shield" data-size="16"></i>Approval limits</a>
+      <a data-tab="sales" data-roles="ADMIN"><i data-icon="cart" data-size="16"></i>Sales and credit</a>
+      <a data-tab="notify" data-roles="ADMIN"><i data-icon="bell" data-size="16"></i>Notifications</a>
+      <a data-tab="templates" data-roles="ADMIN"><i data-icon="mail" data-size="16"></i>Message templates</a>
+      <a data-tab="tax" data-roles="ADMIN"><i data-icon="percent" data-size="16"></i>Tax rule sets</a>
+      <a data-tab="audit" data-roles="ADMIN"><i data-icon="history" data-size="16"></i>Audit log</a>
+      <a data-tab="jobs" data-roles="ADMIN"><i data-icon="refresh" data-size="16"></i>Jobs and imports</a>
+    </nav>
+
+    <div>
+      <!-- Account -->
+      <section class="card" data-panel="set:account">
+        <div class="card-head">
+          <div><div class="card-title" style="font-size:18px;font-weight:600">Account and security</div><div class="card-sub">Your sign-in details and devices</div></div>
+        </div>
+        <div class="tabs"><button class="on">General</button><button>Security</button><button>Notifications</button></div>
+        <div class="set-row"><div><h4>Email address</h4><p>Used to sign in and to receive approvals and summaries.</p></div><div class="row"><span class="small">adaeze.okafor@gdas.ng</span><button class="btn btn-outline btn-sm"><i data-icon="edit" data-size="14"></i>Edit</button></div></div>
+        <div class="set-row"><div><h4>Password</h4><p>At least 12 characters. Changing it signs you out on other devices.</p></div><button class="btn btn-outline btn-sm"><i data-icon="key" data-size="14"></i>Change password</button></div>
+        <div class="set-row"><div><h4>Two-step verification</h4><p>A 6-digit code from an authenticator app at every sign-in. Required for Admin and Operations manager accounts.</p></div><div class="row"><span class="chip ok">✓ On</span><label class="switch" title="Required for your role"><input type="checkbox" checked disabled aria-label="Two-step verification"><span></span></label></div></div>
+        <div class="set-row"><div><h4>POS PIN</h4><p>4-digit PIN to switch cashier on a shared store tablet, and to approve discounts at the till.</p></div><button class="btn btn-outline btn-sm">Reset PIN</button></div>
+        <div class="set-row" style="align-items:flex-start">
+          <div><h4>Browsers and devices</h4><p>Where you are signed in now.</p></div>
+          <div class="stack-sm" style="min-width:min(440px,60vw)">
+            <div class="row" style="gap:12px"><span class="list-ico"><i data-icon="monitor" data-size="16"></i></span><div class="grow small"><div class="medium">Chrome · Windows 10 <span class="chip ok">This device</span></div><div class="xs muted">Ibadan · active now</div></div></div>
+            <div class="row" style="gap:12px"><span class="list-ico"><i data-icon="phone" data-size="16"></i></span><div class="grow small"><div class="medium">Safari · iPhone</div><div class="xs muted">Akure · last active yesterday 18:12</div></div><button class="icon-btn" aria-label="Sign out this device"><i data-icon="logout" data-size="14"></i></button></div>
+            <div class="row" style="gap:12px"><span class="list-ico"><i data-icon="tablet" data-size="16"></i></span><div class="grow small"><div class="medium">Chrome · Android tablet</div><div class="xs muted">Cathedral store POS · 2 days ago</div></div><button class="icon-btn" aria-label="Sign out this device"><i data-icon="logout" data-size="14"></i></button></div>
+          </div>
+        </div>
+        <div class="set-row"><div><h4>Sign out everywhere</h4><p>Ends all sessions except this one.</p></div><button class="btn btn-danger btn-sm"><i data-icon="logout" data-size="14"></i>Sign out other devices</button></div>
+      </section>
+
+      <!-- Company -->
+      <section class="card" data-panel="set:company" data-roles="ADMIN" hidden>
+        <div class="card-head"><div><div class="card-title" style="font-size:18px;font-weight:600">Company profile</div><div class="card-sub">Printed on receipts, POs, invoices and payslips</div></div></div>
+        <div class="row mb-16"><span class="logo" style="width:56px;height:56px"><i data-icon="leaf" data-size="28"></i></span><button class="btn btn-outline btn-sm"><i data-icon="upload" data-size="14"></i>Change logo</button></div>
+        <div class="form-grid">
+          <div class="field"><label>Legal name</label><input class="input" value="Green Development and Agro-Allied Services Limited"></div>
+          <div class="field"><label>RC number</label><input class="input" placeholder="RC number"></div>
+          <div class="field"><label>Email for documents</label><input class="input" placeholder="accounts@…"></div>
+          <div class="field"><label>Phone</label><input class="input" placeholder="Phone number"></div>
+        </div>
+        <div class="field mt-12"><label>Head office address</label><textarea class="textarea" placeholder="Address"></textarea></div>
+        <div class="modal-foot"><button class="btn btn-dark" data-toast="Company profile saved">Save changes</button></div>
+      </section>
+
+      <!-- Users -->
+      <section class="card flush" data-panel="set:users" data-roles="ADMIN" hidden>
+        <div class="row between" style="padding:18px 18px 10px"><div><div class="card-title" style="font-size:18px;font-weight:600">Users and roles</div><div class="card-sub">Individual accounts only. No shared logins.</div></div><button class="btn btn-dark btn-sm"><i data-icon="plus" data-size="14"></i>Add user</button></div>
+        <div class="table-wrap"><table class="table">
+          <thead><tr><th>Name</th><th>Role</th><th>Locations</th><th>2-step</th><th>Status</th></tr></thead>
+          <tbody>
+            <tr><td><div class="row"><span class="avatar a1 sm">AO</span><span class="cell-main">Adaeze Okafor</span></div></td><td>Admin</td><td>All</td><td><span class="chip ok">✓ On</span></td><td><span class="chip ok">● Active</span></td></tr>
+            <tr><td><div class="row"><span class="avatar a3 sm">TB</span><span class="cell-main">Tunde Bakare</span></div></td><td>Operations manager</td><td>All</td><td><span class="chip ok">✓ On</span></td><td><span class="chip ok">● Active</span></td></tr>
+            <tr><td><div class="row"><span class="avatar a4 sm">BA</span><span class="cell-main">Bisi Adeyemi</span></div></td><td>Store attendant</td><td>Cathedral store</td><td><span class="chip">— Not required</span></td><td><span class="chip ok">● Active</span></td></tr>
+            <tr><td><div class="row"><span class="avatar a2 sm">CE</span><span class="cell-main">Chinedu Eze</span></div></td><td>Supply officer</td><td>Produce supply</td><td><span class="chip">— Not required</span></td><td><span class="chip ok">● Active</span></td></tr>
+            <tr><td><div class="row"><span class="avatar a5 sm">FA</span><span class="cell-main">Funmi Alade</span></div></td><td>Farm manager</td><td>Akure farm</td><td><span class="chip">— Not required</span></td><td><span class="chip ok">● Active</span></td></tr>
+            <tr><td><div class="row"><span class="avatar a6 sm">KO</span><span class="cell-main">Kunle Ojo</span></div></td><td>Farm manager</td><td>Ibadan farm</td><td><span class="chip">— Not required</span></td><td><span class="chip warn">◔ Invite sent</span></td></tr>
+          </tbody>
+        </table></div>
+      </section>
+
+      <!-- Limits -->
+      <section class="card" data-panel="set:limits" data-roles="ADMIN" hidden>
+        <div class="card-head"><div><div class="card-title" style="font-size:18px;font-weight:600">Approval limits and thresholds</div><div class="card-sub">Rules are data. Each change takes effect from a date and keeps its history.</div></div><button class="btn btn-dark btn-sm"><i data-icon="plus" data-size="14"></i>Schedule a change</button></div>
+        <div class="table-wrap"><table class="table">
+          <thead><tr><th>Setting</th><th class="num">Value</th><th>Effective from</th><th>Source</th></tr></thead>
+          <tbody>
+            <tr><td class="cell-main">Purchase order approval threshold</td><td class="num">₦200,000.00</td><td>1 Dec 2026</td><td><span class="chip ok">✓ Decided (D21)</span></td></tr>
+            <tr><td class="cell-main">Expense approval threshold (Operations manager)</td><td class="num">₦100,000.00</td><td>1 Dec 2026</td><td><span class="chip warn">? Default, to confirm</span></td></tr>
+            <tr><td class="cell-main">Attendant discount limit</td><td class="num">5%</td><td>1 Dec 2026</td><td><span class="chip warn">? Default, to confirm</span></td></tr>
+            <tr><td class="cell-main">Refund approval threshold</td><td class="num">₦20,000.00</td><td>1 Dec 2026</td><td><span class="chip warn">? Default, to confirm</span></td></tr>
+            <tr><td class="cell-main">Supply waste alert</td><td class="num">10%</td><td>1 Dec 2026</td><td><span class="chip warn">? Default, to confirm</span></td></tr>
+          </tbody>
+        </table></div>
+      </section>
+
+      <!-- Sales -->
+      <section class="card" data-panel="set:sales" data-roles="ADMIN" hidden>
+        <div class="card-head"><div><div class="card-title" style="font-size:18px;font-weight:600">Sales and credit</div></div></div>
+        <div class="set-row"><div><h4>Credit terms</h4><p>Days until a credit invoice is due.</p></div><div class="row"><input class="input" style="width:90px;text-align:right" value="30"><span class="small muted">days</span></div></div>
+        <div class="set-row"><div><h4>Pause credit automatically</h4><p>Credit pauses when the oldest invoice is this many days overdue. Admin reinstates it.</p></div><div class="row"><input class="input" style="width:90px;text-align:right" value="30"><span class="small muted">days</span><label class="switch"><input type="checkbox" checked aria-label="Auto-pause credit"><span></span></label></div></div>
+        <div class="set-row"><div><h4>Thank-you SMS after a sale</h4><p>Only to customers who agreed to SMS.</p></div><label class="switch"><input type="checkbox" checked aria-label="Thank-you SMS"><span></span></label></div>
+      </section>
+
+      <!-- Notifications -->
+      <section class="card" data-panel="set:notify" data-roles="ADMIN" hidden>
+        <div class="card-head"><div><div class="card-title" style="font-size:18px;font-weight:600">Notifications and schedules</div><div class="card-sub">Email, SMS and in-app only</div></div></div>
+        <div class="set-row"><div><h4>Weekly sales and inventory summary</h4><p>Saturday 18:00 WAT, to Admin only.</p></div><div class="row"><span class="chip ok">✓ Scheduled</span><label class="switch"><input type="checkbox" checked aria-label="Weekly summary"><span></span></label></div></div>
+        <div class="set-row"><div><h4>Quiet hours for SMS to customers</h4><p>Customer SMS is only sent inside these hours.</p></div><div class="row"><input class="input" style="width:90px" value="07:00"><span class="muted">to</span><input class="input" style="width:90px" value="20:00"></div></div>
+        <div class="set-row"><div><h4>SMS sender ID</h4><p>Registered with the SMS provider.</p></div><input class="input" style="width:140px" value="GDAS"></div>
+        <div class="set-row"><div><h4>Things that never send on their own</h4><p>Purchase orders, supply invoices, bulk payslips and payment reminders always wait for a person to press Send.</p></div><span class="chip dark"><i data-icon="lock" data-size="12"></i>Always manual</span></div>
+      </section>
+
+      <!-- Templates -->
+      <section class="card" data-panel="set:templates" data-roles="ADMIN" hidden>
+        <div class="card-head"><div><div class="card-title" style="font-size:18px;font-weight:600">Message templates</div><div class="card-sub">Edit wording without a code change</div></div></div>
+        <div class="list">
+          <div class="list-item"><span class="list-ico brand"><i data-icon="sms" data-size="16"></i></span><div class="grow small"><div class="medium">Thank-you SMS</div><div class="xs muted">SMS · last edited 12 Nov</div></div><button class="btn btn-sm btn-outline">Edit</button></div>
+          <div class="list-item"><span class="list-ico info"><i data-icon="mail" data-size="16"></i></span><div class="grow small"><div class="medium">Purchase order email</div><div class="xs muted">Email with PDF</div></div><button class="btn btn-sm btn-outline">Edit</button></div>
+          <div class="list-item"><span class="list-ico info"><i data-icon="mail" data-size="16"></i></span><div class="grow small"><div class="medium">Payslip email</div><div class="xs muted">Email with protected PDF</div></div><button class="btn btn-sm btn-outline">Edit</button></div>
+          <div class="list-item"><span class="list-ico warn"><i data-icon="sms" data-size="16"></i></span><div class="grow small"><div class="medium">Payment reminder</div><div class="xs muted">SMS and email · needs approval per batch</div></div><button class="btn btn-sm btn-outline">Edit</button></div>
+        </div>
+      </section>
+
+      <!-- Tax -->
+      <section class="card" data-panel="set:tax" data-roles="ADMIN" hidden>
+        <div class="card-head"><div><div class="card-title" style="font-size:18px;font-weight:600">Tax rule sets</div><div class="card-sub">Bands and rates are stored as data with an effective date</div></div><button class="btn btn-dark btn-sm"><i data-icon="plus" data-size="14"></i>New rule set</button></div>
+        <div class="list">
+          <div class="list-item"><span class="list-ico brand"><i data-icon="percent" data-size="16"></i></span><div class="grow small"><div class="medium">PAYE rule set 2026</div><div class="xs muted">Effective 1 Jan 2026 · bands entered by Admin</div></div><span class="chip ok">● In use</span></div>
+          <div class="list-item"><span class="list-ico"><i data-icon="percent" data-size="16"></i></span><div class="grow small"><div class="medium">PAYE rule set 2025</div><div class="xs muted">1 Jan – 31 Dec 2025</div></div><span class="chip">Ended</span></div>
+        </div>
+      </section>
+
+      <!-- Audit -->
+      <section class="card flush" data-panel="set:audit" data-roles="ADMIN" hidden>
+        <div class="row between wrap" style="padding:18px 18px 10px;gap:10px"><div><div class="card-title" style="font-size:18px;font-weight:600">Audit log</div><div class="card-sub">Append-only. Every sensitive create, update, approve, send, void and export.</div></div><button class="btn btn-outline btn-sm"><i data-icon="download" data-size="14"></i>Export</button></div>
+        <div class="table-wrap"><table class="table compact">
+          <thead><tr><th>When</th><th>Who</th><th>Action</th><th>Record</th><th>From</th></tr></thead>
+          <tbody>
+            <tr><td class="nowrap">29 Nov 10:41</td><td>Tunde Bakare</td><td><span class="chip info">Approve</span></td><td>PO-2026-000014</td><td class="xs muted">Chrome · 102.89.x.x</td></tr>
+            <tr><td class="nowrap">29 Nov 10:12</td><td>Bisi Adeyemi</td><td><span class="chip">Create</span></td><td>CON-CTH-2026-000412</td><td class="xs muted">Android tablet</td></tr>
+            <tr><td class="nowrap">28 Nov 16:20</td><td>Tunde Bakare</td><td><span class="chip warn">Submit</span></td><td>PAY-2026-M11</td><td class="xs muted">Chrome · 102.89.x.x</td></tr>
+            <tr><td class="nowrap">28 Nov 15:02</td><td>Tunde Bakare</td><td><span class="chip warn">Update</span></td><td>Staff GDAS-0002 · basic pay</td><td class="xs muted">Chrome · 102.89.x.x</td></tr>
+            <tr><td class="nowrap">27 Nov 11:30</td><td>Adaeze Okafor</td><td><span class="chip bad">Void</span></td><td>RCT-ODA-2026-003390</td><td class="xs muted">Safari · iPhone</td></tr>
+          </tbody>
+        </table></div>
+      </section>
+
+      <!-- Jobs -->
+      <section class="card" data-panel="set:jobs" data-roles="ADMIN" hidden>
+        <div class="card-head"><div><div class="card-title" style="font-size:18px;font-weight:600">Jobs and imports</div><div class="card-sub">Scheduled work and Excel imports</div></div><button class="btn btn-dark btn-sm"><i data-icon="upload" data-size="14"></i>Import from Excel</button></div>
+        <div class="list">
+          <div class="list-item"><span class="list-ico brand"><i data-icon="check" data-size="16"></i></span><div class="grow small"><div class="medium">Summary tables refresh</div><div class="xs muted">Every 15 minutes · last 09:15</div></div><span class="chip ok">✓ OK</span></div>
+          <div class="list-item"><span class="list-ico brand"><i data-icon="check" data-size="16"></i></span><div class="grow small"><div class="medium">Credit auto-pause check</div><div class="xs muted">Daily 06:00 WAT</div></div><span class="chip ok">✓ OK</span></div>
+          <div class="list-item"><span class="list-ico warn"><i data-icon="alert" data-size="16"></i></span><div class="grow small"><div class="medium">SMS delivery reports</div><div class="xs muted">2 failed in the last 24 h</div></div><span class="chip warn">! Check</span></div>
+          <div class="list-item"><span class="list-ico"><i data-icon="mail" data-size="16"></i></span><div class="grow small"><div class="medium">Weekly summary email</div><div class="xs muted">Next Sat 5 Dec 18:00 WAT</div></div><span class="chip">○ Scheduled</span></div>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+<script src="assets/js/gdas.js"></script>
+</body>
+</html>

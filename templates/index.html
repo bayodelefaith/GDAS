@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#173f12">
+<title>GDAS Operations Platform · screen templates</title>
+<script>document.documentElement.dataset.theme=localStorage.getItem('gdas-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')</script>
+<link rel="stylesheet" href="assets/css/gdas.css">
+</head>
+<body>
+<div style="max-width:1280px;margin:0 auto;padding:28px 20px 60px">
+  <header class="row between wrap mb-16">
+    <span class="brandmark"><span class="logo"><i data-icon="leaf" data-size="16"></i></span>GDAS Operations Platform</span>
+    <div class="row"><span class="preview-ribbon">Template preview for approval</span><button class="btn btn-outline btn-sm" id="theme"><i data-icon="moon" data-size="15"></i>Light / dark</button></div>
+  </header>
+
+  <section class="gallery-hero">
+    <div>
+      <h1 style="font-size:36px;font-weight:600;letter-spacing:-.035em;line-height:1.1">Proposed screen design for the GDAS operations system</h1>
+      <p class="muted mt-12" style="font-size:15px;max-width:560px">A clickable preview of the main screens for the stores, farms, produce supply, purchasing, finance and payroll. It uses sample data only and is not connected to the live system.</p>
+      <div class="stack-sm mt-24" style="gap:10px">
+        <div class="row"><span class="list-ico brand"><i data-icon="users" data-size="16"></i></span><span><b>See it as each person sees it.</b> Choose a role below, or switch any time from the round initials button at the top right of every screen.</span></div>
+        <div class="row"><span class="list-ico brand"><i data-icon="lock" data-size="16"></i></span><span><b>Money stays private.</b> Store, farm and supply staff never see cost, profit or stock value. The lock notes show where it is removed.</span></div>
+        <div class="row"><span class="list-ico brand"><i data-icon="tablet" data-size="16"></i></span><span><b>Works on phone, tablet and computer.</b> Narrow the browser window to see the phone layout.</span></div>
+      </div>
+      <div class="row wrap mt-24">
+        <a class="btn btn-dark btn-lg" href="login.html">Start at sign in<i data-icon="arrow-right" data-size="18"></i></a>
+        <a class="btn btn-outline btn-lg" href="dashboard.html?role=ADMIN">Go to dashboard</a>
+      </div>
+    </div>
+    <div class="hero-visual" id="heroPlot" style="height:380px">
+      <span class="float-tag" style="top:30px;left:24px"><span class="ft-dot"><i data-icon="cart" data-size="12"></i></span>2 stores</span>
+      <span class="float-tag" style="top:80px;right:24px"><span class="ft-dot"><i data-icon="sprout" data-size="12"></i></span>2 farms</span>
+      <span class="float-tag" style="bottom:30px;left:40px"><span class="ft-dot"><i data-icon="truck" data-size="12"></i></span>Produce supply</span>
+      <span class="float-tag" style="bottom:56px;right:30px"><span class="ft-dot warn"><i data-icon="piggy" data-size="12"></i></span>Piggery record</span>
+    </div>
+  </section>
+
+  <h2 class="mt-24 mb-12" style="font-size:18px;font-weight:600">Preview as</h2>
+  <div class="grid g-4" style="grid-template-columns:repeat(auto-fill,minmax(210px,1fr))" id="roles"></div>
+
+  <h2 class="mt-24 mb-12" style="font-size:18px;font-weight:600">Screens</h2>
+  <div class="screen-grid" id="screens"></div>
+
+  <h2 class="mt-24 mb-12" style="font-size:18px;font-weight:600">Look and feel</h2>
+  <div class="grid g-12">
+    <section class="card s-7 md-s-12">
+      <div class="card-title mb-12">Colours</div>
+      <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px">
+        <div><div class="swatch" style="background:#2f850c"></div><div class="small medium mt-4">Leaf green</div><div class="xs muted">Main actions, highlights</div></div>
+        <div><div class="swatch" style="background:#4cae1b"></div><div class="small medium mt-4">Bright green</div><div class="xs muted">Charts, progress</div></div>
+        <div><div class="swatch" style="background:#a8dc82"></div><div class="small medium mt-4">Light green</div><div class="xs muted">Chart bars</div></div>
+        <div><div class="swatch" style="background:#efe15a"></div><div class="small medium mt-4">Harvest yellow</div><div class="xs muted">Insights, farm data</div></div>
+        <div><div class="swatch" style="background:#1b1d1a"></div><div class="small medium mt-4">Charcoal</div><div class="xs muted">Primary buttons</div></div>
+        <div><div class="swatch" style="background:#f2f3f1"></div><div class="small medium mt-4">Mist</div><div class="xs muted">Page background</div></div>
+      </div>
+      <div class="row wrap mt-16"><span class="chip ok">✓ Approved</span><span class="chip warn">◔ Waiting</span><span class="chip bad">▼ Low stock</span><span class="chip info">→ In transit</span><span class="chip">○ Draft</span><span class="lock-note"><i data-icon="lock" data-size="12"></i>Hidden for your role</span></div>
+      <p class="xs muted mt-8">Status always has a symbol and a word as well as a colour, so it reads in black-and-white print and for colour-blind staff.</p>
+    </section>
+    <section class="card s-5 md-s-12">
+      <div class="card-title mb-12">Type and numbers</div>
+      <div class="kpi-value" style="margin:0">₦1,486,250<small>.00</small></div>
+      <div class="small muted">Large, light numbers for totals · Naira with kobo · dates like 29 Nov 2026 · 24-hour WAT times</div>
+      <hr class="divider">
+      <div style="font-size:22px;font-weight:600;letter-spacing:-.02em">Page title</div>
+      <div style="font-size:15px;font-weight:500">Card title</div>
+      <div class="small muted">Plain English, sentence case, short labels. Font: Inter.</div>
+    </section>
+  </div>
+
+  <section class="card mt-16">
+    <div class="card-title mb-8">About this preview</div>
+    <ul class="small ink2" style="margin:0;padding-left:18px;line-height:1.8">
+      <li>All names, numbers and documents are made-up sample data.</li>
+      <li>Advisory rates, pre-harvest intervals and withdrawal periods are shown as placeholders. Real values will only come from knowledge-base entries GDAS approves.</li>
+      <li>Approving, sending and saving show what would happen but do not store anything.</li>
+      <li>Once approved, these screens become the design for the live system.</li>
+    </ul>
+  </section>
+</div>
+
+<script src="assets/js/gdas.js"></script>
+<script>
+(function () {
+  const roles = [
+    ['ADMIN', 'Admin', 'Everything, final approvals, settings', 'a1', 'AO'],
+    ['OPS_MANAGER', 'Operations manager', 'Day-to-day running, POs up to ₦200,000', 'a3', 'TB'],
+    ['STORE_ATTENDANT', 'Store attendant', 'Sales, advice, stock at one store', 'a4', 'BA'],
+    ['SUPPLY_OFFICER', 'Supply officer', 'Produce orders, sourcing, trips', 'a2', 'CE'],
+    ['FARM_MANAGER', 'Farm manager', 'Tasks, crops, harvests at one farm', 'a5', 'FA']
+  ];
+  const current = localStorage.getItem('gdas-role') || 'ADMIN';
+  document.getElementById('roles').innerHTML = roles.map(r => {
+    const home = GDAS.PAGES[GDAS.ROLES[r[0]].home].href;
+    return '<a class="card row" style="gap:12px;' + (r[0] === current ? 'border-color:var(--brand-bright);box-shadow:var(--ring)' : '') + '" href="' + home + '?role=' + r[0] + '"><span class="avatar lg ' + r[3] + '">' + r[4] + '</span><div><div class="medium">' + r[1] + '</div><div class="xs muted">' + r[2] + '</div></div></a>';
+  }).join('');
+
+  const screens = [
+    ['login.html', 'Sign in', 'leaf', 'Email and password, 2-step code, POS PIN on shared tablets', 'Everyone'],
+    ['dashboard.html', 'Overview dashboard', 'dashboard', 'Sales, needs-attention list, farms, stock, receivables', 'Admin, Operations manager'],
+    ['store-home.html', 'Store home', 'home', 'Shift, today\'s sales, quick actions, deliveries, follow-ups', 'Store attendant'],
+    ['pos.html', 'Point of sale', 'cart', 'Products, weighing produce, cart, payment and receipt', 'Store attendant and managers'],
+    ['advisory.html', 'Advisory consultation', 'stethoscope', 'Six steps from symptoms to prescription', 'Store attendant, Admin, Ops'],
+    ['inventory.html', 'Stock on hand', 'package', 'Stock by location, ledger, transfers and counts', 'All roles (quantities)'],
+    ['approvals.html', 'Approvals', 'approvals', 'POs, payroll, discounts, expenses, credit, restricted products', 'Admin, Operations manager'],
+    ['purchasing.html', 'Purchase orders', 'file-text', 'PO detail, ₦200,000 rule, send by email and SMS', 'Admin, Operations manager'],
+    ['supply.html', 'Produce supply', 'truck', 'Order board, sourcing, trips, waste, money tab', 'Supply officer and managers'],
+    ['farms.html', 'Farm monitoring', 'sprout', 'Crop cycle, weather, due tasks, harvest, timeline', 'Farm manager and managers'],
+    ['farm-tasks.html', 'Farm tasks', 'kanban', 'Task board, cycle progress, harvest by day', 'Farm manager and managers'],
+    ['finance.html', 'Finance', 'wallet', 'Revenue, expenses, unit results, payables, piggery', 'Admin, Operations manager (partial)'],
+    ['payroll.html', 'Payroll run', 'banknote', 'Monthly and weekly runs, approval, payslips', 'Admin, Operations manager'],
+    ['customers.html', 'Customers', 'users', 'Credit status, balances, purchases, prescriptions', 'Store attendant and managers'],
+    ['reports.html', 'Reports', 'chart', 'Report catalogue filtered by role, weekly summary', 'All roles'],
+    ['settings.html', 'Settings', 'settings', 'Security, users, limits, notifications, audit log', 'Admin (own account for all)']
+  ];
+  const tints = ['#ebf7e2', '#fbf6d2', '#e6effa', '#f3e9dc', '#efe6f6'];
+  document.getElementById('screens').innerHTML = screens.map((s, i) =>
+    '<a class="screen-card" href="' + s[0] + '"><div class="screen-thumb" style="background:' + tints[i % tints.length] + '"><span class="big-ico" style="color:var(--brand)">' + GDAS.icon(s[2], 28) + '</span></div>' +
+    '<div class="screen-body"><h3>' + s[1] + '</h3><p>' + s[3] + '</p><div class="row mt-8"><span class="tag">' + GDAS.icon('user', 12) + '&nbsp;' + s[4] + '</span></div></div></a>').join('');
+
+  GDAS.plot(document.getElementById('heroPlot'), { kind: 'mixed', cols: 11, rows: 10, tile: 34, seed: 77, path: 5 });
+  document.getElementById('theme').addEventListener('click', () => { const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = t; localStorage.setItem('gdas-theme', t); });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#173f12">
+<title>Customers · GDAS Operations</title>
+<script>document.documentElement.dataset.theme=localStorage.getItem('gdas-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')</script>
+<link rel="stylesheet" href="assets/css/gdas.css">
+</head>
+<body data-page="customers" data-module="Customers">
+<main class="page">
+  <div class="page-head">
+    <div><h1>Customers</h1><p class="sub">Farmers, buyers and walk-in customers who agreed to be recorded</p></div>
+    <div class="page-actions">
+      <button class="btn btn-outline btn-sm" data-roles="ADMIN OPS_MANAGER" data-toast="Reminder batch prepared · needs approval before sending"><i data-icon="sms" data-size="15"></i>Prepare payment reminders</button>
+      <button class="btn btn-dark btn-sm" data-toast="New customer form opens here"><i data-icon="plus" data-size="15"></i>New customer</button>
+    </div>
+  </div>
+
+  <div class="grid g-4 mb-16">
+    <div class="kpi white"><div class="kpi-label"><span class="kpi-ico"><i data-icon="users" data-size="13"></i></span>Customers</div><div class="kpi-value">1,284</div><div class="kpi-cap">▲ 46 this month</div></div>
+    <div class="kpi white"><div class="kpi-label"><span class="kpi-ico"><i data-icon="credit" data-size="13"></i></span>Approved for credit</div><div class="kpi-value">62</div><div class="kpi-cap">Approved by Admin</div></div>
+    <div class="kpi white"><div class="kpi-label"><span class="kpi-ico"><i data-icon="pause" data-size="13"></i></span>Credit paused</div><div class="kpi-value" style="color:var(--bad-fg)">2</div><div class="kpi-cap">Over 30 days overdue</div></div>
+    <div class="kpi brand" data-roles="ADMIN OPS_MANAGER"><div class="kpi-label"><span class="kpi-ico"><i data-icon="wallet" data-size="13"></i></span>Owed to GDAS</div><div class="kpi-value" style="font-size:28px">₦4,218,700<small>.00</small></div><div class="kpi-cap">₦1,036,200.00 overdue</div></div>
+  </div>
+
+  <div class="grid g-12">
+    <section class="card flush s-7 lg-s-12">
+      <div class="row between wrap" style="padding:14px 16px;gap:10px">
+        <div class="input-wrap" style="width:min(320px,100%)"><i data-icon="search" data-size="16"></i><input class="input" placeholder="Search name or phone" style="height:40px"></div>
+        <div class="seg"><button class="on">All</button><button>Credit</button><button>Overdue</button><button>Follow-up due</button></div>
+      </div>
+      <div class="table-wrap"><table class="table">
+        <thead><tr><th>Customer</th><th>Credit</th><th class="num" data-hide-roles="STORE_ATTENDANT">Limit</th><th class="num">Balance due</th><th>Last visit</th></tr></thead>
+        <tbody>
+          <tr class="sel"><td><div class="row"><span class="avatar a2">OA</span><div><div class="cell-main">Olawale Adeyemi</div><div class="cell-sub">0803 *** 4412 · Ondo Rd</div></div></div></td><td><span class="chip ok">✓ Approved</span></td><td class="num" data-hide-roles="STORE_ATTENDANT">₦200,000.00</td><td class="num">₦50,000.00</td><td>Today</td></tr>
+          <tr><td><div class="row"><span class="avatar a3">KA</span><div><div class="cell-main">Kemi Adebayo</div><div class="cell-sub">0816 *** 2290</div></div></div></td><td><span class="chip bad">⏸ Paused</span></td><td class="num" data-hide-roles="STORE_ATTENDANT">₦200,000.00</td><td class="num">₦184,000.00</td><td>12 Nov</td></tr>
+          <tr><td><div class="row"><span class="avatar a1">OF</span><div><div class="cell-main">Ogbeni Farms</div><div class="cell-sub">0703 *** 5521 · Ilesa</div></div></div></td><td><span class="chip ok">✓ Approved</span></td><td class="num" data-hide-roles="STORE_ATTENDANT">₦500,000.00</td><td class="num">₦96,000.00</td><td>25 Nov</td></tr>
+          <tr><td><div class="row"><span class="avatar a5">BH</span><div><div class="cell-main">Bodija Hotel</div><div class="cell-sub">Supply buyer · invoiced</div></div></div></td><td><span class="chip ok">✓ Approved</span></td><td class="num" data-hide-roles="STORE_ATTENDANT">₦1,500,000.00</td><td class="num">₦598,000.00</td><td>28 Nov</td></tr>
+          <tr><td><div class="row"><span class="avatar a4">MT</span><div><div class="cell-main">Mama Titi</div><div class="cell-sub">0806 *** 3318 · broilers</div></div></div></td><td><span class="chip">— Cash only</span></td><td class="num" data-hide-roles="STORE_ATTENDANT">—</td><td class="num">—</td><td>Today</td></tr>
+          <tr><td><div class="row"><span class="avatar a6">OV</span><div><div class="cell-main">Ogun Valley Growers</div><div class="cell-sub">0705 *** 1187</div></div></div></td><td><span class="chip">— Cash only</span></td><td class="num" data-hide-roles="STORE_ATTENDANT">—</td><td class="num">—</td><td>19 Nov</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <aside class="s-5 lg-s-12 stack">
+      <section class="card">
+        <div class="row between" style="align-items:flex-start">
+          <div class="row"><span class="avatar lg a2">OA</span><div><div class="card-title" style="font-size:17px;font-weight:600">Olawale Adeyemi</div><div class="small muted">Customer since Mar 2024 · CUS-000418</div></div></div>
+          <button class="icon-btn" aria-label="Edit customer"><i data-icon="edit" data-size="15"></i></button>
+        </div>
+        <div class="grid g-2 mt-16" style="gap:10px">
+          <div class="kpi"><div class="kpi-label">Balance due</div><div class="kpi-value" style="font-size:24px;margin:8px 0 2px">₦50,000.00</div><div class="kpi-cap">Oldest 4 days</div></div>
+          <div class="kpi"><div class="kpi-label">Available credit</div><div class="kpi-value" style="font-size:24px;margin:8px 0 2px">₦150,000.00</div><div class="kpi-cap" data-hide-roles="STORE_ATTENDANT">Limit ₦200,000.00</div></div>
+        </div>
+        <dl class="kv small mt-16"><dt>Phone</dt><dd>0803 *** 4412</dd><dt>Email</dt><dd>o.adeyemi@example.com</dd><dt>Farm</dt><dd>Tomato and maize, 2 ha · Ondo Rd</dd><dt>SMS consent</dt><dd><span class="chip ok">✓ Yes</span></dd><dt>Email consent</dt><dd><span class="chip ok">✓ Yes</span></dd></dl>
+        <div class="row wrap mt-16">
+          <button class="btn btn-outline btn-sm" data-toast="Statement PDF ready"><i data-icon="file-text" data-size="14"></i>Statement</button>
+          <button class="btn btn-outline btn-sm" data-roles="ADMIN" data-toast="Credit limit change needs a reason"><i data-icon="edit" data-size="14"></i>Change credit limit</button>
+          <button class="btn btn-outline btn-sm" data-roles="ADMIN" disabled title="Credit is active"><i data-icon="refresh" data-size="14"></i>Reinstate credit</button>
+        </div>
+      </section>
+      <section class="card">
+        <div class="tabs mb-12" data-tabs="cust"><button class="on" data-tab="buy">Purchases</button><button data-tab="rx">Prescriptions</button><button data-tab="pay">Payments</button></div>
+        <div data-panel="cust:buy" class="list">
+          <div class="list-item"><span class="list-ico brand"><i data-icon="receipt" data-size="16"></i></span><div class="grow small"><div class="medium">RCT-CTH-2026-004812</div><div class="xs muted">Today · 3 items · Cash</div></div><span class="strong small tnum">₦85,200.00</span></div>
+          <div class="list-item"><span class="list-ico brand"><i data-icon="receipt" data-size="16"></i></span><div class="grow small"><div class="medium">RCT-CTH-2026-004610</div><div class="xs muted">15 Nov · 2 items · Transfer</div></div><span class="strong small tnum">₦16,400.00</span></div>
+        </div>
+        <div data-panel="cust:rx" class="list" hidden>
+          <div class="list-item"><span class="list-ico info"><i data-icon="clipboard" data-size="16"></i></span><div class="grow small"><div class="medium">RX-CTH-2026-000318 · tomato leaf miner</div><div class="xs muted">Today · follow-up Tue 1 Dec</div></div><span class="chip info">↻ Follow-up</span></div>
+        </div>
+        <div data-panel="cust:pay" class="list" hidden>
+          <div class="list-item"><span class="list-ico"><i data-icon="bank" data-size="16"></i></span><div class="grow small"><div class="medium">Transfer received</div><div class="xs muted">20 Nov</div></div><span class="strong small tnum">₦60,000.00</span></div>
+        </div>
+      </section>
+    </aside>
+  </div>
+</main>
+<script src="assets/js/gdas.js"></script>
+</body>
+</html>

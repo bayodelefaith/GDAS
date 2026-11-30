@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#173f12">
+<title>Farm tasks · GDAS Operations</title>
+<script>document.documentElement.dataset.theme=localStorage.getItem('gdas-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')</script>
+<link rel="stylesheet" href="assets/css/gdas.css">
+</head>
+<body data-page="farm-tasks" data-module="Farm tasks">
+<main class="page">
+  <div class="grid g-12">
+    <div class="s-9 lg-s-12 stack">
+      <section class="card">
+        <div class="card-head">
+          <div><div class="card-title" style="font-size:18px;font-weight:600">Overview</div><div class="card-sub">Akure farm · tasks, treatments and nursery work this week</div></div>
+          <button class="btn btn-dark btn-sm"><i data-icon="export" data-size="15"></i>Export</button>
+        </div>
+        <div class="grid g-3" style="gap:10px">
+          <div class="kpi"><div class="kpi-label"><span class="kpi-ico"><i data-icon="clipboard" data-size="13"></i></span>Task overview</div><div class="kpi-value">16</div><div class="kpi-cap">Tasks planned this week</div></div>
+          <div class="kpi"><div class="kpi-label"><span class="kpi-ico"><i data-icon="check-circle" data-size="13"></i></span>Completed</div><div class="kpi-value">8</div><div class="kpi-cap">Done and confirmed</div></div>
+          <div class="kpi"><div class="kpi-label"><span class="kpi-ico"><i data-icon="alert" data-size="13"></i></span>Overdue</div><div class="kpi-value" style="color:var(--bad-fg)">2</div><div class="kpi-cap">Needs attention today</div></div>
+        </div>
+      </section>
+
+      <div class="row between wrap">
+        <div class="seg" data-tabs="v"><button class="on" data-tab="board">Board</button><button data-tab="list">List</button></div>
+        <div class="row"><button class="btn btn-outline btn-sm"><i data-icon="calendar" data-size="14"></i>Week 49 · 30 Nov – 6 Dec</button><button class="btn btn-dark btn-sm" data-toast="New task form opens here"><i data-icon="plus" data-size="14"></i>Add task</button></div>
+      </div>
+
+      <div data-panel="v:board">
+        <div class="board">
+          <div class="col">
+            <div class="col-head"><span>To do<span class="n">4</span></span><button class="icon-btn ghost" aria-label="More"><i data-icon="more" data-size="14"></i></button></div>
+            <div class="task"><h4>Stake tomato rows 5–8</h4><p>Plot A3 · plants leaning after wind</p><div class="task-meta"><span><i data-icon="clock" data-size="13"></i>07:00 – 11:00</span><span><i data-icon="calendar" data-size="13"></i>Due 30 Nov</span></div><div class="row between"><div class="avatars"><span class="avatar sm a5">FA</span><span class="avatar sm a6">JO</span></div><span class="chip">○ Not started</span></div></div>
+            <div class="task"><h4>Weed maize field</h4><p>Plot A1 · second weeding</p><div class="task-meta"><span><i data-icon="clock" data-size="13"></i>All day</span><span><i data-icon="calendar" data-size="13"></i>Due 1 Dec</span></div><div class="row between"><div class="avatars"><span class="avatar sm a2">KO</span><span class="avatar sm a3">SA</span><span class="avatar sm a6">+3</span></div><span class="chip">○ Not started</span></div></div>
+            <div class="task" style="border-color:var(--bad-fg)"><h4>Fix fence at plot B2</h4><p>Goats got in on Thursday</p><div class="task-meta"><span><i data-icon="calendar" data-size="13"></i>Was due 27 Nov</span></div><div class="row between"><div class="avatars"><span class="avatar sm a6">JO</span></div><span class="chip bad">! Overdue</span></div></div>
+            <div class="task"><h4>Soil sample, plot C1</h4><p>Before next maize cycle</p><div class="task-meta"><span><i data-icon="calendar" data-size="13"></i>Due 4 Dec</span></div><div class="row between"><div class="avatars"><span class="avatar sm a5">FA</span></div><span class="chip">○ Not started</span></div></div>
+          </div>
+          <div class="col">
+            <div class="col-head"><span>In progress<span class="n">2</span></span><button class="icon-btn ghost" aria-label="More"><i data-icon="more" data-size="14"></i></button></div>
+            <div class="task"><h4>Spray for leaf miner</h4><p>Plot A3 · round 1 of the plan</p><div class="task-meta"><span><i data-icon="spray" data-size="13"></i>10 knapsacks</span><span><i data-icon="calendar" data-size="13"></i>Due today</span></div><div class="progress"><span style="width:60%"></span></div><div class="row between"><div class="avatars"><span class="avatar sm a2">KO</span></div><span class="xs muted">60%</span></div></div>
+            <div class="task"><h4>Harvest tomatoes</h4><p>Plot A3 · pick 6</p><div class="task-meta"><span><i data-icon="basket" data-size="13"></i>214.500 kg so far</span></div><div class="progress"><span style="width:85%"></span></div><div class="row between"><div class="avatars"><span class="avatar sm a3">SA</span><span class="avatar sm a4">BO</span></div><span class="xs muted">85%</span></div></div>
+          </div>
+          <div class="col">
+            <div class="col-head"><span>Waiting to confirm<span class="n">2</span></span><button class="icon-btn ghost" aria-label="More"><i data-icon="more" data-size="14"></i></button></div>
+            <div class="task"><h4>Transplant pepper seedlings</h4><p>Nursery NB-AKR-014 → plot B1</p><div class="task-meta"><span><i data-icon="sprout" data-size="13"></i>1,900 seedlings</span></div><div class="progress"><span style="width:100%"></span></div><div class="row between"><div class="avatars"><span class="avatar sm a5">FA</span></div><span class="chip info">◔ Confirm</span></div></div>
+            <div class="task"><h4>Service water pump</h4><p>Equipment EQ-AKR-007</p><div class="task-meta"><span><i data-icon="tool" data-size="13"></i>Oil and filter changed</span></div><div class="progress"><span style="width:100%"></span></div><div class="row between"><div class="avatars"><span class="avatar sm a6">JO</span></div><span class="chip info">◔ Confirm</span></div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card flush" data-panel="v:list" hidden>
+        <div class="table-wrap"><table class="table">
+          <thead><tr><th>Task</th><th>Plot</th><th>Due</th><th>Assigned</th><th>Status</th></tr></thead>
+          <tbody>
+            <tr><td class="cell-main">Fix fence at plot B2</td><td>B2</td><td>27 Nov</td><td>Joseph O.</td><td><span class="chip bad">! Overdue</span></td></tr>
+            <tr><td class="cell-main">Spray for leaf miner</td><td>A3</td><td>Today</td><td>Kola O.</td><td><span class="chip info">→ In progress</span></td></tr>
+            <tr><td class="cell-main">Stake tomato rows 5–8</td><td>A3</td><td>30 Nov</td><td>Funmi A., Joseph O.</td><td><span class="chip">○ Not started</span></td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </div>
+
+    <div class="s-3 lg-s-12 stack">
+      <section class="card">
+        <div class="card-head"><div><div class="card-title">Cycle progress</div><div class="card-sub">Tomato, plot A3</div></div><button class="icon-btn ghost" aria-label="More"><i data-icon="more" data-size="16"></i></button></div>
+        <div id="gauge"></div>
+        <div class="legend mt-8" style="justify-content:center"><span><i class="sw" style="background:#2f850c"></i>Done</span><span><i class="sw" style="background:#7cc94e"></i>This week</span><span><i class="sw" style="background:var(--surface-3)"></i>To come</span></div>
+      </section>
+      <section class="card">
+        <div class="card-head"><div><div class="card-title">Harvest this week</div><div class="card-sub">kg per day, all plots</div></div></div>
+        <div id="dayBars"></div>
+      </section>
+      <section class="card brand" style="overflow:hidden;position:relative">
+        <div class="card-title">Weekly farm report</div>
+        <p class="small mt-4" style="opacity:.88;max-width:70%">Harvests, treatments, nursery work and attendance, ready every Saturday.</p>
+        <button class="btn btn-sm mt-12" style="background:#fff;color:var(--brand)" data-toast="Report opened">View report</button>
+        <div id="miniPlot" style="position:absolute;right:-26px;bottom:-30px;width:150px;height:130px"></div>
+      </section>
+    </div>
+  </div>
+</main>
+
+<script src="assets/js/gdas.js"></script>
+<script>
+GDAS.gauge(document.getElementById('gauge'), 38, { caption: 'Day 46 of about 120', label: 'Cycle progress' });
+GDAS.bars(document.getElementById('dayBars'), [
+  { l: 'Mon', v: 120 }, { l: 'Tue', v: 64 }, { l: 'Wed', v: 188 }, { l: 'Thu', v: 96 }, { l: 'Fri', v: 142 }, { l: 'Sat', v: 40 }, { l: 'Sun', v: 214, hi: true, tag: '214 kg' }
+], { height: 160 });
+GDAS.plot(document.getElementById('miniPlot'), { kind: 'lettuce', cols: 5, rows: 5, tile: 30, seed: 9 });
+</script>
+</body>
+</html>

@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#173f12">
+<title>Overview · GDAS Operations</title>
+<script>document.documentElement.dataset.theme=localStorage.getItem('gdas-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')</script>
+<link rel="stylesheet" href="assets/css/gdas.css">
+</head>
+<body data-page="dashboard">
+<main class="page">
+  <div class="page-head">
+    <div>
+      <h1>Overview</h1>
+      <p class="sub">Sales, stock, farms, supply and approvals across GDAS · Updated 09:15 WAT</p>
+    </div>
+    <div class="page-actions">
+      <div class="seg" role="tablist" aria-label="Period"><button class="on">Today</button><button>This week</button><button>This month</button></div>
+      <button class="btn btn-outline btn-sm"><i data-icon="calendar" data-size="15"></i>29 Nov 2026<i data-icon="chevron-down" data-size="14"></i></button>
+      <button class="btn btn-outline btn-sm" data-toast="Dashboard refreshed"><i data-icon="refresh" data-size="15"></i>Refresh</button>
+      <button class="btn btn-dark btn-sm"><i data-icon="export" data-size="15"></i>Export</button>
+    </div>
+  </div>
+
+  <!-- KPI row -->
+  <div class="grid g-4">
+    <div class="kpi brand">
+      <div class="kpi-label"><span class="kpi-ico"><i data-icon="cart" data-size="13"></i></span>Revenue today</div>
+      <div class="kpi-value">₦1,486,250<small>.00</small></div>
+      <div class="kpi-cap"><span class="trend" style="color:#fff"><i data-icon="trend-up" data-size="13"></i>▲ 12.4%</span> vs last Sunday · internal transfers excluded</div>
+    </div>
+    <div class="kpi white">
+      <div class="kpi-label"><span class="kpi-ico"><i data-icon="receipt" data-size="13"></i></span>Transactions</div>
+      <div class="kpi-value">142<small>sales</small></div>
+      <div class="kpi-cap">Cathedral 81 · Oda 61</div>
+    </div>
+    <div class="kpi white">
+      <div class="kpi-label"><span class="kpi-ico"><i data-icon="trend-up" data-size="13"></i></span>Gross profit</div>
+      <div class="kpi-value" data-money>₦318,940<small>.00</small></div>
+      <div class="kpi-cap"><span data-money>Margin 21.5% · <span class="trend up">▲ 1.2 pts</span></span></div>
+    </div>
+    <div class="kpi white">
+      <div class="kpi-label"><span class="kpi-ico"><i data-icon="approvals" data-size="13"></i></span>Approvals waiting</div>
+      <div class="kpi-value">9<small>items</small></div>
+      <div class="kpi-cap">3 purchase orders · 1 payroll run · 5 other</div>
+    </div>
+  </div>
+
+  <div class="grid g-12 mt-16">
+    <!-- Sales chart -->
+    <section class="card s-8 lg-s-12">
+      <div class="card-head">
+        <div><div class="card-title">Sales this week</div><div class="card-sub">Both stores, selling prices, Mon 23 – Sun 29 Nov</div></div>
+        <div class="row">
+          <div class="legend"><span><i class="sw" style="background:var(--brand-bright)"></i>Today</span><span><i class="sw" style="background:var(--brand-lime)"></i>Other days</span></div>
+          <button class="icon-btn ghost" aria-label="More options"><i data-icon="more" data-size="16"></i></button>
+        </div>
+      </div>
+      <div class="grid g-4 mb-16" style="gap:10px">
+        <div><div class="small muted">Week to date</div><div class="strong" style="font-size:18px">₦8,912,400.00</div></div>
+        <div><div class="small muted">Cash collected</div><div class="strong" style="font-size:18px">₦8,105,300.00</div></div>
+        <div><div class="small muted">On credit</div><div class="strong" style="font-size:18px">₦807,100.00</div></div>
+        <div data-money-col><div class="small muted">Profit</div><div class="strong" style="font-size:18px">₦1,903,520.00</div></div>
+      </div>
+      <div id="salesBars"></div>
+    </section>
+
+    <!-- Needs attention (green alert card, like reference "Critical alert") -->
+    <section class="card brand s-4 lg-s-12">
+      <div class="card-head">
+        <div><div class="card-title">Needs attention</div><div class="card-sub">Sorted by urgency</div></div>
+        <a href="approvals.html" class="btn btn-sm" style="background:rgba(255,255,255,.16);color:#fff">Open all</a>
+      </div>
+      <div class="stack-sm">
+        <a href="approvals.html" class="row" style="background:rgba(255,255,255,.12);border-radius:12px;padding:10px 12px">
+          <span class="list-ico" style="background:#fff;color:var(--brand)"><i data-icon="shield" data-size="16"></i></span>
+          <div class="grow"><div class="xs" style="opacity:.85">Restricted product · Oda store</div><div class="medium">Sale waiting for Admin confirmation</div></div><i data-icon="chevron-right" data-size="16"></i>
+        </a>
+        <a href="purchasing.html" class="row" style="background:rgba(255,255,255,.12);border-radius:12px;padding:10px 12px">
+          <span class="list-ico" style="background:#fff;color:var(--brand)"><i data-icon="send" data-size="16"></i></span>
+          <div class="grow"><div class="xs" style="opacity:.85">Purchasing</div><div class="medium">2 approved POs not yet sent</div></div><i data-icon="chevron-right" data-size="16"></i>
+        </a>
+        <a href="payroll.html" class="row" style="background:rgba(255,255,255,.12);border-radius:12px;padding:10px 12px">
+          <span class="list-ico" style="background:#fff;color:var(--brand)"><i data-icon="banknote" data-size="16"></i></span>
+          <div class="grow"><div class="xs" style="opacity:.85">Payroll · November monthly</div><div class="medium">Run submitted for final approval</div></div><i data-icon="chevron-right" data-size="16"></i>
+        </a>
+        <a href="inventory.html" class="row" style="background:rgba(255,255,255,.12);border-radius:12px;padding:10px 12px">
+          <span class="list-ico" style="background:#fff;color:var(--brand)"><i data-icon="alert" data-size="16"></i></span>
+          <div class="grow"><div class="xs" style="opacity:.85">Inventory</div><div class="medium">7 items low · 3 expire in 30 days</div></div><i data-icon="chevron-right" data-size="16"></i>
+        </a>
+      </div>
+    </section>
+
+    <!-- Farms hero -->
+    <section class="card s-5 lg-s-12">
+      <div class="card-head">
+        <div><div class="card-title">Farms today</div><div class="card-sub">Akure farm · Plot A3 · Tomato (Roma) · day 46 of 120</div></div>
+        <a class="btn btn-soft btn-sm" href="farms.html">Open farm<i data-icon="arrow-up-right" data-size="14"></i></a>
+      </div>
+      <div class="hero-visual" id="farmPlot" style="height:250px">
+        <span class="float-tag" style="top:16px;left:16px"><span class="ft-dot"><i data-icon="sprout" data-size="12"></i></span>Crop growth: fruiting</span>
+        <span class="float-tag" style="top:64px;right:16px"><span class="ft-dot warn"><i data-icon="spray" data-size="12"></i></span>Treatment due today</span>
+        <span class="float-tag" style="bottom:18px;left:22px"><span class="ft-dot"><i data-icon="basket" data-size="12"></i></span>Harvest 214.500 kg today</span>
+        <div style="position:absolute;right:16px;bottom:14px;text-align:right">
+          <div class="temp" style="font-size:36px">29<sup style="font-size:15px">°C</sup></div>
+          <div class="xs muted">Sunny · Akure</div>
+        </div>
+      </div>
+      <div class="grid g-3 mt-12" style="gap:10px">
+        <div class="kpi"><div class="kpi-label">Harvest this week</div><div class="kpi-value" style="font-size:24px;margin:8px 0 2px">1,038<small>kg</small></div></div>
+        <div class="kpi"><div class="kpi-label">Overdue tasks</div><div class="kpi-value" style="font-size:24px;margin:8px 0 2px">2</div></div>
+        <div class="kpi"><div class="kpi-label">Active cycles</div><div class="kpi-value" style="font-size:24px;margin:8px 0 2px">6</div></div>
+      </div>
+    </section>
+
+    <!-- Stock health -->
+    <section class="card s-4 lg-s-6 md-s-12">
+      <div class="card-head">
+        <div><div class="card-title">Stock health</div><div class="card-sub">All locations</div></div>
+        <a class="icon-btn ghost" href="inventory.html" aria-label="Open inventory"><i data-icon="arrow-up-right" data-size="16"></i></a>
+      </div>
+      <div class="grid g-3" style="gap:8px">
+        <div class="kpi"><div class="kpi-label">Low</div><div class="kpi-value" style="font-size:26px;margin:8px 0 0">7</div></div>
+        <div class="kpi"><div class="kpi-label">Expiring</div><div class="kpi-value" style="font-size:26px;margin:8px 0 0">3</div></div>
+        <div class="kpi"><div class="kpi-label">Expired</div><div class="kpi-value" style="font-size:26px;margin:8px 0 0">1</div></div>
+      </div>
+      <div class="list mt-12">
+        <div class="list-item"><span class="list-ico bad"><i data-icon="package" data-size="16"></i></span><div class="grow"><div class="medium small">NPK 15-15-15 fertiliser 50 kg</div><div class="xs muted">Cathedral · 6 bags · reorder at 10</div></div><span class="chip bad">▼ Low</span></div>
+        <div class="list-item"><span class="list-ico warn"><i data-icon="pill" data-size="16"></i></span><div class="grow"><div class="medium small">Poultry multivitamin 100 g</div><div class="xs muted">Oda · batch MV-2411 · 21 Dec 2026</div></div><span class="chip warn">! Expiring</span></div>
+        <div class="list-item"><span class="list-ico warn"><i data-icon="seed" data-size="16"></i></span><div class="grow"><div class="medium small">Hybrid maize seed 2 kg</div><div class="xs muted">Cathedral · 9 packs · reorder at 12</div></div><span class="chip bad">▼ Low</span></div>
+      </div>
+      <div class="row between mt-12 small" data-money-col><span class="muted">Stock value (at cost)</span><span class="strong">₦24,806,115.50</span></div>
+    </section>
+
+    <!-- Insight + supply -->
+    <div class="s-3 lg-s-6 md-s-12 stack">
+      <section class="insight">
+        <div class="row mb-8"><i data-icon="sparkle" data-size="16"></i><strong>This week at a glance</strong></div>
+        Oda store sold <strong>32% more tomatoes</strong> than last week, mostly from Akure farm. Waste on supply trips fell to <strong>4.1%</strong>.
+        Weekly summary email goes to Admin on <strong>Sat 5 Dec, 18:00 WAT</strong>.
+      </section>
+      <section class="card">
+        <div class="card-head"><div><div class="card-title">Supply this week</div><div class="card-sub">Produce to buyers and own stores</div></div></div>
+        <div class="row between"><div><div class="kpi-value" style="font-size:30px;margin:0">3,412<small>kg</small></div><div class="xs muted">Delivered · 14 orders</div></div><div id="supplySpark" style="width:96px"></div></div>
+        <hr class="divider">
+        <div class="kv"><dt>Waste</dt><dd><span class="chip ok">✓ 4.1%</span></dd><dt>Trips today</dt><dd>3</dd><dt>Profit</dt><dd data-money>₦412,600.00</dd></div>
+      </section>
+    </div>
+
+    <!-- Revenue by unit -->
+    <section class="card s-6 lg-s-12">
+      <div class="card-head"><div><div class="card-title">Revenue by unit</div><div class="card-sub">Month to date · totals only</div></div><span class="tag">November 2026</span></div>
+      <div class="stack-sm" style="gap:14px">
+        <div class="meter-row"><span>Cathedral store</span><div class="progress lg"><span style="width:88%"></span></div><span class="right tnum medium">₦21.40m</span></div>
+        <div class="meter-row"><span>Oda store</span><div class="progress lg"><span style="width:71%"></span></div><span class="right tnum medium">₦17.26m</span></div>
+        <div class="meter-row"><span>Produce supply</span><div class="progress lg"><span style="width:46%"></span></div><span class="right tnum medium">₦11.18m</span></div>
+        <div class="meter-row"><span>Akure farm</span><div class="progress lg yellow"><span style="width:22%"></span></div><span class="right tnum medium">₦5.35m</span></div>
+        <div class="meter-row"><span>Ibadan farm</span><div class="progress lg yellow"><span style="width:15%"></span></div><span class="right tnum medium">₦3.64m</span></div>
+        <div class="meter-row" data-roles="ADMIN OPS_MANAGER"><span>Piggery</span><div class="progress lg"><span style="width:9%;background:#8a5a2b"></span></div><span class="right tnum medium">₦2.19m</span></div>
+      </div>
+      <p class="xs muted mt-12">Stock moved between GDAS units is valued at cost and left out of revenue (D15).</p>
+    </section>
+
+    <!-- Receivables -->
+    <section class="card s-6 lg-s-12">
+      <div class="card-head"><div><div class="card-title">Receivables</div><div class="card-sub">Credit customers · aging</div></div><a class="btn btn-sm btn-outline" href="customers.html">Customers</a></div>
+      <div class="row" style="align-items:flex-end;gap:24px">
+        <div><div class="small muted">Outstanding</div><div class="kpi-value" style="margin:4px 0 0">₦4,218,700<small>.00</small></div></div>
+        <div><div class="small muted">Overdue</div><div class="strong" style="font-size:18px;color:var(--bad-fg)">₦1,036,200.00</div></div>
+      </div>
+      <div class="mt-16" id="agingBars"></div>
+      <div class="row wrap mt-12 small"><span class="chip warn">! 3 near credit limit</span><span class="chip bad">⏸ 2 paused (over 30 days)</span></div>
+    </section>
+
+    <!-- Admin only -->
+    <section class="card s-4 lg-s-12" data-admin-money="Consolidated P&amp;L">
+      <div class="card-head"><div><div class="card-title">Consolidated P&amp;L</div><div class="card-sub">Month to date · Admin only</div></div></div>
+      <div class="kv">
+        <dt>Revenue (external)</dt><dd>₦61,020,000.00</dd>
+        <dt>Cost of sales</dt><dd>₦44,987,300.00</dd>
+        <dt>Gross profit</dt><dd>₦16,032,700.00</dd>
+        <dt>Operating expenses</dt><dd>₦7,412,950.00</dd>
+        <dt>Payroll</dt><dd>₦4,860,000.00</dd>
+      </div>
+      <hr class="divider">
+      <div class="row between"><span class="medium">Net result</span><span class="strong" style="font-size:20px;color:var(--ok-fg)">▲ ₦3,759,750.00</span></div>
+    </section>
+
+    <section class="card s-4 lg-s-6 md-s-12">
+      <div class="card-head"><div><div class="card-title">Payroll</div><div class="card-sub">Current runs</div></div><a class="icon-btn ghost" href="payroll.html" aria-label="Open payroll"><i data-icon="arrow-up-right" data-size="16"></i></a></div>
+      <div class="list">
+        <div class="list-item"><span class="list-ico warn"><i data-icon="banknote" data-size="16"></i></span><div class="grow"><div class="medium small">November · monthly</div><div class="xs muted">38 staff · pay date 30 Nov</div></div><span class="chip warn">◔ Awaiting approval</span></div>
+        <div class="list-item"><span class="list-ico brand"><i data-icon="banknote" data-size="16"></i></span><div class="grow"><div class="medium small">Week 48 · weekly</div><div class="xs muted">6 staff · paid 27 Nov</div></div><span class="chip ok">✓ Paid</span></div>
+      </div>
+      <div class="row between small mt-8"><span class="muted">Advances outstanding</span><span class="strong" data-money>₦265,000.00</span></div>
+    </section>
+
+    <section class="card s-4 lg-s-6 md-s-12">
+      <div class="card-head"><div><div class="card-title">Advisory</div><div class="card-sub">This week</div></div><a class="icon-btn ghost" href="advisory.html" aria-label="Open advisory"><i data-icon="arrow-up-right" data-size="16"></i></a></div>
+      <div class="row" style="gap:24px"><div><div class="kpi-value" style="margin:0">58</div><div class="xs muted">Consultations</div></div><div><div class="kpi-value" style="margin:0">71<small>%</small></div><div class="xs muted">Became a sale</div></div></div>
+      <div class="stack-sm mt-12 small">
+        <div class="row between"><span>Tomato leaf miner</span><span class="muted">14</span></div>
+        <div class="row between"><span>Maize fall armyworm</span><span class="muted">11</span></div>
+        <div class="row between"><span>Poultry coccidiosis</span><span class="muted">6</span></div>
+      </div>
+      <div class="row small mt-12"><span class="chip info">↻ 9 follow-ups due</span></div>
+    </section>
+  </div>
+</main>
+
+<script src="assets/js/gdas.js"></script>
+<script>
+GDAS.bars(document.getElementById('salesBars'), [
+  { l: 'Mon', v: 1210, tag: '₦1.21m' }, { l: 'Tue', v: 1105, tag: '₦1.11m' }, { l: 'Wed', v: 1388, tag: '₦1.39m' },
+  { l: 'Thu', v: 1264, tag: '₦1.26m' }, { l: 'Fri', v: 1530, tag: '₦1.53m' }, { l: 'Sat', v: 928, tag: '₦0.93m' },
+  { l: 'Sun', v: 1486, tag: '₦1.49m', hi: true }
+], { height: 220 });
+GDAS.bars(document.getElementById('agingBars'), [
+  { l: 'Current', v: 3182, tag: '₦3.18m', hi: true }, { l: '1–30 days', v: 612, tag: '₦0.61m' },
+  { l: '31–60 days', v: 288, tag: '₦0.29m', cls: 'yellow' }, { l: '60+ days', v: 136, tag: '₦0.14m', cls: 'yellow' }
+], { height: 130 });
+GDAS.spark(document.getElementById('supplySpark'), [3, 5, 4, 6, 5, 8, 7, 9, 8, 10]);
+GDAS.plot(document.getElementById('farmPlot'), { kind: 'mixed', cols: 10, rows: 8, tile: 30, seed: 21, path: 3 });
+</script>
+</body>
+</html>
