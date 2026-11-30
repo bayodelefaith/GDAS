@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#173f12">
+<title>Reports · GDAS Operations</title>
+<script>document.documentElement.dataset.theme=localStorage.getItem('gdas-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')</script>
+<link rel="stylesheet" href="assets/css/gdas.css">
+<style>
+  .rep { display: flex; gap: 12px; align-items: flex-start; padding: 14px; border-radius: 14px; background: var(--surface-2); border: 1px solid transparent; cursor: pointer; }
+  .rep:hover { border-color: var(--brand-bright); background: var(--surface); }
+  .rep h4 { font-size: 13.5px; font-weight: 500; }
+  .rep p { font-size: 12px; color: var(--ink-3); margin-top: 2px; }
+</style>
+</head>
+<body data-page="reports" data-module="Reports">
+<main class="page">
+  <div class="page-head">
+    <div><h1>Reports</h1><p class="sub">Every report shows only what your role is allowed to see. Exports are recorded in the audit log.</p></div>
+    <div class="page-actions"><div class="input-wrap" style="width:260px"><i data-icon="search" data-size="16"></i><input class="input" placeholder="Find a report" style="height:40px"></div></div>
+  </div>
+
+  <div class="grid g-12">
+    <div class="s-8 lg-s-12 stack">
+      <section class="card" data-roles="ADMIN OPS_MANAGER STORE_ATTENDANT">
+        <div class="card-head"><div class="row"><span class="list-ico brand"><i data-icon="cart" data-size="16"></i></span><div class="card-title">Sales</div></div></div>
+        <div class="grid g-2" style="gap:10px">
+          <div class="rep"><i data-icon="chart" data-size="18"></i><div><h4>Daily sales by store</h4><p>Totals, payment methods, cashier</p></div></div>
+          <div class="rep"><i data-icon="star" data-size="18"></i><div><h4>Top products</h4><p>By quantity and value</p></div></div>
+          <div class="rep" data-roles="ADMIN OPS_MANAGER"><i data-icon="percent" data-size="18"></i><div><h4>Margin by product</h4><p>Cost, profit and margin</p></div></div>
+          <div class="rep" data-roles="ADMIN OPS_MANAGER"><i data-icon="alert" data-size="18"></i><div><h4>Discounts, voids and refunds</h4><p>Unusual activity by cashier</p></div></div>
+        </div>
+      </section>
+      <section class="card">
+        <div class="card-head"><div class="row"><span class="list-ico info"><i data-icon="package" data-size="16"></i></span><div class="card-title">Inventory</div></div></div>
+        <div class="grid g-2" style="gap:10px">
+          <div class="rep"><i data-icon="package" data-size="18"></i><div><h4>Stock on hand</h4><p>By location and category</p></div></div>
+          <div class="rep"><i data-icon="calendar" data-size="18"></i><div><h4>Expiry report</h4><p>Batches expiring in 30, 60, 90 days</p></div></div>
+          <div class="rep"><i data-icon="history" data-size="18"></i><div><h4>Stock movement ledger</h4><p>Every movement with reference</p></div></div>
+          <div class="rep" data-roles="ADMIN OPS_MANAGER"><i data-icon="wallet" data-size="18"></i><div><h4>Stock valuation</h4><p>At weighted average cost</p></div></div>
+        </div>
+      </section>
+      <section class="card" data-roles="ADMIN OPS_MANAGER SUPPLY_OFFICER">
+        <div class="card-head"><div class="row"><span class="list-ico warn"><i data-icon="truck" data-size="16"></i></span><div class="card-title">Supply</div></div></div>
+        <div class="grid g-2" style="gap:10px">
+          <div class="rep"><i data-icon="scale" data-size="18"></i><div><h4>Kg supplied</h4><p>By vegetable and destination</p></div></div>
+          <div class="rep"><i data-icon="trash" data-size="18"></i><div><h4>Waste by stage and source</h4><p>kg and %</p></div></div>
+          <div class="rep" data-roles="ADMIN OPS_MANAGER"><i data-icon="trend-up" data-size="18"></i><div><h4>Supply profit</h4><p>By order, buyer and trip</p></div></div>
+        </div>
+      </section>
+      <section class="card" data-roles="ADMIN OPS_MANAGER FARM_MANAGER">
+        <div class="card-head"><div class="row"><span class="list-ico brand"><i data-icon="sprout" data-size="16"></i></span><div class="card-title">Farms</div></div></div>
+        <div class="grid g-2" style="gap:10px">
+          <div class="rep"><i data-icon="basket" data-size="18"></i><div><h4>Harvest and yield</h4><p>By plot, crop and cycle</p></div></div>
+          <div class="rep"><i data-icon="spray" data-size="18"></i><div><h4>Inputs used</h4><p>Quantities by cycle</p></div></div>
+          <div class="rep"><i data-icon="users" data-size="18"></i><div><h4>Attendance</h4><p>Weekly staff attendance</p></div></div>
+          <div class="rep" data-roles="ADMIN OPS_MANAGER"><i data-icon="wallet" data-size="18"></i><div><h4>Cost per kg and cycle profit</h4><p>Money view of each cycle</p></div></div>
+        </div>
+      </section>
+      <section class="card" data-roles="ADMIN OPS_MANAGER">
+        <div class="card-head"><div class="row"><span class="list-ico"><i data-icon="wallet" data-size="16"></i></span><div class="card-title">Finance and payroll</div></div></div>
+        <div class="grid g-2" style="gap:10px">
+          <div class="rep"><i data-icon="chart" data-size="18"></i><div><h4>Unit P&amp;L summary</h4><p>Revenue, costs and result per unit</p></div></div>
+          <div class="rep"><i data-icon="credit" data-size="18"></i><div><h4>Receivables aging</h4><p>By customer</p></div></div>
+          <div class="rep"><i data-icon="banknote" data-size="18"></i><div><h4>Payroll summary</h4><p>By run, unit and staff</p></div></div>
+          <div class="rep" data-roles="ADMIN"><i data-icon="layers" data-size="18"></i><div><h4>Consolidated P&amp;L and month-end pack</h4><p>Admin only</p></div></div>
+        </div>
+      </section>
+    </div>
+
+    <div class="s-4 lg-s-12 stack">
+      <section class="card brand" data-roles="ADMIN OPS_MANAGER">
+        <div class="card-head"><div><div class="card-title">Weekly summary</div><div class="card-sub">Sales and inventory, emailed automatically</div></div><i data-icon="mail" data-size="20"></i></div>
+        <div class="kpi-value" style="margin:0">Sat 18:00<small style="color:rgba(255,255,255,.8)">WAT</small></div>
+        <div class="small mt-8" style="opacity:.88">Next: 5 Dec 2026 · to Admin only</div>
+        <button class="btn btn-sm mt-12" style="background:#fff;color:var(--brand)" data-toast="Last week's summary opened">Preview last summary</button>
+      </section>
+      <section class="card">
+        <div class="card-head"><div><div class="card-title">Recent exports</div><div class="card-sub">Your downloads</div></div></div>
+        <div class="list">
+          <div class="list-item"><span class="list-ico"><i data-icon="file" data-size="16"></i></span><div class="grow small"><div class="medium">Stock_on_hand_Cathedral.xlsx</div><div class="xs muted">Today 08:40</div></div><button class="icon-btn" aria-label="Download"><i data-icon="download" data-size="14"></i></button></div>
+          <div class="list-item"><span class="list-ico"><i data-icon="file" data-size="16"></i></span><div class="grow small"><div class="medium">Harvest_Nov_Akure.pdf</div><div class="xs muted">27 Nov</div></div><button class="icon-btn" aria-label="Download"><i data-icon="download" data-size="14"></i></button></div>
+        </div>
+      </section>
+      <section class="card">
+        <div class="card-head"><div><div class="card-title">Report options</div></div></div>
+        <div class="stack-sm" style="gap:12px">
+          <div class="field"><label>Period</label><select class="select"><option>This month</option><option>Last month</option><option>This week</option><option>Custom</option></select></div>
+          <div class="field"><label>Format</label><div class="seg"><button class="on">On screen</button><button>Excel</button><button>PDF</button></div></div>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+<script src="assets/js/gdas.js"></script>
+</body>
+</html>

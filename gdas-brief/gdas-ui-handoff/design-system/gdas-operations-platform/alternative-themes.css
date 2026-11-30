@@ -1,0 +1,136 @@
+/* GDAS colour themes — shadcn/ui CSS variables (HSL channels).
+ * Primary green #15803D is the same in every theme.
+ * Apply with <html data-theme="slate-amber"> etc. charcoal-gold is also the .dark theme.
+ * --accent is shadcn's subtle hover surface; the main action colour is --cta. */
+@layer base {
+  [data-theme="slate-amber"] {
+    --background: 210.0 40.0% 98.0%; /* #F8FAFC */
+    --foreground: 222.2 47.4% 11.2%; /* #0F172A */
+    --card: 0.0 0.0% 100.0%; /* #FFFFFF */
+    --card-foreground: 222.2 47.4% 11.2%; /* #0F172A */
+    --popover: 0.0 0.0% 100.0%; /* #FFFFFF */
+    --popover-foreground: 222.2 47.4% 11.2%; /* #0F172A */
+    --primary: 142.4 71.8% 29.2%; /* #15803D */
+    --primary-foreground: 0.0 0.0% 100.0%; /* #FFFFFF */
+    --secondary: 210.0 40.0% 96.1%; /* #F1F5F9 */
+    --secondary-foreground: 222.2 47.4% 11.2%; /* #0F172A */
+    --muted: 210.0 40.0% 96.1%; /* #F1F5F9 */
+    --muted-foreground: 215.3 19.3% 34.5%; /* #475569 */
+    --accent: 140.6 84.2% 92.5%; /* #DCFCE7 */
+    --accent-foreground: 143.8 61.2% 20.2%; /* #14532D */
+    --destructive: 0.0 72.2% 50.6%; /* #DC2626 */
+    --destructive-foreground: 0.0 0.0% 100.0%; /* #FFFFFF */
+    --border: 214.3 31.8% 91.4%; /* #E2E8F0 */
+    --input: 214.3 31.8% 91.4%; /* #E2E8F0 */
+    --ring: 142.4 71.8% 29.2%; /* #15803D */
+    --cta: 26.0 90.5% 37.1%; /* #B45309 */
+    --cta-foreground: 0.0 0.0% 100.0%; /* #FFFFFF */
+    --warning: 26.0 90.5% 37.1%; /* #B45309 */
+    --success: 142.4 71.8% 29.2%; /* #15803D */
+    --radius: 0.375rem;
+  }
+  [data-theme="sand-terracotta"] {
+    --background: 37.5 44.4% 96.5%; /* #FAF7F2 */
+    --foreground: 12.0 6.5% 15.1%; /* #292524 */
+    --card: 0.0 0.0% 100.0%; /* #FFFFFF */
+    --card-foreground: 12.0 6.5% 15.1%; /* #292524 */
+    --popover: 0.0 0.0% 100.0%; /* #FFFFFF */
+    --popover-foreground: 12.0 6.5% 15.1%; /* #292524 */
+    --primary: 142.4 71.8% 29.2%; /* #15803D */
+    --primary-foreground: 0.0 0.0% 100.0%; /* #FFFFFF */
+    --secondary: 36.9 39.4% 93.5%; /* #F5F0E8 */
+    --secondary-foreground: 12.0 6.5% 15.1%; /* #292524 */
+    --muted: 36.9 39.4% 93.5%; /* #F5F0E8 */
+    --muted-foreground: 33.3 5.5% 32.4%; /* #57534E */
+    --accent: 137.1 33.3% 91.8%; /* #E3F1E7 */
+    --accent-foreground: 143.8 61.2% 20.2%; /* #14532D */
+    --destructive: 0.0 72.2% 50.6%; /* #DC2626 */
+    --destructive-foreground: 0.0 0.0% 100.0%; /* #FFFFFF */
+    --border: 36.0 29.4% 86.7%; /* #E7DFD3 */
+    --input: 36.0 29.4% 86.7%; /* #E7DFD3 */
+    --ring: 142.4 71.8% 29.2%; /* #15803D */
+    --cta: 17.5 88.3% 40.4%; /* #C2410C */
+    --cta-foreground: 0.0 0.0% 100.0%; /* #FFFFFF */
+    --warning: 26.0 90.5% 37.1%; /* #B45309 */
+    --success: 142.4 71.8% 29.2%; /* #15803D */
+    --radius: 0.375rem;
+  }
+  [data-theme="navy-blue"] {
+    --background: 220.0 37.5% 96.9%; /* #F4F6FA */
+    --foreground: 217.2 32.6% 17.5%; /* #1E293B */
+    --card: 0.0 0.0% 100.0%; /* #FFFFFF */
+    --card-foreground: 217.2 32.6% 17.5%; /* #1E293B */
+    --popover: 0.0 0.0% 100.0%; /* #FFFFFF */
+    --popover-foreground: 217.2 32.6% 17.5%; /* #1E293B */
+    --primary: 142.4 71.8% 29.2%; /* #15803D */
+    --primary-foreground: 0.0 0.0% 100.0%; /* #FFFFFF */
+    --secondary: 216.0 41.7% 95.3%; /* #EEF2F8 */
+    --secondary-foreground: 217.2 32.6% 17.5%; /* #1E293B */
+    --muted: 216.0 41.7% 95.3%; /* #EEF2F8 */
+    --muted-foreground: 215.3 19.3% 34.5%; /* #475569 */
+    --accent: 140.6 84.2% 92.5%; /* #DCFCE7 */
+    --accent-foreground: 143.8 61.2% 20.2%; /* #14532D */
+    --destructive: 0.0 72.2% 50.6%; /* #DC2626 */
+    --destructive-foreground: 0.0 0.0% 100.0%; /* #FFFFFF */
+    --border: 216.0 34.5% 88.6%; /* #D8E0EC */
+    --input: 216.0 34.5% 88.6%; /* #D8E0EC */
+    --ring: 142.4 71.8% 29.2%; /* #15803D */
+    --cta: 224.3 76.3% 48.0%; /* #1D4ED8 */
+    --cta-foreground: 0.0 0.0% 100.0%; /* #FFFFFF */
+    --warning: 26.0 90.5% 37.1%; /* #B45309 */
+    --success: 142.4 71.8% 29.2%; /* #15803D */
+    --radius: 0.375rem;
+  }
+  [data-theme="charcoal-gold"], .dark {
+    --background: 156.0 14.3% 6.9%; /* #0F1412 */
+    --foreground: 145.7 17.1% 92.0%; /* #E7EEEA */
+    --card: 150.0 14.3% 11.0%; /* #18201C */
+    --card-foreground: 145.7 17.1% 92.0%; /* #E7EEEA */
+    --popover: 150.0 14.3% 11.0%; /* #18201C */
+    --popover-foreground: 145.7 17.1% 92.0%; /* #E7EEEA */
+    --primary: 142.4 71.8% 29.2%; /* #15803D */
+    --primary-foreground: 0.0 0.0% 100.0%; /* #FFFFFF */
+    --secondary: 154.3 14.9% 9.2%; /* #141B18 */
+    --secondary-foreground: 145.7 17.1% 92.0%; /* #E7EEEA */
+    --muted: 154.3 14.9% 9.2%; /* #141B18 */
+    --muted-foreground: 150.0 8.2% 66.7%; /* #A3B1AA */
+    --accent: 150.0 47.1% 13.3%; /* #123222 */
+    --accent-foreground: 141.0 78.9% 85.1%; /* #BBF7D0 */
+    --destructive: 0.0 90.6% 70.8%; /* #F87171 */
+    --destructive-foreground: 0.0 67.7% 6.1%; /* #1A0505 */
+    --border: 155.0 12.0% 19.6%; /* #2C3833 */
+    --input: 155.0 12.0% 19.6%; /* #2C3833 */
+    --ring: 141.9 69.2% 58.0%; /* #4ADE80 */
+    --cta: 37.7 92.1% 50.2%; /* #F59E0B */
+    --cta-foreground: 42.9 67.7% 6.1%; /* #1A1405 */
+    --warning: 43.3 96.4% 56.3%; /* #FBBF24 */
+    --success: 141.9 69.2% 58.0%; /* #4ADE80 */
+    --radius: 0.375rem;
+  }
+  [data-theme="white-berry"] {
+    --background: 0.0 0.0% 100.0%; /* #FFFFFF */
+    --foreground: 240.0 5.9% 10.0%; /* #18181B */
+    --card: 0.0 0.0% 100.0%; /* #FFFFFF */
+    --card-foreground: 240.0 5.9% 10.0%; /* #18181B */
+    --popover: 0.0 0.0% 100.0%; /* #FFFFFF */
+    --popover-foreground: 240.0 5.9% 10.0%; /* #18181B */
+    --primary: 142.4 71.8% 29.2%; /* #15803D */
+    --primary-foreground: 0.0 0.0% 100.0%; /* #FFFFFF */
+    --secondary: 0.0 0.0% 98.0%; /* #FAFAFA */
+    --secondary-foreground: 240.0 5.9% 10.0%; /* #18181B */
+    --muted: 0.0 0.0% 98.0%; /* #FAFAFA */
+    --muted-foreground: 240.0 5.2% 33.9%; /* #52525B */
+    --accent: 140.6 84.2% 92.5%; /* #DCFCE7 */
+    --accent-foreground: 143.8 61.2% 20.2%; /* #14532D */
+    --destructive: 0.0 72.2% 50.6%; /* #DC2626 */
+    --destructive-foreground: 0.0 0.0% 100.0%; /* #FFFFFF */
+    --border: 240.0 5.9% 90.0%; /* #E4E4E7 */
+    --input: 240.0 5.9% 90.0%; /* #E4E4E7 */
+    --ring: 142.4 71.8% 29.2%; /* #15803D */
+    --cta: 335.8 74.4% 35.3%; /* #9D174D */
+    --cta-foreground: 0.0 0.0% 100.0%; /* #FFFFFF */
+    --warning: 26.0 90.5% 37.1%; /* #B45309 */
+    --success: 142.4 71.8% 29.2%; /* #15803D */
+    --radius: 0.375rem;
+  }
+}

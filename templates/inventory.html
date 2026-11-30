@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#173f12">
+<title>Stock on hand · GDAS Operations</title>
+<script>document.documentElement.dataset.theme=localStorage.getItem('gdas-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')</script>
+<link rel="stylesheet" href="assets/css/gdas.css">
+</head>
+<body data-page="inventory" data-module="Inventory">
+<main class="page">
+  <div class="page-head">
+    <div>
+      <h1>Stock on hand</h1>
+      <p class="sub">Calculated from the stock movement ledger. Stock is never typed in: corrections are reversing movements.</p>
+    </div>
+    <div class="page-actions">
+      <button class="btn btn-outline btn-sm" data-open="countModal"><i data-icon="clipboard" data-size="15"></i>Stock count</button>
+      <button class="btn btn-outline btn-sm" data-open="transferModal"><i data-icon="transfer" data-size="15"></i>New transfer</button>
+      <button class="btn btn-outline btn-sm" data-toast="Receiving screen opens here"><i data-icon="truck" data-size="15"></i>Receive goods</button>
+      <button class="btn btn-dark btn-sm" data-hide-roles="STORE_ATTENDANT FARM_MANAGER SUPPLY_OFFICER"><i data-icon="export" data-size="15"></i>Export</button>
+    </div>
+  </div>
+
+  <div class="tabs mb-16" data-tabs="loc" role="tablist">
+    <button class="on" data-tab="cth">Cathedral store <span class="count">214</span></button>
+    <button data-tab="oda" data-hide-roles="STORE_ATTENDANT FARM_MANAGER SUPPLY_OFFICER">Oda store <span class="count">198</span></button>
+    <button data-tab="akr" data-hide-roles="STORE_ATTENDANT SUPPLY_OFFICER">Akure farm <span class="count">46</span></button>
+    <button data-tab="ibd" data-hide-roles="STORE_ATTENDANT FARM_MANAGER SUPPLY_OFFICER">Ibadan farm <span class="count">39</span></button>
+    <button data-tab="pig" data-roles="ADMIN OPS_MANAGER">Piggery <span class="count">12</span></button>
+  </div>
+
+  <div class="grid g-4">
+    <div class="kpi white"><div class="kpi-label"><span class="kpi-ico"><i data-icon="package" data-size="13"></i></span>Products in stock</div><div class="kpi-value">214</div><div class="kpi-cap">Across 9 categories</div></div>
+    <div class="kpi white"><div class="kpi-label"><span class="kpi-ico"><i data-icon="trend-down" data-size="13"></i></span>Low stock</div><div class="kpi-value">4</div><div class="kpi-cap">At or below reorder level</div></div>
+    <div class="kpi white"><div class="kpi-label"><span class="kpi-ico"><i data-icon="calendar" data-size="13"></i></span>Expiring in 30 days</div><div class="kpi-value">3</div><div class="kpi-cap">Sell first (FEFO)</div></div>
+    <div class="kpi brand" data-money-card="Stock value"><div class="kpi-label"><span class="kpi-ico"><i data-icon="wallet" data-size="13"></i></span>Stock value at cost</div><div class="kpi-value">₦12,904,330<small>.50</small></div><div class="kpi-cap">Weighted average cost</div></div>
+  </div>
+
+  <div class="grid g-12 mt-16">
+    <section class="card flush s-8 lg-s-12">
+      <div class="row between wrap" style="padding:16px 18px 12px;gap:10px">
+        <div class="input-wrap" style="width:min(320px,100%)"><i data-icon="search" data-size="16"></i><input class="input" placeholder="Search products" style="height:40px"></div>
+        <div class="row wrap">
+          <div class="seg"><button class="on">All</button><button>Low</button><button>Expiring</button><button>Produce</button></div>
+          <button class="btn btn-outline btn-sm"><i data-icon="filter" data-size="14"></i>Category</button>
+        </div>
+      </div>
+      <div class="table-wrap"><table class="table">
+        <thead><tr><th>Product</th><th>Category</th><th class="num">On hand</th><th class="num">Reorder at</th><th>Nearest expiry</th><th>Status</th><th class="num" data-money-col>Avg cost</th><th class="num" data-money-col>Value</th></tr></thead>
+        <tbody>
+          <tr><td><div class="cell-main">NPK 15-15-15 fertiliser</div><div class="cell-sub">50 kg bag · SKU FRT-NPK-50</div></td><td>Fertilisers</td><td class="num">6</td><td class="num">10</td><td>—</td><td><span class="chip bad">▼ Low</span></td><td class="num" data-money-col>₦33,120.0000</td><td class="num" data-money-col>₦198,720.00</td></tr>
+          <tr><td><div class="cell-main">Urea 46% N fertiliser</div><div class="cell-sub">50 kg bag · FRT-URE-50</div></td><td>Fertilisers</td><td class="num">22</td><td class="num">10</td><td>—</td><td><span class="chip ok">✓ OK</span></td><td class="num" data-money-col>₦29,400.0000</td><td class="num" data-money-col>₦646,800.00</td></tr>
+          <tr><td><div class="cell-main">Hybrid maize seed</div><div class="cell-sub">2 kg pack · SED-MZH-2</div></td><td>Seeds</td><td class="num">9</td><td class="num">12</td><td>14 Jun 2027</td><td><span class="chip bad">▼ Low</span></td><td class="num" data-money-col>₦6,350.0000</td><td class="num" data-money-col>₦57,150.00</td></tr>
+          <tr><td><div class="cell-main">Contact fungicide</div><div class="cell-sub">500 g pack · CPR-FNG-500</div></td><td>Crop protection</td><td class="num">17</td><td class="num">8</td><td>18 Dec 2026</td><td><span class="chip warn">! Expiring</span></td><td class="num" data-money-col>₦4,180.0000</td><td class="num" data-money-col>₦71,060.00</td></tr>
+          <tr><td><div class="cell-main">Insecticide, broad spectrum</div><div class="cell-sub">1 L bottle · CPR-INS-1L</div></td><td>Crop protection</td><td class="num">28</td><td class="num">10</td><td>02 Mar 2027</td><td><span class="chip ok">✓ OK</span></td><td class="num" data-money-col>₦5,240.0000</td><td class="num" data-money-col>₦146,720.00</td></tr>
+          <tr><td><div class="cell-main">Oxytetracycline 20% injectable</div><div class="cell-sub">100 ml vial · VET-OXY-100</div></td><td>Animal health</td><td class="num">8</td><td class="num">6</td><td>21 Jan 2027</td><td><span class="chip bad">⚠ Restricted</span></td><td class="num" data-money-col>₦3,050.0000</td><td class="num" data-money-col>₦24,400.00</td></tr>
+          <tr><td><div class="cell-main">Broiler starter feed</div><div class="cell-sub">25 kg bag · FED-BRS-25</div></td><td>Feeds</td><td class="num">14</td><td class="num">10</td><td>09 Feb 2027</td><td><span class="chip ok">✓ OK</span></td><td class="num" data-money-col>₦16,700.0000</td><td class="num" data-money-col>₦233,800.00</td></tr>
+          <tr><td><div class="cell-main">Knapsack sprayer</div><div class="cell-sub">16 L · EQP-KNP-16</div></td><td>Equipment</td><td class="num">5</td><td class="num">4</td><td>—</td><td><span class="chip warn">! Near reorder</span></td><td class="num" data-money-col>₦22,900.0000</td><td class="num" data-money-col>₦114,500.00</td></tr>
+          <tr><td><div class="cell-main">Tomatoes</div><div class="cell-sub">Produce · from Akure farm</div></td><td>Produce</td><td class="num">182.500 kg</td><td class="num">50.000 kg</td><td>Day 3 of 5</td><td><span class="chip warn">! Sell first</span></td><td class="num" data-money-col>₦610.0000</td><td class="num" data-money-col>₦111,325.00</td></tr>
+          <tr><td><div class="cell-main">Tatashe pepper</div><div class="cell-sub">Produce · from supply</div></td><td>Produce</td><td class="num">64.250 kg</td><td class="num">30.000 kg</td><td>Day 1 of 5</td><td><span class="chip ok">✓ Fresh</span></td><td class="num" data-money-col>₦1,020.0000</td><td class="num" data-money-col>₦65,535.00</td></tr>
+        </tbody>
+      </table></div>
+      <div class="row between small" style="padding:12px 18px;border-top:1px solid var(--line)"><span class="muted">Showing 1–10 of 214</span><div class="row"><button class="icon-btn" aria-label="Previous page"><i data-icon="chevron-left" data-size="15"></i></button><button class="icon-btn" aria-label="Next page"><i data-icon="chevron-right" data-size="15"></i></button></div></div>
+    </section>
+
+    <div class="s-4 lg-s-12 stack">
+      <section class="card">
+        <div class="card-head"><div><div class="card-title">Recent movements</div><div class="card-sub">Ledger · append-only</div></div><button class="icon-btn ghost" aria-label="More"><i data-icon="more" data-size="16"></i></button></div>
+        <div class="timeline">
+          <div class="tl-item done"><span class="tl-dot"><i data-icon="cart" data-size="13"></i></span><div><div class="tl-title">Sale −2 NPK 15-15-15</div><div class="tl-sub">RCT-CTH-2026-004811 · 10:31 · Bisi A.</div></div></div>
+          <div class="tl-item done"><span class="tl-dot"><i data-icon="transfer" data-size="13"></i></span><div><div class="tl-title">Transfer in +240.000 kg tomatoes</div><div class="tl-sub">TRF-2026-000086 · from Akure farm · 08:20</div></div></div>
+          <div class="tl-item now"><span class="tl-dot"><i data-icon="refresh" data-size="13"></i></span><div><div class="tl-title">Reversal +1 Contact fungicide</div><div class="tl-sub">Reverses SPL-000044 (counted twice) · Tunde B.</div></div></div>
+          <div class="tl-item"><span class="tl-dot"><i data-icon="trash" data-size="13"></i></span><div><div class="tl-title">Spoilage −6.500 kg tomatoes</div><div class="tl-sub">SPL-2026-000045 · photo attached · 27 Nov</div></div></div>
+        </div>
+      </section>
+      <section class="card">
+        <div class="card-head"><div><div class="card-title">Transfers in transit</div><div class="card-sub">Valued at cost (D15)</div></div></div>
+        <div class="list">
+          <div class="list-item"><span class="list-ico brand"><i data-icon="truck" data-size="16"></i></span><div class="grow"><div class="medium small">TRF-2026-000087</div><div class="xs muted">Akure farm → Cathedral · 240.000 kg</div></div><span class="chip info">→ In transit</span></div>
+          <div class="list-item"><span class="list-ico"><i data-icon="truck" data-size="16"></i></span><div class="grow"><div class="medium small">ISS-PIG-2026-000019</div><div class="xs muted">Oda → Piggery · feed 12 bags</div></div><span class="chip warn">◔ Awaiting receipt</span></div>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+
+<!-- Transfer -->
+<div class="modal-wrap" id="transferModal"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="tTitle">
+  <div class="modal-head"><h3 id="tTitle">New transfer</h3><button class="icon-btn" data-close aria-label="Close"><i data-icon="x" data-size="16"></i></button></div>
+  <div class="form-grid">
+    <div class="field"><label>From</label><select class="select"><option>Cathedral store</option><option>Oda store</option><option>Akure farm</option></select></div>
+    <div class="field"><label>To</label><select class="select"><option>Oda store</option><option>Cathedral store</option><option>Piggery (issue)</option></select></div>
+  </div>
+  <div class="row mt-12" style="gap:10px"><div class="field grow"><label>Product</label><input class="input" value="Urea 46% N fertiliser · 50 kg bag"></div><div class="field" style="width:110px"><label>Packs</label><input class="input" inputmode="decimal" value="5"></div></div>
+  <div class="field mt-12"><label>Note</label><textarea class="textarea" placeholder="Reason for the transfer"></textarea></div>
+  <div class="modal-foot"><button class="btn btn-outline" data-close>Cancel</button><button class="btn btn-dark" data-close data-toast="Transfer TRF-2026-000088 requested">Request transfer</button></div>
+</div></div>
+
+<!-- Count -->
+<div class="modal-wrap" id="countModal"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="ctTitle">
+  <div class="modal-head"><div><h3 id="ctTitle">Stock count</h3><p class="small muted mt-4">Differences between your count and the ledger become adjustment movements after approval.</p></div><button class="icon-btn" data-close aria-label="Close"><i data-icon="x" data-size="16"></i></button></div>
+  <table class="table compact"><thead><tr><th>Product</th><th class="num">Counted</th></tr></thead><tbody>
+    <tr><td>NPK 15-15-15 fertiliser · 50 kg</td><td class="num"><input class="input" style="width:90px;height:36px;text-align:right" inputmode="decimal" value="6"></td></tr>
+    <tr><td>Urea 46% N fertiliser · 50 kg</td><td class="num"><input class="input" style="width:90px;height:36px;text-align:right" inputmode="decimal" value="21"></td></tr>
+    <tr><td>Hybrid maize seed · 2 kg</td><td class="num"><input class="input" style="width:90px;height:36px;text-align:right" inputmode="decimal"></td></tr>
+  </tbody></table>
+  <div class="modal-foot"><button class="btn btn-outline" data-close>Save draft</button><button class="btn btn-dark" data-close data-toast="Count submitted for review">Submit count</button></div>
+</div></div>
+
+<script src="assets/js/gdas.js"></script>
+</body>
+</html>

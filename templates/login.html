@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#173f12">
+<title>Sign in · GDAS Operations</title>
+<script>document.documentElement.dataset.theme=localStorage.getItem('gdas-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')</script>
+<link rel="stylesheet" href="assets/css/gdas.css">
+</head>
+<body>
+<div class="auth">
+  <section class="auth-form">
+    <div class="auth-inner">
+      <a class="brandmark" href="index.html"><span class="logo"><i data-icon="leaf" data-size="16"></i></span>GDAS Operations</a>
+
+      <!-- Step 1: email + password -->
+      <div id="step-password" class="mt-24">
+        <h1 style="font-size:28px;font-weight:600;letter-spacing:-.03em;margin-top:28px">Sign in to your account</h1>
+        <p class="muted mt-4">Stores, farms, supply, purchasing and payroll in one place. Staff accounts only.</p>
+
+        <form class="stack mt-24" id="pwForm" novalidate>
+          <div class="field">
+            <label for="email">Work email</label>
+            <div class="input-wrap"><i data-icon="mail" data-size="16"></i><input class="input" id="email" type="email" autocomplete="username" value="adaeze.okafor@gdas.ng" required></div>
+          </div>
+          <div class="field">
+            <div class="row between"><label for="pw">Password</label><a class="small brand-text medium" href="#" id="forgot">Forgot password?</a></div>
+            <div class="input-wrap"><i data-icon="lock" data-size="16"></i><input class="input" id="pw" type="password" autocomplete="current-password" value="correct-horse" required>
+              <button type="button" class="icon-btn ghost trail" id="pwToggle" aria-label="Show password"><i data-icon="eye" data-size="16"></i></button></div>
+          </div>
+          <div class="field">
+            <label for="roleSel">Preview as</label>
+            <select class="select" id="roleSel" aria-describedby="roleHint">
+              <option value="ADMIN">Admin: Adaeze Okafor</option>
+              <option value="OPS_MANAGER">Operations manager: Tunde Bakare</option>
+              <option value="STORE_ATTENDANT">Store attendant: Bisi Adeyemi (Cathedral)</option>
+              <option value="SUPPLY_OFFICER">Supply officer: Chinedu Eze</option>
+              <option value="FARM_MANAGER">Farm manager: Funmi Alade (Akure)</option>
+            </select>
+            <span class="hint" id="roleHint">Template only: pick a role to see what each person's screens look like.</span>
+          </div>
+          <button class="btn btn-dark btn-lg btn-block mt-8" type="submit">Sign in</button>
+        </form>
+
+        <div class="or">or</div>
+        <button class="btn btn-outline btn-lg btn-block" id="pinBtn" type="button"><i data-icon="tablet" data-size="18"></i>Use POS PIN on a shared tablet</button>
+        <p class="xs muted mt-24">Internal system for Green Development and Agro-Allied Services Limited. Every sign-in is recorded in the audit log. New accounts are created by an Admin.</p>
+      </div>
+
+      <!-- Step 2: two-step verification (Admin and Operations manager) -->
+      <div id="step-otp" hidden>
+        <button class="btn btn-ghost btn-sm" id="backBtn" style="margin:24px 0 0 -10px"><i data-icon="chevron-left" data-size="16"></i>Back</button>
+        <h1 style="font-size:28px;font-weight:600;letter-spacing:-.03em;margin-top:12px">Two-step verification</h1>
+        <p class="muted mt-4">Enter the 6-digit code from your authenticator app. Required for Admin and Operations manager accounts.</p>
+        <form id="otpForm" class="mt-24">
+          <div class="otp" role="group" aria-label="6-digit code">
+            <input inputmode="numeric" maxlength="1" aria-label="Digit 1"><input inputmode="numeric" maxlength="1" aria-label="Digit 2"><input inputmode="numeric" maxlength="1" aria-label="Digit 3">
+            <input inputmode="numeric" maxlength="1" aria-label="Digit 4"><input inputmode="numeric" maxlength="1" aria-label="Digit 5"><input inputmode="numeric" maxlength="1" aria-label="Digit 6">
+          </div>
+          <label class="check mt-16"><input type="checkbox"> Trust this device for 30 days</label>
+          <button class="btn btn-dark btn-lg btn-block mt-24" type="submit">Verify and continue</button>
+          <p class="small muted mt-12">Lost your device? Use a recovery code or ask another Admin to reset 2-step verification.</p>
+        </form>
+      </div>
+
+      <!-- POS PIN -->
+      <div id="step-pin" hidden>
+        <button class="btn btn-ghost btn-sm" id="backBtn2" style="margin:24px 0 0 -10px"><i data-icon="chevron-left" data-size="16"></i>Back</button>
+        <h1 style="font-size:28px;font-weight:600;letter-spacing:-.03em;margin-top:12px">Switch cashier</h1>
+        <p class="muted mt-4">Cathedral store · Tablet 2. Pick your name and enter your 4-digit PIN.</p>
+        <div class="row wrap mt-16" id="cashiers">
+          <button class="chip lg dark" data-c="Bisi">Bisi A.</button><button class="chip lg outline" data-c="Ngozi">Ngozi O.</button><button class="chip lg outline" data-c="Emeka">Emeka N.</button>
+        </div>
+        <div class="readout mt-16" id="pinOut" aria-live="polite">• • • •</div>
+        <div class="keypad mt-12" id="pinPad">
+          <button>1</button><button>2</button><button>3</button><button>4</button><button>5</button><button>6</button><button>7</button><button>8</button><button>9</button>
+          <button data-k="clr" aria-label="Clear">C</button><button>0</button><button data-k="ok" aria-label="Enter" style="background:var(--brand);color:#fff">→</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Visual panel -->
+  <section class="auth-art" aria-hidden="true">
+    <div class="auth-preview">
+      <div class="row between">
+        <div class="row"><span class="logo" style="width:24px;height:24px"><i data-icon="leaf" data-size="13"></i></span><span class="medium" style="font-size:14px">Farm monitoring</span></div>
+        <span class="tag"><i data-icon="pin" data-size="12"></i>&nbsp;Akure farm</span>
+      </div>
+      <div class="row between mt-16" style="align-items:flex-start">
+        <div>
+          <div class="small muted">Sun 29 Nov</div>
+          <div class="temp mt-4">29<sup>°C</sup></div>
+          <div class="xs muted">Sunny · H 32° L 23°</div>
+        </div>
+        <div class="stack-sm" style="align-items:flex-end">
+          <span class="chip ok"><i data-icon="check" data-size="12"></i>Tomato · day 46</span>
+          <span class="chip warn"><i data-icon="alert" data-size="12"></i>Spray due today</span>
+        </div>
+      </div>
+      <div class="hero-visual" id="loginPlot" style="height:300px;background:transparent;margin-top:-10px"></div>
+      <div class="grid g-4" style="gap:10px">
+        <div class="kpi brand"><div class="kpi-label">Harvest</div><div class="kpi-value" style="font-size:26px;margin:10px 0 2px">1.24<small>t</small></div><div class="kpi-cap">This cycle</div></div>
+        <div class="kpi"><div class="kpi-label">Sales today</div><div class="kpi-value" style="font-size:26px;margin:10px 0 2px">142</div><div class="kpi-cap">2 stores</div></div>
+        <div class="kpi"><div class="kpi-label">Low stock</div><div class="kpi-value" style="font-size:26px;margin:10px 0 2px">7</div><div class="kpi-cap">Items</div></div>
+        <div class="kpi"><div class="kpi-label">Approvals</div><div class="kpi-value" style="font-size:26px;margin:10px 0 2px">9</div><div class="kpi-cap">Waiting</div></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script src="assets/js/gdas.js"></script>
+<script>
+(function () {
+  GDAS.plot(document.getElementById('loginPlot'), { kind: 'mixed', cols: 10, rows: 9, tile: 34, seed: 5, path: 4 });
+  const $ = id => document.getElementById(id);
+  const show = id => ['step-password', 'step-otp', 'step-pin'].forEach(s => { $(s).hidden = s !== id; });
+  const go = role => { localStorage.setItem('gdas-role', role); location.href = GDAS.PAGES[GDAS.ROLES[role].home].href; };
+
+  $('roleSel').value = localStorage.getItem('gdas-role') || 'ADMIN';
+  $('pwToggle').addEventListener('click', () => {
+    const p = $('pw'); const showing = p.type === 'text'; p.type = showing ? 'password' : 'text';
+    $('pwToggle').innerHTML = GDAS.icon(showing ? 'eye' : 'eye-off', 16);
+    $('pwToggle').setAttribute('aria-label', showing ? 'Show password' : 'Hide password');
+  });
+  $('forgot').addEventListener('click', e => { e.preventDefault(); GDAS.toast('Ask an Admin to reset your password', 'info'); });
+  $('pwForm').addEventListener('submit', e => {
+    e.preventDefault();
+    const r = $('roleSel').value;
+    if (r === 'ADMIN' || r === 'OPS_MANAGER') { show('step-otp'); document.querySelector('.otp input').focus(); }
+    else go(r);
+  });
+  $('backBtn').addEventListener('click', () => show('step-password'));
+  $('backBtn2').addEventListener('click', () => show('step-password'));
+  const otp = [...document.querySelectorAll('.otp input')];
+  otp.forEach((inp, i) => {
+    inp.addEventListener('input', () => { inp.value = inp.value.replace(/\D/g, ''); if (inp.value && otp[i + 1]) otp[i + 1].focus(); });
+    inp.addEventListener('keydown', e => { if (e.key === 'Backspace' && !inp.value && otp[i - 1]) otp[i - 1].focus(); });
+  });
+  $('otpForm').addEventListener('submit', e => { e.preventDefault(); go($('roleSel').value); });
+
+  $('pinBtn').addEventListener('click', () => show('step-pin'));
+  let pin = '';
+  const draw = () => { $('pinOut').textContent = [0, 1, 2, 3].map(i => i < pin.length ? '●' : '•').join(' '); };
+  $('cashiers').addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (!b) return; $('cashiers').querySelectorAll('.chip').forEach(c => c.className = 'chip lg ' + (c === b ? 'dark' : 'outline')); });
+  $('pinPad').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.k === 'clr') pin = '';
+    else if (b.dataset.k === 'ok') { if (pin.length === 4) { localStorage.setItem('gdas-role', 'STORE_ATTENDANT'); location.href = 'pos.html'; } else GDAS.toast('Enter all 4 digits', 'info'); }
+    else if (pin.length < 4) pin += b.textContent;
+    draw();
+  });
+})();
+</script>
+</body>
+</html>

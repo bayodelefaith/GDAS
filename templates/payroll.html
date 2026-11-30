@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#173f12">
+<title>Payroll run · GDAS Operations</title>
+<script>document.documentElement.dataset.theme=localStorage.getItem('gdas-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')</script>
+<link rel="stylesheet" href="assets/css/gdas.css">
+</head>
+<body data-page="payroll" data-module="Payroll">
+<main class="page">
+  <div class="page-head">
+    <div>
+      <div class="row wrap"><h1>November 2026 · monthly</h1><span class="chip warn" id="runStatus">◔ Waiting for Admin approval</span></div>
+      <p class="sub">PAY-2026-M11 · period 1–30 Nov · pay date 30 Nov · 38 staff · prepared by Tunde Bakare · tax rule set effective 1 Jan 2026</p>
+    </div>
+    <div class="page-actions">
+      <div class="seg"><button class="on">Monthly</button><button>Weekly</button></div>
+      <button class="btn btn-outline btn-sm" data-toast="Run recalculated · no changes"><i data-icon="refresh" data-size="15"></i>Recalculate</button>
+      <button class="btn btn-outline btn-sm" data-open="adjModal"><i data-icon="plus" data-size="15"></i>Add adjustment</button>
+    </div>
+  </div>
+
+  <div class="grid g-4 mb-16">
+    <div class="kpi white"><div class="kpi-label"><span class="kpi-ico"><i data-icon="banknote" data-size="13"></i></span>Gross pay</div><div class="kpi-value" style="font-size:28px">₦4,860,000<small>.00</small></div><div class="kpi-cap">▲ ₦62,000.00 vs October</div></div>
+    <div class="kpi white"><div class="kpi-label"><span class="kpi-ico"><i data-icon="minus" data-size="13"></i></span>Deductions</div><div class="kpi-value" style="font-size:28px">₦712,450<small>.00</small></div><div class="kpi-cap">Tax, pension, advance recovery</div></div>
+    <div class="kpi brand"><div class="kpi-label"><span class="kpi-ico"><i data-icon="bank" data-size="13"></i></span>Net pay</div><div class="kpi-value" style="font-size:28px">₦4,147,550<small>.00</small></div><div class="kpi-cap">To 38 bank accounts</div></div>
+    <div class="kpi white"><div class="kpi-label"><span class="kpi-ico"><i data-icon="users" data-size="13"></i></span>Employer costs</div><div class="kpi-value" style="font-size:28px">₦486,000<small>.00</small></div><div class="kpi-cap">Employer pension</div></div>
+  </div>
+
+  <div class="banner warn mb-16" data-roles="ADMIN"><i data-icon="alert" data-size="16"></i><div><strong>Check before approving:</strong> the Operations manager's own line changed this month (basic pay ₦600,000.00 → ₦650,000.00). It is highlighted below. One staff bank detail change is also waiting in Approvals.</div></div>
+  <div class="banner mb-16" data-roles="OPS_MANAGER"><i data-icon="info" data-size="16"></i><div>Submitted to Admin on 28 Nov at 16:20. Changes to your own line are highlighted for Admin on the approval screen.</div></div>
+
+  <section class="card flush">
+    <div class="row between wrap" style="padding:14px 16px;gap:10px">
+      <div class="row wrap">
+        <div class="input-wrap" style="width:260px"><i data-icon="search" data-size="16"></i><input class="input" placeholder="Search staff" style="height:38px"></div>
+        <button class="btn btn-outline btn-sm"><i data-icon="filter" data-size="14"></i>Location</button>
+        <span class="xs muted row"><span style="width:7px;height:7px;border-radius:50%;background:var(--warn-fg);display:inline-block"></span>&nbsp;edited this run</span>
+      </div>
+      <div class="row wrap">
+        <button class="btn btn-outline btn-sm" data-toast="Bank schedule exported (CSV)"><i data-icon="download" data-size="14"></i>Bank schedule</button>
+        <button class="btn btn-outline btn-sm" id="genSlips"><i data-icon="file-text" data-size="14"></i>Generate payslips</button>
+        <button class="btn btn-outline btn-sm" id="sendSlips" disabled title="Available after Admin approval"><i data-icon="send" data-size="14"></i>Send payslips</button>
+      </div>
+    </div>
+    <div class="table-wrap"><table class="table compact" id="grid" style="font-size:12.5px">
+      <thead><tr>
+        <th>Staff</th><th>Designation</th><th class="num">Basic + allowances</th><th class="num">Overtime</th><th class="num">Tax</th><th class="num">Pension</th><th class="num">Advance recovery</th><th class="num">Salary due</th><th class="num">Amount paid</th><th class="num">Balance retained</th><th class="num">Advance balance</th><th>Comment</th>
+      </tr></thead>
+      <tbody></tbody>
+      <tfoot><tr><td colspan="12" class="small muted" style="padding:12px">Showing 9 of 38 staff</td></tr></tfoot>
+    </table></div>
+  </section>
+
+  <div class="row between wrap mt-16" style="gap:10px">
+    <p class="small muted">Payslips are password-protected PDFs, sent by email only after approval and only when someone presses Send.</p>
+    <div class="row wrap" id="runActions"></div>
+  </div>
+</main>
+
+<div class="modal-wrap" id="adjModal"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="adjTitle">
+  <div class="modal-head"><h3 id="adjTitle">Add adjustment</h3><button class="icon-btn" data-close aria-label="Close"><i data-icon="x" data-size="16"></i></button></div>
+  <div class="form-grid">
+    <div class="field"><label>Staff</label><select class="select"><option>Emeka Nwosu · GDAS-0019</option><option>Bisi Adeyemi · GDAS-0014</option></select></div>
+    <div class="field"><label>Type</label><select class="select"><option>Overtime</option><option>Bonus</option><option>Deduction</option><option>Advance</option></select></div>
+    <div class="field"><label>Amount (₦)</label><input class="input" inputmode="decimal" value="12,000.00"></div>
+    <div class="field"><label>Reason (required)</label><input class="input" value="Extra Saturday shift, 21 Nov"></div>
+  </div>
+  <div class="modal-foot"><button class="btn btn-outline" data-close>Cancel</button><button class="btn btn-dark" data-close data-toast="Adjustment added · run recalculated">Add</button></div>
+</div></div>
+
+<script src="assets/js/gdas.js"></script>
+<script>
+(function () {
+  const N = v => GDAS.naira(v * 100);
+  const R = GDAS.role;
+  // [name, code, designation, gross, overtime, tax, pension, advRec, retained, advBal, comment, editedCols, ownLine]
+  const rows = [
+    ['Tunde Bakare', 'GDAS-0002', 'Operations manager', 650000, 0, 72400, 52000, 0, 0, 0, 'Basic raised from ₦600,000.00', ['gross'], true],
+    ['Bisi Adeyemi', 'GDAS-0014', 'Store attendant · Cathedral', 120000, 8000, 4100, 9600, 10000, 0, 20000, '', ['ot']],
+    ['Ngozi Obi', 'GDAS-0015', 'Store attendant · Oda', 120000, 0, 4100, 9600, 0, 0, 0, ''],
+    ['Emeka Nwosu', 'GDAS-0019', 'Store attendant · Cathedral', 115000, 12000, 3800, 9200, 0, 0, 0, 'Saturday shift 21 Nov', ['ot']],
+    ['Chinedu Eze', 'GDAS-0021', 'Supply officer', 180000, 0, 11900, 14400, 25000, 0, 50000, ''],
+    ['Funmi Alade', 'GDAS-0030', 'Farm manager · Akure', 220000, 0, 17600, 17600, 0, 0, 0, ''],
+    ['Kunle Ojo', 'GDAS-0031', 'Farm manager · Ibadan', 210000, 0, 16200, 16800, 0, 30000, 0, 'Part held: query on leave days', ['retained']],
+    ['Yetunde Salami', 'GDAS-0040', 'Accounts officer', 190000, 0, 13300, 15200, 0, 0, 0, ''],
+    ['Joseph Okon', 'GDAS-0052', 'Farm hand · Akure', 70000, 6000, 0, 5600, 5000, 0, 15000, '']
+  ];
+  const tb = document.querySelector('#grid tbody');
+  tb.innerHTML = rows.map(r => {
+    const [n, c, d, g, ot, tax, pen, adv, ret, advBal, cm, ed = [], own] = r;
+    const due = g + ot - tax - pen - adv;
+    const e = k => ed.includes(k) ? ' edited' : '';
+    const ownCls = own && R === 'ADMIN' ? ' class="flagged"' : '';
+    return '<tr' + ownCls + '><td><div class="cell-main">' + n + (own && R === 'ADMIN' ? ' <span class="chip warn">⚑ Own line changed</span>' : '') + '</div><div class="cell-sub">' + c + '</div></td><td>' + d + '</td>' +
+      '<td class="num' + e('gross') + '">' + N(g) + '</td><td class="num' + e('ot') + '">' + (ot ? N(ot) : '—') + '</td><td class="num">' + (tax ? N(tax) : '—') + '</td><td class="num">' + N(pen) + '</td>' +
+      '<td class="num">' + (adv ? N(adv) : '—') + '</td><td class="num strong">' + N(due) + '</td><td class="num">' + N(due - ret) + '</td><td class="num' + e('retained') + '">' + (ret ? N(ret) : '—') + '</td><td class="num">' + (advBal ? N(advBal) : '—') + '</td><td class="small muted">' + cm + '</td></tr>';
+  }).join('');
+
+  const acts = document.getElementById('runActions');
+  let status = 'pending';
+  function drawActions() {
+    if (R === 'ADMIN' && status === 'pending') acts.innerHTML = '<button class="btn btn-danger" id="rej">Reject with note</button><button class="btn btn-primary" id="appr">' + GDAS.icon('check', 16) + 'Approve payroll run</button>';
+    else if (R === 'ADMIN' && status === 'approved') acts.innerHTML = '<button class="btn btn-outline" data-toast="Payments recorded">Record payments</button><button class="btn btn-dark" data-toast="Run locked">' + GDAS.icon('lock', 16) + 'Lock run</button>';
+    else if (R === 'OPS_MANAGER') acts.innerHTML = '<button class="btn btn-outline" disabled>' + GDAS.icon('clock', 16) + 'Submitted for approval</button>';
+    GDAS.wire(acts);
+    const a = document.getElementById('appr');
+    if (a) a.addEventListener('click', async () => {
+      const ok = await GDAS.confirm({ title: 'Approve November monthly payroll?', body: '38 staff · net pay ₦4,147,550.00. The Operations manager\'s own line changed this month. Payslips can be sent after approval.', ok: 'Approve run', icon: 'check' });
+      if (!ok) return;
+      status = 'approved';
+      document.getElementById('runStatus').className = 'chip ok'; document.getElementById('runStatus').textContent = '✓ Approved by Adaeze Okafor';
+      document.getElementById('sendSlips').disabled = false; document.getElementById('sendSlips').title = '';
+      drawActions(); GDAS.toast('Payroll run approved');
+    });
+    const rj = document.getElementById('rej');
+    if (rj) rj.addEventListener('click', () => GDAS.toast('A note is required to reject', 'info'));
+  }
+  drawActions();
+  document.getElementById('genSlips').addEventListener('click', () => GDAS.toast('38 payslips generated (password-protected PDF)'));
+  document.getElementById('sendSlips').addEventListener('click', async () => {
+    if (await GDAS.confirm({ title: 'Send 38 payslips by email?', body: 'Each staff member gets only their own payslip, protected with their password.', ok: 'Send payslips', icon: 'send' })) GDAS.toast('38 payslips queued for email', 'send');
+  });
+})();
+</script>
+</body>
+</html>

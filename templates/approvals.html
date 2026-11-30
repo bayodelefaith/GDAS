@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#173f12">
+<title>Approvals · GDAS Operations</title>
+<script>document.documentElement.dataset.theme=localStorage.getItem('gdas-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')</script>
+<link rel="stylesheet" href="assets/css/gdas.css">
+<style>
+  .ap { display: grid; grid-template-columns: 40px 1fr auto; gap: 14px; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .ap:hover { background: var(--surface-2); }
+  .ap.sel { background: var(--brand-soft); }
+  .ap:last-child { border-bottom: 0; }
+</style>
+</head>
+<body data-page="approvals" data-module="Approvals">
+<main class="page">
+  <div class="page-head">
+    <div>
+      <h1>Approvals</h1>
+      <p class="sub" id="apSub">Everything waiting for a decision, oldest first</p>
+    </div>
+    <div class="page-actions"><button class="btn btn-outline btn-sm"><i data-icon="history" data-size="15"></i>Decided recently</button></div>
+  </div>
+
+  <div class="tabs mb-16" id="apTabs" role="tablist"></div>
+
+  <div class="grid g-12">
+    <section class="card flush s-7 lg-s-12" id="apList" aria-label="Approval items"></section>
+    <aside class="card s-5 lg-s-12" id="apDetail" style="position:sticky;top:calc(var(--topbar) + 16px);align-self:start"></aside>
+  </div>
+</main>
+
+<script src="assets/js/gdas.js"></script>
+<script>
+(function () {
+  const R = GDAS.role;
+  const items = [
+    { id: 1, type: 'Purchase orders', ic: 'file-text', title: 'PO-2026-000015 · Harvest Inputs Nig. Ltd', amt: '₦642,000.00', who: 'Tunde Bakare', av: 'a3', i: 'TB', age: '2 h', admin: true, note: 'Above the ₦200,000.00 threshold, so Admin approves and sends.', rows: [['Deliver to', 'Akure farm'], ['Lines', '6 · fertiliser and seed'], ['Expected', '4 Dec 2026']], href: 'purchasing.html' },
+    { id: 2, type: 'Purchase orders', ic: 'file-text', title: 'PO-2026-000016 · Agro Supplies Ltd', amt: '₦78,000.00', who: 'Tunde Bakare', av: 'a3', i: 'TB', age: '40 min', flag: '⚑ Split PO', note: 'Same vendor and day as PO-2026-000014. Together ₦262,500.00, above threshold. Admin has been told.', rows: [['Deliver to', 'Oda store'], ['Lines', '2']], href: 'purchasing.html' },
+    { id: 3, type: 'Payroll', ic: 'banknote', title: 'November 2026 monthly payroll', amt: '₦4,147,550.00 net', who: 'Tunde Bakare', av: 'a3', i: 'TB', age: '1 d', admin: true, flag: '⚑ Own line changed', note: 'Final approval is always Admin (D22).', rows: [['Staff', '38'], ['Gross', '₦4,860,000.00'], ['Pay date', '30 Nov 2026']], href: 'payroll.html' },
+    { id: 4, type: 'Sales', ic: 'shield', title: 'Restricted product in a sale · Oda store', amt: '₦7,800.00', who: 'Ngozi Obi', av: 'a4', i: 'NO', age: '1 h', admin: true, note: 'Oxytetracycline 20% injectable × 2. The sale cannot complete until Admin confirms (D24).', rows: [['Customer', 'Mama Titi'], ['Reason', 'Broilers, respiratory signs'], ['Prescription', 'RX-ODA-2026-000201']] },
+    { id: 5, type: 'Sales', ic: 'percent', title: 'Bill discount 8% · Cathedral store', amt: '₦7,700.00 off', who: 'Bisi Adeyemi', av: 'a4', i: 'BA', age: '15 min', note: 'Above the attendant limit of 5%.', rows: [['Sale total', '₦96,250.00'], ['Customer', 'Olawale Adeyemi']] },
+    { id: 6, type: 'Expenses', ic: 'receipt', title: 'Truck repair · Produce supply', amt: '₦285,000.00', who: 'Chinedu Eze', av: 'a2', i: 'CE', age: '5 h', admin: true, note: 'Above the Operations manager expense limit.', rows: [['Report', 'EXP-2026-000384'], ['Photos', '3 receipts'], ['Confirmed by', 'Tunde Bakare']], href: 'finance.html' },
+    { id: 7, type: 'Credit', ic: 'credit', title: 'Credit exception · Kemi Adebayo', amt: '₦45,000.00', who: 'Bisi Adeyemi', av: 'a4', i: 'BA', age: '3 h', admin: true, note: 'Credit paused: oldest invoice 38 days overdue. Credit limits and exceptions stay with Admin.', rows: [['Balance due', '₦184,000.00'], ['Limit', '₦200,000.00']], href: 'customers.html' },
+    { id: 8, type: 'Staff', ic: 'bank', title: 'Bank detail change · Joseph Okon', amt: '—', who: 'Yetunde Salami', av: 'a6', i: 'YS', age: '2 d', admin: true, note: 'Bank detail changes are always flagged to Admin (D22).', rows: [['Old account', 'First Bank ••••4471'], ['New account', 'Opay ••••0932']] },
+    { id: 9, type: 'Stock', ic: 'clipboard', title: 'Count variance · Oda store', amt: '−2 bags', who: 'Ngozi Obi', av: 'a4', i: 'NO', age: '6 h', note: 'Urea 46% N fertiliser counted 20, ledger shows 22. Approving posts an adjustment movement.', rows: [['Count', 'CNT-ODA-2026-000017']], href: 'inventory.html' }
+  ];
+  const visible = items.filter(x => R === 'ADMIN' || !x.admin);
+  const types = ['All'].concat([...new Set(visible.map(x => x.type))]);
+  let tab = 'All', sel = visible[0];
+
+  document.getElementById('apSub').textContent = R === 'ADMIN' ? 'Everything waiting for a decision, oldest first' : 'Only types and amounts within your limits are shown';
+  function tabs() {
+    document.getElementById('apTabs').innerHTML = types.map(t => '<button role="tab" class="' + (t === tab ? 'on' : '') + '" data-t="' + t + '">' + t + ' <span class="count">' + (t === 'All' ? visible.length : visible.filter(x => x.type === t).length) + '</span></button>').join('');
+  }
+  function list() {
+    const xs = visible.filter(x => tab === 'All' || x.type === tab);
+    document.getElementById('apList').innerHTML = xs.map(x =>
+      '<div class="ap ' + (x === sel ? 'sel' : '') + '" data-id="' + x.id + '" tabindex="0"><span class="list-ico ' + (x.admin ? 'warn' : 'brand') + '">' + GDAS.icon(x.ic, 17) + '</span>' +
+      '<div style="min-width:0"><div class="medium ellipsis">' + x.title + '</div><div class="row xs muted mt-4 wrap"><span class="avatar sm ' + x.av + '">' + x.i + '</span>' + x.who + ' · ' + x.age + ' ago · ' + x.type + (x.flag ? ' <span class="chip warn">' + x.flag + '</span>' : '') + '</div></div>' +
+      '<div class="right"><div class="strong tnum small">' + x.amt + '</div><div class="xs muted">' + (x.admin ? 'Admin' : 'Ops or Admin') + '</div></div></div>').join('') ||
+      '<div class="empty"><div class="e-ico">' + GDAS.icon('check', 24) + '</div><h3>All caught up</h3><p>Nothing is waiting for you here.</p></div>';
+  }
+  function detail() {
+    const x = sel;
+    if (!x) { document.getElementById('apDetail').innerHTML = '<div class="empty"><p>Select an item to see details.</p></div>'; return; }
+    document.getElementById('apDetail').innerHTML =
+      '<div class="row"><span class="list-ico ' + (x.admin ? 'warn' : 'brand') + '">' + GDAS.icon(x.ic, 18) + '</span><div><div class="xs muted">' + x.type + '</div><div class="card-title" style="font-size:16px;font-weight:600">' + x.title + '</div></div></div>' +
+      '<div class="kpi mt-16"><div class="kpi-label">Amount</div><div class="kpi-value" style="font-size:28px;margin:8px 0 0">' + x.amt + '</div></div>' +
+      '<div class="banner mt-12">' + GDAS.icon('info', 16) + '<div>' + x.note + '</div></div>' +
+      '<dl class="kv small mt-16"><dt>Requested by</dt><dd>' + x.who + '</dd><dt>Waiting</dt><dd>' + x.age + '</dd>' + x.rows.map(r => '<dt>' + r[0] + '</dt><dd>' + r[1] + '</dd>').join('') + '</dl>' +
+      (x.href ? '<a class="btn btn-ghost btn-sm mt-12" href="' + x.href + '" style="padding:0">Open document' + GDAS.icon('arrow-up-right', 14) + '</a>' : '') +
+      '<div class="field mt-16"><label for="apNote">Note (required to reject)</label><textarea class="textarea" id="apNote" placeholder="Reason, for the requester and the audit log"></textarea></div>' +
+      '<div class="modal-foot"><button class="btn btn-danger" id="apRej">' + GDAS.icon('x', 16) + 'Reject</button><button class="btn btn-primary" id="apOk">' + GDAS.icon('check', 16) + 'Approve</button></div>';
+    document.getElementById('apOk').onclick = () => decide('approved');
+    document.getElementById('apRej').onclick = () => { if (!document.getElementById('apNote').value.trim()) { GDAS.toast('Add a note to reject', 'info'); document.getElementById('apNote').focus(); return; } decide('rejected'); };
+  }
+  function decide(what) {
+    const i = visible.indexOf(sel); visible.splice(i, 1);
+    GDAS.toast(sel.title.split(' · ')[0] + ' ' + what);
+    sel = visible.filter(x => tab === 'All' || x.type === tab)[0] || null;
+    if (!visible.some(x => x.type === tab)) tab = 'All';
+    tabs(); list(); detail();
+  }
+  document.getElementById('apTabs').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (!b) return; tab = b.dataset.t; sel = visible.filter(x => tab === 'All' || x.type === tab)[0]; tabs(); list(); detail(); });
+  document.getElementById('apList').addEventListener('click', e => { const r = e.target.closest('[data-id]'); if (!r) return; sel = visible.find(x => x.id === +r.dataset.id); list(); detail(); });
+  tabs(); list(); detail();
+})();
+</script>
+</body>
+</html>

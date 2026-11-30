@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#173f12">
+<title>Produce supply · GDAS Operations</title>
+<script>document.documentElement.dataset.theme=localStorage.getItem('gdas-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')</script>
+<link rel="stylesheet" href="assets/css/gdas.css">
+</head>
+<body data-page="supply" data-module="Produce supply">
+<main class="page">
+  <div class="page-head">
+    <div>
+      <h1>Supply orders</h1>
+      <p class="sub">Vegetables sourced from farmers and GDAS farms, delivered to buyers and to our own stores</p>
+    </div>
+    <div class="page-actions">
+      <div class="seg" data-tabs="view"><button class="on" data-tab="board"><i data-icon="kanban" data-size="14"></i>Board</button><button data-tab="list"><i data-icon="list" data-size="14"></i>List</button></div>
+      <button class="btn btn-outline btn-sm" data-toast="Collection form opens here"><i data-icon="basket" data-size="15"></i>Record collection</button>
+      <button class="btn btn-outline btn-sm" data-toast="Trip planner opens here"><i data-icon="truck" data-size="15"></i>New trip</button>
+      <button class="btn btn-dark btn-sm" data-toast="New supply order"><i data-icon="plus" data-size="15"></i>New order</button>
+    </div>
+  </div>
+
+  <div class="grid g-12">
+    <div class="s-9 lg-s-12 stack">
+      <div class="grid g-4">
+        <div class="kpi brand"><div class="kpi-label"><span class="kpi-ico"><i data-icon="truck" data-size="13"></i></span>Due today and tomorrow</div><div class="kpi-value">5</div><div class="kpi-cap">2 to own stores · 3 to buyers</div></div>
+        <div class="kpi white"><div class="kpi-label"><span class="kpi-ico"><i data-icon="scale" data-size="13"></i></span>Delivered this week</div><div class="kpi-value">3,412<small>kg</small></div><div class="kpi-cap">14 orders</div></div>
+        <div class="kpi white"><div class="kpi-label"><span class="kpi-ico"><i data-icon="alert" data-size="13"></i></span>Sourcing gap</div><div class="kpi-value">180<small>kg</small></div><div class="kpi-cap">Tatashe pepper, for Tuesday</div></div>
+        <div class="kpi white"><div class="kpi-label"><span class="kpi-ico"><i data-icon="trash" data-size="13"></i></span>Waste this week</div><div class="kpi-value">4.1<small>%</small></div><div class="kpi-cap"><span class="trend up">▼ 1.3 pts</span> vs last week</div></div>
+      </div>
+
+      <div data-panel="view:board">
+        <div class="board">
+          <div class="col"><div class="col-head"><span>Requested<span class="n">3</span></span><button class="icon-btn ghost" aria-label="Add"><i data-icon="plus" data-size="14"></i></button></div>
+            <div class="task" data-so><div class="row between"><span class="xs muted">SO-2026-000236</span><span class="chip">○ New</span></div><h4>Shoprite Ring Road</h4><p>Tomatoes 300 kg · Cucumber 120 kg</p><div class="task-meta"><span><i data-icon="calendar" data-size="13"></i>Required 1 Dec</span></div></div>
+            <div class="task" data-so><div class="row between"><span class="xs muted">SO-2026-000235</span><span class="chip">○ New</span></div><h4>Oda store (internal)</h4><p>Tatashe pepper 80 kg</p><div class="task-meta"><span><i data-icon="calendar" data-size="13"></i>Required 30 Nov</span></div></div>
+            <div class="task" data-so><div class="row between"><span class="xs muted">SO-2026-000234</span><span class="chip">○ New</span></div><h4>Mama Put Catering</h4><p>Ugu 60 bunches · Okra 40 kg</p><div class="task-meta"><span><i data-icon="calendar" data-size="13"></i>Required 2 Dec</span></div></div>
+          </div>
+          <div class="col"><div class="col-head"><span>Sourcing<span class="n">2</span></span></div>
+            <div class="task" data-so style="border-color:var(--brand-bright)"><div class="row between"><span class="xs muted">SO-2026-000231</span><span class="chip warn">◔ Sourcing</span></div><h4>Bodija Hotel</h4><p>Tomatoes 450 kg · Tatashe 200 kg</p><div class="task-meta"><span><i data-icon="calendar" data-size="13"></i>Required 30 Nov</span><span><i data-icon="basket" data-size="13"></i>470 of 650 kg sourced</span></div><div class="progress"><span style="width:72%"></span></div></div>
+            <div class="task" data-so><div class="row between"><span class="xs muted">SO-2026-000229</span><span class="chip warn">◔ Sourcing</span></div><h4>Cathedral store (internal)</h4><p>Tomatoes 240 kg</p><div class="task-meta"><span><i data-icon="sprout" data-size="13"></i>From Akure farm</span></div><div class="progress"><span style="width:100%"></span></div></div>
+          </div>
+          <div class="col"><div class="col-head"><span>On a trip<span class="n">2</span></span></div>
+            <div class="task" data-so><div class="row between"><span class="xs muted">SO-2026-000228</span><span class="chip info">→ In transit</span></div><h4>Ibadan Central Restaurant</h4><p>Pepper mix 150 kg</p><div class="task-meta"><span><i data-icon="truck" data-size="13"></i>TRP-2026-000091 · left 07:40</span></div></div>
+            <div class="task" data-so><div class="row between"><span class="xs muted">SO-2026-000227</span><span class="chip info">→ In transit</span></div><h4>Shoprite Ring Road</h4><p>Cucumber 200 kg</p><div class="task-meta"><span><i data-icon="truck" data-size="13"></i>TRP-2026-000091</span></div></div>
+          </div>
+          <div class="col"><div class="col-head"><span>Delivered<span class="n">2</span></span></div>
+            <div class="task" data-so><div class="row between"><span class="xs muted">SO-2026-000225</span><span class="chip ok">✓ Accepted</span></div><h4>Bodija Hotel</h4><p>418.000 kg accepted · 12.000 kg rejected</p><div class="task-meta"><span><i data-icon="user" data-size="13"></i>Received by Mr Ajayi · signed</span></div></div>
+            <div class="task" data-so><div class="row between"><span class="xs muted">SO-2026-000224</span><span class="chip ok">✓ Accepted</span></div><h4>Oda store (internal)</h4><p>Tomatoes 180.000 kg · valued at cost</p></div>
+          </div>
+          <div class="col" data-hide-roles="SUPPLY_OFFICER"><div class="col-head"><span>Invoiced<span class="n">1</span></span></div>
+            <div class="task" data-so><div class="row between"><span class="xs muted">SO-2026-000220</span><span class="chip warn">◔ Awaiting send</span></div><h4>Mama Put Catering</h4><p>INV-SUP-2026-000058 · approved</p><div class="task-meta"><span><i data-icon="lock" data-size="13"></i>Sent only when someone presses Send</span></div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card flush" data-panel="view:list" hidden>
+        <div class="table-wrap"><table class="table">
+          <thead><tr><th>Order</th><th>Buyer</th><th>Required</th><th class="num">Requested</th><th class="num">Sourced</th><th>Status</th></tr></thead>
+          <tbody>
+            <tr><td class="cell-main">SO-2026-000231</td><td>Bodija Hotel</td><td>30 Nov</td><td class="num">650.000 kg</td><td class="num">470.000 kg</td><td><span class="chip warn">◔ Sourcing</span></td></tr>
+            <tr><td class="cell-main">SO-2026-000228</td><td>Ibadan Central Restaurant</td><td>29 Nov</td><td class="num">150.000 kg</td><td class="num">150.000 kg</td><td><span class="chip info">→ In transit</span></td></tr>
+            <tr><td class="cell-main">SO-2026-000225</td><td>Bodija Hotel</td><td>28 Nov</td><td class="num">430.000 kg</td><td class="num">430.000 kg</td><td><span class="chip ok">✓ Accepted</span></td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </div>
+
+    <!-- Selected order -->
+    <aside class="card s-3 lg-s-12">
+      <div class="card-head"><div><div class="xs muted">SO-2026-000231</div><div class="card-title" style="font-size:17px;font-weight:600">Bodija Hotel</div><div class="card-sub">Required Mon 30 Nov · external buyer</div></div><span class="chip warn">◔ Sourcing</span></div>
+      <div class="tabs mb-12" data-tabs="so">
+        <button class="on" data-tab="lines">Lines</button><button data-tab="sourcing">Sourcing</button><button data-tab="waste">Waste</button><button data-tab="money" data-hide-roles="SUPPLY_OFFICER"><i data-icon="lock" data-size="12"></i>Money</button>
+      </div>
+      <div data-panel="so:lines">
+        <div class="stack-sm" style="gap:14px">
+          <div><div class="row between small"><span class="medium">Tomatoes</span><span class="tnum">320 / 450 kg</span></div><div class="progress mt-4"><span style="width:71%"></span></div></div>
+          <div><div class="row between small"><span class="medium">Tatashe pepper</span><span class="tnum">150 / 200 kg</span></div><div class="progress mt-4 warn"><span style="width:75%"></span></div></div>
+        </div>
+        <hr class="divider">
+        <dl class="kv small"><dt>Dispatched</dt><dd>0.000 kg</dd><dt>Delivered</dt><dd>—</dd><dt>Accepted</dt><dd>—</dd><dt>Trip</dt><dd>Not assigned</dd></dl>
+        <button class="btn btn-dark btn-block mt-16" data-toast="Assigned to TRP-2026-000092"><i data-icon="truck" data-size="16"></i>Assign to trip</button>
+      </div>
+      <div data-panel="so:sourcing" hidden>
+        <div class="list">
+          <div class="list-item"><span class="list-ico brand"><i data-icon="sprout" data-size="16"></i></span><div class="grow small"><div class="medium">Akure farm · Plot A3</div><div class="xs muted">Tomatoes · 214.500 kg weighed · grade A</div></div></div>
+          <div class="list-item"><span class="list-ico"><i data-icon="user" data-size="16"></i></span><div class="grow small"><div class="medium">Iya Basira, Ogbomoso</div><div class="xs muted">Tomatoes · 105.500 kg · grade B · 3.000 kg pickup waste</div></div></div>
+          <div class="list-item"><span class="list-ico"><i data-icon="user" data-size="16"></i></span><div class="grow small"><div class="medium">Baba Femi, Oyo</div><div class="xs muted">Tatashe · 150.000 kg · grade A</div></div></div>
+        </div>
+        <button class="btn btn-outline btn-block mt-12" data-toast="Collection form opens here"><i data-icon="plus" data-size="15"></i>Add collection</button>
+      </div>
+      <div data-panel="so:waste" hidden>
+        <div class="kpi"><div class="kpi-label">Waste on this order</div><div class="kpi-value">3.000<small>kg</small></div><div class="kpi-cap">0.6% · pickup stage</div></div>
+        <button class="btn btn-outline btn-block mt-12" data-toast="Waste form opens here"><i data-icon="trash" data-size="15"></i>Record waste</button>
+      </div>
+      <div data-panel="so:money" hidden>
+        <div data-money-card="Supply money">
+          <dl class="kv small">
+            <dt>Purchase cost</dt><dd>₦386,250.00</dd>
+            <dt>Trip cost share</dt><dd>₦18,400.00</dd>
+            <dt>Waste cost</dt><dd>₦2,430.00</dd>
+            <dt>Supply price</dt><dd>₦598,000.00</dd>
+          </dl>
+          <hr class="divider">
+          <div class="row between"><span class="medium">Profit</span><span class="strong" style="color:var(--ok-fg)">▲ ₦190,920.00</span></div>
+          <button class="btn btn-outline btn-block mt-12" disabled title="Invoice is created after delivery is accepted"><i data-icon="file-text" data-size="15"></i>Create invoice after delivery</button>
+        </div>
+      </div>
+    </aside>
+  </div>
+</main>
+
+<script src="assets/js/gdas.js"></script>
+</body>
+</html>

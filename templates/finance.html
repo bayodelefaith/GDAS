@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#173f12">
+<title>Finance · GDAS Operations</title>
+<script>document.documentElement.dataset.theme=localStorage.getItem('gdas-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')</script>
+<link rel="stylesheet" href="assets/css/gdas.css">
+</head>
+<body data-page="finance" data-module="Finance">
+<main class="page">
+  <div class="page-head">
+    <div>
+      <h1>Finance</h1>
+      <p class="sub">Revenue, expenses, unit results, receivables and payables · November 2026</p>
+    </div>
+    <div class="page-actions">
+      <div class="seg"><button>Week</button><button class="on">Month</button><button>Quarter</button></div>
+      <button class="btn btn-outline btn-sm" data-open="expenseModal"><i data-icon="plus" data-size="15"></i>Record expense</button>
+      <button class="btn btn-dark btn-sm" data-roles="ADMIN"><i data-icon="file-text" data-size="15"></i>Month-end pack</button>
+    </div>
+  </div>
+
+  <div class="grid g-12">
+    <section class="card s-8 lg-s-12">
+      <div class="card-head">
+        <div><div class="card-title">Total revenue</div><div class="card-sub">External sales from all units · internal transfers excluded</div></div>
+        <button class="btn btn-dark btn-sm"><i data-icon="export" data-size="14"></i>Export</button>
+      </div>
+      <div class="row wrap" style="align-items:flex-end;gap:12px"><div class="kpi-value" style="font-size:44px;margin:0">₦61.02<small style="font-size:16px">million</small></div><span class="trend up mb-8"><i data-icon="trend-up" data-size="14"></i>▲ 8.6% vs October</span></div>
+      <div id="revBars" class="mt-16"></div>
+    </section>
+
+    <section class="card s-4 lg-s-12">
+      <div class="card-head"><div><div class="card-title">Expenses this month</div><div class="card-sub">All units</div></div><button class="icon-btn ghost" aria-label="More"><i data-icon="more" data-size="16"></i></button></div>
+      <div class="small muted">Approved and recorded</div>
+      <div class="kpi-value" style="margin:4px 0 12px">₦7,412,950<small>.00</small></div>
+      <div class="small row between mb-8"><span class="row"><i data-icon="check-circle" data-size="14"></i>Approved</span><span class="muted">82%</span></div>
+      <div class="progress lg"><span style="width:82%"></span></div>
+      <div class="small row between mb-8 mt-12"><span class="row"><i data-icon="clock" data-size="14"></i>Waiting for confirmation or approval</span><span class="muted">18%</span></div>
+      <div class="progress lg yellow"><span style="width:18%"></span></div>
+      <hr class="divider">
+      <dl class="kv small">
+        <dt>Generator fuel</dt><dd>₦1,906,400.00</dd>
+        <dt>Transport and trips</dt><dd>₦1,512,000.00</dd>
+        <dt>Repairs</dt><dd>₦884,300.00</dd>
+        <dt>Farm labour (casual)</dt><dd>₦2,140,000.00</dd>
+        <dt>Other</dt><dd>₦970,250.00</dd>
+      </dl>
+    </section>
+
+    <section class="card flush s-8 lg-s-12">
+      <div class="row between" style="padding:16px 18px 6px"><div><div class="card-title">Unit results</div><div class="card-sub">Month to date · unit P&amp;L summary</div></div><button class="icon-btn ghost" aria-label="More"><i data-icon="more" data-size="16"></i></button></div>
+      <div class="table-wrap"><table class="table">
+        <thead><tr><th>Unit</th><th class="num">Revenue</th><th class="num">Cost of sales</th><th class="num">Expenses</th><th class="num">Result</th><th style="width:150px">Margin</th></tr></thead>
+        <tbody>
+          <tr><td class="cell-main">Cathedral store</td><td class="num">₦21,400,000.00</td><td class="num">₦16,264,000.00</td><td class="num">₦1,320,500.00</td><td class="num" style="color:var(--ok-fg)">▲ ₦3,815,500.00</td><td><div class="row"><div class="progress grow"><span style="width:72%"></span></div><span class="xs muted">17.8%</span></div></td></tr>
+          <tr><td class="cell-main">Oda store</td><td class="num">₦17,260,000.00</td><td class="num">₦13,290,200.00</td><td class="num">₦1,104,800.00</td><td class="num" style="color:var(--ok-fg)">▲ ₦2,865,000.00</td><td><div class="row"><div class="progress grow"><span style="width:66%"></span></div><span class="xs muted">16.6%</span></div></td></tr>
+          <tr><td class="cell-main">Produce supply</td><td class="num">₦11,180,000.00</td><td class="num">₦8,050,000.00</td><td class="num">₦1,512,000.00</td><td class="num" style="color:var(--ok-fg)">▲ ₦1,618,000.00</td><td><div class="row"><div class="progress grow"><span style="width:58%"></span></div><span class="xs muted">14.5%</span></div></td></tr>
+          <tr><td class="cell-main">Akure farm</td><td class="num">₦5,350,000.00</td><td class="num">₦3,410,000.00</td><td class="num">₦1,488,650.00</td><td class="num" style="color:var(--ok-fg)">▲ ₦451,350.00</td><td><div class="row"><div class="progress grow"><span style="width:34%"></span></div><span class="xs muted">8.4%</span></div></td></tr>
+          <tr><td class="cell-main">Ibadan farm</td><td class="num">₦3,640,000.00</td><td class="num">₦2,620,800.00</td><td class="num">₦1,187,000.00</td><td class="num" style="color:var(--bad-fg)">▼ ₦167,800.00</td><td><div class="row"><div class="progress grow bad"><span style="width:6%"></span></div><span class="xs muted">−4.6%</span></div></td></tr>
+          <tr><td class="cell-main">Piggery</td><td class="num">₦2,190,000.00</td><td class="num">₦1,352,300.00</td><td class="num">₦800,000.00</td><td class="num" style="color:var(--ok-fg)">▲ ₦37,700.00</td><td><div class="row"><div class="progress grow warn"><span style="width:12%"></span></div><span class="xs muted">1.7%</span></div></td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <div class="s-4 lg-s-12 stack">
+      <section class="card">
+        <div class="card-head"><div><div class="card-title">Recent updates</div><div class="card-sub">Today</div></div><button class="icon-btn ghost" aria-label="More"><i data-icon="more" data-size="16"></i></button></div>
+        <div class="list">
+          <div class="list-item"><span class="list-ico brand"><i data-icon="trend-up" data-size="16"></i></span><div class="grow small"><div class="medium">Payment received ₦250,000.00</div><div class="xs muted">Ogbeni Farms · 08:55</div></div><span class="chip ok">Receivable</span></div>
+          <div class="list-item"><span class="list-ico warn"><i data-icon="receipt" data-size="16"></i></span><div class="grow small"><div class="medium">Expense queried</div><div class="xs muted">Diesel, Ibadan farm · photo unclear</div></div><span class="chip warn">Queried</span></div>
+          <div class="list-item"><span class="list-ico info"><i data-icon="bank" data-size="16"></i></span><div class="grow small"><div class="medium">Vendor paid ₦121,000.00</div><div class="xs muted">Agro Supplies Ltd · PO-000012</div></div><span class="chip info">Payable</span></div>
+        </div>
+      </section>
+      <section class="card" data-admin-money="Cash position">
+        <div class="card-head"><div><div class="card-title">Cash position</div><div class="card-sub">Admin only · bank and cash</div></div></div>
+        <div class="kpi-value" style="margin:0 0 8px">₦18,340,215<small>.40</small></div>
+        <div id="cashLine"></div>
+      </section>
+    </div>
+
+    <section class="card flush s-8 lg-s-12">
+      <div class="row between wrap" style="padding:16px 18px 10px;gap:10px"><div><div class="card-title">Expense reports</div><div class="card-sub">Staff submit photos; Admin or Operations manager enter the amount</div></div>
+        <div class="seg"><button class="on">All</button><button>Needs amount</button><button>Above my limit</button></div></div>
+      <div class="table-wrap"><table class="table">
+        <thead><tr><th>Report</th><th>Unit</th><th>Submitted by</th><th class="num">Amount</th><th>Status</th><th></th></tr></thead>
+        <tbody>
+          <tr><td><div class="cell-main">Generator fuel</div><div class="cell-sub">EXP-2026-000391 · 2 photos</div></td><td>Cathedral store</td><td>Bisi Adeyemi</td><td class="num"><input class="input" style="height:34px;width:130px;text-align:right" inputmode="decimal" placeholder="Enter ₦"></td><td><span class="chip info">● Submitted</span></td><td class="right"><button class="btn btn-sm btn-soft" data-toast="Amount confirmed">Confirm</button></td></tr>
+          <tr><td><div class="cell-main">Diesel for pump</div><div class="cell-sub">EXP-2026-000389 · 1 photo</div></td><td>Ibadan farm</td><td>Kunle Ojo</td><td class="num">—</td><td><span class="chip warn">? Queried</span></td><td class="right"><button class="btn btn-sm btn-outline">View</button></td></tr>
+          <tr><td><div class="cell-main">Truck repair</div><div class="cell-sub">EXP-2026-000384 · 3 photos</div></td><td>Produce supply</td><td>Chinedu Eze</td><td class="num">₦285,000.00</td><td><span class="chip warn">◔ Confirmed · above Ops limit</span></td><td class="right"><button class="btn btn-sm btn-dark" data-roles="ADMIN" data-toast="Expense approved">Approve</button><span class="xs muted" data-roles="OPS_MANAGER">Goes to Admin</span></td></tr>
+          <tr><td><div class="cell-main">Casual labour, weeding</div><div class="cell-sub">EXP-2026-000380</div></td><td>Akure farm</td><td>Funmi Alade</td><td class="num">₦96,000.00</td><td><span class="chip ok">✓ Approved</span></td><td></td></tr>
+          <tr><td><div class="cell-main">Office snacks</div><div class="cell-sub">EXP-2026-000377</div></td><td>Oda store</td><td>Ngozi Obi</td><td class="num">₦12,500.00</td><td><span class="chip bad">✕ Rejected</span></td><td></td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <div class="s-4 lg-s-12 stack">
+      <section class="card">
+        <div class="card-head"><div><div class="card-title">Payables due</div><div class="card-sub">Vendor invoices</div></div><a class="icon-btn ghost" href="purchasing.html" aria-label="Open purchasing"><i data-icon="arrow-up-right" data-size="16"></i></a></div>
+        <div class="list">
+          <div class="list-item"><div class="grow small"><div class="medium">Farmgate Feeds Ltd</div><div class="xs muted">Due 1 Dec</div></div><span class="strong small tnum">₦385,000.00</span></div>
+          <div class="list-item"><div class="grow small"><div class="medium">VetCare Distributors</div><div class="xs muted">Due 3 Dec</div></div><span class="strong small tnum">₦96,800.00</span></div>
+          <div class="list-item"><div class="grow small"><div class="medium">Harvest Inputs Nig. Ltd</div><div class="xs muted" style="color:var(--bad-fg)">Overdue 4 days</div></div><span class="strong small tnum">₦726,600.00</span></div>
+        </div>
+      </section>
+      <section class="card">
+        <div class="card-head"><div><div class="card-title">Piggery record</div><div class="card-sub">Basic money record (full module in version 2)</div></div><span class="list-ico" style="background:#f3e9dc;color:#8a5a2b"><i data-icon="piggy" data-size="16"></i></span></div>
+        <dl class="kv small"><dt>Pig sales</dt><dd>₦2,190,000.00</dd><dt>Feed and drugs issued (at cost)</dt><dd>₦1,352,300.00</dd><dt>Other expenses</dt><dd>₦520,000.00</dd><dt>Payroll allocation</dt><dd>₦280,000.00</dd><dt>Headcount</dt><dd>146</dd></dl>
+      </section>
+    </div>
+  </div>
+</main>
+
+<div class="modal-wrap" id="expenseModal"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="exTitle">
+  <div class="modal-head"><h3 id="exTitle">Record expense</h3><button class="icon-btn" data-close aria-label="Close"><i data-icon="x" data-size="16"></i></button></div>
+  <div class="form-grid">
+    <div class="field"><label>Date</label><input class="input" value="29 Nov 2026"></div>
+    <div class="field"><label>Unit</label><select class="select"><option>Cathedral store</option><option>Oda store</option><option>Akure farm</option><option>Ibadan farm</option><option>Produce supply</option><option>Piggery</option></select></div>
+    <div class="field"><label>Category</label><select class="select"><option>Generator fuel</option><option>Transport</option><option>Repairs</option></select></div>
+    <div class="field"><label>Amount (₦)</label><input class="input" inputmode="decimal" placeholder="0.00"></div>
+  </div>
+  <div class="field mt-12"><label>Description</label><textarea class="textarea"></textarea></div>
+  <div class="banner mt-12"><i data-icon="info" data-size="16"></i><div>Above your expense approval limit, this goes to Admin for approval.</div></div>
+  <div class="modal-foot"><button class="btn btn-outline" data-close>Cancel</button><button class="btn btn-dark" data-close data-toast="Expense recorded">Save</button></div>
+</div></div>
+
+<script src="assets/js/gdas.js"></script>
+<script>
+GDAS.bars(document.getElementById('revBars'), [
+  { l: 'Jun', v: 44.1, tag: '₦44.1m' }, { l: 'Jul', v: 47.8, tag: '₦47.8m' }, { l: 'Aug', v: 51.2, tag: '₦51.2m' },
+  { l: 'Sep', v: 49.6, tag: '₦49.6m' }, { l: 'Oct', v: 56.2, tag: '₦56.2m' }, { l: 'Nov', v: 61.02, tag: '₦61.0m', hi: true }
+], { height: 230 });
+const cl = document.getElementById('cashLine');
+if (cl) GDAS.line(cl, [{ values: [14.2, 15.1, 13.8, 16.4, 17.0, 16.2, 18.3] }], { h: 90, labels: ['1 Nov', '8', '15', '22', '29'], dots: 'last', label: 'Cash position, November' });
+</script>
+</body>
+</html>

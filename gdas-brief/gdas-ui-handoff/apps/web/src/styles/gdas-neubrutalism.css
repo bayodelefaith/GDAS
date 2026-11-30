@@ -1,0 +1,49 @@
+/* GDAS · Neubrutalism harvest theme for shadcn/ui + Tailwind (apps/web)
+ * Colours as HSL channels to match shadcn's variable format; hex in comments.
+ * Fonts: Lexend Mega (page titles and card headings only) + Public Sans (everything else).
+ * @import url('https://fonts.googleapis.com/css2?family=Lexend+Mega:wght@700;800&family=Public+Sans:wght@400;600;700;800&display=swap');
+ */
+@layer base {
+  :root {
+    --background: 48 100% 96.1%;        /* #FFFBEB */
+    --foreground: 0 0% 0%;              /* #000000 */
+    --card: 0 0% 100%;                  /* #FFFFFF */
+    --card-foreground: 0 0% 0%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 0 0% 0%;
+    --primary: 142.4 71.8% 29.2%;       /* #15803D, white text 5.0:1 */
+    --primary-foreground: 0 0% 100%;
+    --secondary: 0 0% 100%;
+    --secondary-foreground: 0 0% 0%;
+    --muted: 60 4.8% 95.9%;             /* #F5F5F4 */
+    --muted-foreground: 0 0% 14.9%;     /* #262626 */
+    --accent: 141 78.9% 85.1%;          /* #BBF7D0 selected / OK */
+    --accent-foreground: 0 0% 0%;
+    --cta: 47.1 100% 67.3%;             /* #FFDB58 "do this next", black text 15.5:1 */
+    --cta-foreground: 0 0% 0%;
+    --warning: 15.0 79.1% 33.7%;        /* #9A3412 text on white 7.3:1 */
+    --destructive: 0 73.7% 41.8%;       /* #B91C1C, white text 6.5:1 */
+    --destructive-foreground: 0 0% 100%;
+    --border: 0 0% 0%;
+    --input: 0 0% 0%;
+    --ring: 142.4 71.8% 29.2%;
+    --radius: 0rem;
+
+    /* Neubrutal extras */
+    --nb-border: 3px;
+    --nb-shadow: 4px 4px 0 0 #000;
+    --nb-shadow-lg: 6px 6px 0 0 #000;
+    --font-heading: "Lexend Mega", sans-serif;
+    --font-body: "Public Sans", system-ui, sans-serif;
+  }
+}
+
+@layer components {
+  .nb-card   { @apply bg-card text-card-foreground; border: var(--nb-border) solid hsl(var(--border)); box-shadow: var(--nb-shadow); }
+  .nb-btn    { border: var(--nb-border) solid #000; box-shadow: var(--nb-shadow); font-weight: 800; min-height: 48px; transition: transform .15s, box-shadow .15s; }
+  .nb-btn:active { transform: translate(2px, 2px); box-shadow: 2px 2px 0 0 #000; }
+  .nb-btn:disabled { border-style: dashed; box-shadow: none; background: hsl(var(--muted)); }
+  .nb-heading { font-family: var(--font-heading); text-transform: uppercase; letter-spacing: -0.04em; font-weight: 800; }
+  :focus-visible { outline: 3px solid hsl(var(--ring)); outline-offset: 3px; }
+  @media (prefers-reduced-motion: reduce) { .nb-btn { transition: none; } }
+}

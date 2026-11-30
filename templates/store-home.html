@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#173f12">
+<title>Store home · GDAS Operations</title>
+<script>document.documentElement.dataset.theme=localStorage.getItem('gdas-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')</script>
+<link rel="stylesheet" href="assets/css/gdas.css">
+</head>
+<body data-page="store-home" data-module="Cathedral store">
+<main class="page">
+  <div class="page-head">
+    <div>
+      <h1>Good morning, Bisi</h1>
+      <p class="sub">Cathedral store · Sunday 29 Nov 2026 · Updated 09:15 WAT</p>
+    </div>
+    <div class="page-actions">
+      <a class="btn btn-outline" href="advisory.html"><i data-icon="stethoscope" data-size="16"></i>New consultation</a>
+      <a class="btn btn-dark" href="pos.html"><i data-icon="cart" data-size="16"></i>New sale</a>
+    </div>
+  </div>
+
+  <div class="grid g-12">
+    <!-- Shift + today -->
+    <section class="card brand s-4 lg-s-12">
+      <div class="card-head"><div><div class="card-title">My shift</div><div class="card-sub">Opened 08:02 · float ₦20,000.00</div></div><span class="chip" style="background:rgba(255,255,255,.18);color:#fff">● Open</span></div>
+      <div class="xs" style="opacity:.85">Expected cash in drawer</div>
+      <div class="kpi-value" style="margin:6px 0 14px">₦212,450<small style="color:rgba(255,255,255,.8)">.00</small></div>
+      <div class="row wrap"><button class="btn btn-sm" style="background:rgba(255,255,255,.16);color:#fff" data-toast="Held cart resumed"><i data-icon="pause" data-size="14"></i>Resume held cart (2)</button><a class="btn btn-sm" style="background:#fff;color:var(--brand)" href="pos.html">Close shift</a></div>
+    </section>
+
+    <section class="card s-8 lg-s-12">
+      <div class="card-head"><div><div class="card-title">Today at this store</div><div class="card-sub">Selling prices only</div></div><div class="seg"><button class="on">Today</button><button>This week</button></div></div>
+      <div class="grid g-4" style="gap:10px">
+        <div class="kpi"><div class="kpi-label"><span class="kpi-ico"><i data-icon="receipt" data-size="13"></i></span>Sales</div><div class="kpi-value">81</div><div class="kpi-cap">▲ 9 vs last Sunday</div></div>
+        <div class="kpi"><div class="kpi-label"><span class="kpi-ico"><i data-icon="cash" data-size="13"></i></span>Sales value</div><div class="kpi-value" style="font-size:26px">₦842,300</div><div class="kpi-cap">Incl. ₦96,000 on credit</div></div>
+        <div class="kpi"><div class="kpi-label"><span class="kpi-ico"><i data-icon="stethoscope" data-size="13"></i></span>Consultations</div><div class="kpi-value">12</div><div class="kpi-cap">9 became a sale</div></div>
+        <div class="kpi"><div class="kpi-label"><span class="kpi-ico"><i data-icon="truck" data-size="13"></i></span>To receive</div><div class="kpi-value">2</div><div class="kpi-cap">1 PO · 1 transfer</div></div>
+      </div>
+      <div class="mt-16">
+        <div class="small muted mb-8">By payment method</div>
+        <div class="progress lg" style="display:flex;background:var(--surface-3)">
+          <span style="width:46%;border-radius:6px 0 0 6px" title="Cash 46%"></span>
+          <span style="width:31%;background:var(--brand-lime);border-radius:0" title="Transfer 31%"></span>
+          <span style="width:12%;background:var(--yellow);border-radius:0" title="Card 12%"></span>
+          <span style="width:11%;background:#8a5a2b;border-radius:0 6px 6px 0" title="Credit 11%"></span>
+        </div>
+        <div class="legend mt-8"><span><i class="sw" style="background:var(--brand-bright)"></i>Cash ₦387,460</span><span><i class="sw" style="background:var(--brand-lime)"></i>Transfer ₦261,110</span><span><i class="sw" style="background:var(--yellow)"></i>Card ₦97,730</span><span><i class="sw" style="background:#8a5a2b"></i>Credit ₦96,000</span></div>
+      </div>
+    </section>
+
+    <!-- Quick actions -->
+    <section class="card s-12">
+      <div class="card-head"><div class="card-title">Quick actions</div></div>
+      <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px">
+        <a class="kpi" href="pos.html" style="align-items:flex-start;gap:10px"><span class="list-ico brand"><i data-icon="cart" data-size="18"></i></span><span class="medium">New sale</span></a>
+        <a class="kpi" href="advisory.html" style="align-items:flex-start;gap:10px"><span class="list-ico brand"><i data-icon="stethoscope" data-size="18"></i></span><span class="medium">New consultation</span></a>
+        <a class="kpi" href="inventory.html" style="align-items:flex-start;gap:10px"><span class="list-ico info"><i data-icon="truck" data-size="18"></i></span><span class="medium">Receive goods</span></a>
+        <a class="kpi" href="inventory.html" style="align-items:flex-start;gap:10px"><span class="list-ico info"><i data-icon="transfer" data-size="18"></i></span><span class="medium">Request transfer</span></a>
+        <a class="kpi" href="inventory.html" style="align-items:flex-start;gap:10px"><span class="list-ico warn"><i data-icon="trash" data-size="18"></i></span><span class="medium">Record spoilage</span></a>
+        <a class="kpi" href="#" data-open="expenseModal" style="align-items:flex-start;gap:10px"><span class="list-ico"><i data-icon="receipt" data-size="18"></i></span><span class="medium">Expense report</span></a>
+      </div>
+    </section>
+
+    <!-- Low stock -->
+    <section class="card s-6 lg-s-12">
+      <div class="card-head"><div><div class="card-title">Low stock and expiring</div><div class="card-sub">Cathedral store · quantities</div></div><a class="btn btn-sm btn-outline" href="inventory.html">Stock</a></div>
+      <table class="table compact">
+        <thead><tr><th>Product</th><th class="num">On hand</th><th>Status</th></tr></thead>
+        <tbody>
+          <tr><td><div class="cell-main">NPK 15-15-15 fertiliser</div><div class="cell-sub">50 kg bag</div></td><td class="num">6</td><td><span class="chip bad">▼ Low · reorder 10</span></td></tr>
+          <tr><td><div class="cell-main">Hybrid maize seed</div><div class="cell-sub">2 kg pack</div></td><td class="num">9</td><td><span class="chip bad">▼ Low · reorder 12</span></td></tr>
+          <tr><td><div class="cell-main">Knapsack sprayer</div><div class="cell-sub">16 L</div></td><td class="num">5</td><td><span class="chip warn">! Near reorder</span></td></tr>
+          <tr><td><div class="cell-main">Contact fungicide</div><div class="cell-sub">500 g · batch CF-0926</div></td><td class="num">17</td><td><span class="chip warn">! Expires 18 Dec</span></td></tr>
+          <tr><td><div class="cell-main">Tomatoes</div><div class="cell-sub">Produce</div></td><td class="num">182.500 kg</td><td><span class="chip warn">! Sell first (day 3)</span></td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- Deliveries -->
+    <section class="card s-6 lg-s-12">
+      <div class="card-head"><div><div class="card-title">Deliveries to receive</div><div class="card-sub">Prices are not shown on receiving</div></div></div>
+      <div class="list">
+        <div class="list-item"><span class="list-ico info"><i data-icon="file-text" data-size="16"></i></span><div class="grow"><div class="medium small">PO-2026-000014 · Agro Supplies Ltd</div><div class="xs muted">4 lines · expected today</div></div><button class="btn btn-sm btn-dark" data-toast="Receiving screen opens here">Receive</button></div>
+        <div class="list-item"><span class="list-ico brand"><i data-icon="transfer" data-size="16"></i></span><div class="grow"><div class="medium small">TRF-2026-000087 · from Akure farm</div><div class="xs muted">Tomatoes 240.000 kg · in transit</div></div><button class="btn btn-sm btn-outline" data-toast="Receiving screen opens here">Receive</button></div>
+      </div>
+      <hr class="divider">
+      <div class="card-title mb-8" style="font-size:14px">Follow-ups due this week</div>
+      <div class="list">
+        <div class="list-item"><span class="avatar a2 sm">OA</span><div class="grow small"><span class="medium">Olawale Adeyemi</span> · tomato leaf miner · RX-000318</div><span class="chip info">Tue 1 Dec</span></div>
+        <div class="list-item"><span class="avatar a4 sm">MT</span><div class="grow small"><span class="medium">Mama Titi</span> · broilers, coccidiosis · RX-000301</div><span class="chip info">Thu 3 Dec</span></div>
+      </div>
+    </section>
+
+    <section class="card s-12">
+      <div class="card-head"><div><div class="card-title">Credit customers with balances due</div><div class="card-sub">Names and amounts due only</div></div></div>
+      <div class="table-wrap"><table class="table compact">
+        <thead><tr><th>Customer</th><th>Phone</th><th class="num">Due</th><th>Oldest invoice</th><th>Status</th></tr></thead>
+        <tbody>
+          <tr><td class="cell-main">Kemi Adebayo</td><td>0816 *** 2290</td><td class="num">₦184,000.00</td><td>38 days</td><td><span class="chip bad">⏸ Credit paused</span></td></tr>
+          <tr><td class="cell-main">Ogbeni Farms</td><td>0703 *** 5521</td><td class="num">₦96,000.00</td><td>12 days</td><td><span class="chip ok">✓ Active</span></td></tr>
+          <tr><td class="cell-main">Olawale Adeyemi</td><td>0803 *** 4412</td><td class="num">₦50,000.00</td><td>4 days</td><td><span class="chip ok">✓ Active</span></td></tr>
+        </tbody>
+      </table></div>
+    </section>
+  </div>
+</main>
+
+<!-- Expense report: no amount field for store attendants (amount entered by Admin/Ops) -->
+<div class="modal-wrap" id="expenseModal"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="exTitle">
+  <div class="modal-head"><div><h3 id="exTitle">Expense report</h3><p class="small muted mt-4">Attach the receipt photo. Admin or the Operations manager enters the amount.</p></div><button class="icon-btn" data-close aria-label="Close"><i data-icon="x" data-size="16"></i></button></div>
+  <div class="form-grid">
+    <div class="field"><label>Date</label><input class="input" value="29 Nov 2026"></div>
+    <div class="field"><label>Unit</label><input class="input" value="Cathedral store" disabled></div>
+    <div class="field"><label>Category</label><select class="select"><option>Generator fuel</option><option>Transport</option><option>Repairs</option><option>Cleaning</option></select></div>
+    <div class="field"><label>Receipt photos</label><button class="btn btn-outline" style="height:44px"><i data-icon="camera" data-size="16"></i>Take or add photo</button></div>
+  </div>
+  <div class="field mt-12"><label>Description</label><textarea class="textarea" placeholder="What was bought and why"></textarea></div>
+  <div class="modal-foot"><button class="btn btn-outline" data-close>Cancel</button><button class="btn btn-dark" data-close data-toast="Expense report submitted">Submit</button></div>
+</div></div>
+
+<script src="assets/js/gdas.js"></script>
+</body>
+</html>

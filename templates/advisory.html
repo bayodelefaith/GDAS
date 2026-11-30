@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#173f12">
+<title>Consultation · GDAS Operations</title>
+<script>document.documentElement.dataset.theme=localStorage.getItem('gdas-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')</script>
+<link rel="stylesheet" href="assets/css/gdas.css">
+<style>
+  .opt { border: 1px solid var(--line); border-radius: 16px; padding: 16px; background: var(--surface); }
+  .opt.sel { border-color: var(--brand-bright); box-shadow: var(--ring); }
+  .ph { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border-radius: 6px; background: var(--surface-3); color: var(--ink-3); font-size: 12px; font-style: italic; }
+  .prob { display: grid; grid-template-columns: 64px 1fr auto; gap: 14px; align-items: center; padding: 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
+  .prob .pct { font-size: 22px; font-weight: 300; letter-spacing: -.02em; }
+  .symptom { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); cursor: pointer; font-size: 13px; }
+  .symptom:has(input:checked) { border-color: var(--brand-bright); background: var(--brand-soft); }
+  .symptom input { accent-color: var(--brand); width: 17px; height: 17px; }
+  @media (max-width: 1180px) { .consult-summary { order: 2; } }
+  @media (max-width: 720px) { .rx-photos { grid-template-columns: repeat(4, 64px) !important; } .symptom { min-height: 48px; } }
+</style>
+</head>
+<body data-page="advisory" data-module="Advisory">
+<main class="page">
+  <div class="page-head">
+    <div>
+      <div class="row wrap"><h1>Consultation CON-CTH-2026-000412</h1><span class="chip info">◔ In progress</span></div>
+      <p class="sub">Cathedral store · advisor Bisi Adeyemi · started 10:12</p>
+    </div>
+    <div class="page-actions">
+      <button class="btn btn-outline btn-sm" data-toast="Saved as draft"><i data-icon="history" data-size="15"></i>Save draft</button>
+      <button class="btn btn-ghost btn-sm" data-toast="Consultation cancelled"><i data-icon="x" data-size="15"></i>Cancel</button>
+    </div>
+  </div>
+
+  <div class="banner yellow mb-16"><i data-icon="alert" data-size="16"></i><div><strong>Demo knowledge base.</strong> Rates, pre-harvest intervals and withdrawal periods on this screen are placeholders. In the live system they come only from knowledge-base entries GDAS has validated.</div></div>
+
+  <div class="stepper mb-16" id="stepper" role="tablist" aria-label="Consultation steps"></div>
+
+  <div class="grid g-12">
+    <!-- Summary -->
+    <aside class="s-3 lg-s-12 stack consult-summary">
+      <section class="card">
+        <div class="row"><span class="avatar a2">OA</span><div><div class="medium">Olawale Adeyemi</div><div class="xs muted">0803 *** 4412 · returning customer</div></div></div>
+        <hr class="divider">
+        <dl class="kv left">
+          <dt>Subject</dt><dd>Crop</dd>
+          <dt>Crop</dt><dd>Tomato (Roma VF)</dd>
+          <dt>Stage</dt><dd>Fruiting</dd>
+          <dt>Farm size</dt><dd>0.50 ha</dd>
+          <dt>Harvest</dt><dd>from 18 Dec 2026</dd>
+          <dt>Previous</dt><dd>Fungicide, 2 weeks ago</dd>
+        </dl>
+        <hr class="divider">
+        <div class="small muted mb-8">Symptoms</div>
+        <div class="row wrap"><span class="tag">Leaf mines / trails</span><span class="tag">Holes in fruit</span><span class="tag">Dried leaves</span></div>
+        <div class="row between small mt-12"><span class="muted">Severity</span><span class="chip warn">! Moderate</span></div>
+        <div class="row between small mt-8"><span class="muted">Spread</span><span class="medium">~30% of plants</span></div>
+      </section>
+      <section class="card tint">
+        <div class="row mb-8"><i data-icon="camera" data-size="16"></i><span class="medium small">Photos (2)</span></div>
+        <div class="grid g-2 sm-g-2 rx-photos" style="gap:8px">
+          <div style="aspect-ratio:1;border-radius:12px;background:linear-gradient(135deg,#7cc44a,#3f8f20)"></div>
+          <div style="aspect-ratio:1;border-radius:12px;background:linear-gradient(135deg,#9ed36c,#d6452f 160%)"></div>
+        </div>
+      </section>
+    </aside>
+
+    <!-- Step panels -->
+    <section class="s-9 lg-s-12">
+      <!-- 1 -->
+      <div class="card" data-panel="step:1" hidden>
+        <div class="card-head"><div><div class="card-title">Customer and subject</div><div class="card-sub">Customer is optional for farm-side use</div></div></div>
+        <div class="form-grid">
+          <div class="field"><label>Customer</label><div class="input-wrap"><i data-icon="search" data-size="16"></i><input class="input" value="Olawale Adeyemi · 0803 *** 4412"></div></div>
+          <div class="field"><label>Subject</label><div class="seg" style="height:44px;align-items:center"><button class="on" style="height:36px"><i data-icon="sprout" data-size="15"></i>Crop</button><button style="height:36px"><i data-icon="piggy" data-size="15"></i>Animal</button></div></div>
+        </div>
+      </div>
+      <!-- 2 -->
+      <div class="card" data-panel="step:2" hidden>
+        <div class="card-head"><div class="card-title">Crop details</div></div>
+        <div class="form-grid">
+          <div class="field"><label>Crop</label><select class="select"><option>Tomato</option><option>Maize</option><option>Pepper</option></select></div>
+          <div class="field"><label>Variety</label><input class="input" value="Roma VF"></div>
+          <div class="field"><label>Stage</label><select class="select"><option>Fruiting</option><option>Flowering</option><option>Vegetative</option></select></div>
+          <div class="field"><label>Farm size</label><div class="row"><input class="input" inputmode="decimal" value="0.50"><select class="select" style="width:120px"><option>ha</option><option>acres</option><option>plots</option></select></div></div>
+          <div class="field"><label>Planned harvest date</label><input class="input" value="18 Dec 2026"></div>
+          <div class="field"><label>Previous treatments</label><input class="input" value="Contact fungicide, 15 Nov"></div>
+        </div>
+      </div>
+      <!-- 3 -->
+      <div class="card" data-panel="step:3" hidden>
+        <div class="card-head"><div><div class="card-title">Symptoms</div><div class="card-sub">Filtered for tomato</div></div><div class="input-wrap" style="width:240px"><i data-icon="search" data-size="16"></i><input class="input" placeholder="Search symptoms" style="height:38px"></div></div>
+        <div class="small muted mb-8">Leaves</div>
+        <div class="grid g-3" style="gap:8px">
+          <label class="symptom"><input type="checkbox" checked>Leaf mines / trails</label><label class="symptom"><input type="checkbox" checked>Dried leaves</label><label class="symptom"><input type="checkbox">Yellowing lower leaves</label>
+          <label class="symptom"><input type="checkbox">Dark rings on leaves</label><label class="symptom"><input type="checkbox">Curling leaves</label><label class="symptom"><input type="checkbox">Wilting in the day</label>
+        </div>
+        <div class="small muted mb-8 mt-16">Fruit</div>
+        <div class="grid g-3" style="gap:8px">
+          <label class="symptom"><input type="checkbox" checked>Holes in fruit</label><label class="symptom"><input type="checkbox">Black base of fruit</label><label class="symptom"><input type="checkbox">Cracked fruit</label>
+        </div>
+        <div class="form-grid mt-16"><div class="field"><label>Severity</label><div class="seg"><button>Mild</button><button class="on">Moderate</button><button>Severe</button></div></div><div class="field"><label>Spread (% of plants)</label><input class="input" inputmode="decimal" value="30"></div></div>
+        <div class="field mt-12"><label>Notes</label><textarea class="textarea">Started on the lower leaves last week; now on fruit in two rows.</textarea></div>
+      </div>
+      <!-- 4 -->
+      <div class="stack" data-panel="step:4" hidden>
+        <div class="card-head" style="margin:0"><div><div class="card-title">Likely problems</div><div class="card-sub">Ranked by match with the symptoms. Confirm one, or search for another.</div></div><button class="btn btn-outline btn-sm"><i data-icon="search" data-size="14"></i>Choose another</button></div>
+        <div class="prob"><div><div class="pct">86%</div><div class="xs muted">match</div></div><div><div class="medium">Tomato leaf miner <span class="chip outline">Demo entry</span></div><div class="small muted mt-4">Larvae tunnel in leaves and bore into fruit. Spreads fast in dry weather.</div><div class="progress mt-8"><span style="width:86%"></span></div></div><button class="btn btn-dark btn-sm" data-goto="5"><i data-icon="check" data-size="14"></i>Confirm</button></div>
+        <div class="prob"><div><div class="pct">41%</div><div class="xs muted">match</div></div><div><div class="medium">Early blight <span class="chip outline">Demo entry</span></div><div class="small muted mt-4">Dark spots with rings on older leaves; leaves dry and fall.</div><div class="progress mt-8"><span style="width:41%;background:var(--brand-lime)"></span></div></div><button class="btn btn-outline btn-sm">Confirm</button></div>
+        <div class="prob"><div><div class="pct">18%</div><div class="xs muted">match</div></div><div><div class="medium">Fruit borer <span class="chip outline">Demo entry</span></div><div class="small muted mt-4">Round holes in fruit; caterpillars inside.</div><div class="progress mt-8"><span style="width:18%;background:var(--brand-lime)"></span></div></div><button class="btn btn-outline btn-sm">Confirm</button></div>
+      </div>
+      <!-- 5 -->
+      <div class="stack" data-panel="step:5">
+        <div class="card-head" style="margin:0"><div><div class="card-title">Treatment options for tomato leaf miner</div><div class="card-sub">Select one or more. Edit rounds, packs and instructions before review.</div></div><span class="chip ok">✓ Problem confirmed</span></div>
+
+        <div class="opt sel">
+          <div class="row between wrap">
+            <label class="check"><input type="checkbox" checked><span><span class="medium">Insecticide, broad spectrum · 1 L bottle</span><br><span class="xs muted">Option 1 · best match for stage and severity</span></span></label>
+            <div class="row"><span class="chip ok">✓ In stock · 28</span><span class="strong">₦6,500.00</span></div>
+          </div>
+          <div class="grid g-4 mt-12" style="gap:10px">
+            <div class="kpi"><div class="kpi-label">Rate</div><div class="mt-8"><span class="ph">from approved KB</span></div></div>
+            <div class="kpi"><div class="kpi-label">Rounds × interval</div><div class="mt-8"><span class="ph">from approved KB</span></div></div>
+            <div class="kpi"><div class="kpi-label">Packs needed</div><div class="row mt-8"><div class="stepper-qty"><button aria-label="Fewer"><i data-icon="minus" data-size="14"></i></button><span>2</span><button aria-label="More"><i data-icon="plus" data-size="14"></i></button></div></div></div>
+            <div class="kpi"><div class="kpi-label">Pre-harvest interval</div><div class="mt-8"><span class="ph">from approved KB</span></div></div>
+          </div>
+          <div class="small muted mt-12">Cost for this treatment (selling price): <b class="tnum" style="color:var(--ink)">₦13,000.00</b></div>
+          <div class="stack-sm mt-12">
+            <label class="check small"><input type="checkbox" checked>Customer told to wear gloves, mask and long sleeves while mixing and spraying.</label>
+            <label class="check small"><input type="checkbox">Customer told not to harvest before the pre-harvest interval ends.</label>
+          </div>
+        </div>
+
+        <div class="opt">
+          <div class="row between wrap">
+            <label class="check"><input type="checkbox"><span><span class="medium">Pheromone traps · pack of 5</span><br><span class="xs muted">Option 2 · use with option 1 to monitor</span></span></label>
+            <div class="row"><span class="chip warn">◐ Partial · 2 here, 9 at Oda</span><span class="strong">₦9,000.00</span></div>
+          </div>
+        </div>
+
+        <div class="opt">
+          <div class="row between wrap">
+            <label class="check"><input type="checkbox"><span><span class="medium">Neem-based spray · 1 L</span><br><span class="xs muted">Option 3 · lower-risk alternative</span></span></label>
+            <div class="row"><span class="chip bad">✕ Out of stock · 0 at Oda</span><span class="strong">₦5,800.00</span></div>
+          </div>
+          <div class="xs muted mt-8">Substitute: Insecticide, broad spectrum (option 1)</div>
+        </div>
+
+        <div class="row between wrap"><button class="btn btn-outline" data-goto="4"><i data-icon="chevron-left" data-size="16"></i>Back</button><button class="btn btn-dark" data-goto="6">Review prescription<i data-icon="arrow-right" data-size="16"></i></button></div>
+      </div>
+      <!-- 6 -->
+      <div class="card" data-panel="step:6" hidden>
+        <div class="card-head"><div><div class="card-title">Prescription review</div><div class="card-sub">RX-CTH-2026-000412 · not issued yet</div></div><span class="chip warn">◔ Draft</span></div>
+        <table class="table">
+          <thead><tr><th>Product</th><th>Dose and method</th><th class="num">Packs</th><th class="num">Price</th></tr></thead>
+          <tbody><tr><td class="cell-main">Insecticide, broad spectrum · 1 L</td><td><span class="ph">rate, rounds and interval from approved KB</span></td><td class="num">2</td><td class="num">₦13,000.00</td></tr></tbody>
+        </table>
+        <div class="form-grid mt-16">
+          <div class="field"><label>Follow-up date</label><input class="input" value="Tue 1 Dec 2026"><span class="hint">Default is today + the protocol interval, or 7 days.</span></div>
+          <div class="field"><label>Safety and PPE</label><input class="input" value="Gloves, mask, long sleeves; keep children and animals away"></div>
+        </div>
+        <div class="field mt-12"><label>Instructions to customer</label><textarea class="textarea">Spray in the early morning or evening. Follow the label instructions. Do not harvest before the pre-harvest interval ends.</textarea></div>
+        <div class="banner mt-12"><i data-icon="info" data-size="16"></i><div>The printed prescription tells the customer to follow the product label. It never shows cost.</div></div>
+        <div class="modal-foot">
+          <button class="btn btn-outline" data-toast="Prescription emailed"><i data-icon="mail" data-size="16"></i>Email</button>
+          <button class="btn btn-outline" data-toast="Sent to printer"><i data-icon="printer" data-size="16"></i>Print</button>
+          <button class="btn btn-soft" data-toast="Issued and added to cart"><i data-icon="cart" data-size="16"></i>Issue and add to cart</button>
+          <button class="btn btn-dark" data-toast="RX-CTH-2026-000412 issued"><i data-icon="check" data-size="16"></i>Issue</button>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<script src="assets/js/gdas.js"></script>
+<script>
+(function () {
+  const steps = ['Customer', 'Details', 'Symptoms', 'Likely problems', 'Options', 'Review'];
+  let cur = 5;
+  const el = document.getElementById('stepper');
+  function draw() {
+    el.innerHTML = steps.map((s, i) => {
+      const n = i + 1; const cls = n < cur ? 'done' : n === cur ? 'on' : '';
+      return '<button class="step ' + cls + '" role="tab" aria-selected="' + (n === cur) + '" data-goto="' + n + '"><span class="n">' + (n < cur ? '✓' : n) + '</span><span class="step-txt ellipsis">' + s + '</span></button>';
+    }).join('');
+    document.querySelectorAll('[data-panel^="step:"]').forEach(p => { p.hidden = p.dataset.panel !== 'step:' + cur; });
+  }
+  document.addEventListener('click', e => { const b = e.target.closest('[data-goto]'); if (!b) return; cur = +b.dataset.goto; draw(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+  draw();
+})();
+</script>
+</body>
+</html>
