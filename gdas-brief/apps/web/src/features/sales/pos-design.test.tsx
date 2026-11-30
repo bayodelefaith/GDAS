@@ -246,11 +246,11 @@ describe('the basket and the till around it', () => {
     expect(screen.queryByText(/aren't sent to the cashier role/)).not.toBeInTheDocument();
   });
 
-  it('is in the counter layout: no sidebar, and a Back button to the counter home', async () => {
+  it('keeps the side navigation, with a Back button to the counter home', async () => {
     mockApi(withCart());
     renderAt('/sales');
     await search('maize');
-    expect(screen.queryByRole('navigation', { name: 'Main navigation' })).not.toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Main navigation' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', '/counter');
     expect(screen.getByRole('heading', { level: 1, name: 'New sale' })).toBeInTheDocument();
   });
