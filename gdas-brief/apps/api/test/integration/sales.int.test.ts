@@ -383,16 +383,32 @@ describe('sales: cart, approvals, completion', () => {
       expect(res.body.error.code).toBe('INSUFFICIENT_STOCK');
     });
 
-    it('lists every short item and changes nothing when stock is short', async () => {
+    it('refuses to put more in the cart than the store holds, as the item goes in', async () => {
+      const p = await mk({ name: 'Two left', qty: '2', price: '100' });
+      const id = await sale();
+      const over = await lines(att, id, [{ productId: p.id, qty: '3' }]);
+      expect(over.status).toBe(409);
+      expect(over.body.error.code).toBe('INSUFFICIENT_STOCK');
+      expect(over.body.error.message).toContain('Only 2');
+      expect((await lines(att, id, [{ productId: p.id, qty: '2' }])).status).toBe(200);
+      expect((await att.get(`/sales/${id}`)).body.lines[0].qty).toBe('2');
+    });
+
+    it('lists every short item and changes nothing when stock ran out after it went into the cart', async () => {
       const a = await mk({ name: 'Short A', qty: '1', price: '100' });
       const b = await mk({ name: 'Short B', qty: '2', price: '100' });
       const ok = await mk({ name: 'Plenty', qty: '10', price: '100' });
       const id = await sale();
-      await lines(att, id, [
-        { productId: a.id, qty: '5' },
+      const cart = [
+        { productId: a.id, qty: '1' },
         { productId: ok.id, qty: '1' },
-        { productId: b.id, qty: '9' },
-      ]);
+        { productId: b.id, qty: '2' },
+      ];
+      expect((await lines(att, id, cart)).status).toBe(200);
+      // Another till sells the same last units first.
+      const other = await sale();
+      expect((await lines(att, other, [cart[0]!, cart[2]!])).status).toBe(200);
+      expect((await complete(att, other, [{ method: 'CASH', amount: '300' }])).status).toBe(201);
       const res = await complete(att, id, [{ method: 'CASH', amount: '1500' }]);
       expect(res.status).toBe(409);
       expect(res.body.error.code).toBe('INSUFFICIENT_STOCK');
