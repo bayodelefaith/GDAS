@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Truck } from 'lucide-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   ConfirmDialog,
@@ -122,6 +123,61 @@ const levelBadge = (i: StockItem) => {
   if (level === 'LOW') return <NbBadge tone="low">Low</NbBadge>;
   return <NbBadge tone="ok">OK</NbBadge>;
 };
+
+/** Transfers on the road now (templates/inventory.html "Transfers in transit"). Hidden when there are none. */
+function TransfersInTransit() {
+  const q = useGet<
+    Page<{
+      id: string;
+      number: string;
+      fromLocationName: string;
+      toLocationName: string;
+      lineCount: number;
+    }>
+  >('/transfers', { status: 'DISPATCHED', pageSize: 4 });
+  const items = q.data?.items ?? [];
+  if (items.length === 0) return null;
+  return (
+    <section className="nb-card mb-4 p-[18px]" aria-labelledby="in-transit">
+      <div className="card-head mb-1">
+        <div>
+          <h2 id="in-transit" className="card-title">
+            Transfers in transit
+          </h2>
+          <p className="card-sub">Sent, not yet received</p>
+        </div>
+        <Link
+          to="/inventory/transfers"
+          className="inline-flex min-h-10 items-center rounded-[9px] border border-line-2 bg-surface px-3 text-[12.5px] font-medium hover:bg-surface-2"
+        >
+          All transfers
+        </Link>
+      </div>
+      <ul className="grid gap-x-6 md:grid-cols-2">
+        {items.map((t) => (
+          <li key={t.id} className="list-row">
+            <span className="list-ico brand">
+              <Truck className="size-4" aria-hidden />
+            </span>
+            <span className="min-w-0 flex-1">
+              <Link
+                to={`/inventory/transfers/${t.id}`}
+                className="block text-[13px] font-medium text-brand-text underline-offset-4 hover:underline"
+              >
+                {t.number}
+              </Link>
+              <span className="block text-[11.5px] text-ink-3">
+                {t.fromLocationName} → {t.toLocationName} · {t.lineCount}{' '}
+                {t.lineCount === 1 ? 'item' : 'items'}
+              </span>
+            </span>
+            <span className="chip info">→ In transit</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 const keyOf = (i: Pick<StockItem, 'productId' | 'locationId'>) => `${i.productId}|${i.locationId}`;
 
@@ -353,7 +409,37 @@ export function StockPage() {
           </>
         }
       />
+      {locations.length > 1 && (
+        <nav aria-label="Location" className="tabs mb-4">
+          <button
+            type="button"
+            aria-pressed={!params.locationId}
+            className={!params.locationId ? 'on' : undefined}
+            onClick={() => {
+              setPage(1);
+              set({ locationId: '' });
+            }}
+          >
+            All my locations
+          </button>
+          {locations.map((l) => (
+            <button
+              key={l.id}
+              type="button"
+              aria-pressed={params.locationId === l.id}
+              className={params.locationId === l.id ? 'on' : undefined}
+              onClick={() => {
+                setPage(1);
+                set({ locationId: l.id });
+              }}
+            >
+              {l.name}
+            </button>
+          ))}
+        </nav>
+      )}
       <StatusTiles status={status} counts={list.data?.counts} onPick={pick} />
+      <TransfersInTransit />
       {status === 'ATTENTION' && (
         <p className="mb-4 flex flex-wrap items-center gap-3 text-sm font-bold">
           Showing everything at or below its reorder level.
@@ -374,18 +460,20 @@ export function StockPage() {
             placeholder="Name, SKU or barcode"
           />
         </Field>
-        <Field label="Location" htmlFor="stock-location">
-          <LocationSelect
-            id="stock-location"
-            label="Location"
-            includeAll="All my locations"
-            value={params.locationId ?? ''}
-            onChange={(v) => {
-              setPage(1);
-              set({ locationId: v });
-            }}
-          />
-        </Field>
+        {locations.length <= 1 && (
+          <Field label="Location" htmlFor="stock-location">
+            <LocationSelect
+              id="stock-location"
+              label="Location"
+              includeAll="All my locations"
+              value={params.locationId ?? ''}
+              onChange={(v) => {
+                setPage(1);
+                set({ locationId: v });
+              }}
+            />
+          </Field>
+        )}
         <Field label="Category" htmlFor="stock-category">
           <Select
             id="stock-category"
