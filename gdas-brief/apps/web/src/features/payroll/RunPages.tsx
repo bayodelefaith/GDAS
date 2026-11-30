@@ -300,10 +300,24 @@ function Tile({
   tone?: 'hero';
 }) {
   return (
-    <NbCard tone={tone} aria-label={title} className="gap-1 p-4">
-      <p className="text-[13px] font-extrabold uppercase">{title}</p>
-      <p className="text-2xl font-extrabold tabular-nums">{value}</p>
-      {note && <p className="text-sm font-semibold">{note}</p>}
+    <NbCard tone={tone} aria-label={title} className="gap-0 rounded-[14px] p-3.5">
+      <p
+        className={
+          tone === 'hero'
+            ? 'text-[12.5px] font-medium text-white/85'
+            : 'text-[12.5px] font-medium text-ink-2'
+        }
+      >
+        {title}
+      </p>
+      <p className="mb-1.5 mt-3 break-words text-[26px] font-light tracking-[-0.03em] tabular-nums">
+        {value}
+      </p>
+      {note && (
+        <p className={tone === 'hero' ? 'text-[11.5px] text-white/85' : 'text-[11.5px] text-ink-3'}>
+          {note}
+        </p>
+      )}
     </NbCard>
   );
 }
@@ -394,7 +408,7 @@ export function RunDetailPage() {
         <StepIndicator label="Payroll progress" steps={RUN_STEPS} current={step} />
       )}
       {!r.taxRulesSignedOff && (
-        <div role="note" className="nb-card flex items-start gap-3 px-4 py-3.5 text-[15px]">
+        <div role="note" className="banner">
           <TriangleAlert className="mt-0.5 size-6 shrink-0 text-warning" aria-hidden />
           <p>
             The tax rules for this run ({r.taxRuleSetName}) have not been confirmed by the
@@ -403,7 +417,7 @@ export function RunDetailPage() {
         </div>
       )}
       {r.rejectedNote && r.status === 'DRAFT' && (
-        <div role="note" className="nb-card flex items-start gap-3 px-4 py-3.5 text-[15px]">
+        <div role="note" className="banner">
           <TriangleAlert className="mt-0.5 size-6 shrink-0 text-warning" aria-hidden />
           <p>
             <b>Sent back by the Admin:</b> {r.rejectedNote}
@@ -457,7 +471,7 @@ export function RunDetailPage() {
                 key={c.key}
                 href={`#line-${c.lineId}`}
                 onClick={(e) => goToRow(e, c.lineId)}
-                className="inline-flex min-h-11 items-center gap-1 border-2 border-ink bg-card px-3 font-bold text-card-foreground underline-offset-4 hover:underline"
+                className="inline-flex min-h-11 items-center gap-1 border border-line bg-card px-3 font-bold text-card-foreground underline-offset-4 hover:underline"
               >
                 <span aria-hidden="true">{c.code === 'MISSING_BANK' ? '●' : '▲'} </span>
                 {c.text} · {c.who}
@@ -580,7 +594,7 @@ export function RunDetailPage() {
               <Td className="text-right tabular-nums">
                 {naira(dec(l.nhf).plus(l.advanceRecovery).plus(l.otherDeductionsTotal).toFixed(2))}
               </Td>
-              <Td className="text-right font-extrabold tabular-nums">{naira(l.netPay)}</Td>
+              <Td className="text-right font-semibold tabular-nums">{naira(l.netPay)}</Td>
               <Td className="whitespace-nowrap">
                 {(l.checks ?? []).length === 0 ? (
                   <span>
@@ -908,7 +922,7 @@ function BankPanel({ runId }: { runId: string }) {
             all. Account numbers are hidden here and complete in the file.
           </p>
           {s.missing.length > 0 && (
-            <p role="note" className="mb-2 text-sm text-amber-700 dark:text-amber-300">
+            <p role="note" className="mb-2 text-sm text-warn-fg">
               No bank details for {s.missing.join(', ')}. They are not in the file.
             </p>
           )}
