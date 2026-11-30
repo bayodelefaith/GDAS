@@ -27,6 +27,7 @@ import { Kpi, LockedField } from '@/components/ui/nb';
 import { ApiError } from '@/lib/api-client';
 import { date, label, qty } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
+import { cn } from '@/lib/utils';
 import { DocumentButton } from '../common/DocumentButton';
 import { LocationSelect, ProductPicker, type ProductRow } from '../inventory/shared';
 import { Facts, Panel, StatusPill } from '../farms/shared';
@@ -57,9 +58,14 @@ function useColumn(status: string) {
 }
 
 /** A supply order card (template `.task`): number, who it is for, the produce and when it is wanted. */
-function OrderCard({ o }: { o: OrderRow }) {
+function OrderCard({ o, on, onPick }: { o: OrderRow; on: boolean; onPick: () => void }) {
   return (
-    <Link to={`/supply/orders/${o.id}`} className="task-card no-underline">
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onPick}
+      className={cn('task-card text-left', on && 'border-brand-bright')}
+    >
       <span className="flex items-center justify-between gap-2">
         <span className="text-[11.5px] text-ink-3">{o.number}</span>
         <StatusPill status={o.status} />
@@ -74,7 +80,51 @@ function OrderCard({ o }: { o: OrderRow }) {
           Wanted by {date(o.requiredDate)}
         </span>
       )}
-    </Link>
+    </button>
+  );
+}
+
+/** The order picked on the board (templates/supply.html right-hand panel): what it is, for whom, and where to act on it. */
+function OrderPanel({ o }: { o: OrderRow }) {
+  return (
+    <aside className="nb-card p-[18px] xl:sticky xl:top-[76px]" aria-label="Selected supply order">
+      <div className="card-head">
+        <div className="min-w-0">
+          <p className="text-[11.5px] text-ink-3">{o.number}</p>
+          <h2 className="text-[17px] font-semibold">{o.customerName ?? 'Our own store'}</h2>
+          <p className="card-sub">
+            {o.requiredDate ? `Wanted by ${date(o.requiredDate)}` : 'No date given'} ·{' '}
+            {o.destinationType === 'OWN_STORE' ? 'our own store' : 'external buyer'}
+          </p>
+        </div>
+        <StatusPill status={o.status} />
+      </div>
+      <h3 className="mb-1 text-xs font-medium text-ink-3">Produce</h3>
+      <ul className="grid">
+        {o.lines.map((l) => (
+          <li key={l.productName} className="list-row py-2 text-[13px]">
+            <span className="flex-1">{l.productName}</span>
+            <span className="tabular-nums">{qty(l.qtyRequestedKg)} kg</span>
+          </li>
+        ))}
+      </ul>
+      <dl className="kv mt-3">
+        <dt>Ordered</dt>
+        <dd>{date(o.orderDate)}</dd>
+      </dl>
+      <div className="mt-4 grid gap-2">
+        <Button asChild>
+          <Link to={`/supply/orders/${o.id}`}>Open order</Link>
+        </Button>
+        {o.status === 'SOURCED' && (
+          <Button variant="outline" asChild>
+            <Link to="/supply/trips/new">
+              <Truck aria-hidden /> Put it on a trip
+            </Link>
+          </Button>
+        )}
+      </div>
+    </aside>
   );
 }
 
@@ -93,6 +143,9 @@ export function OrdersPage() {
     useColumn('DISPATCHED'),
     useColumn('DELIVERED'),
   ];
+  const [pickedId, setPickedId] = useState<string | null>(null);
+  const boardItems = columns.flatMap((c) => c.data?.items ?? []);
+  const picked = boardItems.find((o) => o.id === pickedId) ?? boardItems[0];
   return (
     <section>
       <PageHeader
@@ -112,6 +165,11 @@ export function OrdersPage() {
                 <List className="size-3.5" aria-hidden /> List
               </button>
             </div>
+            <Button variant="outline" asChild>
+              <Link to="/supply/trips/new">
+                <Truck aria-hidden /> New trip
+              </Link>
+            </Button>
             <Button asChild>
               <Link to="/supply/orders/new">
                 <Plus aria-hidden /> New order
@@ -139,27 +197,39 @@ export function OrdersPage() {
           {columns.map((c, i) => (
             <ErrorNote key={BOARD[i]!.status} error={c.error} />
           ))}
-          <div className="board">
-            {BOARD.map((b, i) => {
-              const items = columns[i]!.data?.items ?? [];
-              return (
-                <section key={b.status} className="board-col" aria-label={b.title}>
-                  <h2 className="board-col-head">
-                    <span>
-                      {b.title}
-                      <span className="n">{columns[i]!.data?.total ?? 0}</span>
-                    </span>
-                  </h2>
-                  {columns[i]!.isPending ? (
-                    <Loading />
-                  ) : items.length === 0 ? (
-                    <p className="px-1 text-[12.5px] text-ink-3">None right now.</p>
-                  ) : (
-                    items.map((o) => <OrderCard key={o.id} o={o} />)
-                  )}
-                </section>
-              );
-            })}
+          <div
+            className={cn('grid items-start gap-4', picked && 'xl:grid-cols-[minmax(0,1fr)_320px]')}
+          >
+            <div className="board min-w-0">
+              {BOARD.map((b, i) => {
+                const items = columns[i]!.data?.items ?? [];
+                return (
+                  <section key={b.status} className="board-col" aria-label={b.title}>
+                    <h2 className="board-col-head">
+                      <span>
+                        {b.title}
+                        <span className="n">{columns[i]!.data?.total ?? 0}</span>
+                      </span>
+                    </h2>
+                    {columns[i]!.isPending ? (
+                      <Loading />
+                    ) : items.length === 0 ? (
+                      <p className="px-1 text-[12.5px] text-ink-3">None right now.</p>
+                    ) : (
+                      items.map((o) => (
+                        <OrderCard
+                          key={o.id}
+                          o={o}
+                          on={picked?.id === o.id}
+                          onPick={() => setPickedId(o.id)}
+                        />
+                      ))
+                    )}
+                  </section>
+                );
+              })}
+            </div>
+            {picked && <OrderPanel o={picked} />}
           </div>
         </>
       )}

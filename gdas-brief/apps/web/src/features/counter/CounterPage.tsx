@@ -18,6 +18,7 @@ import { date, naira } from '@/lib/format';
 import { useGet } from '@/lib/query';
 import { cn } from '@/lib/utils';
 import { type CounterData, useCounterStore } from './shared';
+import { type OpenOrder, StoreToday } from './StoreToday';
 
 type Tone = 'brand' | 'plain' | 'danger';
 
@@ -119,9 +120,9 @@ export function CounterPage() {
     { enabled: Boolean(locationId) },
   );
   const canReceive = can('read', 'GoodsReceipt');
-  const open = useGet<{
-    items: { expectedDate: string | null; promisedDate: string | null }[];
-  }>('/goods-receipts/open-orders', undefined, { enabled: canReceive });
+  const open = useGet<{ items: OpenOrder[] }>('/goods-receipts/open-orders', undefined, {
+    enabled: canReceive,
+  });
   const c = counter.data;
   const due = c
     ? deliveriesDue(
@@ -267,6 +268,9 @@ export function CounterPage() {
           </div>
         </section>
       </div>
+      {c && locationId && (
+        <StoreToday locationId={locationId} orders={open.data?.items ?? []} due={due} />
+      )}
       <p className="flex flex-wrap items-center gap-2 text-[12.5px] text-ink-3">
         <LockNote>Cashier view</LockNote>
         Cost, margin and stock value aren&apos;t sent to the cashier role.

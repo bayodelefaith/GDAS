@@ -879,7 +879,10 @@ export class CatalogueService {
    * Search by barcode (product or pack), SKU or name, with the selling price and the stock at one location.
    * Scoped roles can only ask about their own locations.
    */
-  async lookup(user: AuthUser, q: { barcode?: string; q?: string; locationId?: string }) {
+  async lookup(
+    user: AuthUser,
+    q: { barcode?: string; q?: string; locationId?: string; categoryId?: string; browse?: 'true' },
+  ) {
     const scope = locationScope(user);
     let locationId = q.locationId ?? (scope && scope.length === 1 ? scope[0] : undefined);
     if (locationId && scope && !scope.includes(locationId))
@@ -897,8 +900,8 @@ export class CatalogueService {
       where = pack
         ? { id: pack.productId }
         : { OR: [{ barcode: q.barcode }, { sku: q.barcode.toUpperCase() }] };
-    } else {
-      const term = q.q!;
+    } else if (q.q) {
+      const term = q.q;
       where = {
         OR: [
           { name: { contains: term, mode: 'insensitive' } },
@@ -907,10 +910,14 @@ export class CatalogueService {
           { barcode: term },
         ],
       };
+    } else {
+      where = {};
     }
+    if (q.categoryId) where = { ...where, categoryId: q.categoryId };
+    const browsing = !q.barcode && !q.q;
     const rows = await this.prisma.product.findMany({
       where: { ...where, isActive: true, sellAtStore: true },
-      take: 20,
+      take: browsing ? 60 : 20,
       orderBy: { name: 'asc' },
       include: {
         category: true,

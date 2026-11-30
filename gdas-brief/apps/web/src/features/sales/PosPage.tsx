@@ -326,6 +326,7 @@ export function PosPage() {
             </Button>
           </div>
           {search.trim().length < 2 && <FavouritesGrid locationId={locationId} onAdd={addItem} />}
+          {search.trim().length < 2 && <BrowseGrid locationId={locationId} onAdd={addItem} />}
           <ProductResults term={search.trim()} locationId={locationId} onAdd={addItem} />
           {sale?.prescription && (sale.itemsFromSlip ?? 0) > 0 && (
             <aside aria-label="Advisory slip" className="banner flex-wrap items-center">
@@ -360,8 +361,34 @@ export function PosPage() {
             </Button>
           </div>
           {sale?.customer && (
-            <div className="flex items-center gap-2 rounded-[13px] border border-line bg-surface-2 px-3 py-2 text-xs text-ink-3">
-              <span>{sale.customer.phone}</span>
+            <div className="flex items-center gap-2.5 rounded-[13px] border border-line bg-surface-2 px-3 py-2.5 text-xs text-ink-3">
+              <span className="avatar" aria-hidden="true">
+                {sale.customer.name.trim().charAt(0).toUpperCase()}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[13px] font-medium text-ink">
+                  {sale.customer.name}
+                </span>
+                <span className="block">
+                  {sale.customer.phone ?? 'No phone'} ·{' '}
+                  <span
+                    className={cn(
+                      'font-medium',
+                      sale.customer.creditStatus === 'APPROVED'
+                        ? 'text-brand-text'
+                        : sale.customer.creditStatus === 'PAUSED'
+                          ? 'text-warn-fg'
+                          : '',
+                    )}
+                  >
+                    {sale.customer.creditStatus === 'APPROVED'
+                      ? '✓ Credit approved'
+                      : sale.customer.creditStatus === 'PAUSED'
+                        ? '▲ Credit paused'
+                        : 'Cash only'}
+                  </span>
+                </span>
+              </span>
               <Button
                 variant="link"
                 size="sm"
@@ -1030,6 +1057,68 @@ function HoldForm({
         Hold cart
       </Button>
     </form>
+  );
+}
+
+/**
+ * The till's products while nothing is being searched (templates/pos.html): category chips, then the products as tiles.
+ * A failed load just leaves the grid out; searching still works.
+ */
+function BrowseGrid({
+  locationId,
+  onAdd,
+}: {
+  locationId: string;
+  onAdd: (item: LookupItem, packId?: string) => void;
+}) {
+  const [categoryId, setCategoryId] = useState('');
+  const cats = useGet<{ items: { id: string; name: string; isActive?: boolean }[] }>('/categories');
+  const q = useGet<{ items: LookupItem[] }>('/products/lookup', {
+    locationId,
+    ...(categoryId ? { categoryId } : { browse: 'true' }),
+  });
+  if (q.error && cats.error) return null;
+  return (
+    <section aria-label="Products" className="grid gap-3">
+      {cats.data && cats.data.items.length > 0 && (
+        <div className="cats" role="group" aria-label="Categories">
+          <button type="button" aria-pressed={categoryId === ''} onClick={() => setCategoryId('')}>
+            All
+          </button>
+          {cats.data.items
+            .filter((c) => c.isActive !== false)
+            .map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                aria-pressed={categoryId === c.id}
+                onClick={() => setCategoryId(c.id)}
+              >
+                {c.name}
+              </button>
+            ))}
+        </div>
+      )}
+      {q.isLoading && <Loading />}
+      {q.data && q.data.items.length === 0 && (
+        <p className="text-[13px] text-ink-3">
+          No products in this category are sold at the stores.
+        </p>
+      )}
+      {q.data && q.data.items.length > 0 && (
+        <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-[repeat(auto-fill,minmax(180px,1fr))] sm:gap-3">
+          {[...q.data.items]
+            // What can be sold here first; out-of-stock items (with their transfer link) after.
+            .sort(
+              (a, b) =>
+                Number(dec(a.qtyOnHand ?? '0').lte(0)) - Number(dec(b.qtyOnHand ?? '0').lte(0)),
+            )
+            .map((p) => (
+              <ProductTile key={p.id} p={p} onAdd={onAdd} />
+            ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
