@@ -1,57 +1,88 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
-import { ShoppingCart } from 'lucide-react';
+import {
+  ArrowLeftRight,
+  ArrowUpRight,
+  HandCoins,
+  type LucideIcon,
+  Moon,
+  ShoppingCart,
+  Stethoscope,
+  Truck,
+} from 'lucide-react';
 import { addBusinessDays, deliveriesDue } from '@gdas/shared';
 import { ErrorNote, Loading } from '@/components/common/common';
+import { LockNote } from '@/components/ui/nb';
 import { useAuth } from '@/lib/auth';
 import { date, naira } from '@/lib/format';
 import { useGet } from '@/lib/query';
 import { cn } from '@/lib/utils';
 import { type CounterData, useCounterStore } from './shared';
 
-type Tone = 'cta' | 'primary' | 'plain' | 'danger';
+type Tone = 'brand' | 'plain' | 'danger';
 
 const TONE: Record<Tone, string> = {
-  cta: 'bg-cta text-cta-foreground',
-  primary: 'bg-primary text-primary-foreground',
-  plain: 'bg-card text-card-foreground',
-  danger: 'bg-danger text-white',
+  brand: 'bg-brand text-white hover:bg-brand-hover',
+  plain: 'bg-surface-2 text-ink hover:bg-surface-3',
+  danger: 'bg-danger text-white hover:brightness-110',
+};
+const ICON_TONE: Record<Tone, string> = {
+  brand: 'bg-white/15 text-white',
+  plain: 'list-ico brand',
+  danger: 'bg-white/15 text-white',
 };
 
-/** One big action. At least 130px tall, so a finger cannot miss it; pressed it moves 2px into its shadow. */
+/** One quick action (template "Quick actions"): an icon, the action and a line saying what it is for. Never under 120px. */
 function Tile({
   to,
   tone,
+  icon: Icon,
   title,
   hint,
   big,
   className,
-  children,
 }: {
   to: string;
   tone: Tone;
+  icon: LucideIcon;
   title: string;
   hint: ReactNode;
-  /** The main action: a larger heading in Lexend Mega. */
+  /** The main action: bigger, and green. */
   big?: boolean;
   className?: string;
-  children?: ReactNode;
 }) {
   return (
     <Link
       to={to}
       className={cn(
-        'nb-card nb-card-bento nb-press flex min-h-[130px] flex-col gap-2 p-[22px] no-underline hover:brightness-95',
+        'flex min-h-[120px] flex-col justify-between gap-3 rounded-[14px] p-4 no-underline transition-colors',
         TONE[tone],
         className,
       )}
     >
-      {children}
-      <span className="flex flex-col gap-2">
-        <span className={big ? 'nb-heading text-[34px]' : 'text-[22px] font-extrabold'}>
+      <span className="flex items-start justify-between gap-2">
+        <span className={cn('grid size-10 place-items-center rounded-[11px]', ICON_TONE[tone])}>
+          <Icon className={big ? 'size-6' : 'size-[18px]'} aria-hidden />
+        </span>
+        <ArrowUpRight className="size-4 opacity-60" aria-hidden />
+      </span>
+      <span className="flex flex-col gap-1">
+        <span
+          className={
+            big ? 'text-[26px] font-semibold tracking-[-0.02em]' : 'text-[15px] font-medium'
+          }
+        >
           {title}
         </span>
-        <span className={big ? 'text-lg font-bold' : 'text-[15px] font-semibold'}>{hint}</span>
+        <span
+          className={cn(
+            'text-[12.5px]',
+            tone === 'plain' ? 'text-ink-3' : 'text-white/85',
+            big && 'text-[13.5px]',
+          )}
+        >
+          {hint}
+        </span>
       </span>
     </Link>
   );
@@ -63,9 +94,21 @@ function dayWords(day: string, today: string): string {
   return day === addBusinessDays(today, -1) ? `Yesterday (${short})` : date(day);
 }
 
+/** Good morning / afternoon / evening by business time (Africa/Lagos). */
+function greeting(): string {
+  const hour = Number(
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Africa/Lagos',
+      hour: '2-digit',
+      hour12: false,
+    }).format(new Date()),
+  );
+  return hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+}
+
 /**
- * The cashier's home on the counter tablet (ui-handoff.md screen 2): what do you need to do? Each action is a big tile, and only
- * the ones this person may use are shown. Below them, their own till today. Selling prices only: no cost or margin.
+ * The cashier's home on the counter tablet (templates/store-home.html): their till today, then big quick actions, only the ones
+ * this person may use. Selling prices only: no cost or margin.
  */
 export function CounterPage() {
   const { me, can } = useAuth();
@@ -87,98 +130,145 @@ export function CounterPage() {
       )
     : 0;
   const others = allLocations.filter((l) => l.type === 'STORE' && l.id !== locationId);
+  const place = allLocations.find((l) => l.id === locationId);
 
   return (
     <>
-      <h1 className="nb-heading text-[28px] leading-tight">What do you need to do?</h1>
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="page-title">
+            {greeting()}
+            {me ? `, ${me.name.split(' ')[0]}` : ''}
+          </h1>
+          <p className="mt-1 text-[13px] text-ink-3">
+            {place ? `${place.name} · ` : ''}
+            {date(new Date())} · WAT
+          </p>
+        </div>
+      </header>
       {counter.isPending && locationId && <Loading />}
       <ErrorNote error={counter.error} />
-      <div className="grid grid-cols-1 gap-[22px] md:grid-cols-2 lg:grid-cols-3">
-        {can('create', 'Sale') && (
-          <Tile
-            to="/sales"
-            tone="cta"
-            title="New sale"
-            hint="Scan or search · cash, transfer, POS or credit"
-            big
-            className="min-h-[220px] justify-between p-7 md:col-span-2 lg:row-span-2 lg:min-h-[300px]"
-          >
-            <ShoppingCart className="size-14" strokeWidth={2.4} aria-hidden />
-          </Tile>
-        )}
-        {me?.isAdvisor && can('create', 'Consultation') && (
-          <Tile
-            to="/advisory/consultations/new"
-            tone="primary"
-            title="Advise a farmer"
-            hint="Crop, poultry or livestock problem"
-          />
-        )}
-        {can('read', 'Customer') && (
-          <Tile
-            to="/customers"
-            tone="plain"
-            title="Take credit payment"
-            hint="Find customer by name or phone"
-          />
-        )}
-        {canReceive && (
-          <Tile
-            to="/purchasing/receiving"
-            tone="plain"
-            title="Receive stock"
-            hint={
-              due > 0
-                ? `${due} ${due === 1 ? 'delivery' : 'deliveries'} expected today`
-                : 'Nothing expected today'
-            }
-          />
-        )}
-        {can('create', 'Transfer') && (
-          <Tile
-            to="/inventory/transfers/new"
-            tone="plain"
-            title="Transfer stock"
-            hint={
-              others.length === 1
-                ? `Send to or request from ${others[0]!.name}`
-                : 'Send to or request from another store'
-            }
-          />
-        )}
-        {c?.shift && can('update', 'Shift') && (
-          <Tile
-            to="/sales?close=1"
-            tone={c.shift.fromEarlierDay ? 'danger' : 'plain'}
-            title="Close the day"
-            hint={
-              c.shift.fromEarlierDay ? (
-                <span className="font-bold">
-                  <span aria-hidden="true">● </span>
-                  {dayWords(c.shift.openedOn, c.today)} is still open
-                </span>
-              ) : (
-                'Count the drawer and close your shift'
-              )
-            }
-          />
-        )}
-      </div>
 
-      {c && (
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-12 lg:gap-4">
+        {c && (
+          <section
+            aria-label="My till today"
+            className="nb-card nb-card-hero flex flex-col p-[18px] lg:col-span-4 lg:self-start"
+          >
+            <div className="card-head">
+              <div>
+                <h2 className="card-title">My till today</h2>
+                <p className="card-sub text-white/80">Selling prices only</p>
+              </div>
+              <span className="chip bg-white/20 text-white">
+                <span aria-hidden="true">●</span>
+                {c.shift ? 'Open' : 'Closed'}
+              </span>
+            </div>
+            <p className="text-xs text-white/85">Cash in drawer</p>
+            <p
+              className={cn(
+                'mb-3.5 mt-1.5 break-words font-light tracking-[-0.03em] tabular-nums',
+                c.shift ? 'text-[34px]' : 'text-2xl',
+              )}
+            >
+              {c.shift ? naira(c.shift.expectedCashNow) : 'No till open'}
+            </p>
+            <dl className="mt-auto grid grid-cols-2 gap-3 border-t border-white/20 pt-3">
+              <Figure term="My sales today" value={c.mySales.sales} />
+              <Figure term="Takings" value={naira(c.mySales.takings)} />
+            </dl>
+          </section>
+        )}
+
         <section
-          aria-label="My till today"
-          className="nb-card nb-card-bento grid gap-4 p-5 sm:grid-cols-3"
+          className={cn('nb-card p-[18px]', c ? 'lg:col-span-8' : 'lg:col-span-12')}
+          aria-labelledby="counter-actions"
         >
-          <Figure term="My sales today" value={c.mySales.sales} />
-          <Figure term="Takings" value={naira(c.mySales.takings)} />
-          <Figure
-            term="Cash in drawer"
-            value={c.shift ? naira(c.shift.expectedCashNow) : 'No till open'}
-          />
+          <div className="card-head">
+            <h2 id="counter-actions" className="card-title">
+              What do you need to do?
+            </h2>
+          </div>
+          <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3">
+            {can('create', 'Sale') && (
+              <Tile
+                to="/sales"
+                tone="brand"
+                icon={ShoppingCart}
+                title="New sale"
+                hint="Scan or search · cash, transfer, POS or credit"
+                big
+                className="col-span-2 min-h-[150px] md:row-span-2 md:min-h-[250px]"
+              />
+            )}
+            {me?.isAdvisor && can('create', 'Consultation') && (
+              <Tile
+                to="/advisory/consultations/new"
+                tone="plain"
+                icon={Stethoscope}
+                title="Advise a farmer"
+                hint="Crop, poultry or livestock problem"
+              />
+            )}
+            {can('read', 'Customer') && (
+              <Tile
+                to="/customers"
+                tone="plain"
+                icon={HandCoins}
+                title="Take credit payment"
+                hint="Find customer by name or phone"
+              />
+            )}
+            {canReceive && (
+              <Tile
+                to="/purchasing/receiving"
+                tone="plain"
+                icon={Truck}
+                title="Receive stock"
+                hint={
+                  due > 0
+                    ? `${due} ${due === 1 ? 'delivery' : 'deliveries'} expected today`
+                    : 'Nothing expected today'
+                }
+              />
+            )}
+            {can('create', 'Transfer') && (
+              <Tile
+                to="/inventory/transfers/new"
+                tone="plain"
+                icon={ArrowLeftRight}
+                title="Transfer stock"
+                hint={
+                  others.length === 1
+                    ? `Send to or request from ${others[0]!.name}`
+                    : 'Send to or request from another store'
+                }
+              />
+            )}
+            {c?.shift && can('update', 'Shift') && (
+              <Tile
+                to="/sales?close=1"
+                tone={c.shift.fromEarlierDay ? 'danger' : 'plain'}
+                icon={Moon}
+                title="Close the day"
+                hint={
+                  c.shift.fromEarlierDay ? (
+                    <span className="font-medium">
+                      <span aria-hidden="true">● </span>
+                      {dayWords(c.shift.openedOn, c.today)} is still open
+                    </span>
+                  ) : (
+                    'Count the drawer and close your shift'
+                  )
+                }
+              />
+            )}
+          </div>
         </section>
-      )}
-      <p className="text-[13px] font-semibold">
+      </div>
+      <p className="flex flex-wrap items-center gap-2 text-[12.5px] text-ink-3">
+        <LockNote>Cashier view</LockNote>
         Cost, margin and stock value aren&apos;t sent to the cashier role.
       </p>
     </>
@@ -188,8 +278,8 @@ export function CounterPage() {
 function Figure({ term, value }: { term: string; value: ReactNode }) {
   return (
     <div className="min-w-0">
-      <p className="text-[13px] font-extrabold uppercase">{term}</p>
-      <p className="break-words text-2xl font-extrabold tabular-nums lg:text-3xl">{value}</p>
+      <dt className="text-xs text-white/85">{term}</dt>
+      <dd className="break-words text-xl font-medium tabular-nums">{value}</dd>
     </div>
   );
 }

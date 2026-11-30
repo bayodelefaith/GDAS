@@ -1,4 +1,7 @@
 import { useState } from 'react';
+import { Building2, CalendarDays, TrendingUp, Wallet } from 'lucide-react';
+import { dec } from '@gdas/shared';
+import { Kpi } from '@/components/ui/nb';
 import { Empty, ErrorNote, Loading, PageHeader } from '@/components/common/common';
 import { Button } from '@/components/ui/button';
 import { Badge, Field, Select, Table, Td, Th } from '@/components/ui/form';
@@ -37,6 +40,36 @@ export function RevenuePage() {
       <ErrorNote error={q.error} />
       {v && (
         <>
+          <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+            <Kpi
+              tone="brand"
+              icon={TrendingUp}
+              label="Revenue this month"
+              value={naira(v.grid.grandTotal)}
+              caption="Sales to customers only"
+            />
+            <Kpi
+              tone="white"
+              icon={Wallet}
+              label="Collected"
+              value={naira(v.cashCollected.total)}
+              caption="Cash, transfer and card received"
+            />
+            <Kpi
+              tone="white"
+              icon={Building2}
+              label="Units selling"
+              value={v.units.filter((u) => dec(v.grid.unitTotals[u.id] ?? '0').gt(0)).length}
+              caption={`of ${v.units.length} units`}
+            />
+            <Kpi
+              tone="white"
+              icon={CalendarDays}
+              label="Weeks"
+              value={v.grid.weeks.length}
+              caption="In this month"
+            />
+          </div>
           <Table>
             <thead>
               <tr>

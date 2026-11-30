@@ -1,12 +1,22 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { Plus } from 'lucide-react';
+import {
+  AlertTriangle,
+  CalendarDays,
+  CheckCircle2,
+  ClipboardList,
+  Plus,
+  Repeat,
+  User,
+} from 'lucide-react';
 import { FARM_TASK_TYPES } from '@gdas/shared';
 import { Empty, ErrorNote, Loading, PageHeader, Pagination } from '@/components/common/common';
 import { Button } from '@/components/ui/button';
 import { Badge, Field, Select, Table, Td, Th } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
+import { Kpi } from '@/components/ui/nb';
 import { date, label } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import { type Page, useAction, useGet } from '@/lib/query';
 import { FarmSelect, Panel, StatusPill, useFarms } from './shared';
 
@@ -30,7 +40,17 @@ export function TasksPage() {
   const [farmId, setFarmId] = useState('');
   const [status, setStatus] = useState('OPEN');
   const [page, setPage] = useState(1);
-  const list = useGet<Page<Task>>('/farm-tasks', { farmId, status, page, pageSize: 25 });
+  const [view, setView] = useState<'board' | 'list'>('board');
+  const list = useGet<Page<Task>>(
+    '/farm-tasks',
+    { farmId, status, page, pageSize: 25 },
+    { enabled: view === 'list' },
+  );
+  // The board shows everything still to do, and the most recent work that was done.
+  const open = useGet<Page<Task>>('/farm-tasks', { farmId, status: 'OPEN', pageSize: 200 });
+  const doneList = useGet<Page<Task>>('/farm-tasks', { farmId, status: 'DONE', pageSize: 20 });
+  const late = (open.data?.items ?? []).filter((t) => t.overdue);
+  const toDo = (open.data?.items ?? []).filter((t) => !t.overdue);
   const [adding, setAdding] = useState(false);
   const [title, setTitle] = useState('');
   const [type, setType] = useState('OTHER');
@@ -143,27 +163,89 @@ export function TasksPage() {
           </form>
         </Panel>
       )}
-      <div className="mb-4 grid max-w-md gap-3 sm:grid-cols-2">
-        <FarmSelect value={farmId} onChange={setFarmId} includeAll="Every farm" />
-        <Select
-          aria-label="Status"
-          value={status}
-          onChange={(e) => {
-            setPage(1);
-            setStatus(e.target.value);
-          }}
-        >
-          <option value="OPEN">Still to do</option>
-          <option value="DONE">Done</option>
-          <option value="CANCELLED">Cancelled</option>
-          <option value="">All</option>
-        </Select>
+      <section className="nb-card mb-4 p-[18px]" aria-label="Task overview">
+        <div className="card-head">
+          <div>
+            <h2 className="card-title">Overview</h2>
+            <p className="card-sub">Tasks, treatments and nursery work</p>
+          </div>
+        </div>
+        <div className="grid grid-cols-3 gap-2.5">
+          <Kpi
+            icon={ClipboardList}
+            label="Still to do"
+            value={open.data?.total ?? '…'}
+            caption="Open tasks"
+          />
+          <Kpi
+            icon={CheckCircle2}
+            label="Done"
+            value={doneList.data?.total ?? '…'}
+            caption="Done and confirmed"
+          />
+          <Kpi
+            icon={AlertTriangle}
+            label="Late"
+            value={
+              <span className={late.length > 0 ? 'text-bad-fg' : ''}>
+                {open.data ? late.length : '…'}
+              </span>
+            }
+            caption="Needs attention today"
+          />
+        </div>
+      </section>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div role="group" aria-label="View" className="seg">
+          <button type="button" aria-pressed={view === 'board'} onClick={() => setView('board')}>
+            Board
+          </button>
+          <button type="button" aria-pressed={view === 'list'} onClick={() => setView('list')}>
+            List
+          </button>
+        </div>
+        <div className="grid w-full gap-3 sm:w-auto sm:grid-cols-2">
+          <FarmSelect value={farmId} onChange={setFarmId} includeAll="Every farm" />
+          {view === 'list' && (
+            <Select
+              aria-label="Status"
+              value={status}
+              onChange={(e) => {
+                setPage(1);
+                setStatus(e.target.value);
+              }}
+            >
+              <option value="OPEN">Still to do</option>
+              <option value="DONE">Done</option>
+              <option value="CANCELLED">Cancelled</option>
+              <option value="">All</option>
+            </Select>
+          )}
+        </div>
       </div>
-      {list.isPending && <Loading />}
+      {view === 'board' && (
+        <>
+          {open.isPending && <Loading />}
+          <ErrorNote error={open.error ?? doneList.error} />
+          <ErrorNote error={done.error ?? cancel.error} />
+          <div className="board">
+            <BoardColumn title="Late" tasks={late} empty="Nothing is late.">
+              {(t) => <TaskCard key={t.id} t={t} onDone={() => done.mutate(t.id)} />}
+            </BoardColumn>
+            <BoardColumn title="To do" tasks={toDo} empty="Nothing else to do.">
+              {(t) => <TaskCard key={t.id} t={t} onDone={() => done.mutate(t.id)} />}
+            </BoardColumn>
+            <BoardColumn title="Done" tasks={doneList.data?.items ?? []} empty="Nothing done yet.">
+              {(t) => <TaskCard key={t.id} t={t} />}
+            </BoardColumn>
+          </div>
+        </>
+      )}
+      {view === 'list' && list.isPending && <Loading />}
       <ErrorNote error={list.error} />
       <ErrorNote error={done.error ?? cancel.error} />
-      {list.data?.items.length === 0 && <Empty title="No tasks here" />}
-      {list.data && list.data.items.length > 0 && (
+      {view === 'list' && list.data?.items.length === 0 && <Empty title="No tasks here" />}
+      {view === 'list' && list.data && list.data.items.length > 0 && (
         <Table>
           <thead>
             <tr>
@@ -211,10 +293,85 @@ export function TasksPage() {
           </tbody>
         </Table>
       )}
-      {list.data && (
+      {view === 'list' && list.data && (
         <Pagination page={page} pageSize={25} total={list.data.total} onPage={setPage} />
       )}
     </section>
+  );
+}
+
+/** One column of the task board (template `.col`): a heading with a count, then the cards. */
+function BoardColumn({
+  title,
+  tasks,
+  empty,
+  children,
+}: {
+  title: string;
+  tasks: Task[];
+  empty: string;
+  children: (t: Task) => React.ReactNode;
+}) {
+  return (
+    <section className="board-col" aria-label={title}>
+      <h2 className="board-col-head">
+        <span>
+          {title}
+          <span className="n">{tasks.length}</span>
+        </span>
+      </h2>
+      {tasks.length === 0 ? (
+        <p className="px-1 text-[12.5px] text-ink-3">{empty}</p>
+      ) : (
+        tasks.map(children)
+      )}
+    </section>
+  );
+}
+
+/** A task card (template `.task`): what, where, when, who, and its state as a symbol and a word. */
+function TaskCard({ t, onDone }: { t: Task; onDone?: () => void }) {
+  const fromTreatment = t.sourceType === 'Treatment';
+  return (
+    <article className={cn('task-card', t.overdue && t.status === 'OPEN' && 'border-bad-fg')}>
+      <h3 className="text-[13.5px] font-medium">{t.title}</h3>
+      <p className="text-xs text-ink-3">
+        {label(t.type)} · {t.farmName}
+        {fromTreatment ? ' · from a planned treatment' : ''}
+      </p>
+      <div className="flex flex-col gap-1 text-[11.5px] text-ink-2">
+        <span className="inline-flex items-center gap-1.5">
+          <CalendarDays className="size-3.5" aria-hidden />
+          {t.overdue && t.status === 'OPEN' ? 'Was due' : 'Due'} {date(t.dueDate)}
+        </span>
+        {t.recurrence && (
+          <span className="inline-flex items-center gap-1.5">
+            <Repeat className="size-3.5" aria-hidden />
+            Every {t.recurrence.everyDays} days
+          </span>
+        )}
+        {t.assignedToName && (
+          <span className="inline-flex items-center gap-1.5">
+            <User className="size-3.5" aria-hidden />
+            {t.assignedToName}
+          </span>
+        )}
+      </div>
+      <div className="flex items-center justify-between gap-2">
+        {t.status === 'DONE' ? (
+          <Badge tone="good">Done</Badge>
+        ) : t.overdue ? (
+          <Badge tone="bad">Late</Badge>
+        ) : (
+          <Badge>Not started</Badge>
+        )}
+        {onDone && t.status === 'OPEN' && !fromTreatment && (
+          <Button size="sm" variant="outline" onClick={onDone} aria-label={`Mark ${t.title} done`}>
+            Done
+          </Button>
+        )}
+      </div>
+    </article>
   );
 }
 
@@ -269,8 +426,8 @@ export function CalendarPage() {
       {q.data && byDay.size === 0 && <Empty title="Nothing is due in this time" />}
       <ol className="grid gap-3">
         {[...byDay.entries()].map(([day, items]) => (
-          <li key={day} className="rounded-lg border bg-card p-3">
-            <h2 className="mb-2 text-sm font-semibold">{date(day)}</h2>
+          <li key={day} className="nb-card p-4">
+            <h2 className="card-title mb-2">{date(day)}</h2>
             <ul className="grid gap-1 text-sm">
               {items.map((i) => (
                 <li key={`${i.refType}-${i.refId}`} className="flex flex-wrap items-center gap-2">

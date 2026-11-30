@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useId, useRef } from 'react';
 import { Link } from 'react-router';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Inbox } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ApiError } from '@/lib/api-client';
 
@@ -16,23 +16,25 @@ export function PageHeader({
   back?: { to: string; label: string };
 }) {
   return (
-    <header className="mb-5 flex flex-wrap items-start justify-between gap-3">
+    <header className="mb-[18px] flex flex-wrap items-end justify-between gap-4">
       <div>
         {back && (
           <Link
             to={back.to}
-            className="mb-1 inline-flex min-h-11 items-center gap-1 text-sm font-bold text-primary underline-offset-4 hover:underline"
+            className="mb-1 inline-flex min-h-10 items-center gap-1 text-[13px] font-medium text-brand-text underline-offset-4 hover:underline"
           >
             <ChevronLeft className="size-4" aria-hidden />
             {back.label}
           </Link>
         )}
-        <h1 className="nb-heading text-[26px] leading-tight">{title}</h1>
-        {description && (
-          <p className="mt-1.5 max-w-2xl text-sm font-semibold text-subtle">{description}</p>
-        )}
+        <h1 className="page-title">{title}</h1>
+        {description && <p className="mt-1 max-w-2xl text-[13px] text-ink-3">{description}</p>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {actions && (
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto [&>*]:flex-auto sm:[&>*]:flex-none">
+          {actions}
+        </div>
+      )}
     </header>
   );
 }
@@ -44,11 +46,8 @@ export function ErrorNote({ error }: { error: unknown }) {
     error instanceof ApiError ? error.message : 'Something went wrong. Please try again.';
   const fields = error instanceof ApiError ? Object.entries(error.fieldErrors) : [];
   return (
-    <div
-      role="alert"
-      className="border-[3px] border-danger bg-card px-3 py-2 text-sm font-semibold text-danger"
-    >
-      <p>{message}</p>
+    <div role="alert" className="rounded-xl bg-bad-bg px-3.5 py-3 text-[13px] text-bad-fg">
+      <p className="font-medium">{message}</p>
       {fields.length > 0 && (
         <ul className="mt-1 list-disc pl-5">
           {fields.map(([k, v]) => (
@@ -65,7 +64,7 @@ export function ErrorNote({ error }: { error: unknown }) {
 
 export function Loading({ label = 'Loading…' }: { label?: string }) {
   return (
-    <p role="status" className="py-6 text-sm text-muted-foreground">
+    <p role="status" className="py-6 text-[13px] text-ink-3">
       {label}
     </p>
   );
@@ -82,9 +81,12 @@ export function Empty({
   action?: ReactNode;
 }) {
   return (
-    <div className="border-[3px] border-dashed border-ink bg-panel px-4 py-10 text-center">
-      <p className="font-medium">{title}</p>
-      {hint && <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">{hint}</p>}
+    <div className="empty-state">
+      <div className="empty-ico" aria-hidden="true">
+        <Inbox className="size-6" />
+      </div>
+      <p className="text-[17px] font-semibold">{title}</p>
+      {hint && <p className="mx-auto mt-1.5 max-w-md text-[13px] text-ink-3">{hint}</p>}
       {action && <div className="mt-4">{action}</div>}
     </div>
   );
@@ -104,13 +106,13 @@ export function Pagination({
   const pages = Math.max(1, Math.ceil(total / pageSize));
   if (total <= pageSize)
     return (
-      <p className="mt-3 text-xs text-muted-foreground">
+      <p className="mt-3 text-xs text-ink-3">
         {total} {total === 1 ? 'result' : 'results'}
       </p>
     );
   return (
     <nav className="mt-3 flex items-center justify-between gap-2" aria-label="Pagination">
-      <p className="text-xs text-muted-foreground">
+      <p className="text-xs text-ink-3">
         Page {page} of {pages} · {total} results
       </p>
       <div className="flex gap-2">
@@ -174,16 +176,16 @@ export function ConfirmDialog({
       ref={ref}
       aria-labelledby={titleId}
       onCancel={onCancel}
-      className="nb-card m-auto w-[min(28rem,calc(100vw-2rem))] p-0 backdrop:bg-black/40"
+      className="m-auto mb-0 w-full max-w-none rounded-t-[22px] border-0 bg-surface p-0 text-ink shadow-[var(--shadow-lg)] backdrop:bg-[rgba(13,16,12,.38)] backdrop:backdrop-blur-[2px] sm:mb-auto sm:w-[min(32rem,calc(100vw-2rem))] sm:rounded-[20px]"
     >
       {open && (
-        <div className="grid gap-4 p-6">
-          <h2 id={titleId} className="text-lg font-semibold">
+        <div className="grid gap-4 p-[22px] pb-[calc(22px+env(safe-area-inset-bottom))]">
+          <h2 id={titleId} className="text-lg font-semibold tracking-[-0.01em]">
             {title}
           </h2>
-          <div className="text-sm text-muted-foreground">{body}</div>
+          <div className="text-[13px] text-ink-2">{body}</div>
           {children}
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-wrap justify-end gap-2 [&>*]:flex-auto sm:[&>*]:flex-none">
             <Button variant="outline" onClick={onCancel} disabled={busy}>
               Cancel
             </Button>

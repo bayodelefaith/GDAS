@@ -1,6 +1,5 @@
 import { Link } from 'react-router';
 import { ErrorNote, Loading, PageHeader } from '@/components/common/common';
-import { Card, CardContent } from '@/components/ui/card';
 import { qty } from '@/lib/format';
 import { useGet } from '@/lib/query';
 
@@ -30,11 +29,12 @@ function Tile({
   warn?: boolean;
 }) {
   return (
-    <Link to={to} className="block rounded-lg border bg-card p-4 hover:bg-accent">
-      <div className={warn ? 'text-2xl font-semibold text-destructive' : 'text-2xl font-semibold'}>
-        {value}
-      </div>
-      <div className="text-sm text-muted-foreground">{label}</div>
+    <Link
+      to={to}
+      className="kpi white min-h-[104px] no-underline transition-colors hover:border-line-2"
+    >
+      <div className="kpi-label">{label}</div>
+      <div className={warn ? 'kpi-value my-2.5 text-bad-fg' : 'kpi-value my-2.5'}>{value}</div>
     </Link>
   );
 }
@@ -52,8 +52,8 @@ export function FarmsOverviewPage() {
       {q.isPending && <Loading />}
       <ErrorNote error={q.error} />
       {f && (
-        <Card>
-          <CardContent className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
             <Tile to="/farms/cycles" label="Crop cycles going" value={f.activeCycles} />
             <Tile to="/farms/tasks" label="Tasks due today" value={f.tasksDueToday} />
             <Tile
@@ -103,8 +103,8 @@ export function FarmsOverviewPage() {
                 warn={f.expenseReportsQueried > 0}
               />
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       )}
     </section>
   );

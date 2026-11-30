@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
+import { Check, ClipboardCheck, X } from 'lucide-react';
 import {
   ConfirmDialog,
   Empty,
@@ -9,11 +10,14 @@ import {
   Pagination,
 } from '@/components/common/common';
 import { Button } from '@/components/ui/button';
-import { Badge, Field, Select, Textarea } from '@/components/ui/form';
+import { Badge, Field, Textarea } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/lib/auth';
 import { dateTime, label, naira } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
+import { cn } from '@/lib/utils';
+
+const STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED', 'EXPIRED', 'ALL'];
 
 interface Approval {
   id: string;
@@ -51,6 +55,7 @@ export function ApprovalsPage() {
   const [params, setParams] = useSearchParams();
   const status = params.get('status') ?? 'PENDING';
   const [page, setPage] = useState(1);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const canApprove = can('approve', 'Approval');
   const list = useGet<Page<Approval>>('/approvals', {
     status: status === 'ALL' ? undefined : status,
@@ -93,8 +98,12 @@ export function ApprovalsPage() {
     setPinMode(false);
   };
 
+  const items = list.data?.items ?? [];
+  const selected = items.find((a) => a.id === selectedId) ?? items[0];
+  const mineOf = (a: Approval) => a.requestedByName !== null && me?.name === a.requestedByName;
+
   return (
-    <section className="mx-auto max-w-4xl">
+    <section>
       <PageHeader
         title="Approvals"
         description={
@@ -102,28 +111,28 @@ export function ApprovalsPage() {
             ? 'Requests waiting for a decision, and past decisions.'
             : 'Your requests and what happened to them.'
         }
-        actions={
-          <div className="w-44">
-            <Select
-              aria-label="Show"
-              value={status}
-              onChange={(e) => {
-                setPage(1);
-                setParams({ status: e.target.value });
-              }}
-            >
-              {['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED', 'EXPIRED', 'ALL'].map((s) => (
-                <option key={s} value={s}>
-                  {s === 'ALL' ? 'All' : label(s)}
-                </option>
-              ))}
-            </Select>
-          </div>
-        }
       />
+      <nav aria-label="Show" className="tabs mb-4">
+        {STATUSES.map((s) => (
+          <button
+            key={s}
+            type="button"
+            aria-pressed={status === s}
+            className={status === s ? 'on' : undefined}
+            onClick={() => {
+              setPage(1);
+              setSelectedId(null);
+              setParams({ status: s });
+            }}
+          >
+            {s === 'ALL' ? 'All' : label(s)}
+            {status === s && list.data && <span className="count">{list.data.total}</span>}
+          </button>
+        ))}
+      </nav>
       {list.isPending && <Loading />}
       <ErrorNote error={list.error} />
-      {list.data && list.data.items.length === 0 && (
+      {list.data && items.length === 0 && (
         <Empty
           title={status === 'PENDING' ? 'Nothing is waiting' : 'No requests match'}
           hint={
@@ -133,59 +142,128 @@ export function ApprovalsPage() {
           }
         />
       )}
-      <ul className="grid gap-3">
-        {list.data?.items.map((a) => {
-          const mine = a.requestedByName !== null && me?.name === a.requestedByName;
-          const link = LINKS[a.entityType]?.(a.entityId);
-          return (
-            <li key={a.id} className="rounded-lg border bg-card p-4">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <p className="font-medium">{a.payload.summary ?? `${label(a.type)} request`}</p>
-                  <p className="mt-0.5 text-sm text-muted-foreground">
-                    {label(a.type)} · asked by {a.requestedByName ?? 'someone'} ·{' '}
-                    {dateTime(a.createdAt)}
-                    {a.amount !== null && <> · {naira(a.amount)}</>}
-                  </p>
-                  {a.requiredApprover === 'ADMIN' && a.status === 'PENDING' && (
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      Only an Admin can decide this one.
-                    </p>
-                  )}
-                  {a.decidedByName && (
-                    <p className="mt-1 text-sm">
-                      {label(a.status)} by {a.decidedByName}
-                      {a.decisionNote ? `: ${a.decisionNote}` : ''}
-                    </p>
-                  )}
+      {items.length > 0 && (
+        <div className="grid items-start gap-4 lg:grid-cols-12">
+          <section
+            className="nb-card overflow-hidden p-0 lg:col-span-7"
+            aria-label="Approval items"
+          >
+            <ul>
+              {items.map((a) => {
+                const on = selected?.id === a.id;
+                return (
+                  <li
+                    key={a.id}
+                    className={cn('border-b border-line last:border-b-0', on && 'bg-brand-soft')}
+                  >
+                    <button
+                      type="button"
+                      aria-current={on ? 'true' : undefined}
+                      onClick={() => setSelectedId(a.id)}
+                      className="flex w-full items-start gap-3 px-[18px] py-3.5 text-left hover:bg-surface-2"
+                    >
+                      <span className={cn('list-ico', on ? 'brand' : '')}>
+                        <ClipboardCheck className="size-4" aria-hidden />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[13.5px] font-medium">
+                          {a.payload.summary ?? `${label(a.type)} request`}
+                        </span>
+                        <span className="mt-0.5 block text-xs text-ink-3">
+                          {label(a.type)} · asked by {a.requestedByName ?? 'someone'} ·{' '}
+                          {dateTime(a.createdAt)}
+                          {a.amount !== null && <> · {naira(a.amount)}</>}
+                        </span>
+                        {a.requiredApprover === 'ADMIN' && a.status === 'PENDING' && (
+                          <span className="mt-0.5 block text-xs text-ink-3">
+                            Only an Admin can decide this one.
+                          </span>
+                        )}
+                      </span>
+                      <Badge tone={STATUS_TONE[a.status] ?? 'neutral'}>{label(a.status)}</Badge>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+
+          {selected && (
+            <aside
+              className="nb-card p-[18px] lg:sticky lg:top-[76px] lg:col-span-5"
+              aria-label="Selected request"
+            >
+              <div className="card-head">
+                <div className="min-w-0">
+                  <h2 className="card-title">
+                    {selected.payload.summary ?? `${label(selected.type)} request`}
+                  </h2>
+                  <p className="card-sub">{label(selected.type)}</p>
                 </div>
-                <Badge tone={STATUS_TONE[a.status] ?? 'neutral'}>{label(a.status)}</Badge>
+                <Badge tone={STATUS_TONE[selected.status] ?? 'neutral'}>
+                  {label(selected.status)}
+                </Badge>
               </div>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {link && (
-                  <Button asChild variant="outline" size="sm">
-                    <a href={link}>Open document</a>
+              <dl className="kv">
+                <dt>Asked by</dt>
+                <dd>{selected.requestedByName ?? 'Someone'}</dd>
+                <dt>When</dt>
+                <dd>{dateTime(selected.createdAt)}</dd>
+                {selected.amount !== null && (
+                  <>
+                    <dt>Amount</dt>
+                    <dd className="tabular-nums">{naira(selected.amount)}</dd>
+                  </>
+                )}
+                <dt>Who can decide</dt>
+                <dd>
+                  {selected.requiredApprover === 'ADMIN' ? 'Admin only' : 'Admin or Operations'}
+                </dd>
+                {selected.decidedByName && (
+                  <>
+                    <dt>Decided by</dt>
+                    <dd>
+                      {selected.decidedByName}
+                      {selected.decidedAt ? `, ${dateTime(selected.decidedAt)}` : ''}
+                    </dd>
+                  </>
+                )}
+              </dl>
+              {selected.decisionNote && (
+                <p className="mt-3 rounded-xl bg-surface-2 px-3 py-2 text-[13px]">
+                  {selected.decisionNote}
+                </p>
+              )}
+              {mineOf(selected) && selected.status === 'PENDING' && (
+                <p className="banner mt-3">You asked for this, so someone else must decide it.</p>
+              )}
+              <div className="mt-4 flex flex-wrap gap-2 [&>*]:flex-auto">
+                {LINKS[selected.entityType] && (
+                  <Button asChild variant="outline">
+                    <a href={LINKS[selected.entityType]!(selected.entityId)}>Open document</a>
                   </Button>
                 )}
-                {a.status === 'PENDING' && canApprove && !mine && (
+                {selected.status === 'PENDING' && canApprove && !mineOf(selected) && (
                   <>
-                    <Button size="sm" onClick={() => setDeciding({ a, decision: 'approve' })}>
-                      Approve
+                    <Button
+                      variant="destructive"
+                      onClick={() => setDeciding({ a: selected, decision: 'reject' })}
+                    >
+                      <X aria-hidden /> Reject
                     </Button>
                     <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => setDeciding({ a, decision: 'reject' })}
+                      variant="cta"
+                      onClick={() => setDeciding({ a: selected, decision: 'approve' })}
                     >
-                      Reject
+                      <Check aria-hidden /> Approve
                     </Button>
                   </>
                 )}
               </div>
-            </li>
-          );
-        })}
-      </ul>
+            </aside>
+          )}
+        </div>
+      )}
       {list.data && (
         <Pagination page={page} pageSize={20} total={list.data.total} onPage={setPage} />
       )}

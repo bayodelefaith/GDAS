@@ -12,10 +12,10 @@ export interface TrendSeries {
 
 // The first line is solid green, the second dashed black, any further ones dotted (MASTER.md: "solid green vs dashed black").
 const LOOK = [
-  { stroke: 'var(--nb-green)', dash: undefined },
-  { stroke: 'var(--nb-ink)', dash: '10 6' },
-  { stroke: 'var(--nb-warning)', dash: '2 6' },
-  { stroke: 'var(--nb-danger)', dash: '14 4 2 4' },
+  { stroke: 'var(--brand-bright)', dash: undefined },
+  { stroke: 'var(--ink-2)', dash: '10 6' },
+  { stroke: '#e0a21b', dash: '2 6' },
+  { stroke: 'var(--red)', dash: '14 4 2 4' },
 ] as const;
 
 const compact = (n: number): string =>
@@ -99,14 +99,14 @@ export function TrendChart({
             <LineChart data={data} margin={{ top: 8, right: 96, bottom: 4, left: 0 }}>
               <CartesianGrid
                 vertical={false}
-                stroke="var(--nb-ink)"
+                stroke="var(--line)"
                 strokeOpacity={0.15}
                 strokeWidth={2}
               />
               <XAxis
                 dataKey="day"
                 tickLine={false}
-                axisLine={{ stroke: 'var(--nb-ink)', strokeWidth: 3 }}
+                axisLine={{ stroke: 'var(--ink-2)', strokeWidth: 3 }}
                 interval={Math.max(0, Math.floor(days.length / 3))}
                 tickFormatter={(d: string) => date(d).slice(0, 6)}
                 tick={{ fontSize: 12, fontWeight: 700 }}

@@ -835,7 +835,7 @@ export function OrderDetailPage() {
                     <Td className="whitespace-nowrap text-right tabular-nums">
                       {l.lastPaid ? (
                         l.priceRise ? (
-                          <span className="font-extrabold text-warning">
+                          <span className="font-semibold text-warning">
                             {naira(l.lastPaid)} <span aria-hidden="true">▲</span>
                             <span className="sr-only"> (today&apos;s price is higher)</span>
                           </span>
@@ -864,10 +864,10 @@ export function OrderDetailPage() {
                   </tr>
                 )}
                 <tr>
-                  <Td colSpan={cols} className="text-right text-lg font-extrabold">
+                  <Td colSpan={cols} className="text-right text-lg font-semibold">
                     Total
                   </Td>
-                  <Td className="text-right text-lg font-extrabold tabular-nums">
+                  <Td className="text-right text-lg font-semibold tabular-nums">
                     {naira(o.total)}
                   </Td>
                 </tr>
@@ -1032,11 +1032,9 @@ export function OrderDetailPage() {
                 )}
                 {sendable && (
                   <div
-                    className={
-                      canDecide ? 'grid gap-2 border-t-[3px] border-ink pt-3' : 'grid gap-2'
-                    }
+                    className={canDecide ? 'grid gap-2 bordert- border-line pt-3' : 'grid gap-2'}
                   >
-                    <p className="font-extrabold">
+                    <p className="font-semibold">
                       {canDecide ? 'Then send to vendor' : 'Send to vendor'}
                     </p>
                     {o.sendTo && (o.sendTo.email || o.sendTo.sms) ? (

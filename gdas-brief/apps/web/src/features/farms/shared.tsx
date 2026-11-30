@@ -4,7 +4,6 @@ import { Select } from '@/components/ui/form';
 import { Badge } from '@/components/ui/form';
 import { type Page, useGet } from '@/lib/query';
 import { label } from '@/lib/format';
-import { cn } from '@/lib/utils';
 
 export interface FarmRow {
   id: string;
@@ -211,24 +210,9 @@ const TABS = [
 export function FarmsLayout() {
   return (
     <div>
-      <nav
-        aria-label="Farm sections"
-        className="-mx-1 mb-5 flex gap-1 overflow-x-auto border-b px-1"
-      >
+      <nav aria-label="Farm sections" className="tabs mb-[18px]">
         {TABS.map((t) => (
-          <NavLink
-            key={t.to}
-            to={t.to}
-            end={t.end}
-            className={({ isActive }) =>
-              cn(
-                'flex min-h-11 items-center whitespace-nowrap border-b-[3px] px-3 text-sm font-bold',
-                isActive
-                  ? 'border-primary text-foreground'
-                  : 'border-transparent text-muted-foreground hover:text-foreground',
-              )
-            }
-          >
+          <NavLink key={t.to} to={t.to} end={t.end}>
             {t.label}
           </NavLink>
         ))}

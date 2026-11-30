@@ -19,10 +19,13 @@ function Tile({
   loading?: boolean;
 }) {
   return (
-    <Link to={to} className="rounded-lg border p-4 transition-colors hover:bg-accent/50">
-      <p className="text-sm text-muted-foreground">{title}</p>
-      <p className="mt-1 text-2xl font-semibold tabular-nums">{loading ? '…' : (value ?? '—')}</p>
-      {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
+    <Link
+      to={to}
+      className="kpi white min-h-[104px] no-underline transition-colors hover:border-line-2"
+    >
+      <p className="kpi-label">{title}</p>
+      <p className="kpi-value my-2.5">{loading ? '…' : (value ?? '—')}</p>
+      {hint && <p className="kpi-cap">{hint}</p>}
     </Link>
   );
 }

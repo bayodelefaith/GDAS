@@ -74,7 +74,7 @@ describe('payroll runs', () => {
     });
     renderAt('/payroll/runs/r1');
     expect(await screen.findByRole('cell', { name: /Monthly Manager/ })).toBeInTheDocument();
-    expect(screen.getByText('₦239,470.00', { selector: 'td.font-extrabold' })).toBeInTheDocument();
+    expect(screen.getByText('₦239,470.00', { selector: 'td.font-semibold' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: "Send for the Admin's approval" }));
     await waitFor(() => expect(posted(calls, '/payroll/runs/r1/submit')).toHaveLength(1));
   });
