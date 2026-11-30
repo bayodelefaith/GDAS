@@ -1,0 +1,117 @@
+# Deploys the GDAS TEST site on Azure Container Apps (gdas-brief/deploy/azure/deploy.sh) on every push to main.
+# This is the test site only. Production is planned elsewhere (docs/12-open-items.md Q21).
+#
+# The deploy job only runs once the repository variable AZURE_CLIENT_ID is set. Until then, pushes run the checks only.
+#
+# One-time setup (needs an ENABLED Azure subscription that has the test site; see deploy.sh infra/build/apps/migrate):
+#   1. Create the identity GitHub logs in as (no password: GitHub proves who it is with a short-lived token):
+#        az identity create -g gdas-test-rg -n gdas-github-deploy
+#        az identity federated-credential create -g gdas-test-rg --identity-name gdas-github-deploy -n github-main \
+#          --issuer https://token.actions.githubusercontent.com --subject repo:bayodelefaith/GDAS:ref:refs/heads/main \
+#          --audiences api://AzureADTokenExchange
+#        az role assignment create --role Contributor --assignee-principal-type ServicePrincipal \
+#          --assignee-object-id $(az identity show -g gdas-test-rg -n gdas-github-deploy --query principalId -o tsv) \
+#          --scope $(az group show -n gdas-test-rg --query id -o tsv)
+#   2. GitHub repo > Settings > Secrets and variables > Actions:
+#        Variables: AZURE_CLIENT_ID (the identity's clientId), AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID
+#        Secret:    AZURE_TEST_ENV = the whole contents of gdas-brief/.azure/test.env (names and generated passwords)
+name: Deploy test site (Azure)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'gdas-brief/**'
+      - '!gdas-brief/docs/**'
+      - '!gdas-brief/gdas-ui-handoff/**'
+      - '!gdas-brief/**/*.md'
+      - '.github/workflows/deploy-azure-test.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # lets azure/login exchange GitHub's token for an Azure one
+
+# One deploy at a time; a newer push waits for the running deploy instead of cancelling it halfway.
+concurrency:
+  group: deploy-azure-test
+  cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: gdas-brief
+
+jobs:
+  check:
+    name: Typecheck and unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: gdas-brief/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: gdas-brief/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+
+  deploy:
+    name: Build and deploy to Azure
+    needs: check
+    if: ${{ vars.AZURE_CLIENT_ID != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5 # deploy.sh and mkspec.py call `python`
+        with:
+          python-version: '3.12'
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Restore the test site's settings
+        env:
+          AZURE_TEST_ENV: ${{ secrets.AZURE_TEST_ENV }}
+        run: |
+          if [ -z "$AZURE_TEST_ENV" ]; then echo "The AZURE_TEST_ENV secret is not set."; exit 1; fi
+          mkdir -p .azure
+          printf '%s\n' "$AZURE_TEST_ENV" | tr -d '\r' > .azure/test.env
+          # Hide every password, secret and key from the logs.
+          while IFS='=' read -r key value; do
+            case "$key" in *PASSWORD*|*SECRET*|*KEY*) [ -n "$value" ] && echo "::add-mask::$value" ;; esac
+          done < .azure/test.env
+
+      - name: Prepare the Azure CLI
+        run: |
+          az config set extension.use_dynamic_install=yes_without_prompt
+          az extension add --name containerapp --upgrade --yes
+
+      - name: Make sure the database server is running
+        run: |
+          source .azure/test.env
+          state=$(az postgres flexible-server show -g "$RG" -n "$PG" --query state -o tsv)
+          echo "Postgres is $state"
+          if [ "$state" = Stopped ]; then az postgres flexible-server start -g "$RG" -n "$PG" -o none; fi
+
+      - name: Build (in Azure)
+        run: bash deploy/azure/deploy.sh build
+
+      - name: Apply database changes and seeds
+        run: bash deploy/azure/deploy.sh migrate
+
+      - name: Replace the apps
+        run: bash deploy/azure/deploy.sh apps
+
+      - name: Summary
+        run: |
+          source .azure/test.env
+          domain=$(az containerapp env show -g "$RG" -n "$ENV_NAME" --query properties.defaultDomain -o tsv)
+          echo "Deployed ${GITHUB_SHA::7} to https://gdas-web.$domain (the apps take a few minutes to start)" >> "$GITHUB_STEP_SUMMARY"
