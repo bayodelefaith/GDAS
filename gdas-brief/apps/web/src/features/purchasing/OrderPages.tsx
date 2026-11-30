@@ -11,7 +11,8 @@ import {
   Pagination,
 } from '@/components/common/common';
 import { Button } from '@/components/ui/button';
-import { NbBadge, NbCard, NbTitle } from '@/components/ui/nb';
+import { Kpi, NbBadge, NbCard, NbTitle } from '@/components/ui/nb';
+import { cn } from '@/lib/utils';
 import { SendButton } from '@/components/ui/send-button';
 import { StepIndicator } from '@/components/ui/step-indicator';
 import { Badge, Field, Select, Table, Td, Textarea, Th } from '@/components/ui/form';
@@ -109,6 +110,8 @@ export function OrdersPage() {
   const [page, setPage] = useState(1);
   const list = useGet<Page<OrderRow>>('/purchase-orders', { status, vendorId, page, pageSize: 25 });
   const showTotals = list.data?.items.some((o) => o.total !== undefined) ?? false;
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selected = list.data?.items.find((o) => o.id === selectedId) ?? list.data?.items[0];
   return (
     <section>
       <PageHeader
@@ -135,6 +138,14 @@ export function OrdersPage() {
           </>
         }
       />
+      {manager && (
+        <OrderTiles
+          onPick={(s) => {
+            setPage(1);
+            setStatus(s);
+          }}
+        />
+      )}
       <div className="mb-4 grid max-w-xl gap-3 sm:grid-cols-2">
         <Select
           aria-label="Status"
@@ -181,44 +192,162 @@ export function OrdersPage() {
         />
       )}
       {list.data && list.data.items.length > 0 && (
-        <Table>
-          <thead>
-            <tr>
-              <Th>Order</Th>
-              <Th>Vendor</Th>
-              <Th>Deliver to</Th>
-              <Th>Expected</Th>
-              <Th>Items</Th>
-              {showTotals && <Th className="text-right">Total</Th>}
-              <Th>Status</Th>
-            </tr>
-          </thead>
-          <tbody>
-            {list.data.items.map((o) => (
-              <tr key={o.id}>
-                <Td>
-                  <Link className={linkClass} to={`/purchasing/orders/${o.id}`}>
-                    {o.displayNumber}
-                  </Link>
-                  {o.splitFlagged && <Badge tone="warn">Split order</Badge>}
-                </Td>
-                <Td>{o.vendor.name}</Td>
-                <Td>{deliverTo(o)}</Td>
-                <Td className="whitespace-nowrap">{date(o.expectedDate)}</Td>
-                <Td>{o.lineCount}</Td>
-                {showTotals && <Td className="text-right tabular-nums">{naira(o.total)}</Td>}
-                <Td>
-                  <Status value={o.status} />
-                </Td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
+        <div className="grid items-start gap-4 xl:grid-cols-12">
+          <div className="min-w-0 xl:col-span-8">
+            <Table>
+              <thead>
+                <tr>
+                  <Th>Order</Th>
+                  <Th>Vendor</Th>
+                  <Th>Deliver to</Th>
+                  <Th>Expected</Th>
+                  <Th>Items</Th>
+                  {showTotals && <Th className="text-right">Total</Th>}
+                  <Th>Status</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {list.data.items.map((o) => (
+                  <tr
+                    key={o.id}
+                    className={selected?.id === o.id ? 'sel' : undefined}
+                    onClick={() => setSelectedId(o.id)}
+                  >
+                    <Td>
+                      <Link
+                        className={cn(linkClass, 'whitespace-nowrap')}
+                        to={`/purchasing/orders/${o.id}`}
+                      >
+                        {o.displayNumber}
+                      </Link>
+                      {o.splitFlagged && <Badge tone="warn">Split order</Badge>}
+                    </Td>
+                    <Td>{o.vendor.name}</Td>
+                    <Td>{deliverTo(o)}</Td>
+                    <Td className="whitespace-nowrap">{date(o.expectedDate)}</Td>
+                    <Td>{o.lineCount}</Td>
+                    {showTotals && <Td className="text-right tabular-nums">{naira(o.total)}</Td>}
+                    <Td>
+                      <Status value={o.status} />
+                    </Td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          </div>
+          {selected && <OrderSummary o={selected} showTotal={showTotals} />}
+        </div>
       )}
       {list.data && (
         <Pagination page={page} pageSize={25} total={list.data.total} onPage={setPage} />
       )}
     </section>
+  );
+}
+
+const SUMMARY_STEPS = ['Draft', 'Waiting for approval', 'Approved', 'Sent', 'Received'] as const;
+const SUMMARY_STEP: Record<string, number> = {
+  DRAFT: 0,
+  PENDING_APPROVAL: 1,
+  APPROVED: 2,
+  SENT: 3,
+  CONFIRMED: 3,
+  PARTIALLY_RECEIVED: 3,
+  RECEIVED: 5,
+  CLOSED: 5,
+};
+
+/** The order picked in the list (templates/purchasing.html): where it is on its way, and the key facts. */
+function OrderSummary({ o, showTotal }: { o: OrderRow; showTotal: boolean }) {
+  const at = SUMMARY_STEP[o.status] ?? -1;
+  return (
+    <aside
+      className="nb-card p-[18px] xl:sticky xl:top-[76px] xl:col-span-4"
+      aria-label="Selected order"
+    >
+      <div className="card-head">
+        <div className="min-w-0">
+          <h2 className="text-[17px] font-semibold">{o.displayNumber}</h2>
+          <p className="card-sub">
+            {o.vendor.name} to {deliverTo(o)}
+          </p>
+        </div>
+        <Status value={o.status} />
+      </div>
+      {o.status !== 'CANCELLED' && (
+        <ol className="status-line my-4" aria-label="Order progress">
+          {SUMMARY_STEPS.map((s, i) => (
+            <li
+              key={s}
+              className={cn('sl-step', i < at && 'done', i === at && 'now')}
+              aria-current={i === at ? 'step' : undefined}
+            >
+              <span className="sl-dot" aria-hidden="true">
+                {i < at ? '✓' : ''}
+              </span>
+              {s}
+            </li>
+          ))}
+        </ol>
+      )}
+      <dl className="kv">
+        <dt>Ordered</dt>
+        <dd>{date(o.orderDate)}</dd>
+        <dt>Expected</dt>
+        <dd>{o.expectedDate ? date(o.expectedDate) : '—'}</dd>
+        <dt>Lines</dt>
+        <dd>{o.lineCount}</dd>
+        {showTotal && o.total !== undefined && (
+          <>
+            <dt>Total</dt>
+            <dd className="text-lg tabular-nums">{naira(o.total)}</dd>
+          </>
+        )}
+      </dl>
+      {o.splitFlagged && (
+        <p className="banner warn mt-3">
+          Flagged as a possible split order: check it was not broken up to stay under the approval
+          limit.
+        </p>
+      )}
+      <div className="mt-4 flex [&>*]:flex-auto">
+        <Button asChild>
+          <Link to={`/purchasing/orders/${o.id}`}>Open order</Link>
+        </Button>
+      </div>
+    </aside>
+  );
+}
+
+const TILE_STATUSES = [
+  ['PENDING_APPROVAL', 'Waiting for approval', 'Someone must approve'],
+  ['APPROVED', 'Approved, not sent', 'Waiting for someone to press Send'],
+  ['SENT', 'Sent to the vendor', 'Waiting for delivery'],
+  ['PARTIALLY_RECEIVED', 'Partly received', 'The rest still to come'],
+] as const;
+
+/** Counts by status for the Admin and Operations Manager; pressing one filters the list. */
+function OrderTiles({ onPick }: { onPick: (status: string) => void }) {
+  const counts = [
+    useGet<Page<OrderRow>>('/purchase-orders', { status: 'PENDING_APPROVAL', pageSize: 1 }),
+    useGet<Page<OrderRow>>('/purchase-orders', { status: 'APPROVED', pageSize: 1 }),
+    useGet<Page<OrderRow>>('/purchase-orders', { status: 'SENT', pageSize: 1 }),
+    useGet<Page<OrderRow>>('/purchase-orders', { status: 'PARTIALLY_RECEIVED', pageSize: 1 }),
+  ];
+  return (
+    <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+      {TILE_STATUSES.map(([s, title, cap], i) => (
+        <button key={s} type="button" className="text-left" onClick={() => onPick(s)}>
+          <Kpi
+            tone={s === 'APPROVED' ? 'brand' : 'white'}
+            label={title}
+            value={counts[i]!.data?.total ?? '…'}
+            caption={cap}
+            className="h-full"
+          />
+        </button>
+      ))}
+    </div>
   );
 }
 
