@@ -1,5 +1,6 @@
 import {
   ArrowUpRight,
+  RefreshCw,
   Banknote,
   BadgeCheck,
   Boxes,
@@ -417,7 +418,7 @@ export function DashboardPage() {
   const { me } = useAuth();
   const [period, setPeriod] = useState<'today' | 'week' | 'month'>('today');
   const [locationId, setLocationId] = useState('');
-  const { data, isPending, error } = useGet<Dashboard>('/dashboards/me', {
+  const { data, isPending, error, refetch, isFetching } = useGet<Dashboard>('/dashboards/me', {
     period,
     locationId: locationId || undefined,
   });
@@ -485,6 +486,16 @@ export function DashboardPage() {
                 </option>
               ))}
             </Select>
+          )}
+          {data && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={isFetching}
+              onClick={() => void refetch()}
+            >
+              <RefreshCw aria-hidden /> Refresh
+            </Button>
           )}
           {data && available.length > 1 && !customising && (
             <Button variant="outline" size="sm" onClick={() => setCustomising(true)}>
@@ -624,7 +635,7 @@ export function DashboardPage() {
                   name: x.name,
                   values: x.values,
                 }))}
-                description={`Line chart of money in each day for the last 14 days${
+                description={`Bar chart of money in each day for the last 14 days${
                   s.salesTrend.series.length > 0
                     ? `, for ${s.salesTrend.series.map((x) => x.name).join(' and ')}`
                     : ''
