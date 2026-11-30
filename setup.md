@@ -25,21 +25,32 @@ that it worked. Do not skip the checks.
 
 ## 0. What the clone contains
 
+Repository: **https://github.com/bayodelefaith/GDAS** (branch `main`).
+
 The git repository root holds the project brief. **The application itself is in the `gdas-brief/` subfolder.**
 Every command below runs from `gdas-brief/` unless it says otherwise.
 
 ```
-GDAS/                      <- git repository root (this file, CLAUDE.md, README.md)
-└─ gdas-brief/             <- the application: run everything from here
-   ├─ apps/api/            NestJS API + background worker, Prisma schema, migrations, seeds
-   ├─ apps/web/            React + Vite web app
-   ├─ packages/shared/     shared Zod schemas, enums, money/date helpers
-   ├─ scripts/local/       services.ps1, start-gdas.ps1, stop-gdas.ps1 (native services, no Docker)
-   ├─ start-gdas.bat       one-click start (services + migrations + app + browser)
-   ├─ stop-gdas.bat        one-click stop
-   ├─ docs/                full specification; docs/PROGRESS.md is the current status
-   └─ .env.example         template for .env
+GDAS/                        <- git repository root (this file, CLAUDE.md, README.md)
+├─ templates/                static HTML screen previews for management approval (open index.html; not part of the app)
+└─ gdas-brief/               <- the application: run everything from here
+   ├─ apps/api/              NestJS API + background worker, Prisma schema, migrations, seeds
+   ├─ apps/web/              React + Vite web app
+   ├─ packages/shared/       shared Zod schemas, enums, money/date helpers
+   ├─ scripts/local/         services.ps1, start-gdas.ps1, stop-gdas.ps1 (native services, no Docker)
+   ├─ start-gdas.bat         one-click start (services + migrations + app + browser)
+   ├─ stop-gdas.bat          one-click stop
+   ├─ docs/                  full specification; docs/PROGRESS.md is the current status
+   ├─ design-system/         the approved UI design system the screens follow
+   ├─ gdas-ui-handoff/       design handoff from the UI sessions (reference; see its README-HANDOFF.md)
+   ├─ .claude/skills/        the UI UX Pro Max skill used for UI work
+   └─ .env.example           template for .env
 ```
+
+`gdas-brief/gdas-ui-handoff/` and `templates/` are reference material. Setup does not need them. The handoff has
+already been merged into the app (`design-system/`, `docs/design/`, `apps/web/src/styles/gdas-neubrutalism.css`), and
+the app's copies have changed since. **Do not follow the copy steps in `README-HANDOFF.md`.** They would overwrite
+newer files with older ones.
 
 Not in the clone (created during setup): `node_modules/`, `.env`, `.local/` (service programs and their data),
 `apps/api/src/generated/` (Prisma client), build outputs.
@@ -88,14 +99,25 @@ If a check fails, fix it before continuing.
 
 ```powershell
 cd $HOME\Desktop
-git clone <REPO_URL> GDAS
+git clone https://github.com/bayodelefaith/GDAS.git GDAS
 cd GDAS\gdas-brief
 ```
 
-Replace `<REPO_URL>` with the repository's address (ask the person if you do not have it).
+If the repository is private, the person's GitHub account must first be added as a collaborator
+(GitHub → repository → Settings → Collaborators). On the first clone, Git Credential Manager (bundled with Git for
+Windows) opens a browser window to sign in to GitHub. The person signs in there. Never ask for their password or a
+token in chat. If the clone fails with `Repository not found`, the account does not have access yet.
+
+Set the person's own name and email for commits if they are not set already. Ask them for these values:
+
+```powershell
+git config --global user.name   # prints nothing if not set
+git config --global user.name  "<their name>"
+git config --global user.email "<their GitHub email>"
+```
 
 **Check:** `Test-Path package.json`, `Test-Path scripts\local\services.ps1` and `Test-Path pnpm-lock.yaml` all print
-`True`.
+`True`. `git remote -v` shows `https://github.com/bayodelefaith/GDAS.git`.
 
 ---
 
@@ -325,9 +347,25 @@ pnpm test:e2e
 | Stop the app (API, worker, web) | `stop-gdas.bat`, or close the "GDAS: API, worker and web" window |
 | Stop the app and the services | `stop-gdas.bat -All` |
 | Services only | `scripts\local\services.ps1 start` / `stop` / `status` |
-| After `git pull` | `pnpm install`, then `pnpm --filter @gdas/api db:generate`. `start-gdas.bat` applies new migrations itself |
+| Get the other builder's changes | Stop the app, `git pull`, `pnpm install`, `pnpm --filter @gdas/api db:generate`, then `start-gdas.bat` (it applies new migrations itself) |
 
 The services do not start with Windows. After a reboot, run `start-gdas.bat`.
+
+### Working alongside the other builder
+
+Two people push to the same repository, so:
+
+- Run `git pull` before starting work and before pushing.
+- Commit in small, logical commits with conventional messages, such as `feat(inventory): ...` or `fix(pos): ...`
+  (see `gdas-brief/CLAUDE.md`).
+- Update `gdas-brief/docs/PROGRESS.md` at the end of each working session, as `CLAUDE.md` requires. It is how the
+  other builder knows what changed and what is next. If you both edited it, merge both sets of notes by hand.
+- Never edit a migration that is already on GitHub. Change `schema.prisma` and create a new migration with
+  `pnpm db:migrate`, then commit the new folder under `apps/api/prisma/migrations/`. If both builders add a migration
+  at the same time, the later one may need recreating: talk to each other before pushing schema changes.
+- Each PC has its own database. Demo data and anything typed into the local app is not shared through git.
+- Never commit `.env`, `.local/` or anything under `.azure/`. The `.gitignore` already excludes them; do not force-add
+  them.
 
 ---
 
