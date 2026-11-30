@@ -199,6 +199,11 @@ export const lookupQuerySchema = z
     barcode: z.string().trim().max(40).optional(),
     q: z.string().trim().min(1).max(100).optional(),
     locationId: idStr.optional(),
+    /** Browse the till's products without a search: all of them, or one category (the POS product grid). */
+    categoryId: idStr.optional(),
+    browse: z.enum(['true']).optional(),
   })
   .strict()
-  .refine((v) => v.barcode || v.q, { message: 'Provide barcode or q' });
+  .refine((v) => v.barcode || v.q || v.categoryId || v.browse, {
+    message: 'Provide barcode, q, categoryId or browse',
+  });
