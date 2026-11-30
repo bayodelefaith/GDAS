@@ -22,6 +22,7 @@ export * from './admin-schemas';
 export * from './files';
 export * from './catalogue-schemas';
 export * from './advisory-schemas';
+export * from './active-ingredients';
 export * from './customer-schemas';
 export * from './sales-schemas';
 export * from './purchasing-schemas';
