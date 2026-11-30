@@ -129,6 +129,8 @@ Thumbs.db
 # ...and the project's own instructions and specification, which the code is built from (CLAUDE.md, docs/)
 !CLAUDE.md
 !**/CLAUDE.md
+# ...and the new-PC setup guide
+!/setup.md
 !gdas-brief/docs/
 !gdas-brief/docs/**
 # ...the approved UI design system, and the UI UX Pro Max skill (its SKILL.md must be committed or the skill does not load)
