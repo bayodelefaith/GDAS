@@ -1,7 +1,14 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Plus } from 'lucide-react';
-import { BATCH_TRACKED_KINDS, PRODUCT_TYPES, UOM_VALUES } from '@gdas/shared';
+import {
+  BATCH_TRACKED_KINDS,
+  INGREDIENT_GROUPS,
+  PRODUCT_TYPES,
+  UOM_VALUES,
+  ingredientGroup,
+  knownIngredient,
+} from '@gdas/shared';
 import {
   ConfirmDialog,
   Empty,
@@ -1079,18 +1086,41 @@ function ReorderCard({ productId }: { productId: string }) {
   );
 }
 
+const OTHER = '__other__';
+
+/**
+ * A product's active ingredients, chosen from the list of ingredients GDAS stocks (grouped by kind), so the advisory
+ * knowledge base can link problems to what is on the shelves. Something new can still be typed under "Other"; a known
+ * spelling of a listed ingredient is saved under its main name.
+ */
 function IngredientsCard({ product, editable }: { product: Product; editable: boolean }) {
-  const [name, setName] = useState('');
+  const [pick, setPick] = useState('');
+  const [typed, setTyped] = useState('');
   const [conc, setConc] = useState('');
+  const list = useGet<{ items: { id: string; name: string; isDemo?: boolean }[] }>(
+    '/advisory/ingredients',
+    { pageSize: 200 },
+    { enabled: editable },
+  );
+  const have = new Set(product.ingredients.map((i) => i.name.toLowerCase()));
+  const groups = new Map<string, string[]>();
+  for (const i of list.data?.items ?? []) {
+    if (i.isDemo || have.has(i.name.toLowerCase())) continue;
+    const g = ingredientGroup(i.name);
+    groups.set(g, [...(groups.get(g) ?? []), i.name]);
+  }
+  const order = [...INGREDIENT_GROUPS, 'Other'] as string[];
+  const name = pick === OTHER ? (knownIngredient(typed)?.name ?? typed.trim()) : pick;
   const add = useAction(
     () => ({
       path: `/products/${product.id}/ingredients`,
-      body: { name: name.trim(), concentration: conc.trim() || undefined },
+      body: { name, concentration: conc.trim() || undefined },
     }),
     {
-      invalidate: ['/products'],
+      invalidate: ['/products', '/advisory/ingredients'],
       onSuccess: () => {
-        setName('');
+        setPick('');
+        setTyped('');
         setConc('');
       },
     },
@@ -1113,19 +1143,17 @@ function IngredientsCard({ product, editable }: { product: Product; editable: bo
       </CardHeader>
       <CardContent className="grid gap-3">
         {product.ingredients.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
+          <p className="text-[13px] text-ink-3">
             None listed. Advice and substitutes rely on these for chemicals and vet drugs.
           </p>
         ) : (
-          <ul className="grid gap-1 text-sm">
+          <ul className="grid text-[13px]" aria-label="Active ingredients of this product">
             {product.ingredients.map((i) => (
-              <li
-                key={i.id}
-                className="flex items-center justify-between rounded-md border px-3 py-2"
-              >
-                <span>
-                  {i.name}
-                  {i.concentration ? ` · ${i.concentration}` : ''}
+              <li key={i.id} className="list-row py-2">
+                <span className="min-w-0 flex-1">
+                  <span className="font-medium">{i.name}</span>
+                  {i.concentration ? <span className="text-ink-3"> · {i.concentration}</span> : ''}
+                  <span className="chip ml-2">{ingredientGroup(i.name)}</span>
                 </span>
                 {editable && (
                   <Button size="sm" variant="ghost" onClick={() => remove.mutate(i.id)}>
@@ -1138,15 +1166,48 @@ function IngredientsCard({ product, editable }: { product: Product; editable: bo
         )}
         {editable && (
           <form
-            className="grid gap-3 sm:grid-cols-3"
+            className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto]"
             onSubmit={(e) => {
               e.preventDefault();
               add.mutate();
             }}
           >
-            <Field label="Ingredient" htmlFor="ing-name">
-              <Input id="ing-name" value={name} onChange={(e) => setName(e.target.value)} />
+            <Field label="Ingredient" htmlFor="ing-pick">
+              <Select id="ing-pick" value={pick} onChange={(e) => setPick(e.target.value)}>
+                <option value="">
+                  {list.isPending ? 'Loading the list…' : 'Choose an ingredient'}
+                </option>
+                {order
+                  .filter((g) => groups.has(g))
+                  .map((g) => (
+                    <optgroup key={g} label={g}>
+                      {groups
+                        .get(g)!
+                        .sort((a, b) => a.localeCompare(b))
+                        .map((n) => (
+                          <option key={n} value={n}>
+                            {n}
+                          </option>
+                        ))}
+                    </optgroup>
+                  ))}
+                <option value={OTHER}>Other, not on the list…</option>
+              </Select>
             </Field>
+            {pick === OTHER && (
+              <Field
+                label="New ingredient"
+                htmlFor="ing-name"
+                className="sm:col-span-3 sm:row-start-2"
+                hint={
+                  knownIngredient(typed)
+                    ? `On the list as ${knownIngredient(typed)!.name}; it will be saved under that name.`
+                    : 'As printed on the label, without the strength.'
+                }
+              >
+                <Input id="ing-name" value={typed} onChange={(e) => setTyped(e.target.value)} />
+              </Field>
+            )}
             <Field label="Concentration" htmlFor="ing-conc">
               <Input
                 id="ing-conc"
@@ -1157,6 +1218,7 @@ function IngredientsCard({ product, editable }: { product: Product; editable: bo
             </Field>
             <div className="flex items-end">
               <Button type="submit" disabled={add.isPending || name.trim().length < 2}>
+                <Plus aria-hidden />
                 Add
               </Button>
             </div>

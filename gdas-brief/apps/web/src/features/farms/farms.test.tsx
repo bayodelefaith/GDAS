@@ -486,6 +486,7 @@ describe('errors', () => {
       ),
     });
     renderAt('/farms/tasks');
+    await user.click(await screen.findByRole('button', { name: 'List' }));
     const row = within(await screen.findByRole('row', { name: /Weed/ }));
     await user.click(row.getByRole('button', { name: 'Done' }));
     expect(await screen.findByText('This task is already dealt with.')).toBeInTheDocument();

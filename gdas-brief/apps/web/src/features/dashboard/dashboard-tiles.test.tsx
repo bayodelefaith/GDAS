@@ -239,6 +239,6 @@ describe('dashboard tiles from the design', () => {
     mockApi({ ...opsRoutes, 'GET /dashboards/me': manager() });
     renderAt('/');
     const attention = await screen.findByLabelText('Needs your attention');
-    expect(attention.className).toContain('lg:col-span-1');
+    expect(attention.className).toContain('lg:col-span-4');
   });
 });

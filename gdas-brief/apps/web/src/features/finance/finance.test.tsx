@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { meOf, mockApi, renderAt } from '@/test/mockApi';
@@ -38,11 +38,12 @@ describe('finance', () => {
   it('shows the revenue sheet with cash collected beside it', async () => {
     mockApi({ ...ops, 'GET /finance/revenue': revenue });
     renderAt('/finance');
-    expect(await screen.findByText('Cathedral store')).toBeInTheDocument();
-    expect(screen.getByText('₦350,000.50')).toBeInTheDocument();
-    expect(screen.getByText('Cash collected')).toBeInTheDocument();
+    const table = within(await screen.findByRole('table'));
+    expect(table.getByText('Cathedral store')).toBeInTheDocument();
+    expect(table.getByText('₦350,000.50')).toBeInTheDocument();
+    expect(table.getByText('Cash collected')).toBeInTheDocument();
     // The Cathedral figure and the total.
-    expect(screen.getAllByText('₦65,000.00')).toHaveLength(2);
+    expect(table.getAllByText('₦65,000.00')).toHaveLength(2);
   });
 
   it('the Operations Manager does not see the Admin-only tabs; the Admin does', async () => {

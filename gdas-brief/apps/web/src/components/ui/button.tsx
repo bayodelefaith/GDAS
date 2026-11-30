@@ -4,38 +4,39 @@ import * as React from 'react';
 import { cn } from '@/lib/utils';
 
 /**
- * Neubrutalism harvest buttons (design-system/gdas-operations-platform/MASTER.md): 3px black border, hard offset shadow, square
- * corners. Pressed moves 2px into the shadow. Disabled is a dashed border with no shadow, so the label should say why.
- * Focus is the global 3px green outline (index.css).
+ * Leaf buttons (templates/assets/css/gdas.css `.btn`): rounded, borderless fills.
+ *
+ *   default      dark: the main action in an area ("New purchase order", "Save changes", "Sign in")
+ *   cta, primary green: money and finishing moments ("Pay", "Complete sale", "Approve", "Send to vendor")
+ *   outline      white with a hairline border: secondary actions
+ *   soft         pale green
+ *   destructive  pale red with red text ("Reject", "Void")
+ *
+ * Never under 44px tall on touch screens. Disabled is faded, so the label should say why.
  */
-const solid =
-  'border-[3px] border-ink shadow-[3px_3px_0_0_var(--nb-ink)] active:translate-x-0.5 active:translate-y-0.5 active:shadow-[1px_1px_0_0_var(--nb-ink)] motion-reduce:transition-none disabled:cursor-not-allowed disabled:border-dashed disabled:bg-panel disabled:text-subtle disabled:opacity-100 disabled:shadow-none disabled:active:translate-x-0 disabled:active:translate-y-0';
-
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-none text-sm font-extrabold transition-[transform,box-shadow,background-color] duration-150 [&_svg]:size-4 [&_svg]:shrink-0',
+  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[10px] border border-transparent text-[13.5px] font-medium transition-[background-color,border-color,color] duration-150 disabled:cursor-not-allowed disabled:opacity-45 [&_svg]:size-4 [&_svg]:shrink-0',
   {
     variants: {
       variant: {
-        /** The approve / done action: green, white text. */
-        default: `${solid} bg-primary text-primary-foreground hover:bg-primary/90`,
-        /** The one "do this next" action in an area: yellow, black text. */
-        cta: `${solid} bg-cta text-cta-foreground hover:bg-cta/90`,
-        outline: `${solid} bg-card text-card-foreground hover:bg-accent hover:text-accent-foreground`,
-        secondary: `${solid} bg-card text-card-foreground hover:bg-accent hover:text-accent-foreground`,
-        /** Reject, cancel, remove: white with red text. */
-        'destructive-outline': `${solid} bg-card text-danger hover:bg-accent`,
-        destructive: `${solid} bg-danger text-white hover:bg-danger/90`,
-        ghost:
-          'border-[3px] border-transparent text-foreground hover:bg-accent hover:text-accent-foreground disabled:cursor-not-allowed disabled:text-muted-foreground',
-        link: 'text-primary underline-offset-4 hover:underline disabled:text-muted-foreground',
+        default: 'bg-dark text-on-dark hover:bg-black dark:hover:bg-white',
+        dark: 'bg-dark text-on-dark hover:bg-black dark:hover:bg-white',
+        cta: 'bg-brand text-white hover:bg-brand-hover',
+        primary: 'bg-brand text-white hover:bg-brand-hover',
+        outline: 'border-line-2 bg-surface text-ink hover:bg-surface-2',
+        secondary: 'bg-surface-2 text-ink hover:bg-surface-3',
+        soft: 'bg-brand-soft text-brand-text hover:bg-brand-pale',
+        'destructive-outline': 'border-line-2 bg-surface text-bad-fg hover:bg-bad-bg',
+        destructive: 'bg-bad-bg text-bad-fg hover:brightness-[.97]',
+        ghost: 'bg-transparent text-ink hover:bg-surface-2',
+        link: 'h-auto min-h-0 px-0 text-brand-text underline-offset-4 hover:underline',
       },
-      // 48px by default, never under 44px; `xl` (60px) is for the counter tablet.
       size: {
-        default: 'min-h-12 px-5 py-2',
-        sm: 'min-h-11 px-3 py-1.5',
-        lg: 'min-h-12 px-8 text-base',
-        xl: 'min-h-[3.75rem] px-8 text-lg',
-        icon: 'size-11',
+        default: 'min-h-11 px-4 py-2',
+        sm: 'min-h-10 rounded-[9px] px-3 py-1.5 text-[12.5px] lg:min-h-8',
+        lg: 'min-h-[52px] rounded-[13px] px-5 text-[15px]',
+        xl: 'min-h-[3.75rem] rounded-[13px] px-6 text-base',
+        icon: 'size-11 rounded-full',
       },
     },
     defaultVariants: { variant: 'default', size: 'default' },

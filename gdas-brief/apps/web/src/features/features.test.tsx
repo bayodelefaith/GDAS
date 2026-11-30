@@ -93,7 +93,8 @@ describe('approvals inbox', () => {
     });
     const user = userEvent.setup();
     renderAt('/approvals');
-    expect(await screen.findByText(/Transfer TRF-2026-000001/)).toBeInTheDocument();
+    const items = within(await screen.findByRole('region', { name: 'Approval items' }));
+    expect(items.getByText(/Transfer TRF-2026-000001/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Approve' }));
     const dialog = await screen.findByRole('dialog', { name: 'Approve this request?' });
     await user.type(within(dialog).getByLabelText('Note (optional)'), 'Go ahead');
@@ -119,9 +120,10 @@ describe('approvals inbox', () => {
       'GET /approvals/pending-count': { count: 2 },
     });
     renderAt('/approvals');
-    const mine = (await screen.findByText('My own adjustment')).closest('li')!;
+    const items = within(await screen.findByRole('region', { name: 'Approval items' }));
+    const mine = items.getByText('My own adjustment').closest('li')!;
     expect(within(mine).queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
-    const big = screen.getByText('Restricted product sale').closest('li')!;
+    const big = items.getByText('Restricted product sale').closest('li')!;
     expect(within(big).getByText('Only an Admin can decide this one.')).toBeInTheDocument();
   });
 

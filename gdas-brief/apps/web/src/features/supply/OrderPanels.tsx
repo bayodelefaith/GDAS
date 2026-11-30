@@ -651,7 +651,7 @@ export function MoneyPanel({ order }: { order: Order }) {
             />
           </div>
           {send.isSuccess && (
-            <p role="status" className="text-sm text-green-700">
+            <p role="status" className="text-sm text-ok-fg">
               The invoice has been queued to send.
             </p>
           )}

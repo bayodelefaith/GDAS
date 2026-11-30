@@ -19,7 +19,7 @@ export function ProgressBar({
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={value}
-        className="h-3.5 border-[3px] border-ink bg-background"
+        className="h-3.5 border border-line bg-background"
       >
         <div className="h-full bg-primary" style={{ width: `${value}%` }} />
       </div>

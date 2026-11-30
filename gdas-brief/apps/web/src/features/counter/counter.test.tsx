@@ -55,7 +55,7 @@ describe('the cashier home on the counter tablet', () => {
     mockApi(routes());
     renderAt('/counter');
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'What do you need to do?' }),
+      await screen.findByRole('heading', { level: 2, name: 'What do you need to do?' }),
     ).toBeInTheDocument();
     await screen.findByRole('link', { name: /Close the day/ }); // it appears once the till is known
     const link = (name: RegExp) => screen.getByRole('link', { name });

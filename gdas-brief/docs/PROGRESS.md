@@ -1683,6 +1683,22 @@ Phase 1 decisions (GDAS to review the first three):
 
 <!-- copy items from docs/12-open-items.md as they become relevant; add new questions -->
 
+- **Agro-input workbook: which active ingredient is right?** (from `Agro-input inventory.xlsx`, 30 Nov 2026). The 70
+  ingredients in it are now the list products choose from (`packages/shared/src/active-ingredients.ts`), and products with
+  the same names are linked to theirs by the base seed (`apps/api/prisma/seed/gdas-product-ingredients.ts`). These were
+  left unlinked because the workbook disagrees with itself: **Dragon super 1L** (paraquat dichloride in one row,
+  glufosinate ammonium in another, same batches); **Finis 1L** (glyphosate/paraquat vs glufosinate); **Total force 20g**
+  (azoxystrobin, a fungicide, on the insecticide sheet with "verify on label"); **Miaohaha 20ml** (active not stated).
+  Also to check: NAFDAC number A5-0413 is on both Finis 1L and Force up 1L, and A10-100883 on both Dragon super and Para
+  Super; Tihan, Tuta force and Velum prime appear twice on the insecticide sheet. Mode-of-action groups (IRAC/FRAC/HRAC)
+  are not filled in for any ingredient: GDAS's agronomist should add them, since the rotation warning uses them.
+- **The real products are in the local catalogue (30 Nov 2026), not yet on any server.** 134 products and 95 packs from the
+  workbook went in through Settings, Imports (SKUs INS-, FUN-, HRB-, FRT-, SOL-, SED-, NUR-, TLS- so they never clash
+  with the catalogue's own numbering); 99 are linked to their ingredients. Still needed from GDAS: selling prices, opening
+  stock (quantities, batches and expiry dates; the workbook's batches and expiries are not stock yet), and reorder levels.
+  Agriguard, Banko plus, Ofran, Wormforce and Multi K have no pack size in the workbook, so they are counted "each" and
+  cannot be dosed by the advisory screens until their size is known. Vendors and their phone numbers were not imported.
+
 - **Q29 When does low stock become "out soon" on the dashboard?** Built with the default: at or below half of the reorder level
   (setting `inventory.outSoonFraction` = 0.5); nothing left is "out"; at or below the reorder level is "low". Needed: GDAS's own
   rule, which may be days of cover rather than a fraction.
