@@ -23,7 +23,7 @@ export function BulletChart({
       <div
         role="img"
         aria-label={text}
-        className="relative h-[22px] border-[3px] border-ink bg-background"
+        className="relative h-[22px] border border-line bg-background"
       >
         <div className="absolute inset-y-0 left-0 bg-primary" style={{ width: `${s.valuePct}%` }} />
         <div

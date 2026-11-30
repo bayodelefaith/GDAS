@@ -9,7 +9,9 @@ describe('signing in', () => {
   it('sends a signed-out visitor to the login page and remembers where they were going', async () => {
     mockApi({ 'GET /auth/me': signedOut });
     renderAt('/inventory/transfers');
-    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Sign in to your account' }),
+    ).toBeInTheDocument();
   });
 
   it('validates inline with plain-English messages before calling the server', async () => {

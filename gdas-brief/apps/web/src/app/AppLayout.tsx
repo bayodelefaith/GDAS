@@ -1,163 +1,295 @@
 import { useMutation } from '@tanstack/react-query';
-import { LogOut, Menu, Monitor, Moon, Sprout, Sun, UserCircle } from 'lucide-react';
-import { Link, NavLink, Outlet } from 'react-router';
-import { Button } from '@/components/ui/button';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Leaf,
+  LogOut,
+  Menu,
+  Monitor,
+  Moon,
+  Sun,
+  UserRound,
+} from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { apiFetch } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth';
+import { clock, label } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { type ThemePreference, useTheme } from '@/lib/theme';
 import { NotificationBell } from '@/features/notifications/NotificationPages';
 import { usePendingApprovals } from './guards';
-import { navFor, primaryTabsFor } from './navigation';
+import { type NavItem, navFor, primaryTabsFor } from './navigation';
 
-const THEME_CYCLE: ThemePreference[] = ['system', 'light', 'dark'];
-const THEME_LABEL: Record<ThemePreference, string> = {
-  system: 'Theme: match device',
-  light: 'Theme: light',
-  dark: 'Theme: dark',
-};
+const RAIL_KEY = 'gdas-rail';
 
-function ThemeToggle() {
-  const { preference, setPreference } = useTheme();
-  const next = THEME_CYCLE[(THEME_CYCLE.indexOf(preference) + 1) % THEME_CYCLE.length] ?? 'system';
-  const Icon = preference === 'dark' ? Moon : preference === 'light' ? Sun : Monitor;
+function readRail(): boolean {
+  try {
+    return localStorage.getItem(RAIL_KEY) === 'open';
+  } catch {
+    return false;
+  }
+}
+
+/** Initials for the avatar: first letters of the first two words of the name. */
+export const initials = (name: string | undefined) =>
+  (name ?? '?')
+    .replace(/\([^)]*\)/g, ' ')
+    .split(/\s+/)
+    .filter((w) => /^\p{L}/u.test(w))
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase())
+    .join('');
+
+/** The nav item the current page belongs to: the longest `to` that prefixes the path. */
+function currentItem(items: NavItem[], path: string): NavItem | undefined {
+  return items
+    .filter((i) => (i.to === '/' ? path === '/' : path === i.to || path.startsWith(`${i.to}/`)))
+    .sort((a, b) => b.to.length - a.to.length)[0];
+}
+
+/** Business time (Africa/Lagos), refreshed every 30 seconds. */
+function WatClock() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 30_000);
+    return () => clearInterval(t);
+  }, []);
   return (
-    <Button
-      variant="ghost"
-      size="icon"
-      onClick={() => setPreference(next)}
-      aria-label={`${THEME_LABEL[preference]}. Switch to ${next}.`}
-      title={THEME_LABEL[preference]}
-    >
-      <Icon />
-    </Button>
+    <span className="pill hidden sm:inline-flex" title="Business time (Africa/Lagos, WAT)">
+      <Clock className="size-[15px]" aria-hidden />
+      <span className="tnum">{clock(now)}</span> WAT
+    </span>
   );
 }
 
-/** The current item is yellow with a 3px border and hard shadow; `aria-current="page"` comes from NavLink. */
-const linkClass = ({ isActive }: { isActive: boolean }) =>
-  cn(
-    'nb-press flex min-h-11 items-center gap-3 border-[3px] px-3 text-sm',
-    isActive
-      ? 'border-ink bg-cta font-extrabold text-cta-foreground shadow-[3px_3px_0_0_var(--nb-ink)]'
-      : 'border-transparent font-semibold text-foreground hover:bg-accent hover:text-accent-foreground',
-  );
+const THEMES: { value: ThemePreference; label: string; icon: typeof Sun }[] = [
+  { value: 'system', label: 'Match device', icon: Monitor },
+  { value: 'light', label: 'Light', icon: Sun },
+  { value: 'dark', label: 'Dark', icon: Moon },
+];
 
-const tabClass = ({ isActive }: { isActive: boolean }) =>
-  cn(
-    'flex min-h-14 flex-1 flex-col items-center justify-center gap-1 text-xs font-bold',
-    isActive ? 'bg-cta text-cta-foreground' : 'text-foreground',
-  );
-
+/** Avatar button with the account menu: who is signed in, profile, theme and sign out (template user menu). */
 function UserMenu() {
   const { me, reset } = useAuth();
+  const { preference, setPreference } = useTheme();
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
   const logout = useMutation({
     mutationFn: () => apiFetch('/auth/logout', { method: 'POST' }),
     onSuccess: () => void reset(),
   });
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
   if (!me) return null;
   return (
-    <div className="flex items-center gap-1">
-      <Link
-        to="/profile"
-        className="flex min-h-11 items-center gap-2 px-2 text-sm font-semibold hover:bg-accent hover:text-accent-foreground"
-        aria-label="Your profile"
+    <div ref={box} className="relative">
+      <button
+        type="button"
+        className="grid size-11 place-items-center rounded-full"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label="Account menu"
+        onClick={() => setOpen((o) => !o)}
       >
-        <UserCircle className="size-5" aria-hidden />
-        <span className="hidden sm:inline">{me.name}</span>
-      </Link>
-      <Button
-        variant="ghost"
-        size="icon"
-        onClick={() => logout.mutate()}
-        disabled={logout.isPending}
-        aria-label="Sign out"
-        title="Sign out"
-      >
-        <LogOut />
-      </Button>
+        <span className="avatar shadow-[0_0_0_2px_rgba(255,255,255,.85)]">{initials(me.name)}</span>
+      </button>
+      {open && (
+        <div className="menu-panel absolute right-0 top-[calc(100%+6px)] z-50" role="menu">
+          <div className="flex items-center gap-2.5 p-2.5">
+            <span className="avatar lg">{initials(me.name)}</span>
+            <div className="min-w-0">
+              <div className="truncate font-medium">{me.name}</div>
+              <div className="text-xs text-ink-3">{label(me.role)}</div>
+            </div>
+          </div>
+          <div className="menu-sep" />
+          <Link
+            to="/profile"
+            role="menuitem"
+            className="menu-item"
+            aria-label="Your profile"
+            onClick={() => setOpen(false)}
+          >
+            <UserRound className="size-4" aria-hidden />
+            Profile, password and 2-step verification
+          </Link>
+          <div className="menu-sep" />
+          <div className="menu-label">Theme</div>
+          {THEMES.map(({ value, label: text, icon: Icon }) => (
+            <button
+              key={value}
+              type="button"
+              role="menuitemradio"
+              aria-checked={preference === value}
+              className={cn('menu-item', preference === value && 'on')}
+              onClick={() => setPreference(value)}
+            >
+              <Icon className="size-4" aria-hidden />
+              {text}
+            </button>
+          ))}
+          <div className="menu-sep" />
+          <button
+            type="button"
+            role="menuitem"
+            className="menu-item"
+            onClick={() => logout.mutate()}
+            disabled={logout.isPending}
+          >
+            <LogOut className="size-4" aria-hidden />
+            Sign out
+          </button>
+        </div>
+      )}
     </div>
   );
 }
 
-/** Left sidebar from 1024 px; header plus bottom tab bar (4 tabs + More) on phones and tablets. Links depend on the role. */
+/**
+ * The Leaf app shell (templates/assets/js/gdas.js `buildShell`): a deep-green top bar with the module name, business clock,
+ * notifications and the account menu; an icon rail on the left from 1024 px that opens to show labels; and on phones and
+ * tablets a bottom tab bar with four tabs plus More. Links depend on the role.
+ */
 export function AppLayout() {
-  const { me, can } = useAuth();
+  const { me, can, reset } = useAuth();
+  const { pathname } = useLocation();
   const items = navFor(me?.role);
   const tabs = primaryTabsFor(me?.role);
   const pending = usePendingApprovals(can('approve', 'Approval'));
+  const [railOpen, setRailOpen] = useState(readRail);
+  const logout = useMutation({
+    mutationFn: () => apiFetch('/auth/logout', { method: 'POST' }),
+    onSuccess: () => void reset(),
+  });
+  const toggleRail = () =>
+    setRailOpen((o) => {
+      try {
+        localStorage.setItem(RAIL_KEY, o ? 'closed' : 'open');
+      } catch {
+        // Blocked storage: the choice lasts for this visit.
+      }
+      return !o;
+    });
+  const here = currentItem(items, pathname);
+  const count = pending.data?.count ?? 0;
   const badge = (to: string) =>
-    to === '/approvals' && pending.data?.count ? (
-      <span
-        className="nb-chip ml-auto bg-primary text-primary-foreground"
-        aria-label={`${pending.data.count} waiting`}
-      >
-        {pending.data.count}
+    to === '/approvals' && count > 0 ? (
+      <span className="rail-badge" aria-label={`${count} waiting`}>
+        {count}
       </span>
     ) : null;
+  const main = items.filter((i) => i.to !== '/settings');
+  const settings = items.find((i) => i.to === '/settings');
 
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[220px_1fr]">
-      <aside className="hidden border-r-[3px] border-ink bg-card text-card-foreground lg:flex lg:flex-col">
-        <div className="flex items-center gap-2.5 px-4 pb-4 pt-5">
-          <span
-            aria-hidden="true"
-            className="nb-heading grid size-10 shrink-0 place-items-center border-[3px] border-ink bg-primary text-[13px] text-primary-foreground shadow-[3px_3px_0_0_var(--nb-ink)]"
-          >
-            GD
+    <div className="min-h-dvh">
+      <header className="shell-topbar">
+        <Link to="/" className="flex items-center gap-2.5 font-semibold" aria-label="GDAS home">
+          <span className="shell-logo">
+            <Leaf className="size-4" aria-hidden />
           </span>
-          <span className="nb-heading text-sm">GDAS Ops</span>
+          <span className="hidden text-base lg:inline">GDAS</span>
+        </Link>
+        <span aria-hidden="true" className="hidden h-[18px] w-px bg-white/25 lg:inline-block" />
+        <span className="min-w-0 truncate text-base font-semibold tracking-[-0.01em]">
+          {here?.label === 'Dashboard' ? 'Operations overview' : (here?.label ?? 'GDAS')}
+        </span>
+        <div className="ml-auto flex items-center gap-2">
+          <WatClock />
+          <NotificationBell className="pill relative w-11 justify-center px-0" />
+          <UserMenu />
         </div>
+      </header>
+
+      <div
+        className={cn(
+          'lg:grid',
+          railOpen
+            ? 'lg:grid-cols-[var(--rail-open)_minmax(0,1fr)]'
+            : 'lg:grid-cols-[var(--rail)_minmax(0,1fr)]',
+        )}
+      >
         <nav
-          className="flex flex-1 flex-col gap-1.5 overflow-y-auto px-3.5 pb-4"
+          className={cn('shell-rail hidden lg:flex', railOpen && 'open')}
           aria-label="Main navigation"
         >
-          {items.map(({ to, label, icon: Icon }) => (
-            <NavLink key={to} to={to} end={to === '/'} className={linkClass}>
-              <Icon className="size-5" aria-hidden />
-              {label}
-              {badge(to)}
-            </NavLink>
-          ))}
+          <div className="rail-group rail-scroll">
+            {main.map(({ to, label: text, icon: Icon }) => (
+              <NavLink key={to} to={to} end={to === '/'} data-tip={text}>
+                <Icon className="size-[19px] shrink-0" aria-hidden />
+                <span className="rail-label">{text}</span>
+                {badge(to)}
+              </NavLink>
+            ))}
+          </div>
+          <div className="rail-group rail-bottom">
+            {settings && (
+              <NavLink to={settings.to} data-tip={settings.label}>
+                <settings.icon className="size-[19px] shrink-0" aria-hidden />
+                <span className="rail-label">{settings.label}</span>
+              </NavLink>
+            )}
+            <button
+              type="button"
+              onClick={() => logout.mutate()}
+              disabled={logout.isPending}
+              aria-label="Sign out"
+              title="Sign out"
+            >
+              <LogOut className="size-[19px] shrink-0" aria-hidden />
+              <span className="rail-label">Sign out</span>
+            </button>
+            <button
+              type="button"
+              onClick={toggleRail}
+              aria-label={railOpen ? 'Collapse menu' : 'Expand menu'}
+              aria-expanded={railOpen}
+            >
+              {railOpen ? (
+                <ChevronLeft className="size-[18px] shrink-0" aria-hidden />
+              ) : (
+                <ChevronRight className="size-[18px] shrink-0" aria-hidden />
+              )}
+              <span className="rail-label">Collapse</span>
+            </button>
+          </div>
         </nav>
-      </aside>
 
-      <div className="flex min-h-dvh min-w-0 flex-col">
-        <header className="sticky top-0 z-10 flex h-14 items-center justify-between border-b-[3px] border-ink bg-background px-4 lg:h-16 lg:px-8">
-          <div className="flex items-center gap-2 font-semibold lg:hidden">
-            <Sprout className="size-5 text-primary" aria-hidden />
-            <span className="nb-heading text-sm">GDAS</span>
-          </div>
-          <div className="hidden text-sm text-muted-foreground lg:block">
-            Green Development and Agro-Allied Services
-          </div>
-          <div className="flex items-center gap-1">
-            <NotificationBell />
-            <UserMenu />
-            <ThemeToggle />
-          </div>
-        </header>
-
-        <main className="flex-1 px-4 py-6 pb-24 lg:px-8 lg:pb-8">
+        <main className="min-w-0 px-3 pb-28 pt-4 sm:px-4 lg:px-6 lg:pb-12 lg:pt-[22px]">
           <Outlet />
         </main>
-
-        <nav
-          className="fixed inset-x-0 bottom-0 z-10 flex border-t-[3px] border-ink bg-card pb-[env(safe-area-inset-bottom)] lg:hidden"
-          aria-label="Quick navigation"
-        >
-          {tabs.map(({ to, label, icon: Icon }) => (
-            <NavLink key={to} to={to} end={to === '/'} className={tabClass}>
-              <Icon className="size-5" aria-hidden />
-              {label}
-            </NavLink>
-          ))}
-          <NavLink to="/more" className={tabClass}>
-            <Menu className="size-5" aria-hidden />
-            More
-          </NavLink>
-        </nav>
       </div>
+
+      <nav className="shell-tabbar lg:hidden" aria-label="Quick navigation">
+        {tabs.map(({ to, label: text, icon: Icon }) => (
+          <NavLink key={to} to={to} end={to === '/'}>
+            <Icon className="size-[19px]" aria-hidden />
+            <span className="max-w-16 truncate">{text}</span>
+            {to === '/approvals' && count > 0 && (
+              <span className="rail-badge" aria-hidden="true">
+                {count}
+              </span>
+            )}
+          </NavLink>
+        ))}
+        <NavLink to="/more">
+          <Menu className="size-[19px]" aria-hidden />
+          More
+        </NavLink>
+      </nav>
     </div>
   );
 }

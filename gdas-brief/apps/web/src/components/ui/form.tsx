@@ -1,16 +1,14 @@
 import * as React from 'react';
 import { cn } from '@/lib/utils';
 import { Label } from '@/components/ui/label';
+import { fieldClass } from '@/components/ui/input';
 import { NbBadge } from '@/components/ui/nb';
-
-const control =
-  'flex w-full rounded-none border-[3px] border-ink bg-card px-3 py-2 text-base text-card-foreground placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:border-dashed disabled:bg-panel disabled:text-subtle md:text-sm';
 
 export const Select = React.forwardRef<
   HTMLSelectElement,
   React.SelectHTMLAttributes<HTMLSelectElement>
 >(({ className, ...props }, ref) => (
-  <select ref={ref} className={cn(control, 'h-12', className)} {...props} />
+  <select ref={ref} className={cn(fieldClass, 'h-11 pr-8', className)} {...props} />
 ));
 Select.displayName = 'Select';
 
@@ -18,7 +16,7 @@ export const Textarea = React.forwardRef<
   HTMLTextAreaElement,
   React.TextareaHTMLAttributes<HTMLTextAreaElement>
 >(({ className, ...props }, ref) => (
-  <textarea ref={ref} className={cn(control, 'min-h-20', className)} {...props} />
+  <textarea ref={ref} className={cn(fieldClass, 'min-h-[92px] py-2.5', className)} {...props} />
 ));
 Textarea.displayName = 'Textarea';
 
@@ -39,12 +37,12 @@ export function Field({
   className?: string;
 }) {
   return (
-    <div className={cn('grid gap-1.5', className)}>
+    <div className={cn('flex min-w-0 flex-col gap-1.5', className)}>
       <Label htmlFor={htmlFor}>{label}</Label>
       {children}
-      {hint && !error && <p className="text-xs text-muted-foreground">{hint}</p>}
+      {hint && !error && <p className="text-[11.5px] text-ink-3">{hint}</p>}
       {error && (
-        <p id={`${htmlFor}-error`} role="alert" className="text-sm text-destructive">
+        <p id={`${htmlFor}-error`} role="alert" className="text-[12.5px] text-bad-fg">
           {error}
         </p>
       )}
@@ -52,7 +50,7 @@ export function Field({
   );
 }
 
-/** Status is always a symbol, a word and a colour, never colour alone (MASTER.md). */
+/** Status is always a symbol, a word and a colour, never colour alone. */
 export function Badge({
   children,
   tone = 'neutral',
@@ -64,29 +62,68 @@ export function Badge({
   return <NbBadge tone={map[tone]}>{children}</NbBadge>;
 }
 
-export function Table({ children, className }: { children: React.ReactNode; className?: string }) {
+/**
+ * On phones the table turns into labelled cards (templates: "Tables turn into labelled cards on phones; empty fields are left
+ * out"). Each cell gets its column's heading as `data-label`; the CSS in gdas-leaf.css shows it in front of the value.
+ */
+function useCardLabels(ref: React.RefObject<HTMLTableElement | null>, enabled: boolean) {
+  React.useLayoutEffect(() => {
+    const table = ref.current;
+    if (!table || !enabled) return;
+    const label = () => {
+      const heads = [...table.querySelectorAll(':scope > thead th')].map(
+        (th) => th.textContent?.trim() ?? '',
+      );
+      if (!heads.length) return;
+      table.classList.add('cards');
+      table.querySelectorAll(':scope > tbody > tr').forEach((tr) => {
+        [...tr.children].forEach((td, i) => {
+          if (td.getAttribute('colspan')) {
+            td.setAttribute('data-label', '');
+            return;
+          }
+          if (td.getAttribute('data-label') !== (heads[i] ?? ''))
+            td.setAttribute('data-label', heads[i] ?? '');
+          const blank =
+            i > 0 &&
+            /^[—–-]?$/.test(td.textContent?.trim() ?? '') &&
+            !td.querySelector('input,select,button,a,svg');
+          if (blank) td.setAttribute('data-empty', '');
+          else td.removeAttribute('data-empty');
+        });
+      });
+    };
+    label();
+    if (typeof MutationObserver === 'undefined') return;
+    const mo = new MutationObserver(label);
+    mo.observe(table, { childList: true, subtree: true, characterData: true });
+    return () => mo.disconnect();
+  }, [ref, enabled]);
+}
+
+export function Table({
+  children,
+  className,
+  noCards,
+}: {
+  children: React.ReactNode;
+  className?: string;
+  /** Keep the grid on phones (wide editable tables). */
+  noCards?: boolean;
+}) {
+  const ref = React.useRef<HTMLTableElement>(null);
+  useCardLabels(ref, !noCards);
   return (
     // `relative` so screen-reader-only text inside the cells is clipped by this box, not left to widen the page.
-    <div className="relative overflow-x-auto border-[3px] border-ink bg-card text-card-foreground">
-      <table
-        className={cn(
-          'w-full text-left text-sm [&_tbody_tr:last-child_td]:border-b-0 [&_tfoot_td]:border-b-0 [&_tfoot_td]:border-t-2',
-          className,
-        )}
-      >
+    <div className="table-box">
+      <table ref={ref} className={cn('data-table', className)}>
         {children}
       </table>
     </div>
   );
 }
 export const Th = ({ children, className }: { children?: React.ReactNode; className?: string }) => (
-  <th
-    scope="col"
-    className={cn(
-      'whitespace-nowrap border-b-[3px] border-ink bg-cta px-3 py-2.5 text-xs font-extrabold uppercase tracking-wide text-cta-foreground',
-      className,
-    )}
-  >
+  <th scope="col" className={cn(className)}>
     {children}
   </th>
 );
@@ -99,7 +136,7 @@ export const Td = ({
   className?: string;
   colSpan?: number;
 }) => (
-  <td colSpan={colSpan} className={cn('border-b-2 border-ink px-3 py-2.5 align-top', className)}>
+  <td colSpan={colSpan} className={cn(className)}>
     {children}
   </td>
 );

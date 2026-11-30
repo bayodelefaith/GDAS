@@ -321,7 +321,7 @@ export function NewAdjustmentPage() {
           )}
           <ul className="flex flex-wrap gap-2">
             {photos.map((p) => (
-              <li key={p.id} className="rounded-none border px-3 py-1 text-sm">
+              <li key={p.id} className="rounded-[10px] border px-3 py-1 text-sm">
                 {p.name}
               </li>
             ))}
