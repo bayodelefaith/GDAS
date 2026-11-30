@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Download } from 'lucide-react';
+import { Download, FileBarChart } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Field, Select, Table, Td, Th } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
@@ -97,6 +98,7 @@ export function ReportsPage() {
     <div className="grid gap-4">
       <PageHeader
         title="Reports"
+        description="Every report shows only what your role may see. Downloads are recorded in the audit log."
         actions={
           <Button
             variant="outline"
@@ -107,131 +109,176 @@ export function ReportsPage() {
           </Button>
         }
       />
-      <div className="flex flex-wrap items-end gap-3">
-        <Field label="Report" htmlFor="rep-key">
-          <Select
-            id="rep-key"
-            value={def.key}
-            onChange={(e) => {
-              setKey(e.target.value);
-              setGroupBy('');
-            }}
-          >
-            {items.map((d) => (
-              <option key={d.key} value={d.key}>
-                {d.title}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        {has('period') && (
-          <>
-            <Field label="From" htmlFor="rep-from">
-              <Input
-                id="rep-from"
-                type="date"
-                value={from}
-                onChange={(e) => setFrom(e.target.value)}
-              />
-            </Field>
-            <Field label="To" htmlFor="rep-to">
-              <Input id="rep-to" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
-            </Field>
-          </>
-        )}
-        {has('store') && (
-          <Field label="Store" htmlFor="rep-store">
-            <LocationSelect
-              id="rep-store"
-              label="Store"
-              value={locationId}
-              onChange={setLocationId}
-              includeAll="All stores"
-            />
-          </Field>
-        )}
-        {has('groupBy') && def.groups && (
-          <Field label="Group by" htmlFor="rep-group">
-            <Select
-              id="rep-group"
-              value={groupBy || def.defaultGroup || ''}
-              onChange={(e) => setGroupBy(e.target.value)}
-            >
-              {def.groups.map((g) => (
-                <option key={g} value={g}>
-                  {label(g)}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        )}
-        {has('customer') && (
-          <Button variant="outline" onClick={() => setChoosing((v) => !v)}>
-            {customer ? customer.name : 'Choose a customer'}
-          </Button>
-        )}
-      </div>
-      {choosing && (
-        <div className="max-w-md rounded-lg border bg-card p-4">
-          <CustomerPicker
-            onPick={(c) => {
-              setCustomer({ id: c.id, name: c.name });
-              setChoosing(false);
-            }}
-            onCancel={() => setChoosing(false)}
-          />
-        </div>
-      )}
-      <ErrorNote error={run.error ?? download.error} />
-      {needsCustomer && !customer ? (
-        <Empty title="Choose a customer" hint="A statement is for one customer." />
-      ) : run.isLoading ? (
-        <Loading />
-      ) : r ? (
-        <section aria-label={r.title} className="grid gap-2">
-          <p className="text-sm text-muted-foreground">
-            {r.from && r.to ? `${date(r.from)} to ${date(r.to)}` : ''}
-            {r.note ? ` ${r.note}` : ''}
-          </p>
-          {r.rows.length === 0 ? (
-            <Empty title="Nothing to show" hint="Try a wider period or a different store." />
-          ) : (
-            <Table>
-              <thead>
-                <tr>
-                  {r.columns.map((c) => (
-                    <Th key={c.key} className={numeric(c.type) ? 'text-right' : undefined}>
-                      {c.label}
-                    </Th>
+      <div className="grid items-start gap-4 lg:grid-cols-12">
+        <nav aria-label="Report catalogue" className="grid gap-3 lg:col-span-4">
+          {[...new Set(items.map((d) => d.module))].map((m) => (
+            <section key={m} className="nb-card p-[18px]">
+              <h2 className="card-title mb-3 flex items-center gap-2.5">
+                <span className="list-ico brand">
+                  <FileBarChart className="size-4" aria-hidden />
+                </span>
+                {label(m)}
+              </h2>
+              <ul className="grid gap-1.5">
+                {items
+                  .filter((d) => d.module === m)
+                  .map((d) => (
+                    <li key={d.key}>
+                      <button
+                        type="button"
+                        aria-pressed={d.key === def.key}
+                        onClick={() => {
+                          setKey(d.key);
+                          setGroupBy('');
+                        }}
+                        className={cn(
+                          'flex min-h-11 w-full items-center rounded-xl px-3 py-2 text-left text-[13px] transition-colors',
+                          d.key === def.key
+                            ? 'bg-brand-soft font-medium text-brand-text'
+                            : 'bg-surface-2 hover:bg-surface-3',
+                        )}
+                      >
+                        {d.title}
+                      </button>
+                    </li>
                   ))}
-                </tr>
-              </thead>
-              <tbody>
-                {r.rows.map((row, i) => (
-                  <tr key={i}>
-                    {r.columns.map((c) => (
-                      <Td key={c.key} className={numeric(c.type) ? 'text-right' : undefined}>
-                        {cell(row[c.key], c.type)}
-                      </Td>
-                    ))}
-                  </tr>
+              </ul>
+            </section>
+          ))}
+        </nav>
+        <div className="grid min-w-0 gap-4 lg:col-span-8">
+          <div className="nb-card flex flex-wrap items-end gap-3 p-[18px]">
+            <Field label="Report" htmlFor="rep-key">
+              <Select
+                id="rep-key"
+                value={def.key}
+                onChange={(e) => {
+                  setKey(e.target.value);
+                  setGroupBy('');
+                }}
+              >
+                {items.map((d) => (
+                  <option key={d.key} value={d.key}>
+                    {d.title}
+                  </option>
                 ))}
-                {r.totals && (
-                  <tr className="font-semibold">
-                    {r.columns.map((c, n) => (
-                      <Td key={c.key} className={numeric(c.type) ? 'text-right' : undefined}>
-                        {n === 0 && r.totals![c.key] === undefined
-                          ? 'Total'
-                          : cell(r.totals![c.key], c.type)}
-                      </Td>
-                    ))}
-                  </tr>
-                )}
-              </tbody>
-            </Table>
+              </Select>
+            </Field>
+            {has('period') && (
+              <>
+                <Field label="From" htmlFor="rep-from">
+                  <Input
+                    id="rep-from"
+                    type="date"
+                    value={from}
+                    onChange={(e) => setFrom(e.target.value)}
+                  />
+                </Field>
+                <Field label="To" htmlFor="rep-to">
+                  <Input
+                    id="rep-to"
+                    type="date"
+                    value={to}
+                    onChange={(e) => setTo(e.target.value)}
+                  />
+                </Field>
+              </>
+            )}
+            {has('store') && (
+              <Field label="Store" htmlFor="rep-store">
+                <LocationSelect
+                  id="rep-store"
+                  label="Store"
+                  value={locationId}
+                  onChange={setLocationId}
+                  includeAll="All stores"
+                />
+              </Field>
+            )}
+            {has('groupBy') && def.groups && (
+              <Field label="Group by" htmlFor="rep-group">
+                <Select
+                  id="rep-group"
+                  value={groupBy || def.defaultGroup || ''}
+                  onChange={(e) => setGroupBy(e.target.value)}
+                >
+                  {def.groups.map((g) => (
+                    <option key={g} value={g}>
+                      {label(g)}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            )}
+            {has('customer') && (
+              <Button variant="outline" onClick={() => setChoosing((v) => !v)}>
+                {customer ? customer.name : 'Choose a customer'}
+              </Button>
+            )}
+          </div>
+          {choosing && (
+            <div className="nb-card max-w-md p-[18px]">
+              <CustomerPicker
+                onPick={(c) => {
+                  setCustomer({ id: c.id, name: c.name });
+                  setChoosing(false);
+                }}
+                onCancel={() => setChoosing(false)}
+              />
+            </div>
           )}
-        </section>
-      ) : null}
+          <ErrorNote error={run.error ?? download.error} />
+          {needsCustomer && !customer ? (
+            <Empty title="Choose a customer" hint="A statement is for one customer." />
+          ) : run.isLoading ? (
+            <Loading />
+          ) : r ? (
+            <section aria-label={r.title} className="grid gap-2">
+              <p className="text-sm text-muted-foreground">
+                {r.from && r.to ? `${date(r.from)} to ${date(r.to)}` : ''}
+                {r.note ? ` ${r.note}` : ''}
+              </p>
+              {r.rows.length === 0 ? (
+                <Empty title="Nothing to show" hint="Try a wider period or a different store." />
+              ) : (
+                <Table>
+                  <thead>
+                    <tr>
+                      {r.columns.map((c) => (
+                        <Th key={c.key} className={numeric(c.type) ? 'text-right' : undefined}>
+                          {c.label}
+                        </Th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {r.rows.map((row, i) => (
+                      <tr key={i}>
+                        {r.columns.map((c) => (
+                          <Td key={c.key} className={numeric(c.type) ? 'text-right' : undefined}>
+                            {cell(row[c.key], c.type)}
+                          </Td>
+                        ))}
+                      </tr>
+                    ))}
+                    {r.totals && (
+                      <tr className="font-semibold">
+                        {r.columns.map((c, n) => (
+                          <Td key={c.key} className={numeric(c.type) ? 'text-right' : undefined}>
+                            {n === 0 && r.totals![c.key] === undefined
+                              ? 'Total'
+                              : cell(r.totals![c.key], c.type)}
+                          </Td>
+                        ))}
+                      </tr>
+                    )}
+                  </tbody>
+                </Table>
+              )}
+            </section>
+          ) : null}
+        </div>
+      </div>
     </div>
   );
 }
