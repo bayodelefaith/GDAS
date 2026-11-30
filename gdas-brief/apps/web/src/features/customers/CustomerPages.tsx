@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
+import { BadgeCheck, PauseCircle, Plus, Search, Users, Wallet } from 'lucide-react';
+import { dec } from '@gdas/shared';
 import { Button } from '@/components/ui/button';
+import { Kpi } from '@/components/ui/nb';
 import { Badge, Field, Select, Table, Td, Textarea, Th } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import {
@@ -42,103 +45,280 @@ const CUSTOMER_TYPES = ['FARMER', 'TRADER', 'INSTITUTION', 'HOTEL_RESTAURANT', '
 const creditTone = (s: string) => (s === 'APPROVED' ? 'good' : s === 'PAUSED' ? 'warn' : 'neutral');
 const MONEY = /^\d{1,16}(\.\d{1,2})?$/;
 
+const CREDIT_TABS = [
+  ['', 'All'],
+  ['APPROVED', 'Approved'],
+  ['PAUSED', 'Paused'],
+  ['CASH_ONLY', 'Cash only'],
+] as const;
+
+const initialsOf = (name: string) =>
+  name
+    .replace(/\([^)]*\)/g, ' ')
+    .split(/\s+/)
+    .filter((w) => /^\p{L}/u.test(w))
+    .slice(0, 2)
+    .map((w) => w[0]!.toUpperCase())
+    .join('');
+
+/** Totals for the tiles: how many customers there are in each credit state (one tiny query each). */
+function useCount(creditStatus?: string) {
+  return useGet<Page<CustomerRow>>('/customers', {
+    ...(creditStatus ? { creditStatus } : {}),
+    page: 1,
+    pageSize: 1,
+  }).data?.total;
+}
+
 export function CustomersPage() {
   const { can } = useAuth();
   const [q, setQ] = useState('');
   const [credit, setCredit] = useState('');
   const [page, setPage] = useState(1);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const list = useGet<Page<CustomerRow>>('/customers', {
     q: q.trim() || undefined,
     creditStatus: credit || undefined,
     page,
     pageSize: 25,
   });
+  const all = useCount();
+  const approved = useCount('APPROVED');
+  const paused = useCount('PAUSED');
+  const seesOwed = can('read', 'Invoice');
+  const aging = useGet<{ totals: { CURRENT: string; total: string } }>(
+    '/receivables/aging',
+    undefined,
+    { enabled: seesOwed },
+  );
+  const items = list.data?.items ?? [];
+  const selected = items.find((c) => c.id === selectedId) ?? items[0];
+  const overdue = aging.data
+    ? dec(aging.data.totals.total).minus(dec(aging.data.totals.CURRENT)).toFixed(2)
+    : null;
+
   return (
     <div>
       <PageHeader
         title="Customers"
+        description="Farmers, buyers and walk-in customers who agreed to be recorded."
         actions={
           <>
-            <Show when={can('read', 'Invoice')}>
+            <Show when={seesOwed}>
               <Button variant="outline" asChild>
                 <Link to="/customers/receivables">Who owes us</Link>
               </Button>
             </Show>
             <Show when={can('create', 'Customer')}>
               <Button asChild>
-                <Link to="/customers/new">New customer</Link>
+                <Link to="/customers/new">
+                  <Plus aria-hidden /> New customer
+                </Link>
               </Button>
             </Show>
           </>
         }
       />
-      <div className="mb-4 flex flex-wrap items-end gap-3">
-        <Field label="Search" htmlFor="cust-q">
-          <Input
-            id="cust-q"
-            placeholder="Name or phone"
-            value={q}
-            onChange={(e) => {
-              setQ(e.target.value);
-              setPage(1);
-            }}
+      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+        <Kpi tone="white" icon={Users} label="Customers" value={all ?? '…'} />
+        <Kpi
+          tone="white"
+          icon={BadgeCheck}
+          label="Approved for credit"
+          value={approved ?? '…'}
+          caption="Approved by the Admin"
+        />
+        <Kpi
+          tone="white"
+          icon={PauseCircle}
+          label="Credit paused"
+          value={<span className={paused ? 'text-bad-fg' : ''}>{paused ?? '…'}</span>}
+          caption="Overdue payments"
+        />
+        {seesOwed ? (
+          <Kpi
+            tone="brand"
+            icon={Wallet}
+            label="Owed to GDAS"
+            value={aging.data ? naira(aging.data.totals.total) : '…'}
+            caption={overdue ? `${naira(overdue)} overdue` : undefined}
           />
-        </Field>
-        <Field label="Credit" htmlFor="cust-credit">
-          <Select
-            id="cust-credit"
-            value={credit}
-            onChange={(e) => {
-              setCredit(e.target.value);
-              setPage(1);
-            }}
-          >
-            <option value="">All</option>
-            <option value="APPROVED">Approved</option>
-            <option value="PAUSED">Paused</option>
-            <option value="CASH_ONLY">Cash only</option>
-          </Select>
-        </Field>
+        ) : (
+          <Kpi
+            tone="white"
+            icon={Wallet}
+            label="Cash only"
+            value={
+              all !== undefined && approved !== undefined && paused !== undefined
+                ? all - approved - paused
+                : '…'
+            }
+          />
+        )}
       </div>
-      <ErrorNote error={list.error} />
-      {list.isLoading ? (
-        <Loading />
-      ) : !list.data?.items.length ? (
-        <Empty title="No customers found" hint="Try a different name or phone number." />
-      ) : (
-        <>
-          <Table>
-            <thead>
-              <tr>
-                <Th>Name</Th>
-                <Th>Phone</Th>
-                <Th>Credit</Th>
-                <Th className="text-right">Owes</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {list.data.items.map((c) => (
-                <tr key={c.id}>
-                  <Td>
-                    <Link
-                      className="font-medium underline-offset-4 hover:underline"
-                      to={`/customers/${c.id}`}
-                    >
-                      {c.name}
-                    </Link>
-                  </Td>
-                  <Td>{c.phone ?? '—'}</Td>
-                  <Td>
-                    <Badge tone={creditTone(c.creditStatus)}>{label(c.creditStatus)}</Badge>
-                  </Td>
-                  <Td className="text-right">{naira(c.outstanding)}</Td>
-                </tr>
+
+      <div className="grid items-start gap-4 lg:grid-cols-12">
+        <section className="nb-card overflow-hidden p-0 lg:col-span-7" aria-label="Customer list">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-[18px] pb-3 pt-4">
+            <div className="relative w-full sm:w-72">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3"
+                aria-hidden
+              />
+              <Input
+                id="cust-q"
+                aria-label="Search"
+                placeholder="Search name or phone"
+                className="h-10 pl-9"
+                value={q}
+                onChange={(e) => {
+                  setQ(e.target.value);
+                  setPage(1);
+                }}
+              />
+            </div>
+            <div role="group" aria-label="Credit" className="seg">
+              {CREDIT_TABS.map(([v, text]) => (
+                <button
+                  key={v}
+                  type="button"
+                  aria-pressed={credit === v}
+                  onClick={() => {
+                    setCredit(v);
+                    setPage(1);
+                  }}
+                >
+                  {text}
+                </button>
               ))}
-            </tbody>
-          </Table>
-          <Pagination page={page} pageSize={25} total={list.data.total} onPage={setPage} />
-        </>
-      )}
+            </div>
+          </div>
+          <ErrorNote error={list.error} />
+          {list.isLoading ? (
+            <Loading />
+          ) : !items.length ? (
+            <div className="p-[18px] pt-0">
+              <Empty title="No customers found" hint="Try a different name or phone number." />
+            </div>
+          ) : (
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th scope="col">Customer</th>
+                  <th scope="col">Credit</th>
+                  <th scope="col" className="text-right">
+                    Owes
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((c) => (
+                  <tr
+                    key={c.id}
+                    className={selected?.id === c.id ? 'sel' : undefined}
+                    onClick={() => setSelectedId(c.id)}
+                  >
+                    <td>
+                      <span className="flex items-center gap-2.5">
+                        <span className="avatar sm" aria-hidden="true">
+                          {initialsOf(c.name)}
+                        </span>
+                        <span className="min-w-0">
+                          <Link
+                            className="block font-medium underline-offset-4 hover:underline"
+                            to={`/customers/${c.id}`}
+                          >
+                            {c.name}
+                          </Link>
+                          <span className="block text-[11.5px] text-ink-3">
+                            {c.phone ?? 'No phone'}
+                            {c.farmLocation ? ` · ${c.farmLocation}` : ''}
+                          </span>
+                        </span>
+                      </span>
+                    </td>
+                    <td>
+                      <Badge tone={creditTone(c.creditStatus)}>{label(c.creditStatus)}</Badge>
+                    </td>
+                    <td className="text-right tabular-nums">{naira(c.outstanding)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          {list.data && (
+            <div className="px-[18px] pb-3">
+              <Pagination page={page} pageSize={25} total={list.data.total} onPage={setPage} />
+            </div>
+          )}
+        </section>
+
+        {selected && (
+          <aside
+            className="nb-card p-[18px] lg:sticky lg:top-[76px] lg:col-span-5"
+            aria-label="Selected customer"
+          >
+            <div className="flex items-center gap-3">
+              <span className="avatar lg" aria-hidden="true">
+                {initialsOf(selected.name)}
+              </span>
+              <div className="min-w-0">
+                <h2 className="truncate text-[17px] font-semibold">{selected.name}</h2>
+                <p className="text-xs text-ink-3">{label(selected.type)}</p>
+              </div>
+            </div>
+            <div className="mt-4 grid grid-cols-2 gap-2.5">
+              <Kpi
+                label="Balance due"
+                value={naira(selected.outstanding)}
+                className="[&_.kpi-value]:my-2 [&_.kpi-value]:text-2xl"
+              />
+              <Kpi
+                label="Available credit"
+                value={selected.availableCredit ? naira(selected.availableCredit) : '—'}
+                caption={
+                  selected.creditLimit
+                    ? `Limit ${naira(selected.creditLimit)}`
+                    : label(selected.creditStatus)
+                }
+                className="[&_.kpi-value]:my-2 [&_.kpi-value]:text-2xl"
+              />
+            </div>
+            <dl className="kv mt-4">
+              <dt>Phone</dt>
+              <dd>{selected.phone ?? '—'}</dd>
+              <dt>Email</dt>
+              <dd className="break-all">{selected.email ?? '—'}</dd>
+              <dt>Farm</dt>
+              <dd>{selected.farmLocation ?? '—'}</dd>
+              <dt>SMS</dt>
+              <dd>
+                <Badge tone={selected.consentSms && !selected.optedOutSmsAt ? 'good' : 'neutral'}>
+                  {selected.consentSms && !selected.optedOutSmsAt ? 'Yes' : 'No'}
+                </Badge>
+              </dd>
+              <dt>Email</dt>
+              <dd>
+                <Badge
+                  tone={selected.consentEmail && !selected.optedOutEmailAt ? 'good' : 'neutral'}
+                >
+                  {selected.consentEmail && !selected.optedOutEmailAt ? 'Yes' : 'No'}
+                </Badge>
+              </dd>
+            </dl>
+            <div className="mt-4 flex flex-wrap gap-2 [&>*]:flex-auto">
+              <Button variant="outline" asChild>
+                <Link to={`/customers/${selected.id}`}>Open customer</Link>
+              </Button>
+              <Show when={seesOwed}>
+                <Button variant="outline" asChild>
+                  <Link to={`/customers/${selected.id}/statement`}>Statement</Link>
+                </Button>
+              </Show>
+            </div>
+          </aside>
+        )}
+      </div>
     </div>
   );
 }
