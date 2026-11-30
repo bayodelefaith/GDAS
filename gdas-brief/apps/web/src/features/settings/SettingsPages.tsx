@@ -17,7 +17,7 @@ import { UserEditor } from './UserEditor';
 import { date, dateTime, label } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
 
-const SECTIONS = [
+export const SECTIONS = [
   {
     to: '/settings/users',
     title: 'Users',
@@ -78,18 +78,24 @@ const SECTIONS = [
 
 export function SettingsHubPage() {
   return (
-    <section className="mx-auto max-w-4xl">
-      <PageHeader title="Settings" />
-      <ul className="grid gap-3 sm:grid-cols-2">
+    <section>
+      <PageHeader
+        title="Settings"
+        description="Your own account is under Profile. Everything here is for the Admin."
+      />
+      <ul className="nb-card px-[18px] py-1" aria-label="Settings areas">
         {SECTIONS.map((s) => (
-          <li key={s.to}>
-            <Link to={s.to} className="block h-full">
-              <Card className="h-full transition-colors hover:bg-accent/40">
-                <CardHeader>
-                  <CardTitle className="text-base">{s.title}</CardTitle>
-                  <CardDescription>{s.text}</CardDescription>
-                </CardHeader>
-              </Card>
+          <li key={s.to} className="set-row">
+            <div>
+              <h2 className="text-sm font-medium">{s.title}</h2>
+              <p className="mt-0.5 text-[12.5px] text-ink-3">{s.text}</p>
+            </div>
+            <Link
+              to={s.to}
+              className="inline-flex min-h-10 items-center rounded-[9px] border border-line-2 bg-surface px-3 text-[12.5px] font-medium hover:bg-surface-2"
+              aria-label={`Open ${s.title}`}
+            >
+              Open
             </Link>
           </li>
         ))}

@@ -74,6 +74,7 @@ import {
   UsersPage,
 } from '@/features/settings/SettingsPages';
 import { JobsPage } from '@/features/settings/JobsPage';
+import { SettingsLayout } from '@/features/settings/SettingsLayout';
 import { MessageDetailPage, MessageLogPage } from '@/features/settings/MessageLogPages';
 import {
   InvoiceDetailPage,
@@ -407,21 +408,26 @@ export const routes: RouteObject[] = [
           {
             element: <RequireAbility action="read" subject="AuditLog" />,
             children: [
-              { path: 'settings', element: <SettingsHubPage /> },
-              { path: 'settings/users', element: <UsersPage /> },
-              { path: 'settings/users/:id/history', element: <LoginHistoryPage /> },
-              { path: 'settings/categories', element: <CategoriesPage /> },
-              { path: 'settings/templates', element: <TemplatesPage /> },
-              { path: 'settings/favourites', element: <FavouritesSettingsPage /> },
-              { path: 'settings/delegations', element: <DelegationsPage /> },
-              { path: 'settings/system', element: <SystemSettingsPage /> },
-              { path: 'settings/locations', element: <LocationsPage /> },
-              { path: 'settings/sequences', element: <SequencesPage /> },
-              { path: 'settings/audit', element: <AuditLogPage /> },
-              { path: 'settings/imports', element: <ImportsPage /> },
-              { path: 'settings/messages', element: <MessageLogPage /> },
-              { path: 'settings/messages/:id', element: <MessageDetailPage /> },
-              { path: 'settings/jobs', element: <JobsPage /> },
+              {
+                element: <SettingsLayout />,
+                children: [
+                  { path: 'settings', element: <SettingsHubPage /> },
+                  { path: 'settings/users', element: <UsersPage /> },
+                  { path: 'settings/users/:id/history', element: <LoginHistoryPage /> },
+                  { path: 'settings/categories', element: <CategoriesPage /> },
+                  { path: 'settings/templates', element: <TemplatesPage /> },
+                  { path: 'settings/favourites', element: <FavouritesSettingsPage /> },
+                  { path: 'settings/delegations', element: <DelegationsPage /> },
+                  { path: 'settings/system', element: <SystemSettingsPage /> },
+                  { path: 'settings/locations', element: <LocationsPage /> },
+                  { path: 'settings/sequences', element: <SequencesPage /> },
+                  { path: 'settings/audit', element: <AuditLogPage /> },
+                  { path: 'settings/imports', element: <ImportsPage /> },
+                  { path: 'settings/messages', element: <MessageLogPage /> },
+                  { path: 'settings/messages/:id', element: <MessageDetailPage /> },
+                  { path: 'settings/jobs', element: <JobsPage /> },
+                ],
+              },
             ],
           },
           {
