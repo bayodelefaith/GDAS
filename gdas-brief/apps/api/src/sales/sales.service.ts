@@ -62,6 +62,15 @@ const saleInclude = {
 } satisfies Prisma.SaleInclude;
 type SaleFull = Prisma.SaleGetPayload<{ include: typeof saleInclude }>;
 
+/** "16 bags", "1 bottle", "2.5 kg", "3 items": how much is left, in words a cashier reads. */
+function stockWords(qty: Prisma.Decimal | ReturnType<typeof dec>, uom: string): string {
+  const n = qty.toFixed(3).replace(/\.?0+$/, '');
+  const unit = uom.toLowerCase();
+  if (['kg', 'g', 'l', 'ml'].includes(unit)) return `${n} ${unit}`;
+  if (unit === 'each') return `${n} ${n === '1' ? 'item' : 'items'}`;
+  if (n === '1') return `1 ${unit}`;
+  return `${n} ${unit === 'bunch' ? 'bunches' : `${unit}s`}`;
+}
 @Injectable()
 export class SalesService {
   constructor(
@@ -329,9 +338,10 @@ export class SalesService {
     const prices = await this.catalogue.currentPrices(productIds, new Date(), tx);
     const balances = await tx.stockBalance.findMany({
       where: { locationId: sale.locationId, productId: { in: productIds } },
-      select: { productId: true, avgCost: true },
+      select: { productId: true, avgCost: true, qtyOnHand: true },
     });
     const avgCost = new Map(balances.map((b) => [b.productId, b.avgCost]));
+    const onHand = new Map(balances.map((b) => [b.productId, b.qtyOnHand.toString()]));
 
     const resolved = specs.map((s) => {
       const product = products.find((p) => p.id === s.productId);
@@ -370,6 +380,31 @@ export class SalesService {
       const qtyBase = round3(qty.times(pack ? pack.unitsPerPack.toString() : 1));
       return { s, product, pack, qty, qtyBase, price };
     });
+
+    // The cart can never hold more than the store has: checked as each item goes in, not only at payment.
+    // All packs of a product count together, in its base unit. Services carry no stock.
+    const wanted = new Map<string, { name: string; uom: string; qty: Prisma.Decimal }>();
+    for (const r of resolved) {
+      if (r.product.type === 'SERVICE') continue;
+      const prev = wanted.get(r.product.id);
+      wanted.set(r.product.id, {
+        name: r.product.name,
+        uom: r.product.baseUom,
+        qty: prev ? prev.qty.plus(r.qtyBase) : dec(r.qtyBase.toString()),
+      });
+    }
+    for (const [productId, w] of wanted) {
+      const available = dec(onHand.get(productId) ?? '0');
+      if (w.qty.gt(available)) {
+        throw new AppError(
+          ErrorCode.INSUFFICIENT_STOCK,
+          available.lte(0)
+            ? `${w.name} is out of stock at this store.`
+            : `Only ${stockWords(available, w.uom)} of ${w.name} left at this store.`,
+          { productId, available: available.toFixed(3), requested: w.qty.toFixed(3) },
+        );
+      }
+    }
 
     let priced;
     try {
