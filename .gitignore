@@ -42,6 +42,13 @@ secrets/
 credentials.json
 service-account*.json
 
+# GDAS business data: live workbooks with staff bank details, pay and vendor contacts. Never committed.
+Agro-input inventory.xlsx
+Staff paryroll.xlsx
+*.xlsx
+*.xls
+*.xlsm
+
 # Cloud deployment state and local deployment files (Azure, Terraform, Bicep outputs)
 .azure/
 deploy.local/
