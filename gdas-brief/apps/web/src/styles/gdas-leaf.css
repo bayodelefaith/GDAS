@@ -1308,11 +1308,10 @@
     place-items: center;
     box-shadow: 0 0 0 2px var(--rail-bg);
   }
-  .shell-rail a[data-tip]:hover::after {
-    content: attr(data-tip);
-    position: absolute;
-    left: calc(100% + 10px);
-    top: 50%;
+  /* The rail's tooltip: fixed to the viewport beside the rail, so the rail's scrolling cannot clip it. */
+  .rail-tip {
+    position: fixed;
+    left: calc(var(--rail) + 8px);
     transform: translateY(-50%);
     background: var(--dark);
     color: var(--on-dark);
@@ -1322,7 +1321,8 @@
     border-radius: 7px;
     white-space: nowrap;
     pointer-events: none;
-    z-index: 50;
+    z-index: 60;
+    box-shadow: var(--shadow-lg);
   }
   .shell-rail.open {
     align-items: stretch;
@@ -1340,9 +1340,6 @@
   }
   .shell-rail.open .rail-label {
     display: inline;
-  }
-  .shell-rail.open a[data-tip]:hover::after {
-    display: none;
   }
   .shell-rail.open .rail-badge {
     position: static;
