@@ -823,7 +823,8 @@
     display: flex;
     align-items: stretch;
     gap: 10px;
-    height: 210px;
+    height: 234px;
+    padding-top: 24px; /* room for the value tag above the tallest bar */
   }
   .bar-col {
     flex: 1;
@@ -1186,7 +1187,7 @@
     outline: 0;
     font: inherit;
     color: #fff;
-    width: 180px;
+    width: 210px;
   }
   .shell-topbar .pill input::placeholder {
     color: rgba(255, 255, 255, 0.62);
