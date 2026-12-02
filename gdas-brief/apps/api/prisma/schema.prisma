@@ -1868,6 +1868,9 @@ model HarvestAllocation {
   harvest          Harvest            @relation(fields: [harvestId], references: [id], onDelete: Restrict)
   destination      HarvestDestination
   qty              Decimal            @db.Decimal(18, 3)
+  /// The business day it was shared out (docs/13 #14): never before the harvest, never in the future. Finance dates the
+  /// internal transfer at cost by this, not by the harvest date.
+  date             DateTime           @db.Date
   locationId       String?
   transferId       String?            @unique
   supplySourcingId String?            @unique
@@ -1880,6 +1883,7 @@ model HarvestAllocation {
   createdAt        DateTime           @default(now())
 
   @@index([harvestId])
+  @@index([date])
   @@map("harvest_allocations")
 }
 

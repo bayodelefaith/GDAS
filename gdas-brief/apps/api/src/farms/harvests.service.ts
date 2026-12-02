@@ -19,6 +19,7 @@ import { SequencesService } from '../settings/sequences.service';
 import { assertFarmAccess, requireOverseer } from './farm-access';
 import { CycleCostService } from './cycle-cost.service';
 import { FarmSalesService } from './farm-sales.service';
+import { ClosedPeriodService } from '../finance/closed-period.service';
 
 type Db = Prisma.TransactionClient | PrismaService;
 
@@ -54,6 +55,7 @@ export class HarvestsService {
     private readonly sequences: SequencesService,
     private readonly cost: CycleCostService,
     private readonly sales: FarmSalesService,
+    private readonly closed: ClosedPeriodService,
   ) {}
 
   // ------------------------------------------------------------------------------------------------ views
@@ -95,6 +97,7 @@ export class HarvestsService {
         const t = transfers.find((x) => x.id === a.transferId);
         return {
           ...a,
+          date: dateToBd(a.date),
           locationName: a.locationId ? (places.get(a.locationId) ?? null) : null,
           transferNumber: t?.number ?? null,
           transferStatus: t?.status ?? null,
@@ -218,6 +221,19 @@ export class HarvestsService {
       // Two people sharing out the same harvest are taken one after the other, so the total can never pass what was harvested.
       await tx.$queryRaw`SELECT "id" FROM "harvests" WHERE "id" = ${harvestId} FOR UPDATE`;
       const h = await this.load(harvestId, user, tx);
+      // The day it was shared out (docs/13 #14): today unless given, never before the harvest, never in the future.
+      const day = input.date ?? businessDate();
+      if (day > businessDate())
+        throw new AppError(
+          ErrorCode.VALIDATION_FAILED,
+          'Sharing out cannot be dated in the future.',
+        );
+      if (day < dateToBd(h.date))
+        throw new AppError(
+          ErrorCode.VALIDATION_FAILED,
+          `Sharing out cannot be dated before the harvest (${dateToBd(h.date)}).`,
+        );
+      await this.closed.assertOpen(day, user, { what: 'Harvest allocation' }, tx);
       const check = allocationCheck(h.marketableQty.toString(), [
         ...h.allocations.map((a) => a.qty.toString()),
         input.qty,
@@ -240,6 +256,7 @@ export class HarvestsService {
           harvestId,
           destination: input.destination,
           qty: input.qty,
+          date: bdToDate(day),
           locationId: input.destination === 'STORE' ? input.locationId! : null,
           unitCost: pc?.unitCost ?? null,
           costPending: pc?.costPending ?? false,
@@ -281,7 +298,7 @@ export class HarvestsService {
           {
             farmId: h.cropCycle.farmId,
             harvestId,
-            date: businessDate(),
+            date: day,
             cropId: h.cropCycle.cropId,
             qtySold: input.qty,
             customerId: input.customerId,
