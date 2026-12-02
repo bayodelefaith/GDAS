@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { businessDate, dec } from '@gdas/shared';
-import { Empty, ErrorNote, Loading, PageHeader } from '@/components/common/common';
+import { ConfirmDialog, Empty, ErrorNote, Loading, PageHeader } from '@/components/common/common';
 import { Button } from '@/components/ui/button';
 import { Badge, Field, Select, Table, Td, Th } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
@@ -49,6 +49,7 @@ export function PiggeryPage() {
   const [weight, setWeight] = useState('');
   const [amount, setAmount] = useState('');
   const [paidNow, setPaidNow] = useState('');
+  const [asking, setAsking] = useState(false);
   const [headcount, setHeadcount] = useState('');
   const [note, setNote] = useState('');
   const create = useAction(
@@ -117,7 +118,7 @@ export function PiggeryPage() {
             className="grid gap-3 sm:grid-cols-3"
             onSubmit={(e) => {
               e.preventDefault();
-              create.mutate();
+              setAsking(true);
             }}
           >
             <Field label="Date" htmlFor="pg-date">
@@ -197,6 +198,21 @@ export function PiggeryPage() {
               </Button>
             </div>
           </form>
+          <ConfirmDialog
+            open={asking}
+            title="Record this pig sale?"
+            body={
+              <>
+                {pigs} {pigs === '1' ? 'pig' : 'pigs'} on {date(day)} for <b>{naira(amount)}</b>
+                {paidNow !== '' ? <>, {naira(paidNow)} paid now</> : null}. A pig sale cannot be
+                changed or voided afterwards: check the amount before saving.
+              </>
+            }
+            confirmLabel="Save sale"
+            busy={create.isPending}
+            onCancel={() => setAsking(false)}
+            onConfirm={() => create.mutate(undefined, { onSettled: () => setAsking(false) })}
+          />
         </Panel>
       )}
       {sales.isPending && <Loading />}

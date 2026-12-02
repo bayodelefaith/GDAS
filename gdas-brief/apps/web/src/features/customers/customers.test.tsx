@@ -126,6 +126,9 @@ describe('customers', () => {
     await userEvent.type(form.getByLabelText('Amount for INV-000002'), '10000');
     await userEvent.type(form.getByLabelText('Amount for INV-000001'), '5000');
     await userEvent.click(form.getByRole('button', { name: 'Record payment' }));
+    const ask = within(await screen.findByRole('dialog'));
+    expect(ask.getByText(/received by cash/)).toBeInTheDocument();
+    await userEvent.click(ask.getByRole('button', { name: 'Record payment' }));
     expect(await screen.findByText(/Receipt PR-000001/)).toBeInTheDocument();
     const call = calls.find((c) => c.path === '/customer-payments')!;
     expect(call.headers['Idempotency-Key']).toBeTruthy();

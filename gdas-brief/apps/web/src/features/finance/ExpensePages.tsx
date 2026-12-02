@@ -288,6 +288,7 @@ export function ExpenseDetailPage() {
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
   const [dialog, setDialog] = useState<'query' | 'reject' | null>(null);
+  const [askApprove, setAskApprove] = useState(false);
   const [description, setDescription] = useState<string | null>(null);
   const refresh = { invalidate: ['/expenses', '/approvals'] };
 
@@ -416,7 +417,7 @@ export function ExpenseDetailPage() {
             Admin.
           </p>
           <div className="flex gap-2">
-            <Button onClick={() => approve.mutate()} disabled={approve.isPending}>
+            <Button onClick={() => setAskApprove(true)} disabled={approve.isPending}>
               Approve
             </Button>
             <Button variant="outline" onClick={() => setDialog('reject')}>
@@ -426,6 +427,25 @@ export function ExpenseDetailPage() {
           <ErrorNote error={approve.error} />
         </Panel>
       )}
+      <ConfirmDialog
+        open={askApprove}
+        title="Approve this expense?"
+        body={
+          <>
+            {e.description} ({e.categoryName})
+            {e.amount ? (
+              <>
+                , <b>{naira(e.amount)}</b>
+              </>
+            ) : null}
+            . Once approved it counts in the unit's expenses and P&amp;L.
+          </>
+        }
+        confirmLabel="Approve"
+        busy={approve.isPending}
+        onCancel={() => setAskApprove(false)}
+        onConfirm={() => approve.mutate(undefined, { onSettled: () => setAskApprove(false) })}
+      />
       <ConfirmDialog
         open={dialog !== null}
         title={dialog === 'query' ? 'Ask the reporter a question' : 'Reject this expense'}
