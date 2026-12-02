@@ -1971,6 +1971,10 @@ enum ExpenseSource {
   AUTO_PIGGERY_ISSUE
   AUTO_REPAIR
   RECURRING
+  /// An invoice written off (docs/13 #4).
+  AUTO_BAD_DEBT
+  /// A till cash shortage approved at shift close (docs/13 #12).
+  AUTO_CASH
 }
 
 model ExpenseCategory {
@@ -2014,6 +2018,13 @@ model Expense {
   approvedAt      DateTime?
   queryNote       String?
   recurringRuleId String?
+  /// Marked paid by the Admin or Operations Manager (docs/13 #11). Automatic expenses move no cash and are never paid.
+  paidAt          DateTime?       @db.Date
+  /// CASH, TRANSFER, CARD or CHEQUE.
+  paidMethod      String?
+  paidReference   String?
+  paidById        String?
+  paidRecordedAt  DateTime?
   version         Int             @default(1)
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
@@ -2021,6 +2032,7 @@ model Expense {
   @@index([unitId, date])
   @@index([status])
   @@index([cropCycleId])
+  @@index([paidAt])
   @@map("expenses")
 }
 

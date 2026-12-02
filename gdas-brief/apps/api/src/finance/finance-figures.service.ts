@@ -496,6 +496,14 @@ export class FinanceFiguresService {
       FROM sale_returns r JOIN locations l ON l.id = r."locationId"
       WHERE r.status = 'COMPLETED' AND r."businessDate" BETWEEN ${from} AND ${to} GROUP BY 1`);
     for (const x of refunds) byUnit[x.unit] = (byUnit[x.unit] ?? dec(0)).minus(m(x.v));
+    // A finished shift counts what was really in the till: short or over at close moves the cash collected with it
+    // (docs/13 #12). Shifts still open, waiting for a decision, or force-closed without a count are left as recorded.
+    const tills = await this.prisma.$queryRaw<{ unit: string; v: string }[]>(Prisma.sql`
+      SELECT l."unitId" AS unit, SUM(sh.variance)::text AS v
+      FROM shifts sh JOIN locations l ON l.id = sh."locationId"
+      WHERE sh.status IN ('CLOSED', 'APPROVED') AND sh.variance IS NOT NULL
+        AND sh."businessDate" BETWEEN ${from} AND ${to} GROUP BY 1`);
+    for (const x of tills) byUnit[x.unit] = (byUnit[x.unit] ?? dec(0)).plus(m(x.v));
     // A customer payment counts for the unit that earned each invoice it paid (docs/13 #10): a supply invoice paid at a
     // store is Supply's cash, not the store's. Only the part not yet set against an invoice stays with the place it was
     // taken, or is unattributed when it was taken centrally.
@@ -571,8 +579,19 @@ export class FinanceFiguresService {
         where: { paidAt: { gte: from, lt: dayAfter } },
       }),
     );
+    // Expenses marked paid in the period (docs/13 #11); the ones the system books by itself move no cash.
+    const expensesPaid = await sum(
+      this.prisma.expense.aggregate({
+        _sum: { amount: true },
+        where: {
+          paidAt: { gte: from, lte: to },
+          status: 'APPROVED',
+          source: { in: ['MANUAL', 'RECURRING'] },
+        },
+      }),
+    );
     const cashIn = m(cash.total);
-    const out = vendor.plus(source).plus(payroll);
+    const out = vendor.plus(source).plus(payroll).plus(expensesPaid);
     return {
       period: range,
       cashIn: { collected: cash.total },
@@ -580,6 +599,7 @@ export class FinanceFiguresService {
         vendorPayments: toMoneyString(vendor),
         sourcePayments: toMoneyString(source),
         payrollPayments: toMoneyString(payroll),
+        expensesPaid: toMoneyString(expensesPaid),
         total: toMoneyString(out),
       },
       net: toMoneyString(cashIn.minus(out)),
