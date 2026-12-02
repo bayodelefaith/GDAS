@@ -1,5 +1,8 @@
 # GDAS UI handoff — screens
 
+> **Styling superseded on 30 Nov 2026** by the Leaf templates in `templates/`. Use this handoff for what each screen
+> shows and does, not for how it looks.
+
 Style and tokens: `design-system/gdas-operations-platform/MASTER.md`. Theme: `apps/web/src/styles/gdas-neubrutalism.css`.
 Reference markup for each screen: `docs/design/canvas-source/<file>`. Previews: `docs/design/screens/index.html`.
 All figures in the designs are sample data. Routes below are suggestions; align them with `docs/06-api.md` and the router.

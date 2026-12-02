@@ -1,5 +1,9 @@
 # Design System Master: GDAS Operations Platform
 
+> **Superseded on 30 Nov 2026.** The app now follows the Leaf screen templates in `templates/` (repository root), with
+> tokens in `apps/web/src/styles/gdas-leaf.css`. The Neubrutalism styling rules below no longer apply; the product rules
+> (lock notes, Send buttons that wait for a person, symbol + word + colour, contrast, 44px targets) still do.
+
 > Global source of truth for UI work. Page files in `pages/` override this file for their page.
 > Chosen direction: **Neubrutalism harvest** (approved 25 Nov 2026). Built with the UI UX Pro Max
 > skill (v2.15.0): style "Neubrutalism", font pairing "Neubrutalist Bold", palette anchored on the
