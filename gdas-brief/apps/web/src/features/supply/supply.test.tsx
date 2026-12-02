@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { apiError, meOf, mockApi, renderAt } from '@/test/mockApi';
@@ -137,6 +137,10 @@ describe('supply order page', () => {
     await screen.findByText('Money');
     expect(calls.some((c) => c.path.endsWith('/send-invoice'))).toBe(false);
     await user.click(screen.getByRole('button', { name: 'Send the invoice' }));
+    expect(calls.some((c) => c.path.endsWith('/send-invoice'))).toBe(false); // asks first
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Send the invoice' }),
+    );
     expect(await screen.findByText('The invoice has been queued to send.')).toBeInTheDocument();
   });
 });

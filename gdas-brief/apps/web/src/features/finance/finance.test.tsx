@@ -129,6 +129,9 @@ describe('finance', () => {
     await user.type(screen.getByLabelText('Reason for reopening'), 'Missed a utility bill');
     expect(reopen).toBeEnabled();
     await user.click(reopen);
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Reopen' }),
+    );
     await waitFor(() => expect(posted(calls, '/finance/closed-months/reopen')).toHaveLength(1));
     expect(posted(calls, '/finance/closed-months/reopen')[0]?.body).toEqual({
       month: '2026-10',
