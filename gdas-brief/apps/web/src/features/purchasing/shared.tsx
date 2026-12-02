@@ -3,6 +3,7 @@ import { NavLink, Outlet } from 'react-router';
 import { Search } from 'lucide-react';
 import { Role } from '@gdas/shared';
 import { PageHeader } from '@/components/common/common';
+import { ScanButton } from '@/components/common/ScanSheet';
 import { Badge, Select } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/lib/auth';
@@ -148,17 +149,22 @@ export function PurchasableItemPicker({ onPick }: { onPick: (item: PurchasableIt
   );
   return (
     <div className="relative">
-      <Search
-        className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground"
-        aria-hidden
-      />
-      <Input
-        aria-label="Find an item to order"
-        className="pl-9"
-        placeholder="Search by name, SKU or barcode"
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-      />
+      <div className="flex gap-2">
+        <div className="relative flex-1">
+          <Search
+            className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground"
+            aria-hidden
+          />
+          <Input
+            aria-label="Find an item to order"
+            className="pl-9"
+            placeholder="Search by name, SKU or barcode"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+          />
+        </div>
+        <ScanButton onCode={setText} />
+      </div>
       {text.trim().length >= 2 && (
         <ul
           className="absolute z-20 mt-1 max-h-64 w-full overflow-auto nb-card"

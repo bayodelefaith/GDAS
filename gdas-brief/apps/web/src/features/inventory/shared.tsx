@@ -5,6 +5,7 @@ import { Role } from '@gdas/shared';
 import { Select } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/components/common/common';
+import { ScanButton } from '@/components/common/ScanSheet';
 import { useAuth } from '@/lib/auth';
 import { type Page, useGet } from '@/lib/query';
 
@@ -94,17 +95,22 @@ export function ProductPicker({
   );
   return (
     <div className="relative">
-      <Search
-        className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground"
-        aria-hidden
-      />
-      <Input
-        aria-label="Find a product"
-        className="pl-9"
-        placeholder={placeholder}
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-      />
+      <div className="flex gap-2">
+        <div className="relative flex-1">
+          <Search
+            className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground"
+            aria-hidden
+          />
+          <Input
+            aria-label="Find a product"
+            className="pl-9"
+            placeholder={placeholder}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+          />
+        </div>
+        <ScanButton onCode={setText} />
+      </div>
       {text.trim().length >= 2 && (
         <ul
           className="absolute z-20 mt-1 max-h-64 w-full overflow-auto nb-card"
