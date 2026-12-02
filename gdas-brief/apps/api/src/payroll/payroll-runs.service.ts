@@ -29,6 +29,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
 import { TaxRulesService } from './tax-rules.service';
+import { ClosedPeriodService } from '../finance/closed-period.service';
 
 type Tx = Prisma.TransactionClient;
 const PAID_STATES = ['APPROVED', 'PARTIALLY_PAID', 'PAID', 'LOCKED'] as const;
@@ -72,6 +73,7 @@ export class PayrollRunsService {
     private readonly taxRules: TaxRulesService,
     private readonly settings: SettingsService,
     @Inject(APP_ENV) private readonly env: Env,
+    private readonly closed: ClosedPeriodService,
   ) {}
 
   // ------------------------------------------------------------------------------------------------ reading
@@ -537,6 +539,8 @@ export class PayrollRunsService {
     if (problem) throw new AppError(ErrorCode.VALIDATION_FAILED, problem);
     const tax = await this.taxRules.activeFor(input.periodEnd);
     return this.prisma.$transaction(async (tx) => {
+      // Payroll cost lands in the month of the pay date.
+      await this.closed.assertOpen(input.payDate, user, { what: 'Payroll run' }, tx);
       const clash = await tx.payrollRun.findFirst({
         where: {
           frequency: input.frequency,
@@ -827,6 +831,7 @@ export class PayrollRunsService {
           ErrorCode.INVALID_STATE,
           'Only a run that is waiting for review can be approved.',
         );
+      await this.closed.assertOpen(dateToBd(run.payDate), user, { what: 'Payroll approval' }, tx);
       const rules = await tx.taxRuleSet.findUnique({ where: { id: run.taxRuleSetId } });
       if (!rules?.approvedNote && !input.acknowledgeUnsignedTax)
         throw new AppError(
@@ -953,6 +958,7 @@ export class PayrollRunsService {
           ErrorCode.VALIDATION_FAILED,
           'A payment cannot be dated before the period starts.',
         );
+      await this.closed.assertOpen(input.paidAt, user, { what: 'Payroll payment' }, tx);
       let total = dec(0);
       for (const p of input.payments) {
         const line = await tx.payrollLine.findUnique({

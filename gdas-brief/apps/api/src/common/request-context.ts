@@ -21,6 +21,8 @@ export interface RequestContext {
   ip?: string;
   userAgent?: string;
   user?: AuthUser;
+  /** The Admin's reason for changing something dated in a closed month (header `X-Closed-Month-Reason`). */
+  closedMonthReason?: string;
 }
 
 const storage = new AsyncLocalStorage<RequestContext>();
@@ -41,11 +43,30 @@ export const requestContext = {
   },
 };
 
+function decodeHeader(v: string | undefined): string | undefined {
+  if (v === undefined) return undefined;
+  try {
+    return decodeURIComponent(v);
+  } catch {
+    return v;
+  }
+}
+
 /** Opens a context for every request so services (audit, scope checks) never need `req` passed in. */
 export function requestContextMiddleware(req: Request, _res: Response, next: NextFunction): void {
   const id = (req as Request & { id?: string }).id ?? 'unknown';
+  const reason = req.headers['x-closed-month-reason'];
+  // Sent URL-encoded: a header can only carry plain ASCII, and a reason may have ₦ or accents in it.
+  const closedMonthReason = decodeHeader(Array.isArray(reason) ? reason[0] : reason)
+    ?.trim()
+    .slice(0, 500);
   storage.run(
-    { requestId: id, ip: req.ip, userAgent: req.headers['user-agent']?.slice(0, 300) },
+    {
+      requestId: id,
+      ip: req.ip,
+      userAgent: req.headers['user-agent']?.slice(0, 300),
+      ...(closedMonthReason ? { closedMonthReason } : {}),
+    },
     next,
   );
 }
