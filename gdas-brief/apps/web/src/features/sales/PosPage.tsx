@@ -30,7 +30,6 @@ import { WeightDialog } from './WeightDialog';
 import { ScanSheet } from '@/components/common/ScanSheet';
 import type { CustomerLite, Discount, LookupItem, Sale, SaleLine } from './types';
 
-
 type Mode =
   | { kind: 'cart' }
   | { kind: 'customer' }
