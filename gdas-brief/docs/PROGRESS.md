@@ -371,6 +371,39 @@ The tests create and drop their own databases; the dev database holds two throwa
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
 
+### 2026-12-02 — Stage 3 of docs/15: costs missing from the P&L
+
+- **13 #1 inputs used.** Unit P&Ls have `inputsUsed` (FARM_USE at the farm's locations at cost, net of reversals) and
+  `inputsNotLinkedToCycle`; the operating result takes off inputs used; the consolidated P&L includes it and still
+  reconciles. Linked to a cycle: a treatment, a nursery batch on a cycle, or a soil record on a plot while a cycle ran.
+- **Automatic expenses** (`AutoExpensesService`, global with the closed-month check): APPROVED, in the caller's
+  transaction, once per document and category, never for zero. Categories end in "(auto)" and have no unit types, so
+  the expense form never offers them. Booked:
+  - **#3 stock losses** (AUTO_STOCK): approved adjustments out, waste, expiry and damage write-offs; a count's
+    shortfall; approved transit losses (receiving place's unit).
+  - **#4 bad debt** (new source AUTO_BAD_DEBT): the unpaid part of a written-off invoice, in its unit.
+  - **#8 price variance** (AUTO_STOCK): on cost confirmation, the part of a higher price on goods already gone; the
+    rest still goes into the average cost. Dated the receipt day.
+  - **#12 till shortages** (new source AUTO_CASH): when the shift is finally closed short. Cash collected now follows
+    the counted cash of finished shifts. New report `sales.cash-variance-by-cashier` (Admin/Ops).
+- **#11 expenses paid.** `POST /expenses/:id/mark-paid` (day, method, reference), Admin/Ops, manual or recurring
+  approved expenses only, once, audited, closed-month checked; the cash position has `expensesPaid`; the list takes
+  `paid=true|false`. Migrations `20261209000000_auto_expense_sources`, `20261209010000_expense_paid`.
+- **Screens:** P&L "Inputs used" column and company line (14-D1); automatic expenses labelled and linked (D3); Admin
+  write-off of an invoice with the bad-debt confirmation (D4, there was no write-off button before); "Mark paid" with a
+  confirmation and a paid filter (D8); the shift close form shows short / over and says a shortage is booked (D9).
+
+Tests: `auto-expenses.int.test.ts` (6), a goods-receipt price variance check, a farm inputs-used test, shared P&L
+tests (3), web `stage3.test.tsx` (7).
+
+Assumptions made in Stage 3:
+- Gains are not booked anywhere (stock found by a count or an adjustment in, a cheaper confirmed price, cash over):
+  **decision D-4** is pending. A count with both a shortfall and a surplus books only the shortfall.
+- Recurring expenses can be marked paid (rent and utilities do move cash); only the ones the system books by itself
+  cannot. docs/13 #11 lists "recurring" among the excluded; this reading keeps real bills countable.
+- Bad debt is dated the write-off day; a price variance the receipt day; a till shortage the shift's business day.
+- Reports a role may not run answer "not found", as before.
+
 ### 2026-12-02 — Stage 2 of docs/15: ground rules for the books
 
 - **13 #13 closed month everywhere.** `ClosedPeriodService.assertOpen` is now a global module and is called for every
