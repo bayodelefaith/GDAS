@@ -14,7 +14,7 @@ import { FollowUpsService } from './advisory/follow-ups.service';
 import { FarmDigestService } from './farms/farm-digest.service';
 import { SupplyDigestService } from './supply/supply-digest.service';
 import { PurchasingAlertsService } from './purchasing/purchasing-alerts.service';
-import { ClosedPeriodService } from './finance/closed-period.service';
+import { ClosedPeriodModule } from './finance/closed-period.module';
 import { FinanceFiguresService } from './finance/finance-figures.service';
 import { SummaryBuilderService } from './reports/summary-builder.service';
 import { SummaryDeliveryService } from './reports/summary-delivery.service';
@@ -46,6 +46,7 @@ import { ReceivablesModule } from './receivables/receivables.module';
     QueuesModule,
     AuditModule,
     SettingsModule,
+    ClosedPeriodModule, // the closed-month check and the automatic expenses
     NotificationsModule,
     // What the PDF processor needs: Redis and file storage (via FilesModule), receivables for statements.
     RedisModule,
@@ -69,7 +70,6 @@ import { ReceivablesModule } from './receivables/receivables.module';
     FollowUpsService,
     FarmDigestService,
     SupplyDigestService,
-    ClosedPeriodService,
     FinanceFiguresService,
     SummaryBuilderService,
     SummaryDeliveryService,

@@ -758,6 +758,15 @@ describe('goods received notes, cost confirmation and vendor returns', () => {
       expect(adj.amount.toString()).toBe('500'); // ₦100 × 5 still here
       expect(adj.varianceAmount.toString()).toBe('1500'); // ₦100 × 15 already sold
       expect(await balance(x.id)).toEqual({ qty: '5', avg: '1100' });
+      // The part on goods already gone is booked once as an expense in the store's unit (docs/13 #8).
+      const booked = await t.prisma.expense.findMany({
+        where: { sourceRefType: 'GoodsReceipt', sourceRefId: g.id },
+        include: { category: true },
+      });
+      expect(booked).toHaveLength(1);
+      expect(booked[0]!.amount!.toFixed(2)).toBe('1500.00');
+      expect(booked[0]!.category.name).toBe('Purchase price variance (auto)');
+      expect(booked[0]!.status).toBe('APPROVED');
     });
 
     it('with nothing left, the whole difference is variance and the average is left alone', async () => {
