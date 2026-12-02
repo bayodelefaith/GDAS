@@ -141,6 +141,39 @@ describe('product tiles on the till', () => {
     expect(within(tile).queryByRole('button')).not.toBeInTheDocument();
   });
 
+  it('"Request transfer" opens the transfer form with the product, from the store that has it into this one', async () => {
+    mockApi({
+      ...base,
+      'GET /locations': {
+        items: [
+          { id: 'loc-cat', code: 'LOC-CAT', name: 'Cathedral store', type: 'STORE' },
+          { id: 'loc-oda', code: 'LOC-ODA', name: 'Oda store', type: 'STORE' },
+        ],
+      },
+      'GET /products/lookup': {
+        items: [
+          product({
+            name: 'Motorised mist blower',
+            qtyOnHand: '0',
+            stockLevel: 'OUT',
+            locationId: 'loc-cat',
+            otherStores: [{ locationId: 'loc-oda', locationName: 'Oda store', qtyOnHand: '3' }],
+          }),
+        ],
+      },
+    });
+    renderAt('/sales');
+    await search('blower');
+    const link = within(await screen.findByRole('listitem')).getByRole('link', {
+      name: 'Request transfer',
+    });
+    expect(link.className).toContain('min-h-11');
+    await userEvent.click(link);
+    expect(await screen.findByText('Motorised mist blower')).toBeInTheDocument();
+    expect(screen.getByLabelText(/^From/)).toHaveValue('loc-oda');
+    expect(screen.getByLabelText(/^To/)).toHaveValue('loc-cat');
+  });
+
   it('says when no other store has any either', async () => {
     mockApi({
       ...base,
