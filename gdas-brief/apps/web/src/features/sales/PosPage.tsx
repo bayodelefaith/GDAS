@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import {
   ChevronDown,
@@ -27,12 +27,9 @@ import { PayDialog } from './PayDialog';
 import { ReceiptScreen } from './ReceiptScreen';
 import { CloseShiftPanel, OpenShiftForm, useCurrentShift } from './ShiftPanel';
 import { WeightDialog } from './WeightDialog';
+import { ScanSheet } from '@/components/common/ScanSheet';
 import type { CustomerLite, Discount, LookupItem, Sale, SaleLine } from './types';
 
-// The camera code (and the ZXing library with it) is fetched only when someone presses Scan.
-const BarcodeScanner = lazy(() =>
-  import('./BarcodeScanner').then((m) => ({ default: m.BarcodeScanner })),
-);
 
 type Mode =
   | { kind: 'cart' }
@@ -532,17 +529,11 @@ export function PosPage() {
           />
         )}
       </Modal>
-      <Modal
+      <ScanSheet
         open={mode.kind === 'scan'}
-        title="Scan a barcode"
+        onCode={onScanned}
         onClose={() => setMode({ kind: 'cart' })}
-      >
-        {mode.kind === 'scan' && (
-          <Suspense fallback={<Loading label="Opening the camera…" />}>
-            <BarcodeScanner onCode={onScanned} onCancel={() => setMode({ kind: 'cart' })} />
-          </Suspense>
-        )}
-      </Modal>
+      />
       <Modal
         open={mode.kind === 'customer'}
         title="Customer"

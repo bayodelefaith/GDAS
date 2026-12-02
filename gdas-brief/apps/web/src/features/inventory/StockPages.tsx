@@ -12,6 +12,7 @@ import {
 } from '@/components/common/common';
 import { Badge, Field, Select, Table, Td, Th } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
+import { ScanButton } from '@/components/common/ScanSheet';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { LockedField, NbBadge } from '@/components/ui/nb';
@@ -460,6 +461,12 @@ export function StockPage() {
             placeholder="Name, SKU or barcode"
           />
         </Field>
+        <ScanButton
+          onCode={(code) => {
+            setPage(1);
+            set({ q: code });
+          }}
+        />
         {locations.length <= 1 && (
           <Field label="Location" htmlFor="stock-location">
             <LocationSelect
