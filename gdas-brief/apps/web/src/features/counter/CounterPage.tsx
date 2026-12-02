@@ -4,6 +4,7 @@ import {
   ArrowLeftRight,
   ArrowUpRight,
   HandCoins,
+  LayoutDashboard,
   type LucideIcon,
   Moon,
   ShoppingCart,
@@ -12,6 +13,7 @@ import {
 } from 'lucide-react';
 import { addBusinessDays, deliveriesDue } from '@gdas/shared';
 import { ErrorNote, Loading } from '@/components/common/common';
+import { Button } from '@/components/ui/button';
 import { LockNote } from '@/components/ui/nb';
 import { useAuth } from '@/lib/auth';
 import { date, naira } from '@/lib/format';
@@ -146,6 +148,11 @@ export function CounterPage() {
             {date(new Date())} · WAT
           </p>
         </div>
+        <Button asChild variant="outline">
+          <Link to="/">
+            <LayoutDashboard aria-hidden /> My dashboard
+          </Link>
+        </Button>
       </header>
       {counter.isPending && locationId && <Loading />}
       <ErrorNote error={counter.error} />

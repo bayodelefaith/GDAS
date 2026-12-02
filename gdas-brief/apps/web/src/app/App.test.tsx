@@ -24,7 +24,27 @@ describe('signing in', () => {
     expect(calls.some((c) => c.path === '/auth/login')).toBe(false);
   });
 
-  it('signs an attendant in and lands on the dashboard', async () => {
+  it('signs a store attendant in and lands on the counter, with the dashboard one tap away', async () => {
+    let signedIn = false;
+    mockApi({
+      'GET /auth/me': () => (signedIn ? meOf('STORE_ATTENDANT') : signedOut()),
+      'POST /auth/login': () => {
+        signedIn = true;
+        return { requires2fa: false, requires2faEnrolment: false, mustChangePassword: false };
+      },
+      'GET /dashboards/me': emptyDashboard(),
+    });
+    const user = userEvent.setup();
+    renderAt('/login');
+    await user.type(await screen.findByLabelText('Email or phone number'), 't@example.com');
+    await user.type(screen.getByLabelText('Password'), 'a-long-password-1');
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    const toDashboard = await screen.findByRole('link', { name: 'My dashboard' });
+    await user.click(toDashboard);
+    expect(await screen.findByRole('heading', { name: 'Store dashboard' })).toBeInTheDocument();
+  });
+
+  it('signs an attendant in and goes where they were heading', async () => {
     let signedIn = false;
     const calls = mockApi({
       'GET /auth/me': () => (signedIn ? meOf('STORE_ATTENDANT') : signedOut()),
@@ -35,7 +55,7 @@ describe('signing in', () => {
       'GET /dashboards/me': emptyDashboard(),
     });
     const user = userEvent.setup();
-    renderAt('/login');
+    renderAt('/login?next=%2F');
     await user.type(await screen.findByLabelText('Email or phone number'), 't@example.com');
     await user.type(screen.getByLabelText('Password'), 'a-long-password-1');
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
@@ -192,7 +212,7 @@ describe('signing in', () => {
     await user.type(screen.getByLabelText('New password'), 'Brand-new-passphrase-1');
     await user.type(screen.getByLabelText('Repeat new password'), 'Brand-new-passphrase-1');
     await user.click(screen.getByRole('button', { name: 'Save and continue' }));
-    expect(await screen.findByRole('heading', { name: 'Store dashboard' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'My dashboard' })).toBeInTheDocument(); // the counter
     expect(calls.find((c) => c.path === '/auth/password/change')?.body).toEqual({
       current: 'old-password-123',
       new: 'Brand-new-passphrase-1',
@@ -282,15 +302,24 @@ describe('navigation depends on the role', () => {
     expect(links).not.toContain('Farms');
   });
 
-  it('shows at most four bottom tabs plus More on phones', async () => {
+  it.each([
+    ['ADMIN', ['Home', 'Approvals', 'Sales', 'Inventory']],
+    ['STORE_ATTENDANT', ['Counter', 'POS', 'Advisory', 'Customers', 'Stock']],
+    ['FARM_MANAGER', ['Home', 'Tasks', 'Crop cycles', 'Harvest']],
+    ['SUPPLY_OFFICER', ['Home', 'Orders', 'Trips', 'Sources']],
+  ] as const)('gives the %s their own bottom tabs on phones, plus More', async (role, names) => {
     mockApi({
-      'GET /auth/me': meOf('ADMIN'),
+      'GET /auth/me': meOf(role),
       'GET /dashboards/me': emptyDashboard(),
       'GET /approvals/pending-count': { count: 0 },
     });
     renderAt('/');
     const tabs = await screen.findByRole('navigation', { name: 'Quick navigation' });
-    expect(within(tabs).getAllByRole('link')).toHaveLength(5);
+    expect(
+      within(tabs)
+        .getAllByRole('link')
+        .map((a) => a.textContent?.trim()),
+    ).toEqual([...names, 'More']);
     expect(within(tabs).getByRole('link', { name: 'More' })).toHaveAttribute('href', '/more');
   });
 

@@ -1367,7 +1367,10 @@
     align-items: center;
     justify-content: center;
     gap: 2px;
-    width: 64px;
+    /* Up to six tabs (five plus More) on a 360px phone: each shares the width, never under 44px. */
+    flex: 1 1 0;
+    min-width: 44px;
+    max-width: 72px;
     min-height: 52px;
     border-radius: 12px;
     border: 0;

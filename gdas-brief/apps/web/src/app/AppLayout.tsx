@@ -354,10 +354,10 @@ export function AppLayout() {
       </div>
 
       <nav className="shell-tabbar lg:hidden" aria-label="Quick navigation">
-        {tabs.map(({ to, label: text, icon: Icon }) => (
-          <NavLink key={to} to={to} end={to === '/'}>
+        {tabs.map(({ to, label: text, icon: Icon, end }) => (
+          <NavLink key={to} to={to} end={end ?? to === '/'}>
             <Icon className="size-[19px]" aria-hidden />
-            <span className="max-w-16 truncate">{text}</span>
+            <span className="max-w-full truncate">{text}</span>
             {to === '/approvals' && count > 0 && (
               <span className="rail-badge" aria-hidden="true">
                 {count}
