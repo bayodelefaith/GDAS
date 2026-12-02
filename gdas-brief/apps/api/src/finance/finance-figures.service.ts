@@ -266,7 +266,8 @@ export class FinanceFiguresService {
     const allocations = await this.prisma.harvestAllocation.findMany({
       where: {
         destination: { in: ['STORE', 'SUPPLY'] },
-        harvest: { date: { gte: from, lte: to } },
+        // Dated by when it was shared out, not when it was picked (docs/13 #14).
+        date: { gte: from, lte: to },
       },
       select: {
         qty: true,

@@ -890,6 +890,33 @@ describe('expenses, harvests and farm sales', () => {
       );
       expect(money.result.cost).toBe('5000.00');
     });
+
+    it('dates sharing out by its own day, never before the harvest or in the future (docs/13 #14)', async () => {
+      const { cycle: c } = await growing();
+      const h = await akure.post(`/crop-cycles/${c}/harvests`, {
+        date: addDays(today, -3),
+        marketableQty: '30',
+      });
+      expect(h.status, JSON.stringify(h.body)).toBe(201);
+      const share = (body: Body) =>
+        akure.post(`/harvests/${id(h)}/allocations`, { destination: 'WASTE', qty: '1', ...body });
+
+      const early = await share({ date: addDays(today, -4) });
+      expect(early.status).toBe(400);
+      expect(JSON.stringify(early.body)).toMatch(/before the harvest/);
+      expect((await share({ date: addDays(today, 1) })).status).toBe(400);
+
+      const later = await share({ destination: 'SUPPLY', date: addDays(today, -1) });
+      expect(later.status, JSON.stringify(later.body)).toBe(201);
+      const plain = await share({});
+      expect(plain.status, JSON.stringify(plain.body)).toBe(201);
+      const dates = (plain.body as { allocations: { destination: string; date: string }[] })
+        .allocations;
+      expect(dates.map((a) => [a.destination, a.date])).toEqual([
+        ['SUPPLY', addDays(today, -1)],
+        ['WASTE', today],
+      ]);
+    });
   });
 
   // ================================================================================================ farm sales

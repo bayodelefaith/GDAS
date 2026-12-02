@@ -232,7 +232,14 @@ describe('farms, expenses and supply: tables and database rules', () => {
       ).rejects.toThrow(/harvests_qty/);
       const alloc = (over: Record<string, unknown>) =>
         t.prisma.harvestAllocation.create({
-          data: { harvestId: h.id, destination: 'SUPPLY', qty: '50', createdById: userId, ...over },
+          data: {
+            harvestId: h.id,
+            destination: 'SUPPLY',
+            qty: '50',
+            date: new Date('2026-11-20T00:00:00Z'),
+            createdById: userId,
+            ...over,
+          },
         });
       expect((await alloc({})).destination).toBe('SUPPLY');
       expect(
