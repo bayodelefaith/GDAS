@@ -371,6 +371,33 @@ The tests create and drop their own databases; the dev database holds two throwa
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
 
+### 2026-12-02 — Stage 2 of docs/15: ground rules for the books
+
+- **13 #13 closed month everywhere.** `ClosedPeriodService.assertOpen` is now a global module and is called for every
+  stock movement (in `InventoryService.post`, so adjustments, write-offs, counts, transfers, receipts, issues, sales and
+  returns), completing a sale or a return, recording / pricing / cancelling a farm sale, sharing out a harvest, raising a
+  supply invoice, cancelling (by issue date) or writing off an invoice, creating / approving / paying a payroll run, and
+  confirming a receipt's cost (by receipt date). In a closed month only the Admin goes on, with a reason (≥ 5
+  characters) in the `X-Closed-Month-Reason` header (URL-encoded); each override writes a `CLOSED_MONTH_OVERRIDDEN`
+  audit row. The refusal says "October 2026 is closed. …" and carries `details.closedMonth` and `canOverride`.
+  **14-D10:** the web app's API client asks the Admin for the reason through one prompt in the shell
+  (`ClosedMonthPrompt`) and sends the same request again; nobody else is asked.
+- **13 #14 allocation date.** `HarvestAllocation.date` (migration `20261208000000_harvest_allocation_date`, old rows
+  back-filled from the WAT day of `createdAt`). Today unless given; never before the harvest or in the future. Finance
+  dates internal transfers at cost by it; a direct sale takes it. The share-out form has a "Day sent" field.
+- **13 #10 cash by earning unit.** Cash collected follows each customer payment's allocations to the invoices' units;
+  only the unallocated part stays with the place it was taken (or unattributed). The till's own cash count is unchanged.
+
+Tests: `closed-month.int.test.ts` (7), a finance test for cash by unit, a farms test for the allocation date, a web
+test for the prompt (4).
+
+Assumptions made in Stage 2:
+- Background jobs and seeds (no signed-in person) are not stopped by a closed month.
+- A sale void (only held, unpaid carts) and a payroll run cancel (drafts only) are not checked: neither has reached the
+  books.
+- Stock documents are checked by the day the stock moves, which is the day they are approved or posted.
+- Writing off an invoice is checked by today's date (the write-off day); cancelling one by its issue date.
+
 ### 2026-12-02 — Stage 1 of docs/15 (quick fixes), and the Leaf design recorded
 
 **The design is Leaf.** On 30 Nov 2026 the screens were rebuilt from the Leaf templates in `templates/` at the owner's
