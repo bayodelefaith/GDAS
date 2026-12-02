@@ -221,6 +221,18 @@ describe('expenses the system books by itself, and expenses marked paid', () => 
       expect(rows[0]).toMatchObject({ source: 'AUTO_CASH', unitId: unit.CATHEDRAL });
       expect(rows[0]!.amount!.toFixed(2)).toBe('600.00');
       expect(Number(await cash())).toBe(before - 600);
+
+      // The till differences report shows it against the cashier; attendants are not offered it (it is not found).
+      const report = await ops.get(
+        `/reports/sales.cash-variance-by-cashier?from=${today}&to=${today}`,
+      );
+      expect(report.status, JSON.stringify(report.body)).toBe(200);
+      expect(report.body.rows).toEqual([
+        expect.objectContaining({ shifts: 1, shortShifts: 1, short: '600.00', net: '-600.00' }),
+      ]);
+      expect(
+        (await att.get(`/reports/sales.cash-variance-by-cashier?from=${today}&to=${today}`)).status,
+      ).toBe(404);
     });
   });
 

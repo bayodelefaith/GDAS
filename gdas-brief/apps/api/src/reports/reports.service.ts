@@ -3,6 +3,7 @@ import ExcelJS from 'exceljs';
 import {
   addBusinessDays,
   businessDate,
+  dec,
   ErrorCode,
   Role,
   toMoneyString,
@@ -230,6 +231,13 @@ const CATALOGUE: readonly ReportDef[] = [
     module: 'Sales',
     roles: SELLERS,
     filters: ['period', 'store', 'cashier'],
+  },
+  {
+    key: 'sales.cash-variance-by-cashier',
+    title: 'Till differences by cashier',
+    module: 'Sales',
+    roles: MANAGERS,
+    filters: ['period', 'store'],
   },
   {
     key: 'receivables.aging',
@@ -483,6 +491,8 @@ export class ReportsService {
         return { ...out, ...(await discountsVoidsReturns(this.prisma, scope)) };
       case 'sales.cash-reconciliation':
         return { ...out, ...(await this.cash(user, scope)) };
+      case 'sales.cash-variance-by-cashier':
+        return { ...out, ...(await this.cashByCashier(scope)) };
       case 'advisory.problems':
         return { ...out, ...(await problemsReport(this.prisma, scope, q.limit)) };
       case 'advisory.products':
@@ -633,7 +643,7 @@ export class ReportsService {
         note: x.varianceNote,
       };
     });
-    const variance = rows.reduce((a, r) => (r.variance ? a + Number(r.variance) : a), 0);
+    const variance = rows.reduce((a, r) => (r.variance ? a.plus(r.variance) : a), dec(0));
     return {
       columns: [
         { key: 'date', label: 'Date', type: 'date' },
@@ -650,7 +660,85 @@ export class ReportsService {
         { key: 'note', label: 'Note', type: 'text' },
       ],
       rows,
-      totals: { date: 'Total', variance: toMoneyString(variance.toFixed(2)) },
+      totals: { date: 'Total', variance: toMoneyString(variance) },
+    };
+  }
+
+  /**
+   * Till differences per cashier and store over a period (docs/13 #12), so repeated shortages stand out. Only finished
+   * shifts with a count (closed, or with the difference approved). Admin and Operations Manager only.
+   */
+  private async cashByCashier(
+    s: SalesScope,
+  ): Promise<Pick<ReportResult, 'columns' | 'rows' | 'totals' | 'note'>> {
+    const shifts = await this.prisma.shift.findMany({
+      where: {
+        status: { in: ['CLOSED', 'APPROVED'] },
+        variance: { not: null },
+        businessDate: { gte: new Date(`${s.from}T00:00:00Z`), lte: new Date(`${s.to}T00:00:00Z`) },
+        ...(s.locationIds ? { locationId: { in: s.locationIds } } : {}),
+      },
+      select: { userId: true, locationId: true, variance: true },
+    });
+    const [users, locations] = await Promise.all([
+      this.prisma.user.findMany({
+        where: { id: { in: [...new Set(shifts.map((x) => x.userId))] } },
+        select: { id: true, name: true },
+      }),
+      this.prisma.location.findMany({
+        where: { id: { in: [...new Set(shifts.map((x) => x.locationId))] } },
+        select: { id: true, name: true },
+      }),
+    ]);
+    const uName = new Map(users.map((u) => [u.id, u.name]));
+    const lName = new Map(locations.map((l) => [l.id, l.name]));
+    type Acc = {
+      shifts: number;
+      shortShifts: number;
+      short: ReturnType<typeof dec>;
+      over: ReturnType<typeof dec>;
+    };
+    const acc = new Map<string, Acc>();
+    for (const x of shifts) {
+      const k = `${x.userId}|${x.locationId}`;
+      const a = acc.get(k) ?? { shifts: 0, shortShifts: 0, short: dec(0), over: dec(0) };
+      const v = dec(x.variance!.toString());
+      a.shifts += 1;
+      if (v.lt(0)) {
+        a.shortShifts += 1;
+        a.short = a.short.plus(v.abs());
+      } else a.over = a.over.plus(v);
+      acc.set(k, a);
+    }
+    const rows = [...acc]
+      .map(([k, a]) => {
+        const [userId, locationId] = k.split('|') as [string, string];
+        return {
+          cashier: uName.get(userId) ?? userId,
+          store: lName.get(locationId) ?? locationId,
+          shifts: a.shifts,
+          shortShifts: a.shortShifts,
+          short: toMoneyString(a.short),
+          over: toMoneyString(a.over),
+          net: toMoneyString(a.over.minus(a.short)),
+        };
+      })
+      .sort((x, y) => dec(x.net).comparedTo(y.net) || x.cashier.localeCompare(y.cashier));
+    const total = (k: 'short' | 'over' | 'net') =>
+      toMoneyString(rows.reduce((a, r) => a.plus(r[k]), dec(0)));
+    return {
+      columns: [
+        { key: 'cashier', label: 'Cashier', type: 'text' },
+        { key: 'store', label: 'Store', type: 'text' },
+        { key: 'shifts', label: 'Shifts', type: 'int' },
+        { key: 'shortShifts', label: 'Shifts short', type: 'int' },
+        { key: 'short', label: 'Total short', type: 'money' },
+        { key: 'over', label: 'Total over', type: 'money' },
+        { key: 'net', label: 'Net difference', type: 'money' },
+      ],
+      rows,
+      totals: { cashier: 'Total', short: total('short'), over: total('over'), net: total('net') },
+      note: "Biggest shortfall first. Shortages are booked as an expense in the store's unit when the shift is finally closed.",
     };
   }
 
