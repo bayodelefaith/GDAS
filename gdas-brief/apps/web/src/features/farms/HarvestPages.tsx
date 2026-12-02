@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { Printer } from 'lucide-react';
-import { HARVEST_DESTINATIONS } from '@gdas/shared';
+import { HARVEST_DESTINATIONS, businessDate } from '@gdas/shared';
 import { Empty, ErrorNote, Loading, PageHeader, Pagination } from '@/components/common/common';
 import { Button } from '@/components/ui/button';
 import { Field, Select, Table, Td, Th } from '@/components/ui/form';
@@ -76,6 +76,8 @@ export function HarvestsPage() {
 interface Allocation {
   id: string;
   destination: string;
+  /** The day it was shared out (older rows: the day they were recorded). */
+  date?: string;
   qty: string;
   locationName: string | null;
   transferId: string | null;
@@ -141,6 +143,7 @@ export function HarvestDetailPage() {
   const [product, setProduct] = useState<ProductRow | null>(null);
   const [buyer, setBuyer] = useState('');
   const [market, setMarket] = useState('');
+  const [day, setDay] = useState(businessDate());
   const [costFor, setCostFor] = useState<string | null>(null);
   const [cost, setCost] = useState('');
   const [why, setWhy] = useState('');
@@ -151,6 +154,7 @@ export function HarvestDetailPage() {
       body: {
         destination: dest,
         qty: amount,
+        date: day,
         ...(dest === 'STORE' ? { locationId: storeId, productId: product?.id } : {}),
         ...(dest === 'DIRECT_SALE'
           ? {
@@ -238,6 +242,7 @@ export function HarvestDetailPage() {
             <thead>
               <tr>
                 <Th>To</Th>
+                <Th>Day</Th>
                 <Th>Kilograms</Th>
                 <Th>Detail</Th>
                 {showMoney && <Th>Cost per kg</Th>}
@@ -249,6 +254,7 @@ export function HarvestDetailPage() {
               {h.allocations.map((a) => (
                 <tr key={a.id}>
                   <Td>{label(a.destination)}</Td>
+                  <Td>{a.date ? date(a.date) : '—'}</Td>
                   <Td>{qty(a.qty)}</Td>
                   <Td>
                     {a.locationName}
@@ -338,6 +344,20 @@ export function HarvestDetailPage() {
                     </option>
                   ))}
                 </Select>
+              </Field>
+              <Field
+                label="Day sent"
+                htmlFor="a-day"
+                hint={`From ${date(h.date)}, the harvest day, to today.`}
+              >
+                <Input
+                  id="a-day"
+                  type="date"
+                  min={h.date.slice(0, 10)}
+                  max={businessDate()}
+                  value={day}
+                  onChange={(e) => setDay(e.target.value)}
+                />
               </Field>
               <Field label="Kilograms" htmlFor="a-qty" hint={`Up to ${qty(h.remaining)} kg.`}>
                 <Input
