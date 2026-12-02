@@ -191,6 +191,13 @@ function NewRun({ onDone }: { onDone: () => void }) {
 
 // ------------------------------------------------------------------------------------------------ one run
 
+/** Where a check on a run line is put right: attendance for hours, the employee's record for everything else. */
+function fixFor(code: string, employeeId: string): { to: string; label: string } {
+  if (code === 'NO_ATTENDANCE' || code === 'OVERTIME_SPIKE')
+    return { to: '/payroll/attendance', label: 'Open attendance' };
+  return { to: `/payroll/employees/${employeeId}`, label: 'Open employee' };
+}
+
 interface Line {
   id: string;
   version: number;
@@ -602,12 +609,26 @@ export function RunDetailPage() {
                   </span>
                 ) : (
                   <ul>
-                    {(l.checks ?? []).map((c) => (
-                      <li key={c.code} className="font-bold">
-                        <span aria-hidden="true">{c.code === 'MISSING_BANK' ? '● ' : '▲ '}</span>
-                        {c.text}
-                      </li>
-                    ))}
+                    {(l.checks ?? []).map((c) => {
+                      const fix = fixFor(c.code, l.employee.id);
+                      return (
+                        <li key={c.code} className="flex flex-wrap items-center gap-x-2 font-bold">
+                          <span>
+                            <span aria-hidden="true">
+                              {c.code === 'MISSING_BANK' ? '● ' : '▲ '}
+                            </span>
+                            {c.text}
+                          </span>
+                          <Link
+                            to={fix.to}
+                            className="inline-flex min-h-11 items-center font-medium text-brand-text underline underline-offset-4"
+                            aria-label={`${fix.label} for ${l.employee.fullName}`}
+                          >
+                            {fix.label}
+                          </Link>
+                        </li>
+                      );
+                    })}
                   </ul>
                 )}
               </Td>
