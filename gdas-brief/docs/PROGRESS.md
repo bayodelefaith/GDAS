@@ -371,6 +371,37 @@ The tests create and drop their own databases; the dev database holds two throwa
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
 
+### 2026-12-02 — Stage 1 of docs/15 (quick fixes), and the Leaf design recorded
+
+**The design is Leaf.** On 30 Nov 2026 the screens were rebuilt from the Leaf templates in `templates/` at the owner's
+request, replacing Neubrutalism. `CLAUDE.md` now says so; `MASTER.md`, `docs/design/ui-handoff.md` and
+`docs/design/ui-audit.md` are marked superseded for styling. **GDAS has not signed off the Leaf design.**
+
+The 2 Dec review is in `docs/13-problems-to-solve.md` and `docs/14-ui-improvements.md`; the staged plan is
+`docs/15-implementation-plan.md`. Stage 1, done today:
+
+- 14-A7 camera scanner: waits for the sheet to open, says why after 5 s with no picture (blocked, missing, busy, plain
+  http), always offers "Type the code instead", switches camera (remembered per device), offers the light, no blurred
+  backdrop behind the video. The same scan button is on every product picker (counts, transfers, adjustments, receiving,
+  farm forms) and the stock page. **Not yet tried on a real Android phone or iPhone** (needs the https test site).
+- 14-A3 three money sums use the shared decimal helpers.
+- 14-B1 the till's "Request transfer" opens the transfer form filled in (product, this store, the store with most stock);
+  the lookup now returns each other store's id.
+- 14-A5 each role has its own phone tabs (docs/07 §2); 14-A6 store attendants land on the counter after signing in, with a
+  "My dashboard" button there.
+- 14-C2 a prescription says "Not set in the knowledge base" for a missing days-before-harvest or withdrawal period.
+- 14-C4 each payroll check in a run row links to the employee or to attendance.
+- 14-A4 and E3 confirmations before: sending a supply invoice; approving, cancelling, paying a payroll run and sending
+  payslips; approving an expense and a credit limit; closing and reopening a month; recording a pig sale and a customer
+  payment. The shared confirmation's buttons no longer submit a surrounding form.
+
+Assumptions made in Stage 1:
+- The farm manager's "Treatments" tab and the supply officer's "Sourcing" and "Waste" tabs (docs/07 §2) are left out of
+  the phone tab bar until they have a page of their own; the supply officer gets "Sources" instead.
+- An animal prescription with no milk or egg withdrawal period says so for both, even for species with no milk or eggs:
+  saying too much is safer than a silence read as "no wait".
+- The weekly summary's "Send it now" has no confirmation: it goes to the Admin only, nothing leaves the business.
+
 ### 2026-11-23 — Phase 5, slice 7: every Phase 5 screen, and the acceptance journey
 
 Servers were not started. Web: `apps/web/src/features/farms/`, `supply/`, `finance/ExpensePages.tsx`, `inventory/RequisitionPages.tsx` and
