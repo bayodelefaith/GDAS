@@ -1,3 +1,4 @@
+import { businessDate } from '@gdas/shared';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -234,7 +235,7 @@ describe('harvest page', () => {
     await user.click(screen.getByRole('button', { name: 'Share it out' }));
     await waitFor(() => {
       const post = calls.find((c) => c.method === 'POST' && c.path === '/harvests/h1/allocations');
-      expect(post?.body).toEqual({ destination: 'WASTE', qty: '5' });
+      expect(post?.body).toEqual({ destination: 'WASTE', qty: '5', date: businessDate() }); // today unless changed
     });
   });
 
