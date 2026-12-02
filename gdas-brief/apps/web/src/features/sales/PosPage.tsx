@@ -702,6 +702,30 @@ function ProductResults({
 }
 
 /**
+ * What the till's "Request transfer" hands the new-transfer form: the product, this store as the destination, and the
+ * store with the most stock as the source. The quantity is typed there.
+ */
+function transferPrefill(p: LookupItem) {
+  return {
+    products: [
+      {
+        id: p.id,
+        sku: p.sku,
+        name: p.name,
+        baseUom: p.baseUom,
+        allowDecimalQty: p.allowDecimalQty,
+        tracksBatch: false,
+        isActive: true,
+        type: '',
+        category: { id: '', name: '', kind: '' },
+      },
+    ],
+    toLocationId: p.locationId ?? '',
+    fromLocationId: p.otherStores?.[0]?.locationId ?? '',
+  };
+}
+
+/**
  * One product on the till (ui-handoff.md screen 3): its name, what is left, and a big button per way to sell it. Low stock says
  * so with a symbol and a word; nothing left makes a dashed tile that says where else there is some and offers a transfer.
  */
@@ -771,7 +795,8 @@ function ProductTile({
         {out ? (
           <Link
             to="/inventory/transfers/new"
-            className="inline-flex min-h-10 items-center text-[13px] font-medium text-brand-text underline underline-offset-4"
+            state={transferPrefill(p)}
+            className="inline-flex min-h-11 items-center text-[13px] font-medium text-brand-text underline underline-offset-4"
           >
             Request transfer
           </Link>
