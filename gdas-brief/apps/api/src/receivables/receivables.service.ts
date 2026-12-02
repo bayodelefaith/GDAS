@@ -24,6 +24,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { syncSupplyOrderFromInvoice } from '../supply/supply-sync';
 import { SequencesService } from '../settings/sequences.service';
 import { SettingsService } from '../settings/settings.service';
+import { ClosedPeriodService } from '../finance/closed-period.service';
 
 type Tx = Prisma.TransactionClient;
 
@@ -56,6 +57,7 @@ export class ReceivablesService {
     private readonly audit: AuditService,
     private readonly sequences: SequencesService,
     private readonly settings: SettingsService,
+    private readonly closed: ClosedPeriodService,
   ) {}
 
   /** What the customer owes across every source: store credit sales, supply, farm sales, piggery sales. */
@@ -500,11 +502,13 @@ export class ReceivablesService {
   }
 
   /** Only an invoice nothing has been paid on can be cancelled; otherwise use a credit note (returns). */
-  async cancelInvoice(id: string, reason: string) {
+  async cancelInvoice(id: string, reason: string, user: AuthUser) {
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "invoices" WHERE "id" = ${id} FOR UPDATE`;
       const inv = await tx.invoice.findUnique({ where: { id } });
       if (!inv) throw new AppError(ErrorCode.NOT_FOUND, 'Invoice not found.');
+      // Cancelling takes the invoice out of the month it was issued in.
+      await this.closed.assertOpen(dateToBd(inv.issueDate), user, { what: 'Invoice cancel' }, tx);
       if (!(COUNTED_STATUSES as readonly string[]).includes(inv.status) && inv.status !== 'DRAFT') {
         throw new AppError(
           ErrorCode.INVALID_STATE,
@@ -543,6 +547,7 @@ export class ReceivablesService {
       await tx.$queryRaw`SELECT "id" FROM "invoices" WHERE "id" = ${id} FOR UPDATE`;
       const inv = await tx.invoice.findUnique({ where: { id } });
       if (!inv) throw new AppError(ErrorCode.NOT_FOUND, 'Invoice not found.');
+      await this.closed.assertOpen(businessDate(), user, { what: 'Invoice write-off' }, tx);
       if (!(COUNTED_STATUSES as readonly string[]).includes(inv.status)) {
         throw new AppError(
           ErrorCode.INVALID_STATE,
