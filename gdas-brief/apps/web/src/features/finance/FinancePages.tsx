@@ -173,6 +173,9 @@ interface UnitPnlRow {
   grossMarginPct: string | null;
   expensesTotal: string;
   payrollCost: string;
+  /** Farms: inputs used on the farm at cost (docs/13 #1); zero elsewhere. */
+  inputsUsed?: string;
+  inputsNotLinkedToCycle?: string;
   internalTransfersOutAtCost: string;
   operatingResult: string;
   revenueChangePct?: string | null;
@@ -191,6 +194,7 @@ interface Consolidated {
     grossProfit: string;
     expensesTotal: string;
     payrollCost: string;
+    inputsUsed?: string;
     internalTransfersOutAtCost: string;
     operatingResult: string;
     reconciliation: {
@@ -217,7 +221,7 @@ export function PnlPage() {
     <section>
       <PageHeader
         title="Profit and loss"
-        description="Each unit's result for the month: revenue, less cost of sales, expenses and payroll. Stock a farm or supply moves to another unit is valued at cost and is not revenue."
+        description="Each unit's result for the month: revenue, less cost of sales, expenses, payroll and, for a farm, the inputs it used. Stock a farm or supply moves to another unit is valued at cost and is not revenue."
         actions={
           <>
             <MonthField value={month} onChange={setMonth} />
@@ -243,6 +247,7 @@ export function PnlPage() {
               <Th className="text-right">Gross profit</Th>
               <Th className="text-right">Expenses</Th>
               <Th className="text-right">Payroll</Th>
+              <Th className="text-right">Inputs used</Th>
               <Th className="text-right">Moved out at cost</Th>
               <Th className="text-right">Result</Th>
               {q.data.comparison && <Th className="text-right">Result change</Th>}
@@ -262,6 +267,14 @@ export function PnlPage() {
                 </Td>
                 <Td className="text-right tabular-nums">{naira(u.expensesTotal)}</Td>
                 <Td className="text-right tabular-nums">{naira(u.payrollCost)}</Td>
+                <Td className="text-right tabular-nums">
+                  {naira(u.inputsUsed ?? '0')}
+                  {u.inputsNotLinkedToCycle && dec(u.inputsNotLinkedToCycle).gt(0) && (
+                    <span className="block text-xs text-muted-foreground">
+                      {naira(u.inputsNotLinkedToCycle)} not linked to a crop cycle
+                    </span>
+                  )}
+                </Td>
                 <Td className="text-right tabular-nums">{naira(u.internalTransfersOutAtCost)}</Td>
                 <Td className="text-right font-medium tabular-nums">{naira(u.operatingResult)}</Td>
                 {q.data.comparison && (
@@ -280,6 +293,7 @@ export function PnlPage() {
             <Row k="Gross profit" v={total.grossProfit} />
             <Row k="Expenses" v={total.expensesTotal} />
             <Row k="Payroll" v={total.payrollCost} />
+            <Row k="Farm inputs used" v={total.inputsUsed ?? '0'} />
             <Row k="Result" v={total.operatingResult} strong />
           </dl>
           <p className="mt-3 text-sm">

@@ -465,7 +465,10 @@ export class ReceivablesService {
         orderBy: [{ dueDate: 'asc' }, { number: 'asc' }],
         skip: (q.page - 1) * q.pageSize,
         take: q.pageSize,
-        include: { customer: { select: { id: true, name: true, phone: true } } },
+        include: {
+          customer: { select: { id: true, name: true, phone: true } },
+          unit: { select: { name: true } },
+        },
       }),
     ]);
     return {
