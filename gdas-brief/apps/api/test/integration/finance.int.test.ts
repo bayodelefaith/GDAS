@@ -276,6 +276,63 @@ describe('finance: revenue, P&L, cash, recurring expenses and month close', () =
       expect(week.byUnit[unitId.CATHEDRAL!]).toBe('90000.00');
     });
 
+    it('credits a payment to the unit that earned each invoice it paid, not to where it was taken (docs/13 #10)', async () => {
+      const loc = await t.prisma.location.findFirstOrThrow({ where: { code: 'LOC-CAT' } });
+      const buyer = await t.prisma.customer.create({
+        data: {
+          name: 'Supply buyer',
+          phone: `+2348077${tag.replace(/\D/g, '2').padEnd(6, '2').slice(0, 6)}2`,
+        },
+      });
+      const invoice = await t.prisma.invoice.create({
+        data: {
+          number: n('INV-SUP'),
+          source: 'SUPPLY',
+          customerId: buyer.id,
+          unitId: unitId.SUPPLY!,
+          issueDate: day('2026-05-04'),
+          dueDate: day('2026-05-20'),
+          amount: '30000',
+          amountPaid: '30000',
+          status: 'PAID',
+        },
+      });
+      // ₦50,000 taken at the Cathedral till: ₦30,000 pays the supply invoice, ₦20,000 waits on account.
+      const pay = await t.prisma.customerPayment.create({
+        data: {
+          number: n('RCP-SUP'),
+          customerId: buyer.id,
+          businessDate: day('2026-05-10'),
+          amount: '50000',
+          method: 'TRANSFER',
+          locationId: loc.id,
+          recordedById: ops.id,
+          unallocated: '20000',
+        },
+      });
+      await t.prisma.paymentAllocation.create({
+        data: { paymentId: pay.id, invoiceId: invoice.id, amount: '30000' },
+      });
+      // And ₦7,000 taken centrally, with no till and no invoice: unattributed.
+      await t.prisma.customerPayment.create({
+        data: {
+          number: n('RCP-HQ'),
+          customerId: buyer.id,
+          businessDate: day('2026-05-11'),
+          amount: '7000',
+          method: 'TRANSFER',
+          recordedById: ops.id,
+          unallocated: '7000',
+        },
+      });
+      const cash = (await (await t.as(admin)).get('/finance/revenue?month=2026-05')).body
+        .cashCollected;
+      expect(cash.byUnit[unitId.SUPPLY!]).toBe('30000.00');
+      expect(cash.byUnit[unitId.CATHEDRAL!]).toBe('20000.00');
+      expect(cash.unattributed).toBe('7000.00');
+      expect(cash.total).toBe('57000.00');
+    });
+
     it('shows cash collected next to revenue so the two are never confused', async () => {
       const c = await t.as(admin);
       const res = await c.get('/finance/revenue?month=2026-03');
