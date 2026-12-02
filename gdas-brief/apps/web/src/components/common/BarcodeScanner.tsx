@@ -100,7 +100,8 @@ export function BarcodeScanner({
             : { facingMode: { ideal: 'environment' } },
         };
         watchdog = setTimeout(() => {
-          if (!cancelled && !(video.current && video.current.videoWidth > 0)) setProblem(NO_PICTURE);
+          if (!cancelled && !(video.current && video.current.videoWidth > 0))
+            setProblem(NO_PICTURE);
         }, timeoutMs);
         const controls = await reader.decodeFromConstraints(
           constraints,
