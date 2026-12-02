@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
 import { parseEnv } from 'node:util';
 import swc from 'unplugin-swc';
 import { defineConfig } from 'vitest/config';
@@ -11,7 +11,7 @@ const plugins = [swc.vite({ module: { type: 'es6' } })];
 // loads the app config module, which validates the whole environment. With no .env (CI) that check failed outside
 // any test. The example values are the documented development defaults and reach no real service.
 const exampleEnv = parseEnv(
-  readFileSync(fileURLToPath(new URL('../../.env.example', import.meta.url)), 'utf8'),
+  readFileSync(resolve(process.cwd(), '../../.env.example'), 'utf8'),
 );
 
 export default defineConfig({
