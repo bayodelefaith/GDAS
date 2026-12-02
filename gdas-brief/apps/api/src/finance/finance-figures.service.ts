@@ -425,12 +425,28 @@ export class FinanceFiguresService {
       FROM sale_returns r JOIN locations l ON l.id = r."locationId"
       WHERE r.status = 'COMPLETED' AND r."businessDate" BETWEEN ${from} AND ${to} GROUP BY 1`);
     for (const x of refunds) byUnit[x.unit] = (byUnit[x.unit] ?? dec(0)).minus(m(x.v));
-    const pays = await this.prisma.$queryRaw<{ unit: string | null; v: string }[]>(Prisma.sql`
-      SELECT l."unitId" AS unit, SUM(p.amount)::text AS v
-      FROM customer_payments p LEFT JOIN locations l ON l.id = p."locationId"
+    // A customer payment counts for the unit that earned each invoice it paid (docs/13 #10): a supply invoice paid at a
+    // store is Supply's cash, not the store's. Only the part not yet set against an invoice stays with the place it was
+    // taken, or is unattributed when it was taken centrally.
+    const allocated = await this.prisma.$queryRaw<{ unit: string; v: string }[]>(Prisma.sql`
+      SELECT i."unitId" AS unit, SUM(a.amount)::text AS v
+      FROM payment_allocations a
+        JOIN customer_payments p ON p.id = a."paymentId"
+        JOIN invoices i ON i.id = a."invoiceId"
+      WHERE p."businessDate" BETWEEN ${from} AND ${to} GROUP BY 1`);
+    for (const x of allocated) byUnit[x.unit] = (byUnit[x.unit] ?? dec(0)).plus(m(x.v));
+    const unallocated = await this.prisma.$queryRaw<
+      { unit: string | null; v: string }[]
+    >(Prisma.sql`
+      SELECT l."unitId" AS unit, SUM(p.amount - COALESCE(al.used, 0))::text AS v
+      FROM customer_payments p
+        LEFT JOIN (SELECT "paymentId", SUM(amount) AS used FROM payment_allocations GROUP BY 1) al
+          ON al."paymentId" = p.id
+        LEFT JOIN locations l ON l.id = p."locationId"
       WHERE p."businessDate" BETWEEN ${from} AND ${to} GROUP BY 1`);
     let unattributed = dec(0);
-    for (const x of pays) {
+    for (const x of unallocated) {
+      if (m(x.v).isZero()) continue;
       if (x.unit) byUnit[x.unit] = (byUnit[x.unit] ?? dec(0)).plus(m(x.v));
       else unattributed = unattributed.plus(m(x.v));
     }
