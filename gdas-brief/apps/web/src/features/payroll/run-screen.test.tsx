@@ -271,6 +271,21 @@ describe('the payroll run: checks to clear', () => {
     expect(row).toHaveFocus();
   });
 
+  it('links each check in a row to where it is put right', async () => {
+    api(flagged());
+    renderAt('/payroll/runs/r1');
+    const table = await screen.findByRole('table');
+    expect(
+      within(table).getByRole('link', { name: 'Open employee for Tolu Akande' }),
+    ).toHaveAttribute('href', '/payroll/employees/e3');
+    expect(
+      within(table).getByRole('link', { name: 'Open attendance for Musa Kabiru' }),
+    ).toHaveAttribute('href', '/payroll/attendance');
+    expect(
+      within(table).getByRole('link', { name: 'Open employee for Musa Kabiru' }),
+    ).toHaveAttribute('href', '/payroll/employees/e2');
+  });
+
   it('lists each line’s checks in its row, or ✓ OK', async () => {
     api(flagged());
     renderAt('/payroll/runs/r1');

@@ -154,6 +154,7 @@ export function RecordPaymentForm({
   const [alloc, setAlloc] = useState<Record<string, string>>({});
   const key = useRef(newIdempotencyKey());
   const [done, setDone] = useState<{ id: string; number: string } | null>(null);
+  const [asking, setAsking] = useState(false);
 
   const picked = invoices.filter((i) => alloc[i.id] && Number(alloc[i.id]) > 0);
   const allocated = picked.reduce((s, i) => s + cents(alloc[i.id]!), 0);
@@ -217,7 +218,7 @@ export function RecordPaymentForm({
       className="grid max-w-lg gap-3"
       onSubmit={(e) => {
         e.preventDefault();
-        if (valid) pay.mutate();
+        if (valid) setAsking(true);
       }}
     >
       <h2 className="font-semibold">Record a payment</h2>
@@ -289,6 +290,24 @@ export function RecordPaymentForm({
           Cancel
         </Button>
       </div>
+      <ConfirmDialog
+        open={asking}
+        title="Record this payment?"
+        body={
+          <>
+            <b>{naira(amount)}</b> received by {label(method).toLowerCase()}
+            {reference.trim() ? <> (reference {reference.trim()})</> : null}.{' '}
+            {choose && picked.length > 0
+              ? `It pays ${picked.length} chosen ${picked.length === 1 ? 'invoice' : 'invoices'}.`
+              : 'It pays the oldest invoices first.'}{' '}
+            A receipt number is given and the customer's balance falls at once.
+          </>
+        }
+        confirmLabel="Record payment"
+        busy={pay.isPending}
+        onCancel={() => setAsking(false)}
+        onConfirm={() => pay.mutate(undefined, { onSettled: () => setAsking(false) })}
+      />
     </form>
   );
 }

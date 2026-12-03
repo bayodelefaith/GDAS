@@ -1,5 +1,9 @@
 # UI audit against the approved design
 
+> **Written for the previous design.** This audit checked the Neubrutalism screens (25 Nov 2026). The app moved to the
+> Leaf templates on 30 Nov 2026, so its findings about corners, borders, shadows and fonts no longer apply. Its open
+> behaviour items are carried into `docs/14-ui-improvements.md` Part C.
+
 Audited 25 Nov 2026 against `design-system/gdas-operations-platform/MASTER.md`, `docs/design/ui-handoff.md`, the reference layouts in
 `docs/design/canvas-source/` and `docs/design/screens/`, and the "UI design" section and non-negotiable rules in `CLAUDE.md`.
 **No code was changed.** Paths below are relative to `apps/web/src/`.

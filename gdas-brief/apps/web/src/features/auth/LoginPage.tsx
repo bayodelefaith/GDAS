@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Eye, EyeOff, LockKeyhole, Mail } from 'lucide-react';
 import { apiFetch } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth';
+import { homeFor } from '@/app/navigation';
 
 type Step = 'credentials' | 'verify' | 'enrol' | 'recovery-codes' | 'change-password';
 
@@ -31,11 +32,19 @@ export function LoginPage() {
   const [needsPasswordChange, setNeedsPasswordChange] = useState(false);
   const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
 
+  // Once signed in, go where the person was heading, or to their role's home (the counter for store attendants).
+  const [done, setDone] = useState(false);
   const finish = async () => {
     await reset();
-    const to = params.get('next');
-    void navigate(to && to.startsWith('/') && !to.startsWith('//') ? to : '/', { replace: true });
+    setDone(true);
   };
+  useEffect(() => {
+    if (!done || !me || me.pending.length > 0) return;
+    const to = params.get('next');
+    void navigate(to && to.startsWith('/') && !to.startsWith('//') ? to : homeFor(me.role), {
+      replace: true,
+    });
+  }, [done, me, params, navigate]);
   const afterVerified = async (changePassword: boolean) =>
     changePassword ? setStep('change-password') : finish();
 
@@ -53,9 +62,9 @@ export function LoginPage() {
     needsPasswordChange || (me?.pending.includes('PASSWORD_CHANGE') ?? false);
   useEffect(() => {
     // Already fully signed in: nothing to do on the login page.
-    if (me && step === 'credentials' && me.pending.length === 0)
-      void navigate('/', { replace: true });
-  }, [me, step, navigate]);
+    if (me && step === 'credentials' && me.pending.length === 0 && !done)
+      void navigate(homeFor(me.role), { replace: true });
+  }, [me, step, navigate, done]);
 
   return (
     <div>

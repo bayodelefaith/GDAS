@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Building2, CalendarDays, TrendingUp, Wallet } from 'lucide-react';
 import { dec } from '@gdas/shared';
 import { Kpi } from '@/components/ui/nb';
-import { Empty, ErrorNote, Loading, PageHeader } from '@/components/common/common';
+import { ConfirmDialog, Empty, ErrorNote, Loading, PageHeader } from '@/components/common/common';
 import { Button } from '@/components/ui/button';
 import { Badge, Field, Select, Table, Td, Th } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
@@ -399,6 +399,8 @@ export function MonthClosePage() {
   const [month, setMonth] = useState(currentMonth());
   const [reason, setReason] = useState('');
   const list = useGet<ClosedMonth[]>('/finance/closed-months');
+  const [ask, setAsk] = useState<{ kind: 'close' | 'reopen'; month: string } | null>(null);
+  const done = { onSettled: () => setAsk(null) };
   const close = useAction(() => ({ path: '/finance/closed-months', body: { month } }), {
     invalidate: ['/finance/closed-months'],
   });
@@ -417,7 +419,7 @@ export function MonthClosePage() {
           className="flex flex-wrap items-end gap-3"
           onSubmit={(e) => {
             e.preventDefault();
-            close.mutate();
+            setAsk({ kind: 'close', month });
           }}
         >
           <MonthField value={month} onChange={setMonth} id="close-month" />
@@ -427,6 +429,30 @@ export function MonthClosePage() {
         </form>
         <ErrorNote error={close.error} />
       </Panel>
+      <ConfirmDialog
+        open={ask?.kind === 'close'}
+        title={`Close ${ask?.month ?? month}?`}
+        body="Nothing dated in this month can be added or changed until it is reopened, with a reason. Make sure the month-end figures are final first."
+        confirmLabel={`Close ${ask?.month ?? month}`}
+        busy={close.isPending}
+        onCancel={() => setAsk(null)}
+        onConfirm={() => close.mutate(undefined, done)}
+      />
+      <ConfirmDialog
+        open={ask?.kind === 'reopen'}
+        title={`Reopen ${ask?.month ?? ''}?`}
+        body={
+          <>
+            Figures dated in this month can change again, including ones already sent in the
+            month-end pack. Reason: <b>{reason.trim()}</b>
+          </>
+        }
+        confirmLabel="Reopen"
+        destructive
+        busy={reopen.isPending}
+        onCancel={() => setAsk(null)}
+        onConfirm={() => ask && reopen.mutate(ask.month, done)}
+      />
       {list.isPending && <Loading />}
       <ErrorNote error={list.error} />
       {list.data && list.data.length === 0 && <Empty title="No month has been closed yet" />}
@@ -468,7 +494,7 @@ export function MonthClosePage() {
                         variant="outline"
                         size="sm"
                         disabled={reason.trim().length < 5 || reopen.isPending}
-                        onClick={() => reopen.mutate(m.month)}
+                        onClick={() => setAsk({ kind: 'reopen', month: m.month })}
                       >
                         Reopen
                       </Button>

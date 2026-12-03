@@ -699,7 +699,7 @@ function CreditControl({ customer }: { customer: CustomerRow }) {
     customer.creditLimit && customer.creditLimit !== '0.00' ? customer.creditLimit : '',
   );
   const [reason, setReason] = useState('');
-  const [confirm, setConfirm] = useState<null | 'pause'>(null);
+  const [confirm, setConfirm] = useState<null | 'pause' | 'approve'>(null);
   const base = `/customers/${customer.id}/credit`;
   const opts = { invalidate: ['/customers', '/dashboards'] };
   const approve = useAction<CustomerRow, void>(
@@ -739,7 +739,7 @@ function CreditControl({ customer }: { customer: CustomerRow }) {
       <ErrorNote error={approve.error ?? change.error ?? pause.error ?? reinstate.error} />
       <div className="flex flex-wrap gap-2">
         {status === 'CASH_ONLY' && (
-          <Button disabled={!validLimit || approve.isPending} onClick={() => approve.mutate()}>
+          <Button disabled={!validLimit || approve.isPending} onClick={() => setConfirm('approve')}>
             Approve credit
           </Button>
         )}
@@ -763,6 +763,20 @@ function CreditControl({ customer }: { customer: CustomerRow }) {
           </Button>
         )}
       </div>
+      <ConfirmDialog
+        open={confirm === 'approve'}
+        title={`Approve credit for ${customer.name}?`}
+        body={
+          <>
+            They may buy on credit up to <b>{validLimit ? naira(limit) : limit}</b>. Credit pauses
+            by itself when an invoice is long overdue.
+          </>
+        }
+        confirmLabel="Approve credit"
+        busy={approve.isPending}
+        onConfirm={() => approve.mutate(undefined, { onSettled: () => setConfirm(null) })}
+        onCancel={() => setConfirm(null)}
+      />
       <ConfirmDialog
         open={confirm === 'pause'}
         title={`Pause credit for ${customer.name}?`}

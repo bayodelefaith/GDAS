@@ -1,3 +1,4 @@
+import { dec, toMoneyString } from '@gdas/shared';
 import { Link } from 'react-router';
 import { PageHeader } from '@/components/common/common';
 import { useAuth } from '@/lib/auth';
@@ -69,8 +70,8 @@ export function PurchasingOverviewPage() {
   );
 
   const late =
-    aging.data && Number(aging.data.totals.total) > 0
-      ? (Number(aging.data.totals.total) - Number(aging.data.totals.CURRENT)).toFixed(2)
+    aging.data && dec(aging.data.totals.total).gt(0)
+      ? toMoneyString(dec(aging.data.totals.total).minus(aging.data.totals.CURRENT))
       : undefined;
   const mismatched = price.data && qtyDiff.data ? price.data.total + qtyDiff.data.total : undefined;
 

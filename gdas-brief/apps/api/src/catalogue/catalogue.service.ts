@@ -959,7 +959,10 @@ export class CatalogueService {
     // What the till tile says about the stock here: how low it is, and where else there is some when there is none here.
     // Quantities only, never cost: the cashier sees stock, not value.
     const minOf = new Map<string, Prisma.Decimal>();
-    const elsewhere = new Map<string, { locationName: string; qtyOnHand: string }[]>();
+    const elsewhere = new Map<
+      string,
+      { locationId: string; locationName: string; qtyOnHand: string }[]
+    >();
     let fraction = '0.5';
     if (locationId) {
       for (const s of await this.prisma.reorderSetting.findMany({
@@ -989,7 +992,11 @@ export class CatalogueService {
         for (const o of others)
           elsewhere.set(o.productId, [
             ...(elsewhere.get(o.productId) ?? []),
-            { locationName: o.location.name, qtyOnHand: o.qtyOnHand.toString() },
+            {
+              locationId: o.locationId,
+              locationName: o.location.name,
+              qtyOnHand: o.qtyOnHand.toString(),
+            },
           ]);
       }
     }

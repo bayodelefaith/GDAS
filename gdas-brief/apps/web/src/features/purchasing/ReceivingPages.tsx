@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Camera, Trash2 } from 'lucide-react';
-import { GRN_CONDITIONS } from '@gdas/shared';
+import { GRN_CONDITIONS, dec, toMoneyString } from '@gdas/shared';
 import {
   ConfirmDialog,
   Empty,
@@ -639,7 +639,7 @@ export function GrnDetailPage() {
   const showCost = r.lines.some((l) => l.unitCostPerBase !== undefined);
   const perPack = (l: GrnLine) =>
     l.unitCostPerBase && l.pack.unitsPerPack
-      ? (Number(l.unitCostPerBase) * Number(l.pack.unitsPerPack)).toFixed(2)
+      ? toMoneyString(dec(l.unitCostPerBase).times(l.pack.unitsPerPack))
       : '';
 
   return (

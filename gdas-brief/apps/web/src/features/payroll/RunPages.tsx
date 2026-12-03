@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { Plus, TriangleAlert } from 'lucide-react';
 import { addBusinessDays, businessDate, dec } from '@gdas/shared';
-import { Empty, ErrorNote, Loading, PageHeader } from '@/components/common/common';
+import { ConfirmDialog, Empty, ErrorNote, Loading, PageHeader } from '@/components/common/common';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { SendButton } from '@/components/ui/send-button';
 import { Badge, Field, Select, Table, Td, Th } from '@/components/ui/form';
@@ -191,6 +191,13 @@ function NewRun({ onDone }: { onDone: () => void }) {
 
 // ------------------------------------------------------------------------------------------------ one run
 
+/** Where a check on a run line is put right: attendance for hours, the employee's record for everything else. */
+function fixFor(code: string, employeeId: string): { to: string; label: string } {
+  if (code === 'NO_ATTENDANCE' || code === 'OVERTIME_SPIKE')
+    return { to: '/payroll/attendance', label: 'Open attendance' };
+  return { to: `/payroll/employees/${employeeId}`, label: 'Open employee' };
+}
+
 interface Line {
   id: string;
   version: number;
@@ -335,6 +342,8 @@ export function RunDetailPage() {
   });
   const recalc = useAction(() => post('recalculate'), { invalidate: refresh });
   const submit = useAction(() => post('submit'), { invalidate: refresh });
+  const [ask, setAsk] = useState<'approve' | 'cancel' | null>(null);
+  const done = { onSettled: () => setAsk(null) };
   const cancel = useAction(() => post('cancel'), { invalidate: refresh });
   const lock = useAction(() => post('lock'), { invalidate: refresh });
   const [ack, setAck] = useState(false);
@@ -505,7 +514,7 @@ export function RunDetailPage() {
           <div className="flex flex-wrap items-end gap-3">
             <Button
               disabled={approve.isPending || (!r.taxRulesSignedOff && !ack)}
-              onClick={() => approve.mutate()}
+              onClick={() => setAsk('approve')}
             >
               Approve this run
             </Button>
@@ -548,11 +557,41 @@ export function RunDetailPage() {
           <Button
             variant="destructive-outline"
             disabled={cancel.isPending}
-            onClick={() => cancel.mutate()}
+            onClick={() => setAsk('cancel')}
           >
             Cancel this run
           </Button>
         )}
+        <ConfirmDialog
+          open={ask === 'approve'}
+          title={`Approve ${r.number}?`}
+          body={
+            <>
+              {r.lines.length} {r.lines.length === 1 ? 'person' : 'people'}
+              {r.totals ? (
+                <>
+                  , <b>{naira(r.totals.netPay)}</b> net pay
+                </>
+              ) : null}
+              , paid on {date(r.payDate)}. Approving lets the payslips be made and the payments
+              recorded. Nothing is paid or emailed by itself.
+            </>
+          }
+          confirmLabel="Approve this run"
+          busy={approve.isPending}
+          onCancel={() => setAsk(null)}
+          onConfirm={() => approve.mutate(undefined, done)}
+        />
+        <ConfirmDialog
+          open={ask === 'cancel'}
+          title={`Cancel ${r.number}?`}
+          body="The run and everything worked out on it are set aside. Attendance and adjustments stay, so a new run can pick them up. This cannot be undone."
+          confirmLabel="Cancel this run"
+          destructive
+          busy={cancel.isPending}
+          onCancel={() => setAsk(null)}
+          onConfirm={() => cancel.mutate(undefined, done)}
+        />
         {admin && ['PAID', 'PARTIALLY_PAID'].includes(r.status) && (
           <Button variant="outline" disabled={lock.isPending} onClick={() => lock.mutate()}>
             Lock the run
@@ -602,12 +641,26 @@ export function RunDetailPage() {
                   </span>
                 ) : (
                   <ul>
-                    {(l.checks ?? []).map((c) => (
-                      <li key={c.code} className="font-bold">
-                        <span aria-hidden="true">{c.code === 'MISSING_BANK' ? '● ' : '▲ '}</span>
-                        {c.text}
-                      </li>
-                    ))}
+                    {(l.checks ?? []).map((c) => {
+                      const fix = fixFor(c.code, l.employee.id);
+                      return (
+                        <li key={c.code} className="flex flex-wrap items-center gap-x-2 font-bold">
+                          <span>
+                            <span aria-hidden="true">
+                              {c.code === 'MISSING_BANK' ? '● ' : '▲ '}
+                            </span>
+                            {c.text}
+                          </span>
+                          <Link
+                            to={fix.to}
+                            className="inline-flex min-h-11 items-center font-medium text-brand-text underline underline-offset-4"
+                            aria-label={`${fix.label} for ${l.employee.fullName}`}
+                          >
+                            {fix.label}
+                          </Link>
+                        </li>
+                      );
+                    })}
                   </ul>
                 )}
               </Td>
@@ -837,7 +890,12 @@ function PaymentsPanel({ run }: { run: Run }) {
       onSuccess: () => setAmounts({}),
     },
   );
+  const [asking, setAsking] = useState(false);
   if (open.length === 0) return null;
+  const paying = open
+    .map((l) => amounts[l.employee.id] ?? owed(l).toFixed(2))
+    .filter((v) => v !== '' && dec(v).gt(0));
+  const payingTotal = paying.reduce((sum, v) => sum.plus(v), dec(0));
   return (
     <Panel title="Record payments">
       <p className="mb-3 text-sm text-muted-foreground">
@@ -879,9 +937,28 @@ function PaymentsPanel({ run }: { run: Run }) {
         </tbody>
       </Table>
       <ErrorNote error={pay.error} />
-      <Button className="mt-3" disabled={pay.isPending} onClick={() => pay.mutate()}>
+      <Button
+        className="mt-3"
+        disabled={pay.isPending || paying.length === 0}
+        onClick={() => setAsking(true)}
+      >
         Record payments
       </Button>
+      <ConfirmDialog
+        open={asking}
+        title="Record these payments?"
+        body={
+          <>
+            <b>{naira(payingTotal.toFixed(2))}</b> paid to {paying.length}{' '}
+            {paying.length === 1 ? 'person' : 'people'} on {date(paidAt)}, for {run.number}. Record
+            only what has already gone through the bank. What is left is brought forward.
+          </>
+        }
+        confirmLabel="Record payments"
+        busy={pay.isPending}
+        onCancel={() => setAsking(false)}
+        onConfirm={() => pay.mutate(undefined, { onSettled: () => setAsking(false) })}
+      />
     </Panel>
   );
 }
@@ -1002,6 +1079,8 @@ function PayslipsPanel({ runId }: { runId: string }) {
   };
   const rows = q.data?.payslips ?? [];
   const made = rows.filter((r) => r.hasPayslip).length;
+  const withEmail = rows.filter((r) => r.hasPayslip && r.hasEmail).length;
+  const [asking, setAsking] = useState(false);
   return (
     <Panel
       title="Payslips"
@@ -1022,11 +1101,29 @@ function PayslipsPanel({ runId }: { runId: string }) {
             notReady="make them first"
             pending={send.isPending}
             sentAt={send.isSuccess ? new Date(send.submittedAt) : null}
-            onClick={() => send.mutate()}
+            onClick={() => setAsking(true)}
           />
         </>
       }
     >
+      <ConfirmDialog
+        open={asking}
+        title="Send the payslips?"
+        body={
+          <>
+            {withEmail} {withEmail === 1 ? 'payslip goes' : 'payslips go'} by email, each as a
+            password-protected PDF to that person only.
+            {made > withEmail
+              ? ` ${made - withEmail} with no email address must be printed.`
+              : ''}{' '}
+            Emails cannot be called back.
+          </>
+        }
+        confirmLabel="Send the payslips"
+        busy={send.isPending}
+        onCancel={() => setAsking(false)}
+        onConfirm={() => send.mutate(undefined, { onSettled: () => setAsking(false) })}
+      />
       <p className="mb-3 text-sm text-muted-foreground">
         Each payslip is a PDF that opens only with the employee's own password. Sending emails it to
         those with an email address, and only when you press Send.

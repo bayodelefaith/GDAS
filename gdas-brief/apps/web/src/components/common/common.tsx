@@ -186,10 +186,11 @@ export function ConfirmDialog({
           <div className="text-[13px] text-ink-2">{body}</div>
           {children}
           <div className="flex flex-wrap justify-end gap-2 [&>*]:flex-auto sm:[&>*]:flex-none">
-            <Button variant="outline" onClick={onCancel} disabled={busy}>
+            <Button type="button" variant="outline" onClick={onCancel} disabled={busy}>
               Cancel
             </Button>
             <Button
+              type="button"
               variant={destructive ? 'destructive' : 'default'}
               onClick={onConfirm}
               disabled={busy}

@@ -37,6 +37,9 @@ export interface LineSnapshot {
 export const plainNumber = (v: string | number): string =>
   String(v).includes('.') ? String(v).replace(/\.?0+$/, '') : String(v);
 
+/** Said wherever the knowledge base has no value, as on the option cards (docs/07 §3.2). */
+export const NOT_SET = 'Not set in the knowledge base';
+
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const unit = (u: string | null) => (u ?? '').toLowerCase();
 
@@ -83,15 +86,20 @@ export function describeLine(s: LineSnapshot, rounds: number, packsToBuy: number
   const packName = s.pack?.name ?? s.product.baseUom;
   out.push(`Total ${plainNumber(s.dose.totalQtyBase)} ${base}: buy ${packsToBuy} × ${packName}.`);
   if (p.method) out.push(p.method);
+  // A missing waiting period is said out loud, never left out: the farmer must not read silence as "no wait".
   if (p.phiDays !== null)
     out.push(`Do not harvest within ${plural(p.phiDays, 'day')} of the last spray.`);
+  else if (s.dose.kind === 'CROP') out.push(`Days to wait before harvest: ${NOT_SET}.`);
   if (p.reiHours !== null)
     out.push(`Keep people out of the field for ${plural(p.reiHours, 'hour')} after spraying.`);
   const sale = s.dose.earliestSaleDates;
   if (sale?.meat)
     out.push(`Do not sell or slaughter for meat before ${formatBusinessDate(sale.meat)}.`);
+  else if (sale) out.push(`Meat withdrawal period: ${NOT_SET}.`);
   if (sale?.milk) out.push(`Do not sell the milk before ${formatBusinessDate(sale.milk)}.`);
+  else if (sale) out.push(`Milk withdrawal period: ${NOT_SET}.`);
   if (sale?.eggs) out.push(`Do not sell the eggs before ${formatBusinessDate(sale.eggs)}.`);
+  else if (sale) out.push(`Egg withdrawal period: ${NOT_SET}.`);
   if (p.ppe) out.push(`Wear: ${p.ppe}.`.replace(/\.\.$/, '.'));
   if (p.warnings) out.push(p.warnings);
   return out;

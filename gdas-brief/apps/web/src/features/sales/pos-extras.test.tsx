@@ -6,8 +6,11 @@ import { meOf, mockApi, renderAt } from '@/test/mockApi';
 // A fake camera reader: it "sees" one barcode as soon as it is started.
 vi.mock('@zxing/browser', () => ({
   BrowserMultiFormatReader: class {
-    decodeFromVideoDevice(
-      _device: unknown,
+    static listVideoInputDevices() {
+      return Promise.resolve([]);
+    }
+    decodeFromConstraints(
+      _constraints: unknown,
       _video: unknown,
       cb: (r: { getText: () => string } | undefined) => void,
     ) {

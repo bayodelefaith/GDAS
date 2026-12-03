@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { ErrorNote } from '@/components/common/common';
+import { ConfirmDialog, ErrorNote } from '@/components/common/common';
 import { Button } from '@/components/ui/button';
 import { Field, Select, Table, Td, Th } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
@@ -526,6 +526,7 @@ export function DeliveryPanel({ order }: { order: Order }) {
 export function MoneyPanel({ order }: { order: Order }) {
   const [prices, setPrices] = useState<Record<string, string>>({});
   const [email, setEmail] = useState('');
+  const [confirmSend, setConfirmSend] = useState(false);
   const [storeCosts, setStoreCosts] = useState<Record<string, string>>({});
   const setAll = useAction(
     () => ({
@@ -647,9 +648,31 @@ export function MoneyPanel({ order }: { order: Order }) {
               ready
               pending={send.isPending}
               sentAt={send.isSuccess ? new Date(send.submittedAt) : null}
-              onClick={() => send.mutate()}
+              onClick={() => setConfirmSend(true)}
             />
           </div>
+          <ConfirmDialog
+            open={confirmSend}
+            title="Send the invoice?"
+            body={
+              <>
+                The invoice for {order.number}
+                {r?.revenue ? (
+                  <>
+                    {' '}
+                    for <b>{naira(r.revenue)}</b>
+                  </>
+                ) : null}{' '}
+                goes to <b>{order.customerName ?? 'the buyer'}</b> at{' '}
+                <b>{email.trim() || "the buyer's email on file"}</b>. It is sent by email with the
+                PDF attached, and cannot be called back.
+              </>
+            }
+            confirmLabel="Send the invoice"
+            busy={send.isPending}
+            onCancel={() => setConfirmSend(false)}
+            onConfirm={() => send.mutate(undefined, { onSettled: () => setConfirmSend(false) })}
+          />
           {send.isSuccess && (
             <p role="status" className="text-sm text-ok-fg">
               The invoice has been queued to send.
