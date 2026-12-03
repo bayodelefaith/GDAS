@@ -485,6 +485,11 @@ export function OrderDetailPage() {
                 Sourcing is done
               </Button>
             )}
+            {o.status !== 'CANCELLED' && (
+              <DocumentButton kind="SUPPLY_ORDER" entityId={o.id}>
+                {manager ? 'Order PDF (with amounts)' : 'Order PDF'}
+              </DocumentButton>
+            )}
             {o.acceptance && (
               <DocumentButton kind="DELIVERY_NOTE" entityId={o.id}>
                 Delivery note
