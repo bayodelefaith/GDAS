@@ -503,6 +503,7 @@ export class SupplyLogisticsService {
 
   async recordDelivery(orderId: string, input: DeliveryInput, user: AuthUser) {
     if (input.signatureFileId) await this.checkPhotos([input.signatureFileId], this.prisma);
+    if (input.photoFileIds?.length) await this.checkPhotos(input.photoFileIds, this.prisma);
     await this.prisma.$transaction(async (tx) => {
       const order = await this.lock(tx, orderId);
       if (order.status !== 'DISPATCHED')
@@ -570,6 +571,7 @@ export class SupplyLogisticsService {
           receivedByName: input.receivedByName,
           receivedByPhone: input.receivedByPhone ?? null,
           signatureFileId: input.signatureFileId ?? null,
+          photoFileIds: input.photoFileIds ?? [],
           notes: input.notes ?? null,
           recordedById: user.id,
         },

@@ -12,6 +12,7 @@ import { sentAny } from '@/lib/utils';
 import { DocumentButton } from '../common/DocumentButton';
 import { Facts, Panel } from '../farms/shared';
 import { type Order, type OrderLine, SourceSelect, useIsManager } from './shared';
+import { PhotoPicker, PhotoStrip, SignaturePad } from '@/components/common/PhotoPicker';
 
 const today = () => new Date().toISOString().slice(0, 10);
 const refresh = { invalidate: ['/supply-orders', '/delivery-trips', '/invoices', '/harvests'] };
@@ -35,6 +36,7 @@ function AddCollection({ order, line }: { order: Order; line: OrderLine }) {
   const [waste, setWaste] = useState('');
   const [grade, setGrade] = useState('');
   const [price, setPrice] = useState('');
+  const [pickupPhotos, setPickupPhotos] = useState<string[]>([]);
   const avail = useGet<{ items: Available[] }>('/supply-orders/available-from-farms', undefined, {
     enabled: from === 'farm',
   });
@@ -51,6 +53,7 @@ function AddCollection({ order, line }: { order: Order; line: OrderLine }) {
               wasteAtPickupKg: waste || '0',
               ...(grade.trim() ? { grade: grade.trim() } : {}),
               ...(manager && price ? { purchasePricePerKg: price } : {}),
+              photoFileIds: pickupPhotos,
             },
     }),
     {
@@ -61,6 +64,7 @@ function AddCollection({ order, line }: { order: Order; line: OrderLine }) {
         setGrade('');
         setPrice('');
         setAllocationId('');
+        setPickupPhotos([]);
       },
     },
   );
@@ -136,6 +140,16 @@ function AddCollection({ order, line }: { order: Order; line: OrderLine }) {
             ))}
           </Select>
         </Field>
+      )}
+      {from === 'source' && (
+        <div className="sm:col-span-6">
+          <PhotoPicker
+            purpose="supply-photo"
+            label="Photo at pickup (optional)"
+            value={pickupPhotos}
+            onChange={setPickupPhotos}
+          />
+        </div>
       )}
       <Button type="submit" disabled={!valid || add.isPending}>
         Add collection
@@ -268,16 +282,18 @@ export function TransportPanel({ order }: { order: Order }) {
     () => ({ path: `/supply-orders/${order.id}/hold`, body: { lines: [{ lineId, kg }] } }),
     { ...refresh, onSuccess: () => setKg('') },
   );
+  const [wastePhotos, setWastePhotos] = useState<string[]>([]);
   const waste = useAction(
     () => ({
       path: `/supply-orders/${order.id}/waste`,
-      body: { lineId, stage, qtyKg: wasteKg, reason: reason.trim() },
+      body: { lineId, stage, qtyKg: wasteKg, reason: reason.trim(), photoFileIds: wastePhotos },
     }),
     {
       ...refresh,
       onSuccess: () => {
         setWasteKg('');
         setReason('');
+        setWastePhotos([]);
       },
     },
   );
@@ -381,6 +397,12 @@ export function TransportPanel({ order }: { order: Order }) {
             </Button>
             <div className="sm:col-span-4">
               <p className="text-xs text-muted-foreground">Uses the produce chosen on the left.</p>
+              <PhotoPicker
+                purpose="supply-photo"
+                label="Photos of the waste (optional)"
+                value={wastePhotos}
+                onChange={setWastePhotos}
+              />
               <ErrorNote error={waste.error} />
             </div>
           </form>
@@ -397,6 +419,8 @@ export function DeliveryPanel({ order }: { order: Order }) {
   const [who, setWho] = useState('');
   const [phone, setPhone] = useState('');
   const [notes, setNotes] = useState('');
+  const [deliveryPhotos, setDeliveryPhotos] = useState<string[]>([]);
+  const [signature, setSignature] = useState<string | null>(null);
   const deliver = useAction(
     () => ({
       path: `/supply-orders/${order.id}/delivery`,
@@ -404,6 +428,8 @@ export function DeliveryPanel({ order }: { order: Order }) {
         receivedByName: who.trim(),
         ...(phone.trim() ? { receivedByPhone: phone.trim() } : {}),
         ...(notes.trim() ? { notes: notes.trim() } : {}),
+        ...(signature ? { signatureFileId: signature } : {}),
+        photoFileIds: deliveryPhotos,
         lines: order.lines
           .filter((l) => Number(l.qtyDispatchedKg) > 0)
           .map((l) => ({
@@ -437,6 +463,13 @@ export function DeliveryPanel({ order }: { order: Order }) {
         {order.acceptance.notes && (
           <p className="mt-2 text-sm text-muted-foreground">{order.acceptance.notes}</p>
         )}
+        <div className="mt-3 grid gap-3">
+          <PhotoStrip ids={order.acceptance.photoFileIds} label="Photos at delivery" />
+          <PhotoStrip
+            ids={order.acceptance.signatureFileId ? [order.acceptance.signatureFileId] : []}
+            label="Receiver’s signature"
+          />
+        </div>
       </Panel>
     );
   if (order.status !== 'DISPATCHED') return null;
@@ -507,6 +540,13 @@ export function DeliveryPanel({ order }: { order: Order }) {
             <Input id="d-notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
           </Field>
         </div>
+        <PhotoPicker
+          purpose="supply-photo"
+          label="Photos at delivery (optional)"
+          value={deliveryPhotos}
+          onChange={setDeliveryPhotos}
+        />
+        <SignaturePad onChange={setSignature} />
         <ErrorNote error={deliver.error} />
         <div>
           <Button

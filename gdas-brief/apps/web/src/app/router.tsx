@@ -124,6 +124,7 @@ import { RunDetailPage, RunsPage } from '@/features/payroll/RunPages';
 import { PayrollLayout } from '@/features/payroll/shared';
 import { CycleDetailPage, CyclesPage, NewCyclePage } from '@/features/farms/CyclePages';
 import { EquipmentDetailPage, EquipmentPage } from '@/features/farms/EquipmentPages';
+import { FarmAttendancePage } from '@/features/farms/AttendancePage';
 import { HarvestDetailPage, HarvestsPage } from '@/features/farms/HarvestPages';
 import { FarmsOverviewPage } from '@/features/farms/OverviewPage';
 import { NurseryPage, PlotsPage, SeedLotsPage, SoilPage } from '@/features/farms/RecordPages';
@@ -252,6 +253,7 @@ export const routes: RouteObject[] = [
                   { path: 'seed-lots', element: <SeedLotsPage /> },
                   { path: 'equipment', element: <EquipmentPage /> },
                   { path: 'equipment/:id', element: <EquipmentDetailPage /> },
+                  { path: 'attendance', element: <FarmAttendancePage /> },
                 ],
               },
             ],

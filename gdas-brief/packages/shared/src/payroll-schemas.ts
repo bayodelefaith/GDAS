@@ -310,3 +310,21 @@ export const approvePayrollRunSchema = z
     acknowledgeUnsignedTax: z.boolean().optional(),
   })
   .strict();
+
+// ------------------------------------------------------------------------------------------------ farm attendance
+
+/** A farm manager's week for one weekly-paid worker of their farm (docs/13 #15): numbers only, never pay. */
+export const farmAttendanceSchema = z
+  .object({
+    employeeId: idStr,
+    /** The Monday the week starts on. */
+    periodStart: businessDateStr,
+    daysWorked: qty.optional(),
+    hoursWorked: qty.optional(),
+    overtimeHours: qty.optional(),
+    absenceDays: qty.optional(),
+    note: z.string().trim().max(500).optional(),
+  })
+  .strict();
+export const farmAttendanceQuerySchema = z.object({ periodStart: businessDateStr }).strict();
+export type FarmAttendanceInput = z.infer<typeof farmAttendanceSchema>;
