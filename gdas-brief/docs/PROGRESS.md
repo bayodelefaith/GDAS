@@ -371,6 +371,37 @@ The tests create and drop their own databases; the dev database holds two throwa
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
 
+### 2026-12-03 — Stage 4 of docs/15: farm and pig sales
+
+- **13 #6 payment and invoice.** Pricing a farm sale takes `amountPaid` (the whole total when left out) and
+  `paymentMethod`. Any unpaid balance becomes a FARM_SALE invoice, only for a registered customer approved for credit
+  and within their limit (as for pig sales). What was paid at the sale counts as the farm's cash. Sales return
+  `invoiceNumber`, `invoiceStatus` and `invoiceBalance`; all money fields stay FARM_MONEY (hidden from farm managers).
+  Migration `20261210000000_farm_sale_payment`.
+- **13 #7 sales checked against the harvest.** `POST /farm-sales` with `harvestId` is a direct-sale share-out of that
+  harvest (checked against what is left). Without one, only the Admin or Ops may record it, with a `reason` (audited).
+  New report `farm.harvest-reconciliation` (13 C8): per crop cycle, harvested / to stores / to supply / sold direct /
+  wasted / not accounted for, plus sales with no harvest per farm and crop. The destinations report now sums exactly.
+- **13 #5 unpriced farm sales.** Dashboard attention item for Admin and Ops (count and oldest date, linking to
+  `/farms/sales?status=RECORDED`); daily in-app reminder (job `farms-unpriced-sales`, 07:15) once a sale has waited
+  longer than `farms.unpricedSaleAlertDays` (default 2, **Needs GDAS input**); a section in the weekly summary.
+- **13 #16 pig sale void.** `POST /piggery/sales/:id/void` (Admin, reason ≥ 5): refused once money is paid on its
+  invoice; closed-month checked; cancels the invoice; a voided sale counts nowhere. Migration
+  `20261210010000_pig_sale_void`.
+- **Screens:** sales start from a harvest (D7); pricing with paid / method / balance / invoice note (D6); the list opens
+  on the linked status (D5); pig sale Void (D16); one Piggery item in the navigation (B4).
+- The knowledge-base test now expects the base seed's GDAS active ingredient names (it predated that import).
+
+Tests: farm money (4 new or rewritten), `stage4.int.test.ts` (6), web `farms/stage4.test.tsx` (7).
+
+Assumptions made in Stage 4:
+- **Decision D-1 is open**, so Admin and Ops still price farm sales (D12 unchanged).
+- A sale with no harvest is allowed to the Admin and Ops with a reason, rather than removed (docs/13 #7 left the choice).
+- The payment method is optional when pricing (older callers send only a price); the screen always sends it.
+- The unpriced-sales reminder is in-app only; an email would need a template GDAS has not written.
+
+Needs GDAS input: `farms.unpricedSaleAlertDays` (default 2).
+
 ### 2026-12-02 — Stage 3 of docs/15: costs missing from the P&L
 
 - **13 #1 inputs used.** Unit P&Ls have `inputsUsed` (FARM_USE at the farm's locations at cost, net of reversals) and
