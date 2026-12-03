@@ -77,6 +77,10 @@ export const SETTINGS: ReadonlyArray<readonly [string, unknown]> = [
   ['supply.wasteAlertPct', '0.1000'],
   // TODO(GDAS): days a farm sale may wait for a price before Admin and Ops are reminded (docs/13 #5).
   ['farms.unpricedSaleAlertDays', 2],
+  // TODO(GDAS): hours another place keeps stock for a referred customer (docs/13 C3).
+  ['sales.referralHoldHours', 24],
+  // TODO(GDAS): days without use before a farm is prompted to send an input back (docs/13 C5).
+  ['farms.unusedInputDays', 14],
   ['finance.expenseApprovalThreshold', '100000.00'],
   // TODO(GDAS): Q31 how big a move in someone's net pay should the Admin be asked to look at on a payroll run? Default: 10%.
   ['payroll.reviewPayChangePct', '0.1000'],

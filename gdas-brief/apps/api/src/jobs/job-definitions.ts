@@ -108,6 +108,16 @@ export const JOB_DEFINITIONS: readonly JobDefinition[] = [
     recordSuccess: true,
   },
   {
+    name: 'farms-unused-inputs',
+    label: 'Farm inputs to use or send back',
+    description:
+      'Tells each farm manager which requisitioned inputs have not been used for farms.unusedInputDays and which are close to expiry, so they can be used or sent back to the store. Mondays, once per person.',
+    pattern: '30 7 * * 1',
+    when: 'Mondays at 07:30',
+    runNow: true,
+    recordSuccess: true,
+  },
+  {
     name: 'farms-unpriced-sales',
     label: 'Farm sales waiting for a price',
     description:

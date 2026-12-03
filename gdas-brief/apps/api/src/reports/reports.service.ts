@@ -234,6 +234,13 @@ const CATALOGUE: readonly ReportDef[] = [
     filters: ['period', 'store', 'cashier'],
   },
   {
+    key: 'sales.referrals',
+    title: 'Customers sent elsewhere',
+    module: 'Sales',
+    roles: SELLERS,
+    filters: ['period', 'store'],
+  },
+  {
     key: 'sales.cash-variance-by-cashier',
     title: 'Till differences by cashier',
     module: 'Sales',
@@ -499,6 +506,8 @@ export class ReportsService {
         return { ...out, ...(await discountsVoidsReturns(this.prisma, scope)) };
       case 'sales.cash-reconciliation':
         return { ...out, ...(await this.cash(user, scope)) };
+      case 'sales.referrals':
+        return { ...out, ...(await this.referralsReport(scope)) };
       case 'sales.cash-variance-by-cashier':
         return { ...out, ...(await this.cashByCashier(scope)) };
       case 'advisory.problems':
@@ -671,6 +680,85 @@ export class ReportsService {
       ],
       rows,
       totals: { date: 'Total', variance: toMoneyString(variance) },
+    };
+  }
+
+  /**
+   * Customers sent to another store or farm because a product was out (docs/13 C3): per product and route, how many,
+   * how much, and how many were collected. The sales lost here, and where stock should be moved. Quantities only.
+   */
+  private async referralsReport(
+    s: SalesScope,
+  ): Promise<Pick<ReportResult, 'columns' | 'rows' | 'totals' | 'note'>> {
+    const rows = await this.prisma.customerReferral.findMany({
+      where: {
+        createdAt: {
+          gte: new Date(`${s.from}T00:00:00+01:00`),
+          lt: new Date(`${addBusinessDays(s.to, 1)}T00:00:00+01:00`),
+        },
+        ...(s.locationIds ? { fromLocationId: { in: s.locationIds } } : {}),
+      },
+      select: {
+        fromLocationId: true,
+        toLocationId: true,
+        productId: true,
+        qty: true,
+        status: true,
+      },
+    });
+    const [places, products] = await Promise.all([
+      this.prisma.location.findMany({
+        where: {
+          id: { in: [...new Set(rows.flatMap((r) => [r.fromLocationId, r.toLocationId]))] },
+        },
+        select: { id: true, name: true },
+      }),
+      this.prisma.product.findMany({
+        where: { id: { in: [...new Set(rows.map((r) => r.productId))] } },
+        select: { id: true, name: true },
+      }),
+    ]);
+    const place = new Map(places.map((p) => [p.id, p.name]));
+    const product = new Map(products.map((p) => [p.id, p.name]));
+    type Acc = { count: number; collected: number; qty: ReturnType<typeof dec> };
+    const acc = new Map<string, Acc>();
+    for (const r of rows) {
+      const k = `${r.productId}|${r.fromLocationId}|${r.toLocationId}`;
+      const a = acc.get(k) ?? { count: 0, collected: 0, qty: dec(0) };
+      a.count += 1;
+      if (r.status === 'COLLECTED') a.collected += 1;
+      if (r.qty) a.qty = a.qty.plus(r.qty.toString());
+      acc.set(k, a);
+    }
+    const out = [...acc]
+      .map(([k, a]) => {
+        const [productId, from, to] = k.split('|') as [string, string, string];
+        return {
+          product: product.get(productId) ?? productId,
+          from: place.get(from) ?? from,
+          to: place.get(to) ?? to,
+          referrals: a.count,
+          collected: a.collected,
+          qty: a.qty.toFixed(3),
+        };
+      })
+      .sort((x, y) => y.referrals - x.referrals || x.product.localeCompare(y.product));
+    return {
+      columns: [
+        { key: 'product', label: 'Product', type: 'text' },
+        { key: 'from', label: 'Out at', type: 'text' },
+        { key: 'to', label: 'Sent to', type: 'text' },
+        { key: 'referrals', label: 'Customers', type: 'int' },
+        { key: 'collected', label: 'Collected there', type: 'int' },
+        { key: 'qty', label: 'Quantity asked for', type: 'qty' },
+      ],
+      rows: out,
+      totals: {
+        product: 'Total',
+        referrals: out.reduce((a, r) => a + r.referrals, 0),
+        collected: out.reduce((a, r) => a + r.collected, 0),
+      },
+      note: 'Most often sent away first: the stock worth moving to the store that ran out.',
     };
   }
 
