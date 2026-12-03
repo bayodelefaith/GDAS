@@ -387,7 +387,7 @@ export class FinanceFiguresService {
   }
 
   async unitPnls(r: Range): Promise<(UnitPnl & { code: string; name: string; type: string })[]> {
-    const [units, revenue, cos, exp, payroll, transfers, inputs] = await Promise.all([
+    const [units, revenue, cos, exp, payroll, transfers, inputs, trueUps] = await Promise.all([
       this.units(),
       this.revenueRows(r),
       this.costOfSales(r),
@@ -395,7 +395,18 @@ export class FinanceFiguresService {
       this.payrollCost(r),
       this.internalTransfers(r),
       this.farmInputsUsed(r),
+      // D32: cycle close true-ups in the period, the farm's side and the receiver's.
+      this.prisma.cycleTrueUp.findMany({
+        where: { date: { gte: bdToDate(r.from), lte: bdToDate(r.to) } },
+        select: { fromUnitId: true, toUnitId: true, amount: true },
+      }),
     ]);
+    const tuOut = new Map<string, ReturnType<typeof dec>>();
+    const tuIn = new Map<string, ReturnType<typeof dec>>();
+    for (const x of trueUps) {
+      tuOut.set(x.fromUnitId, (tuOut.get(x.fromUnitId) ?? dec(0)).plus(m(x.amount)));
+      tuIn.set(x.toUnitId, (tuIn.get(x.toUnitId) ?? dec(0)).plus(m(x.amount)));
+    }
     const rev = new Map<string, ReturnType<typeof dec>>();
     for (const x of revenue) rev.set(x.unitId, (rev.get(x.unitId) ?? dec(0)).plus(dec(x.amount)));
     return units.map((u) => {
@@ -409,6 +420,8 @@ export class FinanceFiguresService {
         internalTransfersInAtCost: transfers.into.get(u.id) ?? '0',
         inputsUsed: inputs.get(u.id)?.total ?? '0',
         inputsNotLinkedToCycle: inputs.get(u.id)?.unlinked ?? '0',
+        trueUpOut: toMoneyString(tuOut.get(u.id) ?? dec(0)),
+        trueUpIn: toMoneyString(tuIn.get(u.id) ?? dec(0)),
       };
       return { ...unitPnl(input), code: u.code, name: u.name, type: u.type };
     });
