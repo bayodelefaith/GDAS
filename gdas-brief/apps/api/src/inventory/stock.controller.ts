@@ -27,6 +27,26 @@ class StockQueryDto extends createZodDto(
     })
     .strict(),
 ) {}
+class WhereDto extends createZodDto(
+  z
+    .object({
+      // A comma-separated list, as the query string gives it.
+      productIds: z
+        .string()
+        .trim()
+        .min(1)
+        .transform((v) => [
+          ...new Set(
+            v
+              .split(',')
+              .map((x) => x.trim())
+              .filter(Boolean),
+          ),
+        ])
+        .pipe(z.array(z.string().min(1).max(40)).min(1).max(30)),
+    })
+    .strict(),
+) {}
 class MovementsQueryDto extends createZodDto(
   z
     .object({
@@ -73,6 +93,13 @@ export class StockController {
   @CheckAbility(Action.Read, Subject.Stock)
   list(@Query() q: StockQueryDto, @Req() req: AuthedRequest) {
     return this.stock.list(req.user!, q);
+  }
+
+  /** Quantities only, at every store and farm, for any role: "Where else is it?" (docs/13 C1, C4). */
+  @Get('stock/where')
+  @CheckAbility(Action.Read, Subject.Stock)
+  whereElse(@Query() q: WhereDto) {
+    return this.stock.whereElse(q.productIds);
   }
 
   @Get('stock/:productId/locations')

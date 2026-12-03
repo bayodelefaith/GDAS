@@ -40,6 +40,7 @@ import { EquipmentService } from './equipment.service';
 import { FarmsService } from './farms.service';
 import { TasksService } from './tasks.service';
 import { TreatmentsService } from './treatments.service';
+import { UnusedInputsService } from './unused-inputs.service';
 
 class UpdateFarmDto extends createZodDto(updateFarmSchema) {}
 class PlotListDto extends createZodDto(plotListQuerySchema) {}
@@ -85,6 +86,7 @@ export class FarmsController {
     private readonly treatments: TreatmentsService,
     private readonly equipment: EquipmentService,
     private readonly tasks: TasksService,
+    private readonly unusedInputs: UnusedInputsService,
   ) {}
 
   @Get('farms')
@@ -101,6 +103,13 @@ export class FarmsController {
   @CheckAbility(Action.Update, F)
   update(@Param('id') id: string, @Body() b: UpdateFarmDto, @Req() req: AuthedRequest) {
     return this.farms.update(id, b, req.user!);
+  }
+
+  /** Inputs sitting unused or close to expiry at the farm, each with what can go back (docs/13 C5). Quantities only. */
+  @Get('farms/:id/unused-inputs')
+  @CheckAbility(Action.Read, F)
+  unused(@Param('id') id: string, @Req() req: AuthedRequest) {
+    return this.unusedInputs.forFarm(id, req.user!);
   }
 
   @Get('farms/:id/plots')

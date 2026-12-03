@@ -455,7 +455,12 @@ export class TransfersService implements OnModuleInit {
       }
       if (!anySent)
         throw new AppError(ErrorCode.VALIDATION_FAILED, 'Nothing to send: every line is zero.');
-      await releaseRequisitionQty(tx, t.requisitionId, shortfall);
+      // A return sends goods back; it never gives quantity back to the requisition it came from.
+      await releaseRequisitionQty(
+        tx,
+        t.kind === 'REQUISITION_RETURN' ? null : t.requisitionId,
+        shortfall,
+      );
       await tx.transfer.update({
         where: { id },
         data: {
@@ -678,7 +683,7 @@ export class TransfersService implements OnModuleInit {
       await this.approvals.cancelForEntity(tx, 'Transfer', id);
       await releaseRequisitionQty(
         tx,
-        t.requisitionId,
+        t.kind === 'REQUISITION_RETURN' ? null : t.requisitionId,
         new Map(t.lines.map((l) => [l.productId, l.qtyRequested.toString()] as const)),
       );
       await tx.transfer.update({
@@ -721,6 +726,7 @@ export class TransfersService implements OnModuleInit {
       status?: string;
       locationId?: string;
       direction?: 'in' | 'out';
+      incoming?: 'true' | 'false';
       q?: string;
       from?: Date;
       to?: Date;
@@ -728,6 +734,12 @@ export class TransfersService implements OnModuleInit {
   ) {
     const and: Prisma.TransferWhereInput[] = [this.whereForUser(user)];
     if (q.status) and.push({ status: q.status as never });
+    if (q.incoming === 'true') {
+      // Waiting on my place: going out from where I work, to somewhere I do not, and not yet sent.
+      const scope = locationScope(user);
+      and.push({ status: { in: ['PENDING_APPROVAL', 'APPROVED'] } });
+      if (scope) and.push({ fromLocationId: { in: scope }, toLocationId: { notIn: scope } });
+    }
     if (q.q) and.push({ number: { contains: q.q, mode: 'insensitive' } });
     if (q.from || q.to)
       and.push({

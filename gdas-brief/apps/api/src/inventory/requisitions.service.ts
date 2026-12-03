@@ -2,8 +2,10 @@ import { Injectable, type OnModuleInit } from '@nestjs/common';
 import {
   type CreateRequisitionInput,
   ErrorCode,
+  type ReturnRequisitionInput,
   Role,
   type UpdateRequisitionInput,
+  businessDate,
   dec,
   round3,
 } from '@gdas/shared';
@@ -17,6 +19,7 @@ import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SequencesService } from '../settings/sequences.service';
 import { requisitionStatusFromLines } from './requisition-sync';
+import { TransfersService } from './transfers.service';
 
 type Tx = Prisma.TransactionClient;
 type Db = Tx | PrismaService;
@@ -40,6 +43,7 @@ export class RequisitionsService implements OnModuleInit {
     private readonly audit: AuditService,
     private readonly approvals: ApprovalsService,
     private readonly sequences: SequencesService,
+    private readonly transfers: TransfersService,
   ) {}
 
   onModuleInit(): void {
@@ -104,7 +108,7 @@ export class RequisitionsService implements OnModuleInit {
     const [products, places, transfers] = await Promise.all([
       db.product.findMany({
         where: { id: { in: lines.map((l) => l.productId) } },
-        select: { id: true, name: true, baseUom: true },
+        select: { id: true, name: true, baseUom: true, tracksBatch: true },
       }),
       db.location.findMany({
         where: { id: { in: [r.requestingLocationId, r.sourceLocationId] } },
@@ -116,6 +120,7 @@ export class RequisitionsService implements OnModuleInit {
         orderBy: { createdAt: 'asc' },
       }),
     ]);
+    const returned = await this.returnedByProduct(r.id, db);
     return {
       ...rest,
       neededBy: neededBy ? dateToBd(neededBy) : null,
@@ -123,10 +128,128 @@ export class RequisitionsService implements OnModuleInit {
       sourceLocationName: places.find((p) => p.id === r.sourceLocationId)?.name ?? null,
       lines: lines.map((l) => {
         const p = products.find((x) => x.id === l.productId);
-        return { ...l, productName: p?.name ?? null, baseUom: p?.baseUom ?? null };
+        const back = returned.get(l.productId) ?? dec(0);
+        return {
+          ...l,
+          productName: p?.name ?? null,
+          baseUom: p?.baseUom ?? null,
+          tracksBatch: p?.tracksBatch ?? false,
+          // Sent back to the store (docs/13 #2), and what the farm has kept of what was issued.
+          qtyReturned: back.toFixed(3),
+          qtyNet: dec(l.qtyIssued.toString()).minus(back).toFixed(3),
+        };
       }),
       transfers,
     };
+  }
+
+  /**
+   * What is on its way back or already back at the store, per product, from the requisition's returns that are not
+   * cancelled: what arrived if it has, else what was sent, else what was asked.
+   */
+  private async returnedByProduct(requisitionId: string, db: Db = this.prisma) {
+    const lines = await db.transferLine.findMany({
+      where: {
+        transfer: {
+          requisitionId,
+          kind: 'REQUISITION_RETURN',
+          status: { not: 'CANCELLED' },
+        },
+      },
+      select: { productId: true, qtyRequested: true, qtySent: true, qtyReceived: true },
+    });
+    const out = new Map<string, ReturnType<typeof dec>>();
+    for (const l of lines) {
+      const q = l.qtyReceived ?? l.qtySent ?? l.qtyRequested;
+      out.set(l.productId, (out.get(l.productId) ?? dec(0)).plus(q.toString()));
+    }
+    return out;
+  }
+
+  /**
+   * The farm sends unused requisitioned items back to the store (docs/13 #2), as a transfer of kind REQUISITION_RETURN
+   * linked to the requisition, from the farm to the store it came from. It then follows the normal transfer flow:
+   * approval when the setting asks for it, dispatch at the farm, receipt at the store. A line cannot send back more than
+   * was issued less what is already returning; expired or blocked batches go to a write-off, not back on the shelf.
+   */
+  async createReturn(id: string, input: ReturnRequisitionInput, user: AuthUser) {
+    const transferId = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "requisitions" WHERE "id" = ${id} FOR UPDATE`;
+      const r = await this.load(id, user, tx);
+      this.assertRequester(user, r);
+      if (!['PARTIALLY_ISSUED', 'ISSUED'].includes(r.status))
+        throw new AppError(
+          ErrorCode.INVALID_STATE,
+          'Only a requisition that has been issued can have items sent back.',
+        );
+      const back = await this.returnedByProduct(id, tx);
+      const today = new Date(`${businessDate()}T00:00:00.000Z`);
+      const lines: { productId: string; batchId: string | null; qtyRequested: string }[] = [];
+      for (const given of input.lines) {
+        const line = r.lines.find((l) => l.id === given.lineId);
+        if (!line)
+          throw new AppError(
+            ErrorCode.VALIDATION_FAILED,
+            'One of the lines is not on this requisition.',
+          );
+        const product = await tx.product.findUniqueOrThrow({ where: { id: line.productId } });
+        const qty = round3(given.qty);
+        const left = dec(line.qtyIssued.toString()).minus(back.get(line.productId) ?? 0);
+        if (qty.gt(left))
+          throw new AppError(
+            ErrorCode.VALIDATION_FAILED,
+            `Only ${left.toFixed(3).replace(/\.?0+$/, '')} of ${product.name} can be sent back: that is what was issued, less what is already returning.`,
+          );
+        if (product.tracksBatch && !given.batchId)
+          throw new AppError(
+            ErrorCode.VALIDATION_FAILED,
+            `${product.name} is batch tracked: choose the batch.`,
+          );
+        if (given.batchId) {
+          const b = await tx.batch.findUnique({ where: { id: given.batchId } });
+          if (!b || b.productId !== product.id)
+            throw new AppError(
+              ErrorCode.VALIDATION_FAILED,
+              'That batch does not belong to the product.',
+            );
+          if (b.isBlocked || (b.expiryDate && b.expiryDate < today))
+            throw new AppError(
+              ErrorCode.VALIDATION_FAILED,
+              `Batch ${b.batchNo} of ${product.name} is ${b.isBlocked ? 'blocked' : 'expired'}: write it off at the farm instead of sending it back to the shelf.`,
+            );
+        }
+        back.set(line.productId, (back.get(line.productId) ?? dec(0)).plus(qty));
+        lines.push({
+          productId: line.productId,
+          batchId: given.batchId ?? null,
+          qtyRequested: qty.toFixed(3),
+        });
+      }
+      const t = await tx.transfer.create({
+        data: {
+          number: await this.sequences.next(tx, 'transfer'),
+          kind: 'REQUISITION_RETURN',
+          requisitionId: id,
+          fromLocationId: r.requestingLocationId,
+          toLocationId: r.sourceLocationId,
+          notes: input.notes ?? `Unused items back from requisition ${r.number}`,
+          requestedById: user.id,
+          lines: { create: lines },
+        },
+      });
+      await this.audit.record(
+        {
+          action: 'REQUISITION_RETURN_CREATED',
+          entityType: 'Requisition',
+          entityId: id,
+          after: { transfer: t.number, lines },
+        },
+        tx,
+      );
+      return t.id;
+    });
+    // Then the normal transfer flow: approved at once for the Admin and Ops (or when the setting is off), else it waits.
+    return this.transfers.submit(user, transferId);
   }
 
   /** Whoever works at the requesting farm or at the source can see it; the Admin and Operations Manager see all. */

@@ -587,6 +587,8 @@ enum TransferKind {
   REQUISITION
   SUPPLY_TO_STORE
   HARVEST_TO_STORE
+  /// Unused requisitioned items going back from the farm to the store (docs/13 #2).
+  REQUISITION_RETURN
 }
 
 enum RequisitionStatus {
@@ -3955,4 +3957,40 @@ model MonthEndPack {
   sentAt        DateTime?
 
   @@map("month_end_packs")
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Customer referrals (docs/13 C3): a customer sent to another store or farm for a product that is out here.
+// ---------------------------------------------------------------------------------------------------------------
+
+enum ReferralStatus {
+  OPEN
+  COLLECTED
+  CANCELLED
+}
+
+model CustomerReferral {
+  id             String         @id @default(cuid())
+  fromLocationId String
+  toLocationId   String
+  productId      String
+  qty            Decimal?       @db.Decimal(18, 3)
+  customerId     String?
+  customerName   String?
+  saleId         String?
+  consultationId String?
+  /// Set when the attendant asked the other place to keep the quantity; a note to them, not a lock on the stock.
+  holdUntil      DateTime?
+  status         ReferralStatus @default(OPEN)
+  note           String?
+  createdById    String
+  closedById     String?
+  closedAt       DateTime?
+  createdAt      DateTime       @default(now())
+
+  @@index([toLocationId, status])
+  @@index([fromLocationId])
+  @@index([productId])
+  @@index([createdAt])
+  @@map("customer_referrals")
 }

@@ -429,6 +429,124 @@ describe('farm requisitions', () => {
     });
   });
 
+  describe('sending unused items back (docs/13 #2)', () => {
+    /** A requisition fully issued and received at the farm: 40 seeds and 10 fertilizer at Akure. */
+    const atTheFarm = async () => {
+      const r = await approved();
+      const issued = body(
+        await cathedralStaff.post(`/requisitions/${r.id}/issue`, {
+          lines: r.lines.map((l) => ({ lineId: l.id, qty: l.qtyApproved! })),
+        }),
+      );
+      const trId = issued.transfers[0]!.id;
+      expect((await withKey(cathedralStaff, `/transfers/${trId}/dispatch`, {})).status).toBe(200);
+      expect(
+        (await withKey(akure, `/transfers/${trId}/receive`, { receiveAll: true })).status,
+      ).toBe(200);
+      return body(await akure.get(`/requisitions/${r.id}`));
+    };
+    const lineOf = (r: Req, productId: string) => r.lines.find((l) => l.productId === productId)!;
+
+    it('the farm sends part back; the store receives it, and the requisition shows issued, returned and kept', async () => {
+      const r = await atTheFarm();
+      const seedsAtStore = await ledgerSum(t, seeds.id, cathedral);
+      const seedsAtFarm = await ledgerSum(t, seeds.id, akureStore);
+      const ret = await akure.post(`/requisitions/${r.id}/returns`, {
+        lines: [{ lineId: lineOf(r, seeds.id).id, qty: '15' }],
+      });
+      expect(ret.status, JSON.stringify(ret.body)).toBe(201);
+      expect(ret.body).toMatchObject({
+        kind: 'REQUISITION_RETURN',
+        requisitionId: r.id,
+        fromLocationId: akureStore,
+        toLocationId: cathedral,
+      });
+      expect(moneyKeys(ret.body)).toEqual([]);
+      // the normal flow: approved (setting) or waiting, then dispatched at the farm, received at the store
+      if (ret.body.status === 'PENDING_APPROVAL')
+        expect((await ops.post(`/approvals/${ret.body.pendingApprovalId}/approve`)).status).toBe(
+          200,
+        );
+      const d = await withKey(akure, `/transfers/${ret.body.id}/dispatch`, {});
+      expect(d.status, JSON.stringify(d.body)).toBe(200);
+      const rec = await withKey(cathedralStaff, `/transfers/${ret.body.id}/receive`, {
+        receiveAll: true,
+      });
+      expect(rec.status, JSON.stringify(rec.body)).toBe(200);
+      expect(Number(await ledgerSum(t, seeds.id, cathedral)) - Number(seedsAtStore)).toBe(15);
+      expect(Number(seedsAtFarm) - Number(await ledgerSum(t, seeds.id, akureStore))).toBe(15);
+
+      const now = body(await akure.get(`/requisitions/${r.id}`)) as Req & {
+        lines: { productId: string; qtyIssued: string; qtyReturned: string; qtyNet: string }[];
+      };
+      expect(now.lines.find((l) => l.productId === seeds.id)).toMatchObject({
+        qtyIssued: '40',
+        qtyReturned: '15.000',
+        qtyNet: '25.000',
+      });
+      // a return never gives quantity back to the requisition
+      expect(now.status).toBe('ISSUED');
+      expect(
+        await t.prisma.auditLog.count({
+          where: { action: 'REQUISITION_RETURN_CREATED', entityId: r.id },
+        }),
+      ).toBe(1);
+    });
+
+    it('never more than was issued less what is already returning; only the farm or the Admin and Ops', async () => {
+      const r = await atTheFarm();
+      const seedLine = lineOf(r, seeds.id).id;
+      const first = await akure.post(`/requisitions/${r.id}/returns`, {
+        lines: [{ lineId: seedLine, qty: '30' }],
+      });
+      expect(first.status, JSON.stringify(first.body)).toBe(201);
+      const over = await akure.post(`/requisitions/${r.id}/returns`, {
+        lines: [{ lineId: seedLine, qty: '11' }],
+      });
+      expect(over.status).toBe(400);
+      expect(JSON.stringify(over.body)).toMatch(/Only 10 of/);
+      expect(
+        (
+          await cathedralStaff.post(`/requisitions/${r.id}/returns`, {
+            lines: [{ lineId: seedLine, qty: '1' }],
+          })
+        ).status,
+      ).toBe(403);
+      expect(
+        (
+          await ibadan.post(`/requisitions/${r.id}/returns`, {
+            lines: [{ lineId: seedLine, qty: '1' }],
+          })
+        ).status,
+      ).toBe(404);
+      // cancelling the first return frees its quantity again, and leaves what was issued alone
+      expect(
+        (
+          await withKey(akure, `/transfers/${first.body.id}/cancel`, {
+            reason: 'Kept them after all',
+          })
+        ).status,
+      ).toBe(200);
+      const after = body(await akure.get(`/requisitions/${r.id}`));
+      expect(lineOf(after, seeds.id).qtyIssued).toBe('40');
+      expect(
+        (
+          await akure.post(`/requisitions/${r.id}/returns`, {
+            lines: [{ lineId: seedLine, qty: '40' }],
+          })
+        ).status,
+      ).toBe(201);
+    });
+
+    it('is refused before anything was issued', async () => {
+      const r = await approved();
+      const res = await akure.post(`/requisitions/${r.id}/returns`, {
+        lines: [{ lineId: r.lines[0]!.id, qty: '1' }],
+      });
+      expect(res.status).toBe(409);
+    });
+  });
+
   describe('who sees what', () => {
     it('the farm that asked and the store asked see it; another farm and store do not; the Admin sees all', async () => {
       const r = await submitted();
