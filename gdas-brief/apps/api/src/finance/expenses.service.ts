@@ -2,6 +2,7 @@ import { Injectable, OnModuleInit } from '@nestjs/common';
 import {
   type ConfirmExpenseInput,
   ErrorCode,
+  type MarkExpensePaidInput,
   Role,
   type SubmitExpenseInput,
   type UpdateExpenseInput,
@@ -15,7 +16,7 @@ import { AppError } from '../common/app-error';
 import { bdToDate, dateToBd } from '../common/business-date';
 import type { AuthUser } from '../common/request-context';
 import { assertFarmAccess } from '../farms/farm-access';
-import { Prisma } from '../generated/prisma/client';
+import { type ExpenseSource, Prisma } from '../generated/prisma/client';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { SequencesService } from '../settings/sequences.service';
@@ -28,6 +29,9 @@ const INCLUDE = {
   unit: { select: { id: true, name: true, type: true } },
 } satisfies Prisma.ExpenseInclude;
 type Row = Prisma.ExpenseGetPayload<{ include: typeof INCLUDE }>;
+
+/** Expenses that stand for money really paid out; the ones the system books by itself move no cash (docs/13 #11). */
+const PAYABLE_SOURCES: ExpenseSource[] = ['MANUAL', 'RECURRING'];
 
 const isOverseer = (u: Pick<AuthUser, 'role'>) =>
   u.role === Role.ADMIN || u.role === Role.OPS_MANAGER;
@@ -138,6 +142,7 @@ export class ExpensesService implements OnModuleInit {
       from?: string | undefined;
       to?: string | undefined;
       mine?: 'true' | 'false' | undefined;
+      paid?: 'true' | 'false' | undefined;
       page: number;
       pageSize: number;
     },
@@ -154,6 +159,11 @@ export class ExpensesService implements OnModuleInit {
       ...(q.farmId ? { farmId: q.farmId } : {}),
       ...(q.cropCycleId ? { cropCycleId: q.cropCycleId } : {}),
       ...(Object.keys(date).length ? { date } : {}),
+      ...(q.paid === 'true'
+        ? { paidAt: { not: null } }
+        : q.paid === 'false'
+          ? { status: 'APPROVED' as const, paidAt: null, source: { in: PAYABLE_SOURCES } }
+          : {}),
     };
     const [total, rows] = await Promise.all([
       this.prisma.expense.count({ where }),
@@ -735,6 +745,58 @@ export class ExpensesService implements OnModuleInit {
     if (!req)
       throw new AppError(ErrorCode.INVALID_STATE, 'This expense is not waiting for approval.');
     return req;
+  }
+
+  /**
+   * The Admin or Operations Manager records that an approved expense has been paid (docs/13 #11), so the cash position
+   * counts it. Expenses the system booked by itself (stock losses, bad debt, piggery issues) move no cash and cannot be
+   * marked paid. Audited; checked against a closed month on the day it was paid.
+   */
+  async markPaid(id: string, input: MarkExpensePaidInput, user: AuthUser) {
+    if (!isOverseer(user))
+      throw new AppError(
+        ErrorCode.FORBIDDEN,
+        'Only the Admin or Operations Manager can mark an expense paid.',
+      );
+    if (input.paidAt > businessDate())
+      throw new AppError(ErrorCode.VALIDATION_FAILED, 'A payment cannot be dated in the future.');
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "expenses" WHERE "id" = ${id} FOR UPDATE`;
+      const before = await this.load(id, user, tx);
+      if (before.status !== 'APPROVED')
+        throw new AppError(ErrorCode.INVALID_STATE, 'Only an approved expense can be marked paid.');
+      if (!PAYABLE_SOURCES.includes(before.source))
+        throw new AppError(
+          ErrorCode.INVALID_STATE,
+          'The system booked this expense by itself; no money was paid out for it.',
+        );
+      if (before.paidAt)
+        throw new AppError(ErrorCode.INVALID_STATE, 'This expense is already marked paid.');
+      await this.closed.assertOpen(input.paidAt, user, { what: 'Expense payment' }, tx);
+      const after = await tx.expense.update({
+        where: { id },
+        data: {
+          paidAt: bdToDate(input.paidAt),
+          paidMethod: input.method,
+          paidReference: input.reference ?? null,
+          paidById: user.id,
+          paidRecordedAt: new Date(),
+          version: { increment: 1 },
+        },
+        include: INCLUDE,
+      });
+      await this.audit.record(
+        {
+          action: 'EXPENSE_MARKED_PAID',
+          entityType: 'Expense',
+          entityId: id,
+          before: { paidAt: null },
+          after: { paidAt: input.paidAt, method: input.method, reference: input.reference ?? null },
+        },
+        tx,
+      );
+      return this.view(after);
+    });
   }
 
   async approve(id: string, note: string | undefined, user: AuthUser) {

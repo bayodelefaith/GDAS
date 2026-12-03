@@ -318,14 +318,83 @@ export class FinanceFiguresService {
   // ------------------------------------------------------------------------------------------------ results
 
   /** Every unit's P&L for a period. */
+  /**
+   * Farm units: the inputs used on the farm in the period at cost (docs/13 #1), and the part with no crop cycle on record.
+   * Every FARM_USE movement at a farm location counts, net of its reversals. Linked to a cycle means: a treatment, a
+   * nursery batch on a cycle, or a soil record on a plot while a cycle was running there.
+   */
+  private async farmInputsUsed(
+    r: Range,
+  ): Promise<Map<string, { total: string; unlinked: string }>> {
+    const moves = await this.prisma.$queryRaw<
+      { unit: string; refType: string; refId: string; v: string }[]
+    >(Prisma.sql`
+      SELECT l."unitId" AS unit, COALESCE(o."refType", m."refType") AS "refType",
+             COALESCE(o."refId", m."refId") AS "refId", SUM(-(m.qty * m."unitCost"))::text AS v
+      FROM stock_movements m
+        LEFT JOIN stock_movements o ON o.id = m."reversalOfId"
+        JOIN locations l ON l.id = m."locationId"
+      WHERE l.type = 'FARM' AND m."businessDate" BETWEEN ${bdToDate(r.from)} AND ${bdToDate(r.to)}
+        AND (m.type = 'FARM_USE' OR (m.type = 'REVERSAL' AND o.type = 'FARM_USE'))
+      GROUP BY 1, 2, 3`);
+    const ids = (type: string) => moves.filter((x) => x.refType === type).map((x) => x.refId);
+    const [nurseries, soils] = await Promise.all([
+      this.prisma.nurseryBatch.findMany({
+        where: { id: { in: ids('NurseryBatch') }, cropCycleId: { not: null } },
+        select: { id: true },
+      }),
+      this.prisma.soilRecord.findMany({
+        where: { id: { in: ids('SoilRecord') } },
+        select: { id: true, plotId: true, date: true },
+      }),
+    ]);
+    const cycles = soils.length
+      ? await this.prisma.cropCycle.findMany({
+          where: { plotId: { in: soils.map((s) => s.plotId) } },
+          select: { plotId: true, startDate: true, closedAt: true },
+        })
+      : [];
+    const linked = new Set<string>([
+      ...ids('Treatment').map((id) => `Treatment:${id}`),
+      ...nurseries.map((n) => `NurseryBatch:${n.id}`),
+      ...soils
+        .filter((s) =>
+          cycles.some(
+            (c) =>
+              c.plotId === s.plotId &&
+              c.startDate <= s.date &&
+              (!c.closedAt || c.closedAt >= s.date),
+          ),
+        )
+        .map((s) => `SoilRecord:${s.id}`),
+    ]);
+    const out = new Map<
+      string,
+      { total: ReturnType<typeof dec>; unlinked: ReturnType<typeof dec> }
+    >();
+    for (const x of moves) {
+      const cur = out.get(x.unit) ?? { total: dec(0), unlinked: dec(0) };
+      cur.total = cur.total.plus(m(x.v));
+      if (!linked.has(`${x.refType}:${x.refId}`)) cur.unlinked = cur.unlinked.plus(m(x.v));
+      out.set(x.unit, cur);
+    }
+    return new Map(
+      [...out].map(([k, v]) => [
+        k,
+        { total: toMoneyString(v.total), unlinked: toMoneyString(v.unlinked) },
+      ]),
+    );
+  }
+
   async unitPnls(r: Range): Promise<(UnitPnl & { code: string; name: string; type: string })[]> {
-    const [units, revenue, cos, exp, payroll, transfers] = await Promise.all([
+    const [units, revenue, cos, exp, payroll, transfers, inputs] = await Promise.all([
       this.units(),
       this.revenueRows(r),
       this.costOfSales(r),
       this.expenses(r),
       this.payrollCost(r),
       this.internalTransfers(r),
+      this.farmInputsUsed(r),
     ]);
     const rev = new Map<string, ReturnType<typeof dec>>();
     for (const x of revenue) rev.set(x.unitId, (rev.get(x.unitId) ?? dec(0)).plus(dec(x.amount)));
@@ -338,6 +407,8 @@ export class FinanceFiguresService {
         payrollCost: payroll.get(u.id) ?? '0',
         internalTransfersOutAtCost: transfers.out.get(u.id) ?? '0',
         internalTransfersInAtCost: transfers.into.get(u.id) ?? '0',
+        inputsUsed: inputs.get(u.id)?.total ?? '0',
+        inputsNotLinkedToCycle: inputs.get(u.id)?.unlinked ?? '0',
       };
       return { ...unitPnl(input), code: u.code, name: u.name, type: u.type };
     });
@@ -425,6 +496,14 @@ export class FinanceFiguresService {
       FROM sale_returns r JOIN locations l ON l.id = r."locationId"
       WHERE r.status = 'COMPLETED' AND r."businessDate" BETWEEN ${from} AND ${to} GROUP BY 1`);
     for (const x of refunds) byUnit[x.unit] = (byUnit[x.unit] ?? dec(0)).minus(m(x.v));
+    // A finished shift counts what was really in the till: short or over at close moves the cash collected with it
+    // (docs/13 #12). Shifts still open, waiting for a decision, or force-closed without a count are left as recorded.
+    const tills = await this.prisma.$queryRaw<{ unit: string; v: string }[]>(Prisma.sql`
+      SELECT l."unitId" AS unit, SUM(sh.variance)::text AS v
+      FROM shifts sh JOIN locations l ON l.id = sh."locationId"
+      WHERE sh.status IN ('CLOSED', 'APPROVED') AND sh.variance IS NOT NULL
+        AND sh."businessDate" BETWEEN ${from} AND ${to} GROUP BY 1`);
+    for (const x of tills) byUnit[x.unit] = (byUnit[x.unit] ?? dec(0)).plus(m(x.v));
     // A customer payment counts for the unit that earned each invoice it paid (docs/13 #10): a supply invoice paid at a
     // store is Supply's cash, not the store's. Only the part not yet set against an invoice stays with the place it was
     // taken, or is unattributed when it was taken centrally.
@@ -500,8 +579,19 @@ export class FinanceFiguresService {
         where: { paidAt: { gte: from, lt: dayAfter } },
       }),
     );
+    // Expenses marked paid in the period (docs/13 #11); the ones the system books by itself move no cash.
+    const expensesPaid = await sum(
+      this.prisma.expense.aggregate({
+        _sum: { amount: true },
+        where: {
+          paidAt: { gte: from, lte: to },
+          status: 'APPROVED',
+          source: { in: ['MANUAL', 'RECURRING'] },
+        },
+      }),
+    );
     const cashIn = m(cash.total);
-    const out = vendor.plus(source).plus(payroll);
+    const out = vendor.plus(source).plus(payroll).plus(expensesPaid);
     return {
       period: range,
       cashIn: { collected: cash.total },
@@ -509,6 +599,7 @@ export class FinanceFiguresService {
         vendorPayments: toMoneyString(vendor),
         sourcePayments: toMoneyString(source),
         payrollPayments: toMoneyString(payroll),
+        expensesPaid: toMoneyString(expensesPaid),
         total: toMoneyString(out),
       },
       net: toMoneyString(cashIn.minus(out)),

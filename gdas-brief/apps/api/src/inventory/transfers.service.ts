@@ -1,5 +1,5 @@
 import { Injectable, type OnModuleInit } from '@nestjs/common';
-import { ErrorCode, Role, round3, dec } from '@gdas/shared';
+import { ErrorCode, Role, businessDate, dec, round3 } from '@gdas/shared';
 import { subject } from '@casl/ability';
 import { AuditService } from '../audit/audit.service';
 import { ApprovalsService } from '../approvals/approvals.service';
@@ -8,6 +8,7 @@ import { locationScope } from '../authz/abilities';
 import { releaseRequisitionQty } from './requisition-sync';
 import { AppError } from '../common/app-error';
 import type { AuthUser } from '../common/request-context';
+import { AUTO_CATEGORY, AutoExpensesService } from '../finance/auto-expenses.service';
 import { type ApprovalRequest, Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SequencesService } from '../settings/sequences.service';
@@ -34,6 +35,7 @@ export class TransfersService implements OnModuleInit {
     private readonly inventory: InventoryService,
     private readonly sequences: SequencesService,
     private readonly settings: SettingsService,
+    private readonly autoExpenses: AutoExpensesService,
   ) {}
 
   onModuleInit(): void {
@@ -605,6 +607,7 @@ export class TransfersService implements OnModuleInit {
       tx,
       short.map((l) => ({ productId: l.productId, locationId: t.toLocationId })),
     );
+    let lost = dec(0);
     for (const l of short) {
       const diff = l.qtySent!.minus(l.qtyReceived!).toFixed(3);
       const common = {
@@ -623,8 +626,26 @@ export class TransfersService implements OnModuleInit {
         qty: diff,
         unitCost: l.unitCost?.toString() ?? '0',
       });
-      await this.inventory.post(tx, { ...common, type: 'WASTE', qty: `-${diff}` });
+      const waste = await this.inventory.post(tx, { ...common, type: 'WASTE', qty: `-${diff}` });
+      lost = lost.plus(waste.totalCost.toString());
     }
+    // The loss lands in the receiving place's unit, which took the stock on (docs/13 #3).
+    const place = await tx.location.findUniqueOrThrow({
+      where: { id: t.toLocationId },
+      select: { unitId: true, name: true },
+    });
+    await this.autoExpenses.record(tx, {
+      unitId: place.unitId,
+      locationId: t.toLocationId,
+      date: businessDate(),
+      category: AUTO_CATEGORY.TRANSIT,
+      description: `Transfer ${t.number}: lost on the way to ${place.name}`,
+      amount: lost,
+      source: 'AUTO_STOCK',
+      refType: 'Transfer',
+      refId: t.id,
+      actorId: by,
+    });
     await this.audit.record(
       {
         action: 'TRANSFER_TRANSIT_LOSS_BOOKED',
