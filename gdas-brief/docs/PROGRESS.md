@@ -371,6 +371,27 @@ The tests create and drop their own databases; the dev database holds two throwa
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
 
+### 2026-12-03 — 14-E1 browser check (screenshot pass), logo, money-journey e2e
+
+- **Logo.** The GDAS logo replaces the leaf mark in the top bar, the sign-in screen, the favicon, the home-screen icons
+  and the web app manifest, and is the default logo on printed documents (an uploaded logo in Settings still wins).
+- **E2E.** `e2e/money-journeys.spec.ts`: finance (mark paid in a closed month, override with a reason), payroll (check,
+  then approve) and piggery (void a sale). Older specs brought up to date; rail links now have accessible names.
+- **Screenshot pass.** Every role (Admin, Ops, store attendant, farm manager, supply officer) on its main screens at
+  375, 768 and 1280 px, light and dark: 210 shots against the local API with the demo data, each checked for console
+  errors, failed API calls, sideways scrolling and error text. Shots are in `docs/design/audit/leaf/stage-check/` (not
+  committed, 19 MB). Fixed from it:
+  - Farms → Attendance scrolled sideways on phones (the week switcher did not wrap).
+  - On phones the current section tab could sit off-screen in the tab row; the shell now scrolls it into view.
+  - The store attendant's rail showed two identical grid icons (Counter and Dashboard); Counter now has a shop icon.
+  - Approval titles printed raw amounts ("variances worth ₦17200.00") and "1 item(s)"; they now use `formatNaira`
+    and a real plural (counts, adjustments, transfers, shift cash variance).
+- Not bugs, noted: full-page screenshots draw the sticky rail and the bottom tab bar mid-page; the demo data sits in
+  November, so December finance screens show ₦0.00 throughout.
+- The screenshot script is in the session scratchpad, not the repo. On this 8 GB machine Chromium ran out of memory
+  several times; the script now resumes and restarts the browser per theme, and waits for a fresh 2FA code per sign-in
+  (a code is accepted once).
+
 ### 2026-12-03 — GDAS decisions D29 to D32, and Stage 7 of docs/15
 
 GDAS answered docs/13 Part D (recorded in `docs/11-decisions-log.md`): **D29** farm managers do not price farm sales;
