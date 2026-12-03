@@ -587,6 +587,8 @@ enum TransferKind {
   REQUISITION
   SUPPLY_TO_STORE
   HARVEST_TO_STORE
+  /// Unused requisitioned items going back from the farm to the store (docs/13 #2).
+  REQUISITION_RETURN
 }
 
 enum RequisitionStatus {
