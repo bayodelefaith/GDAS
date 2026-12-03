@@ -371,6 +371,34 @@ The tests create and drop their own databases; the dev database holds two throwa
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
 
+### 2026-12-03 — GDAS decisions D29 to D32, and Stage 7 of docs/15
+
+GDAS answered docs/13 Part D (recorded in `docs/11-decisions-log.md`): **D29** farm managers do not price farm sales;
+**D30** Money flow is the Admin's only; **D31** a store may request stock from a farm, the Admin approves; **D32** early
+harvests are re-valued by a true-up at cycle close. **D-4 (stock gains) is still open.**
+
+- **D31.** A transfer out of a farm raised by someone who does not work there always waits for the Admin (approval type
+  `FARM_STOCK_REQUEST`, Admin only), whatever the setting. `POST /harvests/:id/requests`: a store asks for produce not
+  yet shared out; the Admin approves (`FARM_PRODUCE_REQUEST`) and it becomes a share-out to that store. The "Where
+  else?" sheet has "Ask <farm> for it". Migration `20261213000000_farm_requests`.
+- **13 #9 / D32 true-up.** Closing a cycle posts `cycle_true_ups` (final cost per kg less what each earlier share-out to
+  a store or supply went at), dated the close; append-only, measured from the last value if reclosed. The farm's side
+  travels with its transfers out, the receiver bears it as a cost; consolidated unchanged. `cycleTrueUp` calc and the
+  P&L lines unit-tested from a worked example. Migration `20261213010000_cycle_true_up`. The P&L shows a true-up
+  column in a month that has one.
+- **13 C6 / D30 Money flow.** `GET /finance/money-flow` (Admin only) and Finance → Money flow: units with the outside
+  world, flows between units at cost (inputs to farms, returns, produce with true-ups, supply to stores), stock losses
+  and bad debt per unit, each with its documents.
+- **13 C7 farm input budgets** were not built: docs/13 marks them optional and GDAS has not asked for them.
+
+Tests: `cycleTrueUp` (5) and true-up P&L (1), `farm-requests.int.test.ts` (2), the farm money true-up and money
+flow test, web `finance/stage7.test.tsx` (3), the produce request (1).
+
+Assumptions made:
+- Only closing a cycle trues it up; abandoning one does not (D32 speaks of close).
+- A true-up that makes the cycle cheaper gives cost back to the receiver (a negative line).
+- A store request of a farm needs the Admin even when raised by the Operations Manager.
+
 ### 2026-12-03 — Stage 6 of docs/15: field evidence and farm attendance
 
 - **14-A2 photos and signatures.** Shared `PhotoPicker` (camera on phones, several files, thumbnails, remove before
