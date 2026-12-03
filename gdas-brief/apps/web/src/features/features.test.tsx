@@ -74,7 +74,7 @@ describe('approvals inbox', () => {
     entityType: 'Transfer',
     entityId: 't1',
     amount: null,
-    payload: { summary: 'Transfer TRF-2026-000001: 2 item(s) from Cathedral store to Oda store' },
+    payload: { summary: 'Transfer TRF-2026-000001: 2 items from Cathedral store to Oda store' },
     requestedByName: 'Ada Attendant',
     decidedByName: null,
     decisionNote: null,

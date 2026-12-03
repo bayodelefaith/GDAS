@@ -316,8 +316,8 @@ export class TransfersService implements OnModuleInit {
           entityType: 'Transfer',
           entityId: id,
           summary: farmRequest
-            ? `${to.name} asks ${from.name} for ${t.lines.length} item(s) (transfer ${t.number})`
-            : `Transfer ${t.number}: ${t.lines.length} item(s) from ${from.name} to ${to.name}`,
+            ? `${to.name} asks ${from.name} for ${t.lines.length} ${t.lines.length === 1 ? 'item' : 'items'} (transfer ${t.number})`
+            : `Transfer ${t.number}: ${t.lines.length} ${t.lines.length === 1 ? 'item' : 'items'} from ${from.name} to ${to.name}`,
           payload: { purpose: 'TRANSFER_APPROVAL' },
         },
         user,

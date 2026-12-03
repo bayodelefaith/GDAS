@@ -1,5 +1,5 @@
 import { Injectable, type OnModuleInit } from '@nestjs/common';
-import { ErrorCode, Role, businessDate, dec, round2, round3 } from '@gdas/shared';
+import { ErrorCode, Role, businessDate, dec, formatNaira, round2, round3 } from '@gdas/shared';
 import { subject } from '@casl/ability';
 import { AuditService } from '../audit/audit.service';
 import { ApprovalsService } from '../approvals/approvals.service';
@@ -360,7 +360,7 @@ export class CountsService implements OnModuleInit {
           entityType: 'StockCount',
           entityId: id,
           amount: round2(totalValue.toString()).toFixed(2),
-          summary: `Stock count ${c.number}: variances worth ₦${round2(totalValue.toString()).toFixed(2)}`,
+          summary: `Stock count ${c.number}: variances worth ${formatNaira(totalValue.toString())}`,
           payload: { valueOfVariance: round2(totalValue.toString()).toFixed(2) },
         },
         user,
