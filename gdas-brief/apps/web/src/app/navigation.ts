@@ -11,6 +11,7 @@ import {
   ListChecks,
   type LucideIcon,
   Package,
+  PiggyBank,
   Settings,
   ShoppingCart,
   Sprout,
@@ -64,6 +65,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { to: '/supply', label: 'Supply', icon: Leaf, roles: [ADMIN, OPS_MANAGER, SUPPLY_OFFICER] },
   { to: '/farms', label: 'Farms', icon: Tractor, roles: [ADMIN, OPS_MANAGER, FARM_MANAGER] },
   { to: '/finance', label: 'Finance', icon: Banknote, roles: [ADMIN, OPS_MANAGER] },
+  // One home for the piggery (docs/14 B4): sales and the month here, with a link to the feed and drugs issued.
+  { to: '/finance/piggery', label: 'Piggery', icon: PiggyBank, roles: [ADMIN, OPS_MANAGER] },
   { to: '/payroll', label: 'Payroll', icon: Wallet, roles: [ADMIN, OPS_MANAGER] },
   {
     to: '/customers',
