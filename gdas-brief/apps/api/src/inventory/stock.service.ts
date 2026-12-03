@@ -264,7 +264,8 @@ export class StockService {
 
     // For the rows on this page only: the selling price, and what the other stores have. Quantities and selling prices: never cost.
     const pageProducts = [...new Set(page.map((i) => i.productId))];
-    const [elsewhere, prices] = await Promise.all([
+    const pageLocations = [...new Set(page.map((i) => i.locationId))];
+    const [elsewhere, prices, onTheWay] = await Promise.all([
       this.prisma.stockBalance.findMany({
         where: {
           productId: { in: pageProducts },
@@ -282,7 +283,35 @@ export class StockService {
         },
         orderBy: [{ effectiveFrom: 'desc' }, { createdAt: 'desc' }],
       }),
+      // Stock sent by a transfer and not yet received: it has left one place and not reached the other.
+      this.prisma.transferLine.findMany({
+        where: {
+          productId: { in: pageProducts },
+          qtySent: { gt: 0 },
+          transfer: {
+            status: 'DISPATCHED',
+            OR: [
+              { fromLocationId: { in: pageLocations } },
+              { toLocationId: { in: pageLocations } },
+            ],
+          },
+        },
+        select: {
+          productId: true,
+          qtySent: true,
+          transfer: { select: { fromLocationId: true, toLocationId: true } },
+        },
+      }),
     ]);
+    const transit = (
+      productId: string,
+      locationId: string,
+      end: 'fromLocationId' | 'toLocationId',
+    ) =>
+      onTheWay
+        .filter((l) => l.productId === productId && l.transfer[end] === locationId)
+        .reduce((sum, l) => sum.plus(l.qtySent ?? 0), new Prisma.Decimal(0))
+        .toString();
     const priceOf = new Map<string, string>();
     for (const p of prices)
       if (!priceOf.has(p.productId)) priceOf.set(p.productId, p.sellingPrice.toString());
@@ -290,6 +319,9 @@ export class StockService {
       items: page.map((i) => ({
         ...i,
         sellingPrice: priceOf.get(i.productId) ?? null,
+        /** Quantities on transfers that were sent and not yet received, coming here and leaving here. */
+        onTheWayIn: transit(i.productId, i.locationId, 'toLocationId'),
+        onTheWayOut: transit(i.productId, i.locationId, 'fromLocationId'),
         otherStores: elsewhere
           .filter((o) => o.productId === i.productId && o.locationId !== i.locationId)
           .map((o) => ({ locationName: o.location.name, qtyOnHand: o.qtyOnHand.toString() })),

@@ -815,7 +815,7 @@ export class TransfersService implements OnModuleInit {
       include: { lines: { orderBy: { createdAt: 'asc' } } },
     });
     if (!t) throw new AppError(ErrorCode.NOT_FOUND, 'Transfer not found.');
-    const [names, products, batches, users, approval] = await Promise.all([
+    const [names, products, batches, users, approval, balances] = await Promise.all([
       this.locationNames([t.fromLocationId, t.toLocationId]),
       this.prisma.product.findMany({
         where: { id: { in: t.lines.map((l) => l.productId) } },
@@ -839,7 +839,20 @@ export class TransfersService implements OnModuleInit {
         where: { entityType: 'Transfer', entityId: t.id },
         orderBy: { createdAt: 'desc' },
       }),
+      // What each item stands at in both places now, so the screen can show what the transfer does to stock.
+      this.prisma.stockBalance.findMany({
+        where: {
+          productId: { in: t.lines.map((l) => l.productId) },
+          locationId: { in: [t.fromLocationId, t.toLocationId] },
+        },
+        select: { productId: true, locationId: true, qtyOnHand: true },
+      }),
     ]);
+    const onHand = (productId: string, locationId: string) =>
+      (
+        balances.find((x) => x.productId === productId && x.locationId === locationId)?.qtyOnHand ??
+        new Prisma.Decimal(0)
+      ).toString();
     const p = new Map(products.map((x) => [x.id, x]));
     const b = new Map(batches.map((x) => [x.id, x]));
     const u = new Map(users.map((x) => [x.id, x.name]));
@@ -857,6 +870,8 @@ export class TransfersService implements OnModuleInit {
         product: p.get(l.productId) ?? null,
         batchNo: l.batchId ? (b.get(l.batchId)?.batchNo ?? null) : null,
         expiryDate: l.batchId ? (b.get(l.batchId)?.expiryDate ?? null) : null,
+        onHandAtSource: onHand(l.productId, t.fromLocationId),
+        onHandAtDestination: onHand(l.productId, t.toLocationId),
       })),
     };
   }

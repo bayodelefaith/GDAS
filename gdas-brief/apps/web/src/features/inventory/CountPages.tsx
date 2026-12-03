@@ -121,7 +121,7 @@ export function CountsPage() {
                   </Link>
                 </Td>
                 <Td>{c.locationName}</Td>
-                <Td>{label(c.scope)}</Td>
+                <Td>{c.scope === 'SELECTED' ? 'Chosen products' : label(c.scope)}</Td>
                 <Td>{c.lineCount}</Td>
                 <Td>
                   <Badge tone={TONE[c.status] ?? 'neutral'}>{label(c.status)}</Badge>
@@ -195,7 +195,7 @@ export function NewCountPage() {
           >
             <option value="FULL">Everything at this location</option>
             <option value="CATEGORY">One category</option>
-            <option value="SELECTED">Chosen items</option>
+            <option value="SELECTED">Chosen products (one or a few)</option>
           </Select>
         </Field>
         {scope === 'CATEGORY' && (
@@ -216,7 +216,11 @@ export function NewCountPage() {
         )}
         {scope === 'SELECTED' && (
           <div className="grid gap-2">
-            <Field label="Add an item" htmlFor="count-product">
+            <Field
+              label="Find a product to count"
+              htmlFor="count-product"
+              hint="Add as many as you like. Only these products are counted."
+            >
               <ProductPicker
                 onPick={(p) => setPicked((ps) => (ps.some((x) => x.id === p.id) ? ps : [...ps, p]))}
               />
