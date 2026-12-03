@@ -371,6 +371,40 @@ The tests create and drop their own databases; the dev database holds two throwa
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
 
+### 2026-12-03 — Stage 5 of docs/15: moving stock between places
+
+- **13 #2 returns.** `POST /requisitions/:id/returns` makes a REQUISITION_RETURN transfer from the farm to the store it
+  came from, linked to the requisition, and submits it into the normal flow. Never more than issued less what is
+  already returning; expired or blocked batches refused; audited. Cancelling or short-sending a return never changes the
+  requisition's issued figures. Requisition lines show `qtyReturned` and `qtyNet`. Migration
+  `20261211000000_requisition_return`.
+- **13 C1/C4 where else is it.** `GET /stock/where?productIds=` for any role: quantity, nearest expiry and
+  `heldForCustomers` at every store and farm, plus unshared harvest for produce. Quantities only.
+- **13 C2 requests.** A store could already raise a transfer from another place into itself; `GET
+  /transfers?incoming=true` is the source place's queue, and the counter tile counts it.
+- **13 C3 referrals.** `customer_referrals` table, `POST /referrals`, list in/out, collected / cancel, audited; hold for
+  `sales.referralHoldHours` (default 24); report `sales.referrals`. Migration `20261211010000_customer_referrals`.
+- **13 C5 unused inputs.** `GET /farms/:id/unused-inputs` (not used for `farms.unusedInputDays`, default 14, or
+  expiring within `inventory.expiryWarnDays2`), with the requisition line to send back on; Monday job
+  `farms-unused-inputs` reminds the farm manager in the app.
+- **Screens:** "Where else?" sheet on the till, stock rows and advisory options (D11, B2); "Return to store" on a
+  requisition (D2); source quantities on the requisition form (D13); requests waiting on my place (D12); "Inputs to use
+  or send back" on the farm overview and the farm manager's dashboard (D14).
+
+Tests: requisition returns (3), `stage5.int.test.ts` (5), web `inventory/stage5.test.tsx` (5).
+
+Assumptions made in Stage 5:
+- **Decision D-3 is open.** Store requests go through the existing transfer flow (Ops/Admin approve when the setting asks).
+  A request for produce still unallocated at a farm is not turned into a harvest allocation: the farm shares it out to
+  the store as today. The lookup shows that produce so the store knows to ask.
+- A referral hold is a note to the other place and shows in the lookup; it does not stop that till selling the stock.
+- Produce has no link to a crop, so unshared harvest is matched to a produce item by the crop name in the item's name.
+- A return goes back at the farm's average cost (the normal transfer rule), which is the store's issue cost while the farm
+  holds only stock from that store.
+- Inputs used are charged to the farm when used (Stage 3), not on receipt, so a return does not change the farm P&L.
+
+Needs GDAS input: `sales.referralHoldHours` (24), `farms.unusedInputDays` (14).
+
 ### 2026-12-03 — Stage 4 of docs/15: farm and pig sales
 
 - **13 #6 payment and invoice.** Pricing a farm sale takes `amountPaid` (the whole total when left out) and
