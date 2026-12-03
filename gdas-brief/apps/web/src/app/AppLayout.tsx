@@ -3,7 +3,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
-  Leaf,
   LogOut,
   MapPin,
   Menu,
@@ -267,7 +266,7 @@ export function AppLayout() {
       <header className="shell-topbar">
         <Link to="/" className="flex items-center gap-2.5 font-semibold" aria-label="GDAS home">
           <span className="shell-logo">
-            <Leaf className="size-4" aria-hidden />
+            <img src="/gdas-logo.png" alt="" width={26} height={26} />
           </span>
           <span className="hidden text-base lg:inline">GDAS</span>
         </Link>

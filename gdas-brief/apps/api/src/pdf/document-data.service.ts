@@ -19,6 +19,7 @@ import { ReceivablesService } from '../receivables/receivables.service';
 import { poDisplayNumber } from '../purchasing/po-state';
 import { SettingsService } from '../settings/settings.service';
 import { type LineSnapshot, describeLine } from '../advisory/prescription-text';
+import { DEFAULT_LOGO } from './default-logo';
 
 const METHOD_LABEL: Record<string, string> = {
   CASH: 'Cash',
@@ -80,14 +81,15 @@ export class DocumentDataService {
       this.setting<string>('company.email'),
       this.setting<string>('company.logoFileId'),
     ]);
-    let logo: string | null = null;
+    // An uploaded logo wins; without one (or if it cannot be read) the bundled GDAS logo is used.
+    let logo: string = DEFAULT_LOGO;
     if (logoFileId) {
       const f = await this.prisma.fileObject.findUnique({ where: { id: logoFileId } });
       if (f) {
         try {
           logo = `data:${f.mimeType};base64,${(await this.storage.get(f.key)).toString('base64')}`;
         } catch {
-          logo = null; // a missing logo must never stop a receipt printing
+          logo = DEFAULT_LOGO; // a missing logo must never stop a receipt printing
         }
       }
     }
