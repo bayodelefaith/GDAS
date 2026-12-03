@@ -19,6 +19,7 @@ import { cn } from '@/lib/utils';
 import { type Consultation, ConsultationForm, type Match } from './ConsultationForm';
 import { OptionsStep, PrescriptionStep, type Chosen } from './PrescribeSteps';
 import { DemoBadge, linkClass, type Problem, Status, type Symptom } from './shared';
+import { PhotoPicker, PhotoStrip } from '@/components/common/PhotoPicker';
 
 // ------------------------------------------------------------------------------------------------ list
 
@@ -388,6 +389,7 @@ function SymptomsStep({ c, onMatched }: { c: Consultation; onMatched: () => void
   const [extra, setExtra] = useState(c.extraSymptomsText ?? '');
   const [severity, setSeverity] = useState(c.severity ?? '');
   const [spread, setSpread] = useState(c.spreadPct === null ? '' : String(c.spreadPct));
+  const [photos, setPhotos] = useState<string[]>(c.photoFileIds ?? []);
   const list = useGet<Page<Symptom>>('/advisory/symptoms', {
     subject: c.subject,
     active: 'true',
@@ -415,6 +417,7 @@ function SymptomsStep({ c, onMatched }: { c: Consultation; onMatched: () => void
         extraSymptomsText: extra.trim() || null,
         severity: severity || null,
         spreadPct: spread === '' ? null : Number(spread),
+        photoFileIds: photos,
       },
     }),
     { invalidate: ['/advisory/consultations'] },
@@ -422,7 +425,8 @@ function SymptomsStep({ c, onMatched }: { c: Consultation; onMatched: () => void
   const changed =
     (c.extraSymptomsText ?? '') !== extra.trim() ||
     (c.severity ?? '') !== severity ||
-    (c.spreadPct === null ? '' : String(c.spreadPct)) !== spread;
+    (c.spreadPct === null ? '' : String(c.spreadPct)) !== spread ||
+    (c.photoFileIds ?? []).join() !== photos.join();
   const go = async () => {
     // Details first: saving them changes the consultation's version, and matching then continues from the new one.
     if (changed) await details.mutateAsync();
@@ -489,6 +493,13 @@ function SymptomsStep({ c, onMatched }: { c: Consultation; onMatched: () => void
           />
         </Field>
       </div>
+      {/* What the crop or animal looks like (docs/07 §3.2 step 3, docs/14 A2). */}
+      <PhotoPicker
+        purpose="advisory-photo"
+        label="Photos of the problem (optional)"
+        value={photos}
+        onChange={setPhotos}
+      />
       <ErrorNote error={match.error ?? details.error} />
       <div className="flex flex-wrap gap-2">
         <Button
@@ -497,7 +508,12 @@ function SymptomsStep({ c, onMatched }: { c: Consultation; onMatched: () => void
         >
           {match.isPending ? 'Looking…' : `Find likely problems (${picked.length} ticked)`}
         </Button>
-        <Button variant="outline" onClick={onMatched}>
+        <Button
+          variant="outline"
+          onClick={() =>
+            void (changed ? details.mutateAsync().then(onMatched) : Promise.resolve(onMatched()))
+          }
+        >
           Skip: I will choose the problem
         </Button>
       </div>
@@ -509,6 +525,7 @@ function SymptomsStep({ c, onMatched }: { c: Consultation; onMatched: () => void
 
 function ProblemStep({ c, onConfirmed }: { c: Consultation; onConfirmed: () => void }) {
   const [text, setText] = useState('');
+  const photos = <PhotoStrip ids={c.photoFileIds} label="Photos the farmer showed" />;
   const confirm = useAction<unknown, string>(
     (problemId) => ({
       path: `/advisory/consultations/${c.id}/confirm-problem`,
@@ -530,6 +547,7 @@ function ProblemStep({ c, onConfirmed }: { c: Consultation; onConfirmed: () => v
   const suggestions: Match[] = c.suggestedProblems ?? [];
   return (
     <div className="grid max-w-3xl gap-5">
+      {photos}
       {c.confirmedProblemName && (
         <p className="rounded-md border border-primary/30 bg-primary/10 px-3 py-2 text-sm">
           Confirmed: <strong>{c.confirmedProblemName}</strong>.{' '}

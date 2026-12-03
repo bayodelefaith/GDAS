@@ -2254,6 +2254,8 @@ model DeliveryAcceptance {
   receivedByName  String
   receivedByPhone String?
   signatureFileId String?
+  /// Photos taken at delivery (docs/14 A2).
+  photoFileIds    String[]    @default([])
   notes           String?
   recordedById    String
   createdAt       DateTime    @default(now())

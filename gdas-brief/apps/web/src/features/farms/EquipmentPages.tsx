@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { date, label } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
 import { Facts, FarmSelect, Panel, StatusPill, useFarms } from './shared';
+import { PhotoPicker, PhotoStrip } from '@/components/common/PhotoPicker';
 
 interface Equipment {
   id: string;
@@ -24,7 +25,14 @@ interface Equipment {
 }
 interface EquipmentDetail extends Equipment {
   notes: string | null;
-  logs: { id: string; date: string; kind: string; byName: string | null; notes: string | null }[];
+  logs: {
+    id: string;
+    date: string;
+    kind: string;
+    byName: string | null;
+    notes: string | null;
+    photoFileIds?: string[];
+  }[];
 }
 
 export function EquipmentPage() {
@@ -191,6 +199,7 @@ export function EquipmentDetailPage() {
   const [day, setDay] = useState(new Date().toISOString().slice(0, 10));
   const [by, setBy] = useState('');
   const [notes, setNotes] = useState('');
+  const [logPhotos, setLogPhotos] = useState<string[]>([]);
   const log = useAction(
     () => ({
       path: `/equipment/${id}/logs`,
@@ -199,6 +208,7 @@ export function EquipmentDetailPage() {
         kind,
         ...(by.trim() ? { byName: by.trim() } : {}),
         ...(notes.trim() ? { notes: notes.trim() } : {}),
+        photoFileIds: logPhotos,
       },
     }),
     {
@@ -206,6 +216,7 @@ export function EquipmentDetailPage() {
       onSuccess: () => {
         setNotes('');
         setBy('');
+        setLogPhotos([]);
       },
     },
   );
@@ -286,6 +297,12 @@ export function EquipmentDetailPage() {
               <p className="mb-2 text-xs text-muted-foreground">
                 What a repair cost is reported as an expense report, not here.
               </p>
+              <PhotoPicker
+                purpose="farm-photo"
+                label="Photos (optional)"
+                value={logPhotos}
+                onChange={setLogPhotos}
+              />
               <ErrorNote error={log.error ?? retire.error} />
               <Button type="submit" disabled={log.isPending}>
                 Add to history
@@ -313,7 +330,10 @@ export function EquipmentDetailPage() {
                   <Td>{date(l.date)}</Td>
                   <Td>{label(l.kind)}</Td>
                   <Td>{l.byName ?? '—'}</Td>
-                  <Td>{l.notes ?? '—'}</Td>
+                  <Td>
+                    {l.notes ?? '—'}
+                    <PhotoStrip ids={l.photoFileIds} label="Photos" />
+                  </Td>
                 </tr>
               ))}
             </tbody>
