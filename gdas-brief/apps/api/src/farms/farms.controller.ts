@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Patch, Post, Put, Query, Req } from '@nestjs/common';
 import {
   Action,
   Subject,
@@ -41,6 +41,8 @@ import { FarmsService } from './farms.service';
 import { TasksService } from './tasks.service';
 import { TreatmentsService } from './treatments.service';
 import { UnusedInputsService } from './unused-inputs.service';
+import { FarmAttendanceService } from './farm-attendance.service';
+import { farmAttendanceQuerySchema, farmAttendanceSchema } from '@gdas/shared';
 
 class UpdateFarmDto extends createZodDto(updateFarmSchema) {}
 class PlotListDto extends createZodDto(plotListQuerySchema) {}
@@ -78,6 +80,9 @@ const F = Subject.Farm;
  * Farm structure and records (docs/modules/farms.md). Farm managers work at their own farm; setting up a farm and its plots is
  * for the Admin and Operations Manager, which the service enforces whoever is allowed to reach the route.
  */
+class FarmAttendanceDto extends createZodDto(farmAttendanceSchema) {}
+class FarmAttendanceQueryDto extends createZodDto(farmAttendanceQuerySchema) {}
+
 @Controller()
 export class FarmsController {
   constructor(
@@ -87,6 +92,7 @@ export class FarmsController {
     private readonly equipment: EquipmentService,
     private readonly tasks: TasksService,
     private readonly unusedInputs: UnusedInputsService,
+    private readonly attendance: FarmAttendanceService,
   ) {}
 
   @Get('farms')
@@ -110,6 +116,18 @@ export class FarmsController {
   @CheckAbility(Action.Read, F)
   unused(@Param('id') id: string, @Req() req: AuthedRequest) {
     return this.unusedInputs.forFarm(id, req.user!);
+  }
+
+  /** The farm's weekly-paid workers and their week (docs/13 #15). Days and hours only; never pay. */
+  @Get('farms/:id/attendance')
+  @CheckAbility(Action.Read, F)
+  attendanceWeek(@Param('id') id: string, @Query() q: FarmAttendanceQueryDto, @Req() req: AuthedRequest) {
+    return this.attendance.week(id, q.periodStart, req.user!);
+  }
+  @Put('farms/:id/attendance')
+  @CheckAbility(Action.Update, F)
+  enterAttendance(@Param('id') id: string, @Body() b: FarmAttendanceDto, @Req() req: AuthedRequest) {
+    return this.attendance.enter(id, b, req.user!);
   }
 
   @Get('farms/:id/plots')

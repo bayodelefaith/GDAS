@@ -13,6 +13,7 @@ import { HarvestsService } from './harvests.service';
 import { TasksService } from './tasks.service';
 import { TreatmentsService } from './treatments.service';
 import { UnusedInputsService } from './unused-inputs.service';
+import { FarmAttendanceService } from './farm-attendance.service';
 
 @Module({
   imports: [AdvisoryModule, ReceivablesModule],
@@ -28,6 +29,7 @@ import { UnusedInputsService } from './unused-inputs.service';
     FarmSalesService,
     HarvestsService,
     UnusedInputsService,
+    FarmAttendanceService,
   ],
   exports: [
     FarmsService,
