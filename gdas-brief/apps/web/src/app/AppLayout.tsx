@@ -302,6 +302,7 @@ export function AppLayout() {
                 key={to}
                 to={to}
                 end={to === '/'}
+                aria-label={to === '/approvals' && count > 0 ? `${text}, ${count} waiting` : text}
                 {...tipFor(to === '/approvals' && count > 0 ? `${text} · ${count} waiting` : text)}
               >
                 <Icon className="size-[19px] shrink-0" aria-hidden />
@@ -312,7 +313,7 @@ export function AppLayout() {
           </div>
           <div className="rail-group rail-bottom">
             {settings && (
-              <NavLink to={settings.to} {...tipFor(settings.label)}>
+              <NavLink to={settings.to} aria-label={settings.label} {...tipFor(settings.label)}>
                 <settings.icon className="size-[19px] shrink-0" aria-hidden />
                 <span className="rail-label">{settings.label}</span>
               </NavLink>
