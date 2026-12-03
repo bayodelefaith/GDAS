@@ -12,6 +12,7 @@ import { HarvestsController } from './harvests.controller';
 import { HarvestsService } from './harvests.service';
 import { TasksService } from './tasks.service';
 import { TreatmentsService } from './treatments.service';
+import { UnusedInputsService } from './unused-inputs.service';
 
 @Module({
   imports: [AdvisoryModule, ReceivablesModule],
@@ -26,6 +27,7 @@ import { TreatmentsService } from './treatments.service';
     CycleCostService,
     FarmSalesService,
     HarvestsService,
+    UnusedInputsService,
   ],
   exports: [
     FarmsService,

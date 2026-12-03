@@ -87,6 +87,11 @@ export const transferListQuerySchema = z
       .optional(),
     locationId: idStr.optional(),
     direction: z.enum(['in', 'out']).optional(),
+    /**
+     * `true`: requests waiting on my place (docs/13 C2): transfers out of a place I work at, raised for another place, not
+     * yet dispatched.
+     */
+    incoming: z.enum(['true', 'false']).optional(),
     q: z.string().trim().max(60).optional(),
     from: z.coerce.date().optional(),
     to: z.coerce.date().optional(),
@@ -200,3 +205,39 @@ export const adjustmentListQuerySchema = z
 export const addCountItemSchema = z
   .object({ productId: idStr, batchId: idStr.nullable().optional() })
   .strict();
+
+// ------------------------------------------------------------------ customer referrals (docs/13 C3)
+
+export const REFERRAL_STATUSES = ['OPEN', 'COLLECTED', 'CANCELLED'] as const;
+export const createReferralSchema = z
+  .object({
+    fromLocationId: idStr,
+    toLocationId: idStr,
+    productId: idStr,
+    qty: z
+      .string()
+      .regex(/^\d{1,15}(\.\d{1,3})?$/, 'Use a number with up to 3 decimals')
+      .optional(),
+    customerId: idStr.optional(),
+    customerName: z.string().trim().min(1).max(120).optional(),
+    saleId: idStr.optional(),
+    consultationId: idStr.optional(),
+    /** Ask the other place to keep the quantity for the customer for `sales.referralHoldHours`. */
+    hold: z.boolean().optional(),
+    note: z.string().trim().min(1).max(300).optional(),
+  })
+  .strict()
+  .refine((r) => r.fromLocationId !== r.toLocationId, {
+    message: 'Refer the customer to another place',
+    path: ['toLocationId'],
+  });
+export const referralListQuerySchema = z
+  .object({
+    status: z.enum(REFERRAL_STATUSES).optional(),
+    /** `in`: customers sent to my place; `out`: customers my place sent elsewhere. */
+    direction: z.enum(['in', 'out']).optional(),
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(200).default(50),
+  })
+  .strict();
+export type CreateReferralInput = z.infer<typeof createReferralSchema>;
