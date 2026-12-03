@@ -90,7 +90,15 @@ Needs decisions D-2 and D-5.
 - **14-E2:** a large file is split when it is next changed, not as a project of its own.
 - **14-E4:** loading skeletons last.
 
-## Open questions for GDAS
+## Decisions from GDAS (3 Dec 2026)
+
+- **D-1: No.** Farm managers do not price their own farm sales (decision D29).
+- **D-2: No.** Money flow is for the Admin only (D30).
+- **D-3: Yes, the Admin approves.** A store may request stock from a farm (D31).
+- **D-5: True-up** at cycle close (D32).
+- **D-4 is still open**: stock gains are not booked yet.
+
+## Open questions for GDAS (as first asked)
 
 Send these now so Stages 3 to 7 aren't held up.
 
