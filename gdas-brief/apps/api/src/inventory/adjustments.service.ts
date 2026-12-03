@@ -1,5 +1,5 @@
 import { Injectable, type OnModuleInit } from '@nestjs/common';
-import { ErrorCode, businessDate, dec, round2, round3 } from '@gdas/shared';
+import { ErrorCode, businessDate, dec, formatNaira, round2, round3 } from '@gdas/shared';
 import { subject } from '@casl/ability';
 import { AuditService } from '../audit/audit.service';
 import { ApprovalsService } from '../approvals/approvals.service';
@@ -249,7 +249,7 @@ export class AdjustmentsService implements OnModuleInit {
         entityType: 'StockAdjustment',
         entityId: id,
         amount: round2(value.toString()).toFixed(2),
-        summary: `${a.number} (${a.kind.toLowerCase().replace(/_/g, ' ')}): ${a.lines.length} item(s), ₦${round2(value.toString()).toFixed(2)}. ${a.reason}`,
+        summary: `${a.number} (${a.kind.toLowerCase().replace(/_/g, ' ')}): ${a.lines.length} ${a.lines.length === 1 ? 'item' : 'items'}, ${formatNaira(value.toString())}. ${a.reason}`,
         payload: { kind: a.kind },
       },
       user,
