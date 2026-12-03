@@ -39,9 +39,7 @@ export function AuthLayout() {
       <section className="flex flex-col justify-center px-6 py-12 sm:px-[clamp(24px,7vw,110px)]">
         <div className="w-full max-w-[420px]">
           <div className="flex items-center gap-2.5 text-base font-semibold">
-            <span className="grid size-[30px] place-items-center rounded-full bg-brand-bright text-white">
-              <Leaf className="size-4" aria-hidden />
-            </span>
+            <img src="/gdas-logo.png" alt="" width={44} height={44} className="size-11" />
             GDAS Operations
           </div>
           <div className="mt-10">
