@@ -138,7 +138,9 @@ describe('product tiles on the till', () => {
       'href',
       '/inventory/transfers/new',
     );
-    expect(within(tile).queryByRole('button')).not.toBeInTheDocument();
+    // nothing to sell from here, only where else to find it
+    expect(within(tile).queryByRole('button', { name: /₦/ })).not.toBeInTheDocument();
+    expect(within(tile).getByRole('button', { name: /Where else?/ })).toBeInTheDocument();
   });
 
   it('"Request transfer" opens the transfer form with the product, from the store that has it into this one', async () => {

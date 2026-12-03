@@ -22,6 +22,7 @@ import { date, dateTime, label, naira, qty } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
 import { cn } from '@/lib/utils';
 import { LocationSelect, useLocations } from './shared';
+import { WhereElseButton } from './WhereElse';
 
 interface StockItem {
   productId: string;
@@ -624,6 +625,12 @@ export function StockPage() {
                   {i.sellingPrice ? naira(i.sellingPrice) : '—'}
                 </Td>
                 <Td className="text-right">
+                  <WhereElseButton
+                    productId={i.productId}
+                    productName={i.name}
+                    here={i.locationId}
+                    label="Where else?"
+                  />{' '}
                   <Link
                     className="font-bold text-primary underline underline-offset-4"
                     to={`/inventory/products/${i.productId}`}
