@@ -455,7 +455,12 @@ export class TransfersService implements OnModuleInit {
       }
       if (!anySent)
         throw new AppError(ErrorCode.VALIDATION_FAILED, 'Nothing to send: every line is zero.');
-      await releaseRequisitionQty(tx, t.requisitionId, shortfall);
+      // A return sends goods back; it never gives quantity back to the requisition it came from.
+      await releaseRequisitionQty(
+        tx,
+        t.kind === 'REQUISITION_RETURN' ? null : t.requisitionId,
+        shortfall,
+      );
       await tx.transfer.update({
         where: { id },
         data: {
@@ -678,7 +683,7 @@ export class TransfersService implements OnModuleInit {
       await this.approvals.cancelForEntity(tx, 'Transfer', id);
       await releaseRequisitionQty(
         tx,
-        t.requisitionId,
+        t.kind === 'REQUISITION_RETURN' ? null : t.requisitionId,
         new Map(t.lines.map((l) => [l.productId, l.qtyRequested.toString()] as const)),
       );
       await tx.transfer.update({

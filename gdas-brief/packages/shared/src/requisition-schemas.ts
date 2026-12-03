@@ -78,6 +78,21 @@ export const issueRequisitionSchema = z
   })
   .strict();
 
+/**
+ * The farm sends back what it did not use (docs/13 #2): per line, a quantity (and the batch, for batch-tracked items). It
+ * cannot be more than was issued less what is already on its way back or returned.
+ */
+export const returnRequisitionSchema = z
+  .object({
+    lines: z
+      .array(z.object({ lineId: idStr, qty, batchId: idStr.optional() }).strict())
+      .min(1)
+      .max(60),
+    notes: text(300).optional(),
+  })
+  .strict();
+export type ReturnRequisitionInput = z.infer<typeof returnRequisitionSchema>;
+
 export const requisitionListQuerySchema = z
   .object({
     status: z.enum(REQUISITION_STATUSES).optional(),

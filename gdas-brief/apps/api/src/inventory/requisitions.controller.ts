@@ -8,6 +8,7 @@ import {
   issueRequisitionSchema,
   rejectRequisitionSchema,
   requisitionListQuerySchema,
+  returnRequisitionSchema,
   updateRequisitionSchema,
 } from '@gdas/shared';
 import type { AuthedRequest } from '../auth/auth.guard';
@@ -22,6 +23,7 @@ class RejectDto extends createZodDto(rejectRequisitionSchema) {}
 class CancelDto extends createZodDto(cancelRequisitionSchema) {}
 class IssueDto extends createZodDto(issueRequisitionSchema) {}
 class ListDto extends createZodDto(requisitionListQuerySchema) {}
+class ReturnDto extends createZodDto(returnRequisitionSchema) {}
 
 const R = Subject.Requisition;
 
@@ -79,5 +81,11 @@ export class RequisitionsController {
   @CheckAbility(Action.Update, R)
   issue(@Param('id') id: string, @Body() b: IssueDto, @Req() req: AuthedRequest) {
     return this.requisitions.issue(id, b, req.user!);
+  }
+  /** The farm sends unused items back to the store; returns the return transfer (docs/13 #2). */
+  @Post(':id/returns')
+  @CheckAbility(Action.Update, R)
+  createReturn(@Param('id') id: string, @Body() b: ReturnDto, @Req() req: AuthedRequest) {
+    return this.requisitions.createReturn(id, b, req.user!);
   }
 }
