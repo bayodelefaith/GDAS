@@ -36,6 +36,8 @@ const TABS: { to: string; label: string; end?: boolean; admin?: boolean }[] = [
   { to: '/finance', label: 'Revenue', end: true },
   { to: '/finance/pnl', label: 'Profit and loss' },
   { to: '/finance/cash', label: 'Cash position', admin: true },
+  // D30: the Admin only.
+  { to: '/finance/flow', label: 'Money flow', admin: true },
   { to: '/finance/expenses', label: 'Expenses' },
   { to: '/finance/recurring', label: 'Recurring expenses' },
   { to: '/finance/months', label: 'Close a month', admin: true },

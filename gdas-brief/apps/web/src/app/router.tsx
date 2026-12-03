@@ -153,6 +153,7 @@ import { CounterPage } from '@/features/counter/CounterPage';
 import { AppLayout } from './AppLayout';
 import { CounterLayout } from './CounterLayout';
 import { RequireAbility, RequireAuth } from './guards';
+import { MoneyFlowPage } from '@/features/finance/MoneyFlowPage';
 
 export const routes: RouteObject[] = [
   {
@@ -445,6 +446,7 @@ export const routes: RouteObject[] = [
                   { index: true, element: <RevenuePage /> },
                   { path: 'pnl', element: <PnlPage /> },
                   { path: 'cash', element: <CashPage /> },
+                  { path: 'flow', element: <MoneyFlowPage /> },
                   { path: 'recurring', element: <RecurringPage /> },
                   { path: 'months', element: <MonthClosePage /> },
                   { path: 'summaries', element: <SummariesPage /> },

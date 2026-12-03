@@ -176,6 +176,9 @@ interface UnitPnlRow {
   /** Farms: inputs used on the farm at cost (docs/13 #1); zero elsewhere. */
   inputsUsed?: string;
   inputsNotLinkedToCycle?: string;
+  /** D32: re-valuation at cycle close; the farm recovers it, the receiver bears it. */
+  trueUpRecovered?: string;
+  trueUpCost?: string;
   internalTransfersOutAtCost: string;
   operatingResult: string;
   revenueChangePct?: string | null;
@@ -217,6 +220,10 @@ export function PnlPage() {
   const q = useGet<PnlView>('/finance/pnl/units', { month, compare: compare || undefined });
   const c = useGet<Consolidated>('/finance/pnl/consolidated', { month }, { enabled: admin });
   const total = c.data?.consolidated;
+  // Shown only in a month with a cycle-close true-up (D32).
+  const trueUps = (q.data?.units ?? []).some(
+    (u) => !dec(u.trueUpRecovered ?? '0').isZero() || !dec(u.trueUpCost ?? '0').isZero(),
+  );
   return (
     <section>
       <PageHeader
@@ -249,6 +256,7 @@ export function PnlPage() {
               <Th className="text-right">Payroll</Th>
               <Th className="text-right">Inputs used</Th>
               <Th className="text-right">Moved out at cost</Th>
+              {trueUps && <Th className="text-right">Cycle-close true-up</Th>}
               <Th className="text-right">Result</Th>
               {q.data.comparison && <Th className="text-right">Result change</Th>}
             </tr>
@@ -276,6 +284,15 @@ export function PnlPage() {
                   )}
                 </Td>
                 <Td className="text-right tabular-nums">{naira(u.internalTransfersOutAtCost)}</Td>
+                {trueUps && (
+                  <Td className="text-right tabular-nums">
+                    {!dec(u.trueUpRecovered ?? '0').isZero()
+                      ? `${naira(u.trueUpRecovered!)} recovered`
+                      : dec(u.trueUpCost ?? '0').isZero()
+                        ? '—'
+                        : `${naira(u.trueUpCost!)} cost`}
+                  </Td>
+                )}
                 <Td className="text-right font-medium tabular-nums">{naira(u.operatingResult)}</Td>
                 {q.data.comparison && (
                   <Td className="text-right tabular-nums">{pct(u.resultChangePct)}</Td>
