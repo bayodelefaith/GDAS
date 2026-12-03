@@ -240,15 +240,15 @@ test('an Operations Manager approves an order, and it is only sent by the separa
   await expect(page.getByText('₦15,000.00').first()).toBeVisible();
   await noSidewaysScroll(page);
 
-  await page.getByRole('button', { name: 'Approve' }).click();
+  await page.getByRole('button', { name: 'Approve', exact: true }).click();
   const approve = page.getByRole('dialog');
   await expect(approve.getByText(/does not send the order/)).toBeVisible();
-  await approve.getByRole('button', { name: 'Approve' }).click();
+  await approve.getByRole('button', { name: 'Approve', exact: true }).click();
   // Approved is not sent: the order now offers Send, and nothing has gone to the vendor.
-  await expect(page.getByRole('link', { name: 'Send to the vendor' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Send to the vendor', exact: true })).toBeVisible();
   expect(posted.some((p) => p.path.endsWith('/send'))).toBe(false);
 
-  await page.getByRole('link', { name: 'Send to the vendor' }).click();
+  await page.getByRole('button', { name: 'Send to the vendor', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Send PO-2026-000001' })).toBeVisible();
   await expect(page.getByLabel('Subject')).toHaveValue('Purchase order PO-2026-000001 from GDAS');
   await noSidewaysScroll(page);
