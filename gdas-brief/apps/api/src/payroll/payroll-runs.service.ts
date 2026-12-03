@@ -208,6 +208,7 @@ export class PayrollRunsService {
           checks: lineChecks(
             {
               netPay: l.netPay.toString(),
+              grossPay: l.gross.toString(),
               previousNetPay: before ? before.netPay.toString() : null,
               overtimeHours: snapshotOvertimeHours(calcSnapshot),
               previousOvertimeHours: before

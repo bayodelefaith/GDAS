@@ -10,5 +10,7 @@ node -e "$(cat /repo/deploy/azure/make-bucket.js)"
 ./node_modules/.bin/tsx prisma/seed/seed.ts
 ./node_modules/.bin/tsc -p tsconfig.seed.json
 node dist-seed/prisma/seed/demo.js
+# Added after the first demo load; it skips itself when its data is already there.
+node dist-seed/prisma/seed/demo-payroll.js
 echo "MIGRATE FINISHED"
 sleep infinity

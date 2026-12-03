@@ -117,3 +117,26 @@ describe('the checks the Admin clears before approving a payroll run', () => {
     ]);
   });
 });
+
+describe('a line with nothing to pay', () => {
+  it('says no pay is set up, first, when gross is zero', () => {
+    const c = lineChecks(
+      { ...OK, previousNetPay: null, grossPay: '0.00', netPay: '0.00', hasBankDetails: false },
+      RULES,
+    );
+    expect(c.map((x) => x.code)).toEqual(['NO_PAY', 'MISSING_BANK']);
+    expect(c[0]!.text).toBe('No pay set up');
+  });
+
+  it('leaves it to the attendance check when the zero is for want of attendance', () => {
+    const c = lineChecks(
+      { ...OK, previousNetPay: null, grossPay: '0', netPay: '0', flags: ['NO_ATTENDANCE'] },
+      RULES,
+    );
+    expect(c.map((x) => x.code)).toEqual(['NO_ATTENDANCE']);
+  });
+
+  it('says nothing when there is pay', () => {
+    expect(lineChecks({ ...OK, grossPay: '100000.00' }, RULES)).toEqual([]);
+  });
+});
