@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Plus, Trash2 } from 'lucide-react';
 import {
   ConfirmDialog,
@@ -65,9 +65,17 @@ export const TransferStatus = ({ status }: { status: string }) => (
 );
 
 export function TransfersPage() {
+  const [params] = useSearchParams();
   const [status, setStatus] = useState('');
+  // Requests other places have made of mine, not yet sent (docs/13 C2, docs/14 D12).
+  const [incoming, setIncoming] = useState(params.get('incoming') === 'true');
   const [page, setPage] = useState(1);
-  const list = useGet<Page<TransferRow>>('/transfers', { status, page, pageSize: 25 });
+  const list = useGet<Page<TransferRow>>('/transfers', {
+    status,
+    ...(incoming ? { incoming: 'true' } : {}),
+    page,
+    pageSize: 25,
+  });
   return (
     <section>
       <PageHeader
@@ -81,7 +89,18 @@ export function TransfersPage() {
           </Button>
         }
       />
-      <div className="mb-4 max-w-xs">
+      <div className="mb-4 flex max-w-xl flex-wrap gap-3 [&>*]:min-w-48 [&>*]:flex-1">
+        <Select
+          aria-label="Show"
+          value={incoming ? 'incoming' : ''}
+          onChange={(e) => {
+            setPage(1);
+            setIncoming(e.target.value === 'incoming');
+          }}
+        >
+          <option value="">All transfers</option>
+          <option value="incoming">Requests waiting on my place</option>
+        </Select>
         <Select
           aria-label="Status"
           value={status}

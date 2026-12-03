@@ -28,6 +28,7 @@ import { ReceiptScreen } from './ReceiptScreen';
 import { CloseShiftPanel, OpenShiftForm, useCurrentShift } from './ShiftPanel';
 import { WeightDialog } from './WeightDialog';
 import { ScanSheet } from '@/components/common/ScanSheet';
+import { WhereElseButton } from '@/features/inventory/WhereElse';
 import type { CustomerLite, Discount, LookupItem, Sale, SaleLine } from './types';
 
 type Mode =
@@ -792,13 +793,22 @@ function ProductTile({
       )}
       <div className="mt-auto flex flex-wrap gap-1.5 pt-1">
         {out ? (
-          <Link
-            to="/inventory/transfers/new"
-            state={transferPrefill(p)}
-            className="inline-flex min-h-11 items-center text-[13px] font-medium text-brand-text underline underline-offset-4"
-          >
-            Request transfer
-          </Link>
+          <>
+            <Link
+              to="/inventory/transfers/new"
+              state={transferPrefill(p)}
+              className="inline-flex min-h-11 items-center text-[13px] font-medium text-brand-text underline underline-offset-4"
+            >
+              Request transfer
+            </Link>
+            {/* Every store and farm, a request or a referral (docs/14 D11). */}
+            <WhereElseButton
+              productId={p.id}
+              productName={p.name}
+              here={p.locationId ?? undefined}
+              label="Where else?"
+            />
+          </>
         ) : options.length > 0 ? (
           options.map((o) => (
             <Button

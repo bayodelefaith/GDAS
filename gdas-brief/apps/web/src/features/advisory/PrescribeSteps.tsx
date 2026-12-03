@@ -10,6 +10,7 @@ import { date, naira, qty } from '@/lib/format';
 import { useAction } from '@/lib/query';
 import type { Consultation } from './ConsultationForm';
 import { DemoBadge, SEVERITY_WORD, Status, type Warning } from './shared';
+import { WhereElseButton } from '@/features/inventory/WhereElse';
 
 /** What the advisor has chosen from the options so far. Empty rounds or packs mean "as worked out". */
 export interface Chosen {
@@ -32,6 +33,7 @@ interface Dose {
 }
 interface OptionCard {
   protocolId: string;
+  productId: string;
   productName: string;
   productSku: string;
   packName: string | null;
@@ -254,6 +256,16 @@ export function OptionsStep({
                     </>
                   )}
                 </span>
+                {/* Ask that place for it, or send the farmer there (docs/14 B2, D11). */}
+                {(o.stock.otherLocations.length > 0 || o.stock.status !== 'FULL') && (
+                  <WhereElseButton
+                    productId={o.productId}
+                    productName={o.productName}
+                    here={c.locationId}
+                    customerName={c.customerName ?? undefined}
+                    consultationId={c.id}
+                  />
+                )}
                 {o.treatmentPrice !== null && o.treatmentPrice !== undefined && (
                   <span className="text-muted-foreground">
                     · {naira(o.treatmentPrice)} for the treatment

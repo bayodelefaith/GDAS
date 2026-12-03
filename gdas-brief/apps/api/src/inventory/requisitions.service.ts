@@ -108,7 +108,7 @@ export class RequisitionsService implements OnModuleInit {
     const [products, places, transfers] = await Promise.all([
       db.product.findMany({
         where: { id: { in: lines.map((l) => l.productId) } },
-        select: { id: true, name: true, baseUom: true },
+        select: { id: true, name: true, baseUom: true, tracksBatch: true },
       }),
       db.location.findMany({
         where: { id: { in: [r.requestingLocationId, r.sourceLocationId] } },
@@ -133,6 +133,7 @@ export class RequisitionsService implements OnModuleInit {
           ...l,
           productName: p?.name ?? null,
           baseUom: p?.baseUom ?? null,
+          tracksBatch: p?.tracksBatch ?? false,
           // Sent back to the store (docs/13 #2), and what the farm has kept of what was issued.
           qtyReturned: back.toFixed(3),
           qtyNet: dec(l.qtyIssued.toString()).minus(back).toFixed(3),

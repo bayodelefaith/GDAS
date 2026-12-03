@@ -30,6 +30,7 @@ import { clock, date, dateTime, label, naira, qty } from '@/lib/format';
 import { useAction, useGet } from '@/lib/query';
 import { cn } from '@/lib/utils';
 import { useLocations } from '../inventory/shared';
+import { UnusedInputsCard } from '@/features/farms/UnusedInputs';
 
 interface SalesSection {
   sales: number;
@@ -788,6 +789,11 @@ export function DashboardPage() {
                 />
                 <Stat term="Harvested (kg)" value={s.farm.harvestedKg} />
                 <Stat term="Not yet shared out (kg)" value={s.farm.toShareOutKg} />
+                {me?.role === 'FARM_MANAGER' && (
+                  <div className="col-span-2">
+                    <UnusedInputsCard compact />
+                  </div>
+                )}
                 <Stat term="Equipment due for service" value={s.farm.equipmentDueForService} />
                 <Stat term="Requisitions in progress" value={s.farm.requisitionsOpen} />
               </dl>
