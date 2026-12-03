@@ -127,5 +127,7 @@ describe('the true-up in the P&L (D32)', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('₦3,000.00 recovered')).toBeInTheDocument();
     expect(screen.getByText('₦3,000.00 cost')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Download PDF' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'All units PDF' })).not.toBeInTheDocument();
   });
 });

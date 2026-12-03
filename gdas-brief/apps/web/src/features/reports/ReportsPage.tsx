@@ -1,3 +1,4 @@
+import { ReportPdfButton } from '@/features/common/DocumentButton';
 import { useState } from 'react';
 import { Download, FileBarChart, Mail } from 'lucide-react';
 import { Link } from 'react-router';
@@ -103,13 +104,16 @@ export function ReportsPage() {
         title="Reports"
         description="Every report shows only what your role may see. Downloads are recorded in the audit log."
         actions={
-          <Button
-            variant="outline"
-            disabled={!r || download.isPending}
-            onClick={() => download.mutate()}
-          >
-            <Download aria-hidden /> Download Excel
-          </Button>
+          <div className="flex flex-wrap items-start gap-2">
+            <ReportPdfButton reportKey={def.key} query={query} disabled={!r} />
+            <Button
+              variant="outline"
+              disabled={!r || download.isPending}
+              onClick={() => download.mutate()}
+            >
+              <Download aria-hidden /> Download Excel
+            </Button>
+          </div>
         }
       />
       <div className="grid items-start gap-4 lg:grid-cols-12">

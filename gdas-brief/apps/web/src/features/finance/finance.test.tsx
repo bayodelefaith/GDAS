@@ -104,6 +104,9 @@ describe('finance', () => {
     renderAt('/finance/pnl');
     expect(await screen.findByText('Checks out')).toBeInTheDocument();
     expect(screen.getAllByText('-₦83,600.00').length).toBeGreaterThan(0);
+    // The month as PDFs: the units for both managers, all units together for the Admin only (docs/11 D20).
+    expect(screen.getByRole('button', { name: 'Download PDF' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'All units PDF' })).toBeEnabled();
   });
 
   it('the Admin closes a month, and reopening needs a reason', async () => {
