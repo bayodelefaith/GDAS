@@ -63,13 +63,20 @@ export function PiggeryIssuesPage() {
         title="Issue to piggery"
         description="Feed and drugs moved from a store to the piggery. The cost is booked to the piggery as an expense."
         actions={
-          can('create', 'PiggeryIssue') && (
-            <Button asChild>
-              <Link to="/inventory/piggery/new">
-                <Plus aria-hidden /> New issue
-              </Link>
-            </Button>
-          )
+          <>
+            {can('read', 'Finance') && (
+              <Button asChild variant="outline">
+                <Link to="/finance/piggery">Pig sales and the month</Link>
+              </Button>
+            )}
+            {can('create', 'PiggeryIssue') && (
+              <Button asChild>
+                <Link to="/inventory/piggery/new">
+                  <Plus aria-hidden /> New issue
+                </Link>
+              </Button>
+            )}
+          </>
         }
       />
       <div className="mb-4 max-w-xs">
