@@ -4,7 +4,9 @@
 # The apps download their archive when they start. Environment: API_OUT_URL, WEB_OUT_URL (write links).
 set -euo pipefail
 # Keep the log plain ASCII: the Azure CLI on Windows cannot print some characters (pnpm's tick marks) when it streams logs.
-exec > >(LC_ALL=C tr -cd '[:print:][:space:]') 2>&1
+# stdbuf -oL: tr writes each line at once; without it the last lines (the BUILD FINISHED marker) sit in tr's buffer
+# because the container sleeps instead of exiting, and the caller waits for a marker that never arrives.
+exec > >(LC_ALL=C stdbuf -oL tr -cd '[:print:][:space:]') 2>&1
 # Express environments restart a finished container, so after the marker line this sleeps and the caller deletes the app.
 trap 'echo "BUILD FAILED"; sleep infinity' ERR
 cd /src
