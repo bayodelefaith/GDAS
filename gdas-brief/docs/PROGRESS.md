@@ -371,6 +371,30 @@ The tests create and drop their own databases; the dev database holds two throwa
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
 
+### 2026-12-03 — GDAS feedback, Stage A (payroll pay, transfer stock effect, count by product)
+
+GDAS sent seven fixes after trying the test site. Planned in three stages: **A** make existing features findable (1, 3, 4),
+**B** PDFs and a weekly product report (2, 5, 6), **C** Admin adds a store or farm (7). Stage A is done:
+
+- **Fix 1, where to enter pay.** Pay was only on each employee's page (Pay components) and the demo had no employees at
+  all. Now: the new-employee form asks for the pay, labelled by how the person is paid (salary per month, pay per week,
+  per day, per hour), saved by the API as the matching pay component from the start date in the same transaction
+  (`payComponentFor` in shared). A run line with nothing to pay gets a new check, **"No pay set up"**, with a **Set pay**
+  link to the person (not raised when the zero is for want of attendance, which has its own check). The runs list and a
+  draft run say where pay comes from and to press Recalculate after a change. New demo seed `demo-payroll.ts` (five
+  made-up staff, one with no pay and one with no bank details so the checks show); it runs at the end of the demo seed,
+  alone with `pnpm --filter @gdas/api db:seed:demo:payroll`, and in the Azure migrate job (skips itself when present).
+- **Fix 3, how a transfer shows in stock.** The ledger was already right (stock leaves on Send, arrives on Receive), but
+  the screen did not say so. A transfer now shows its four steps (Requested, Approved, Sent, Received), a sentence on
+  what has moved and what happens next, and **What this does to stock**: each item at both places, e.g. Oda 9 → 5 when
+  sent, Cathedral 22 → 26 when received; once sent, what is on the way; once received, what moved. The transfer API
+  returns `onHandAtSource` / `onHandAtDestination` per line (quantities only). The stock list returns `onTheWayIn` /
+  `onTheWayOut` (sent, not yet received) and the Stock page shows them under On hand.
+- **Fix 4, count by product.** Already possible ("Chosen items"); renamed **Chosen products (one or a few)** with a
+  "Find a product to count" search and a hint, and the counts list says "Chosen products".
+- Tests: shared 426 (+6: the new check, the pay mapping), payroll and transfers integration (+2 cases), web 397 (+3),
+  e2e desktop 17 passed.
+
 ### 2026-12-03 — 14-E1 browser check (screenshot pass), logo, money-journey e2e
 
 - **Logo.** The GDAS logo replaces the leaf mark in the top bar, the sign-in screen, the favicon, the home-screen icons
@@ -1829,6 +1853,9 @@ no route-level code splitting (web bundle is 564 kB / 179 kB gzip; do it when re
 
 ## Assumptions made
 
+- Pay entered on a new employee (2026-12-03): a salary or weekly fixed pay is saved as Basic salary and counted for
+  pension; a day or hour rate is saved as that rate and not counted for pension (the pay-component default). Either can
+  be changed on the employee's page. Confirm with GDAS's accountant.
 - Phase 1 schema: relations to tables from later phases (vendor, employee, expense, supply order, harvest, invoice)
   are plain nullable String columns; the FKs are added by the phase that creates the target table.
 - Actor columns (createdById, approvedById, requestedById ...) are indexed plain Strings holding a User id, not
