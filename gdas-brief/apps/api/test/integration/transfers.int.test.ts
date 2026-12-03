@@ -104,6 +104,9 @@ describe('transfers: full lifecycle', () => {
     const approved = await cOps.post(`/transfers/${id}/approve`);
     expect(approved.status).toBe(200);
     expect(approved.body.status).toBe('APPROVED');
+    // The transfer shows what each place holds now, so the screen can say what it will do to stock.
+    const before = await cCat.get(`/transfers/${id}`);
+    expect(before.body.lines[0]).toMatchObject({ onHandAtSource: '50', onHandAtDestination: '10' });
 
     // The destination cannot dispatch; the source can.
     expect((await withKey(cOda, `/transfers/${id}/dispatch`, {})).status).toBe(403);
@@ -112,6 +115,21 @@ describe('transfers: full lifecycle', () => {
     expect(dispatched.body.status).toBe('DISPATCHED');
     expect(await onHand(p.id, cat)).toBe('30.000');
     expect(await onHand(p.id, oda)).toBe('10.000'); // not arrived yet
+    // Sent and not received: the stock list shows it on the way at both ends.
+    const row = async (c: typeof cOps, loc: string) =>
+      (await c.get(`/stock?locationId=${loc}&q=${encodeURIComponent(p.name)}`)).body.items.find(
+        (i: { productId: string }) => i.productId === p.id,
+      );
+    expect(await row(cOps, oda)).toMatchObject({
+      qtyOnHand: '10',
+      onTheWayIn: '20',
+      onTheWayOut: '0',
+    });
+    expect(await row(cOps, cat)).toMatchObject({
+      qtyOnHand: '30',
+      onTheWayIn: '0',
+      onTheWayOut: '20',
+    });
 
     // The source cannot receive; the destination can.
     expect((await withKey(cCat, `/transfers/${id}/receive`, { receiveAll: true })).status).toBe(
@@ -121,6 +139,7 @@ describe('transfers: full lifecycle', () => {
     expect(received.status).toBe(200);
     expect(received.body.status).toBe('RECEIVED');
     expect(await onHand(p.id, oda)).toBe('30.000');
+    expect(await row(cOps, oda)).toMatchObject({ onTheWayIn: '0' });
     // 10 @ 1200 + 20 @ 1000 -> (12000 + 20000) / 30 = 1066.6667 at the destination (cost from the source).
     expect(
       (
