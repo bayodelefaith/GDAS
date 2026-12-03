@@ -1,5 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { ErrorCode, type FarmAttendanceInput, addBusinessDays, startOfBusinessWeek } from '@gdas/shared';
+import {
+  ErrorCode,
+  type FarmAttendanceInput,
+  addBusinessDays,
+  startOfBusinessWeek,
+} from '@gdas/shared';
 import { AuditService } from '../audit/audit.service';
 import { AppError } from '../common/app-error';
 import { bdToDate, dateToBd } from '../common/business-date';
@@ -83,8 +88,16 @@ export class FarmAttendanceService {
       select: { id: true, unitId: true, payFrequency: true, status: true },
     });
     // Someone outside the farm, or paid monthly, is "not found" here: the farm manager has no business with them.
-    if (!worker || worker.unitId !== farm.unitId || worker.payFrequency !== 'WEEKLY' || worker.status !== 'ACTIVE')
-      throw new AppError(ErrorCode.NOT_FOUND, 'That worker is not a weekly-paid worker of this farm.');
+    if (
+      !worker ||
+      worker.unitId !== farm.unitId ||
+      worker.payFrequency !== 'WEEKLY' ||
+      worker.status !== 'ACTIVE'
+    )
+      throw new AppError(
+        ErrorCode.NOT_FOUND,
+        'That worker is not a weekly-paid worker of this farm.',
+      );
     const start = bdToDate(input.periodStart);
     const run = await this.prisma.payrollRun.findFirst({
       where: {

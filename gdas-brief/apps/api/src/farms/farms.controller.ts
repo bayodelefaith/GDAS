@@ -1,4 +1,15 @@
-import { Body, Controller, Get, HttpCode, Param, Patch, Post, Put, Query, Req } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  Patch,
+  Post,
+  Put,
+  Query,
+  Req,
+} from '@nestjs/common';
 import {
   Action,
   Subject,
@@ -121,12 +132,20 @@ export class FarmsController {
   /** The farm's weekly-paid workers and their week (docs/13 #15). Days and hours only; never pay. */
   @Get('farms/:id/attendance')
   @CheckAbility(Action.Read, F)
-  attendanceWeek(@Param('id') id: string, @Query() q: FarmAttendanceQueryDto, @Req() req: AuthedRequest) {
+  attendanceWeek(
+    @Param('id') id: string,
+    @Query() q: FarmAttendanceQueryDto,
+    @Req() req: AuthedRequest,
+  ) {
     return this.attendance.week(id, q.periodStart, req.user!);
   }
   @Put('farms/:id/attendance')
   @CheckAbility(Action.Update, F)
-  enterAttendance(@Param('id') id: string, @Body() b: FarmAttendanceDto, @Req() req: AuthedRequest) {
+  enterAttendance(
+    @Param('id') id: string,
+    @Body() b: FarmAttendanceDto,
+    @Req() req: AuthedRequest,
+  ) {
     return this.attendance.enter(id, b, req.user!);
   }
 
