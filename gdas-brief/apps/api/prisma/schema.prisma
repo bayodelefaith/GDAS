@@ -85,6 +85,10 @@ enum ApprovalType {
   CASH_VARIANCE
   REMINDER_BATCH
   BANK_DETAIL_REVIEW
+  /// D31: a store asks a farm for stock it holds (a transfer). Admin only.
+  FARM_STOCK_REQUEST
+  /// D31: a store asks a farm for produce not yet shared out (becomes a share-out). Admin only.
+  FARM_PRODUCE_REQUEST
 }
 
 model Unit {

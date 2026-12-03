@@ -264,3 +264,17 @@ export type CreateHarvestInput = z.infer<typeof createHarvestSchema>;
 export type AllocateHarvestInput = z.infer<typeof allocateHarvestSchema>;
 export type CreateFarmSaleInput = z.infer<typeof createFarmSaleSchema>;
 export type PriceFarmSaleInput = z.infer<typeof priceFarmSaleSchema>;
+
+/**
+ * D31: a store asks a farm for produce harvested and not yet shared out. The Admin approves; it then becomes a share-out
+ * of the harvest to that store, as the produce item the store sells.
+ */
+export const produceRequestSchema = z
+  .object({
+    locationId: idStr,
+    productId: idStr,
+    qty,
+    note: text(300).optional(),
+  })
+  .strict();
+export type ProduceRequestInput = z.infer<typeof produceRequestSchema>;
