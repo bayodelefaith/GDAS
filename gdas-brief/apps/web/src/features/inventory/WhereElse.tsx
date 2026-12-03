@@ -60,6 +60,23 @@ export function WhereElsePanel({
   const [who, setWho] = useState(customerName ?? '');
   const [hold, setHold] = useState(true);
   const [done, setDone] = useState<string | null>(null);
+  // D31: produce not yet shared out is asked for from the farm; the Admin approves.
+  const [asking, setAsking] = useState<WhereHarvest | null>(null);
+  const [askKg, setAskKg] = useState('');
+  const askProduce = useAction(
+    () => ({
+      path: `/harvests/${asking!.harvestId}/requests`,
+      body: { locationId: here, productId, qty: askKg.trim() },
+    }),
+    {
+      invalidate: ['/stock/where', '/approvals'],
+      onSuccess: () => {
+        setDone(`Asked ${asking!.farmName} for ${askKg.trim()} kg. The Admin approves it.`);
+        setAsking(null);
+        setAskKg('');
+      },
+    },
+  );
   const refer = useAction(
     () => ({
       path: '/referrals',
@@ -163,6 +180,11 @@ export function WhereElsePanel({
               title={`${h.farmName}: ${h.cropName}`}
               detail={`${qty(h.remaining)} kg harvested ${date(h.date)} and not yet shared out (${h.number})`}
             >
+              {canRequest && (
+                <Button size="sm" variant="outline" onClick={() => setAsking(h)}>
+                  Ask {h.farmName} for it
+                </Button>
+              )}
               {canRefer && (
                 <Button size="sm" variant="ghost" onClick={() => setReferring(h)}>
                   Refer the customer
@@ -171,6 +193,35 @@ export function WhereElsePanel({
             </Row>
           ))}
         </ul>
+      )}
+      {asking && (
+        <form
+          className="grid gap-2 rounded-[12px] border border-line p-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            askProduce.mutate();
+          }}
+        >
+          <p className="text-sm font-medium">
+            Ask {asking.farmName} for {asking.cropName} (up to {qty(asking.remaining)} kg)
+          </p>
+          <label className="grid gap-1 text-[13px]">
+            How many kg
+            <Input inputMode="decimal" value={askKg} onChange={(e) => setAskKg(e.target.value)} />
+          </label>
+          <p className="text-[12px] text-ink-3">
+            The Admin approves it; the farm then sends it to this store as {item.name}.
+          </p>
+          <ErrorNote error={askProduce.error} />
+          <div className="flex gap-2">
+            <Button type="submit" disabled={askProduce.isPending || !askKg.trim()}>
+              Send the request
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => setAsking(null)}>
+              Cancel
+            </Button>
+          </div>
+        </form>
       )}
       {referring && (
         <form
