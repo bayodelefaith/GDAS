@@ -15,6 +15,7 @@ import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SequencesService } from '../settings/sequences.service';
 import { assertFarmAccess, requireOverseer } from './farm-access';
+import { ClosedPeriodService } from '../finance/closed-period.service';
 
 type Db = Prisma.TransactionClient | PrismaService;
 
@@ -48,6 +49,7 @@ export class FarmSalesService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly sequences: SequencesService,
+    private readonly closed: ClosedPeriodService,
   ) {}
 
   private view(s: Row) {
@@ -114,6 +116,7 @@ export class FarmSalesService {
   async record(tx: Prisma.TransactionClient, d: SaleDetails, user: AuthUser): Promise<Row> {
     if (d.date > businessDate())
       throw new AppError(ErrorCode.VALIDATION_FAILED, 'A sale cannot be dated in the future.');
+    await this.closed.assertOpen(d.date, user, { what: 'Farm sale' }, tx);
     if (d.customerId) {
       const c = await tx.customer.findUnique({ where: { id: d.customerId } });
       if (!c?.isActive) throw new AppError(ErrorCode.NOT_FOUND, 'Customer not found.');
@@ -176,6 +179,7 @@ export class FarmSalesService {
       input.logisticsCost ?? 0,
     );
     return this.prisma.$transaction(async (tx) => {
+      await this.closed.assertOpen(dateToBd(before.date), user, { what: 'Farm sale price' }, tx);
       const claimed = await tx.farmSale.updateMany({
         where: { id, status: before.status, invoiceId: null },
         data: {
@@ -222,6 +226,7 @@ export class FarmSalesService {
     if (before.invoiceId)
       throw new AppError(ErrorCode.INVALID_STATE, 'An invoice was raised for this sale.');
     return this.prisma.$transaction(async (tx) => {
+      await this.closed.assertOpen(dateToBd(before.date), user, { what: 'Farm sale cancel' }, tx);
       const claimed = await tx.farmSale.updateMany({
         where: { id, status: before.status },
         data: { status: 'CANCELLED' },

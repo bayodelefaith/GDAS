@@ -24,6 +24,7 @@ import { type ThemePreference, useTheme } from '@/lib/theme';
 import { NotificationBell } from '@/features/notifications/NotificationPages';
 import { usePendingApprovals } from './guards';
 import { type NavItem, navFor, primaryTabsFor } from './navigation';
+import { ClosedMonthPrompt } from '@/components/common/ClosedMonthPrompt';
 
 const RAIL_KEY = 'gdas-rail';
 
@@ -353,6 +354,7 @@ export function AppLayout() {
         </main>
       </div>
 
+      <ClosedMonthPrompt />
       <nav className="shell-tabbar lg:hidden" aria-label="Quick navigation">
         {tabs.map(({ to, label: text, icon: Icon, end }) => (
           <NavLink key={to} to={to} end={end ?? to === '/'}>

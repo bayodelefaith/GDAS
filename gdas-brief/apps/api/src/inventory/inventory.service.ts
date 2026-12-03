@@ -17,6 +17,7 @@ import { requestContext } from '../common/request-context';
 import { type MovementType, Prisma, type StockMovement } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
+import { ClosedPeriodService } from '../finance/closed-period.service';
 
 type Tx = Prisma.TransactionClient;
 
@@ -83,7 +84,27 @@ export class InventoryService {
     private readonly prisma: PrismaService,
     private readonly settings: SettingsService,
     private readonly alerts: AlertStateService,
+    private readonly closed: ClosedPeriodService,
   ) {}
+
+  /** Months already checked in a transaction, so a twenty-line document asks once, not twenty times. */
+  private readonly checkedMonths = new WeakMap<Tx, Set<string>>();
+
+  /**
+   * Every stock document (adjustments, write-offs, counts, transfers, receipts, issues, sales, returns) writes through
+   * here, so this is where a movement dated in a closed month is stopped (docs/13 #13). Background jobs and seeds, which
+   * have no signed-in person, are not stopped.
+   */
+  private async assertMonthOpen(tx: Tx, bDate: Date): Promise<void> {
+    const user = requestContext.user();
+    if (!user) return;
+    const day = bDate.toISOString().slice(0, 10);
+    const seen = this.checkedMonths.get(tx) ?? new Set<string>();
+    if (seen.has(day.slice(0, 7))) return;
+    await this.closed.assertOpen(day, user, { what: 'Stock movement' }, tx);
+    seen.add(day.slice(0, 7));
+    this.checkedMonths.set(tx, seen);
+  }
 
   /** The single entry point that writes the stock ledger. Always call inside a transaction. */
   async post(tx: Tx, input: PostMovementInput): Promise<StockMovement> {
@@ -112,6 +133,7 @@ export class InventoryService {
       input.allowNegative ??
       (await this.settings.getBoolean('inventory.allowNegativeStock', undefined, tx));
     const bDate = toBusinessDate(input.businessDate);
+    await this.assertMonthOpen(tx, bDate);
 
     // 1. Lock the balance row (create it first so there is always something to lock).
     await tx.stockBalance.createMany({

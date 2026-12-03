@@ -18,6 +18,7 @@ import { CustomersModule } from './customers/customers.module';
 import { PurchasingModule } from './purchasing/purchasing.module';
 import { AdvisoryModule } from './advisory/advisory.module';
 import { FarmsModule } from './farms/farms.module';
+import { ClosedPeriodModule } from './finance/closed-period.module';
 import { FinanceModule } from './finance/finance.module';
 import { PayrollModule } from './payroll/payroll.module';
 import { PiggeryModule } from './piggery/piggery.module';
@@ -46,6 +47,7 @@ import { QueuesModule } from './queues/queues.module';
     PrismaModule,
     RedisModule,
     AuditModule,
+    ClosedPeriodModule,
     SettingsModule,
     NotificationsModule,
     AuthModule,

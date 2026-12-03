@@ -161,6 +161,8 @@ export const allocateHarvestSchema = z
   .object({
     destination: z.enum(HARVEST_DESTINATIONS),
     qty,
+    /** The day it was shared out; today when left out. Never before the harvest. */
+    date: dateStr.optional(),
     locationId: idStr.optional(),
     productId: idStr.optional(),
     ...buyer,

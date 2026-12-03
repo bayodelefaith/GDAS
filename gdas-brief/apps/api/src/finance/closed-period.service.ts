@@ -8,12 +8,30 @@ import {
 import { AuditService } from '../audit/audit.service';
 import { AppError } from '../common/app-error';
 import { bdToDate, dateToBd } from '../common/business-date';
-import type { AuthUser } from '../common/request-context';
+import { type AuthUser, requestContext } from '../common/request-context';
 import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { assertAdmin } from './finance-figures.service';
 
 type Db = Prisma.TransactionClient | PrismaService;
+
+const MONTHS = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+/** "2026-11" reads as "November 2026". */
+export const monthName = (month: string): string =>
+  `${MONTHS[Number(month.slice(5, 7)) - 1] ?? month} ${month.slice(0, 4)}`;
 
 /**
  * Closing a month (docs/modules/finance.md §6): documents dated in a closed month cannot be created or edited, except by the
@@ -49,22 +67,44 @@ export class ClosedPeriodService {
   }
 
   /**
-   * Call before creating or changing a document dated `date`. In a closed month only the Admin may go on, and only with a
-   * reason; everyone else is told the month is closed.
+   * Call before creating, changing, pricing, approving or voiding a document dated `date` (docs/13 #13). In a closed month
+   * only the Admin may go on, and only with a reason of at least five characters: passed here, or sent by the screen in
+   * the `X-Closed-Month-Reason` header. The override is audited. Everyone else is told the month is closed.
+   *
+   * The error carries `details.closedMonth` (and `canOverride` for the Admin) so the screen can ask for the reason and try
+   * again.
    */
   async assertOpen(
     date: BusinessDate,
-    user: Pick<AuthUser, 'role'>,
-    opts: { reason?: string } = {},
+    user: Pick<AuthUser, 'role'> & { id?: string },
+    opts: { reason?: string; what?: string } = {},
     db: Db = this.prisma,
   ): Promise<void> {
-    if (!(await this.isClosed(date, db))) return;
-    if (user.role === 'ADMIN' && opts.reason && opts.reason.trim().length >= 5) return;
+    const month = date.slice(0, 7);
+    const row = await db.closedPeriod.findUnique({ where: { month: bdToDate(`${month}-01`) } });
+    if (!row || row.reopenedAt !== null) return;
+    const reason = (opts.reason ?? requestContext.get()?.closedMonthReason ?? '').trim();
+    if (user.role === 'ADMIN' && reason.length >= 5) {
+      await this.audit.record(
+        {
+          action: 'CLOSED_MONTH_OVERRIDDEN',
+          entityType: 'ClosedPeriod',
+          entityId: row.id,
+          ...(user.id ? { actorId: user.id } : {}),
+          after: { month, date, ...(opts.what ? { what: opts.what } : {}) },
+          reason,
+        },
+        db,
+      );
+      return;
+    }
+    const admin = user.role === 'ADMIN';
     throw new AppError(
       ErrorCode.INVALID_STATE,
-      user.role === 'ADMIN'
-        ? `${date.slice(0, 7)} is closed. Give a reason to change it, or reopen the month.`
-        : `${date.slice(0, 7)} is closed. Ask the Admin to change anything dated in it.`,
+      admin
+        ? `${monthName(month)} is closed. Only the Admin can change it, with a reason.`
+        : `${monthName(month)} is closed. Ask the Admin to change anything dated in it.`,
+      { closedMonth: month, canOverride: admin },
     );
   }
 
