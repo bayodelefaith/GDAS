@@ -147,7 +147,7 @@ export class FinanceFiguresService {
     });
     if (piggery) {
       const pigs = await this.prisma.pigSale.findMany({
-        where: { date: { gte: from, lte: to } },
+        where: { status: { not: 'VOIDED' }, date: { gte: from, lte: to } },
         select: { date: true, amount: true },
       });
       for (const p of pigs) push(piggery.id, p.date, p.amount);
@@ -529,6 +529,14 @@ export class FinanceFiguresService {
       if (x.unit) byUnit[x.unit] = (byUnit[x.unit] ?? dec(0)).plus(m(x.v));
       else unattributed = unattributed.plus(m(x.v));
     }
+    // Farm produce paid for at the sale (docs/13 #6): cash in for the farm's unit. What is paid later on the invoice is a
+    // customer payment, counted above.
+    const farmPaid = await this.prisma.$queryRaw<{ unit: string; v: string }[]>(Prisma.sql`
+      SELECT f."unitId" AS unit, SUM(fs."amountPaid")::text AS v
+      FROM farm_sales fs JOIN farms f ON f.id = fs."farmId"
+      WHERE fs.status = 'PRICED' AND fs."amountPaid" IS NOT NULL
+        AND fs.date BETWEEN ${from} AND ${to} GROUP BY 1`);
+    for (const x of farmPaid) byUnit[x.unit] = (byUnit[x.unit] ?? dec(0)).plus(m(x.v));
     // Pigs paid for at the sale: cash in for the piggery unit (what is paid later on the invoice is a customer payment).
     const pigUnit = await this.prisma.unit.findFirst({
       where: { type: 'PIGGERY' },
@@ -536,7 +544,7 @@ export class FinanceFiguresService {
     });
     if (pigUnit) {
       const pigs = await this.prisma.pigSale.aggregate({
-        where: { date: { gte: from, lte: to } },
+        where: { status: { not: 'VOIDED' }, date: { gte: from, lte: to } },
         _sum: { amountPaid: true },
       });
       if (pigs._sum.amountPaid && !m(pigs._sum.amountPaid).isZero())
