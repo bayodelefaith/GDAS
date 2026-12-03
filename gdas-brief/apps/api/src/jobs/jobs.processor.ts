@@ -4,6 +4,7 @@ import { QueueName } from '@gdas/shared';
 import type { Job, Queue } from 'bullmq';
 import { FollowUpsService } from '../advisory/follow-ups.service';
 import { FarmDigestService } from '../farms/farm-digest.service';
+import { UnpricedFarmSalesService } from '../farms/unpriced-sales.service';
 import { RecurringExpensesService } from '../finance/recurring-expenses.service';
 import { PayrollJobsService } from '../payroll/payroll-jobs.service';
 import { SummaryDeliveryService } from '../reports/summary-delivery.service';
@@ -49,6 +50,7 @@ export class JobsProcessor extends WorkerHost implements OnApplicationBootstrap 
     private readonly smsBalance: SmsBalanceService,
     private readonly followUps: FollowUpsService,
     private readonly farmDigest: FarmDigestService,
+    private readonly unpricedFarmSales: UnpricedFarmSalesService,
     private readonly supplyDigest: SupplyDigestService,
     private readonly recurring: RecurringExpensesService,
     private readonly payrollJobs: PayrollJobsService,
@@ -128,6 +130,8 @@ export class JobsProcessor extends WorkerHost implements OnApplicationBootstrap 
         return this.followUps.dueScan();
       case 'farms-task-digest':
         return this.farmDigest.run();
+      case 'farms-unpriced-sales':
+        return this.unpricedFarmSales.run();
       case 'supply-digest':
         return this.supplyDigest.run();
       case 'finance-recurring-expenses':

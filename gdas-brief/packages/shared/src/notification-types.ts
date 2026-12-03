@@ -109,6 +109,11 @@ export const NOTIFICATION_TYPES: readonly NotificationTypeDef[] = [
   { key: 'expense.queried', label: 'An expense report of mine was queried', channels: ['IN_APP'] },
   { key: 'supply.to_do', label: 'Supply work waiting for me', channels: ['IN_APP'] },
   { key: 'supply.waste_alert', label: 'A supply order has a lot of waste', channels: ['IN_APP'] },
+  {
+    key: 'farm.sales_unpriced',
+    label: 'Farm sales waiting for a price',
+    channels: ['IN_APP'],
+  },
   { key: 'advisory.follow_ups_due', label: 'Customer follow-ups due', channels: ['IN_APP'] },
 ];
 

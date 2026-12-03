@@ -212,6 +212,12 @@ export const createFarmSaleSchema = z
   .object({
     farmId: idStr,
     date: dateStr,
+    /**
+     * The harvest it came from (docs/13 #7). The sale is then a share-out of that harvest, checked against what is left.
+     * Without one, only the Admin or Operations Manager may record it, with a reason.
+     */
+    harvestId: idStr.optional(),
+    reason: text(300).optional(),
     cropId: idStr.optional(),
     productId: idStr.optional(),
     qtySold: qty,
@@ -224,11 +230,18 @@ export const createFarmSaleSchema = z
   });
 
 /** Admin and Operations Manager: what it sold for. Total and net are worked out, never typed. */
+export const FARM_SALE_PAY_METHODS = ['CASH', 'TRANSFER', 'CARD'] as const;
 export const priceFarmSaleSchema = z
   .object({
     unitPrice: moneyOrZero,
     agentFee: moneyOrZero.optional(),
     logisticsCost: moneyOrZero.optional(),
+    /**
+     * What the buyer paid at the sale (docs/13 #6); the whole total when left out. Anything unpaid is raised as an
+     * invoice, which needs a registered customer approved for credit.
+     */
+    amountPaid: moneyOrZero.optional(),
+    paymentMethod: z.enum(FARM_SALE_PAY_METHODS).optional(),
   })
   .strict();
 export const cancelFarmSaleSchema = z.object({ reason: text(300) }).strict();

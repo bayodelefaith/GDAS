@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Role, businessDate, nextReviewDue } from '@gdas/shared';
+import { Role, businessDate, nextReviewDue, GDAS_ACTIVE_INGREDIENTS } from '@gdas/shared';
 import { startTestApp, type TestApp } from '../helpers/harness';
 import { mkProduct } from '../helpers/fixtures';
 
@@ -30,16 +30,17 @@ describe('advisory knowledge base API', () => {
 
   beforeAll(async () => {
     t = await startTestApp();
-    // CLAUDE.md rule 8: the production (base) seed puts no advisory content in the database.
+    // CLAUDE.md rule 8: the production (base) seed puts no advisory content in the database. The one exception is the
+    // names of the active ingredients in GDAS's own products (from their inventory list): names only, no doses.
     for (const n of await Promise.all([
       t.prisma.crop.count(),
       t.prisma.animalSpecies.count(),
       t.prisma.problem.count(),
       t.prisma.symptom.count(),
       t.prisma.protocol.count(),
-      t.prisma.activeIngredient.count(),
     ]))
       expect(n).toBe(0);
+    expect(await t.prisma.activeIngredient.count()).toBe(GDAS_ACTIVE_INGREDIENTS.length);
     const a = await t.createUser({ role: Role.ADMIN });
     adminId = a.id;
     admin = await t.as(a);

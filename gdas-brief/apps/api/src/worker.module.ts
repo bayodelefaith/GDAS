@@ -12,6 +12,7 @@ import { StockAlertsService } from './inventory/stock-alerts.service';
 import { PayablesService } from './purchasing/payables.service';
 import { FollowUpsService } from './advisory/follow-ups.service';
 import { FarmDigestService } from './farms/farm-digest.service';
+import { UnpricedFarmSalesService } from './farms/unpriced-sales.service';
 import { SupplyDigestService } from './supply/supply-digest.service';
 import { PurchasingAlertsService } from './purchasing/purchasing-alerts.service';
 import { ClosedPeriodModule } from './finance/closed-period.module';
@@ -69,6 +70,7 @@ import { ReceivablesModule } from './receivables/receivables.module';
     PurchasingAlertsService,
     FollowUpsService,
     FarmDigestService,
+    UnpricedFarmSalesService,
     SupplyDigestService,
     FinanceFiguresService,
     SummaryBuilderService,
