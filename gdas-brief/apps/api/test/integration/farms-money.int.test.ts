@@ -1028,6 +1028,33 @@ describe('expenses, harvests and farm sales', () => {
       const consAfter = await cons();
       expect(consAfter.operatingResult).toBe(consBefore.operatingResult);
       expect(consAfter.reconciliation.ok).toBe(true);
+
+      // Money flow (docs/13 C6), the Admin only (D30): produce from the farm to supply, with the share-out and the
+      // true-up behind it.
+      expect((await ops.get(`/finance/money-flow?month=${month}`)).status).toBe(403);
+      const flow = await admin.get(`/finance/money-flow?month=${month}`);
+      expect(flow.status, JSON.stringify(flow.body)).toBe(200);
+      const produce = (
+        flow.body.flows as {
+          kind: string;
+          fromUnitName: string;
+          toUnitName: string;
+          documents: { type: string; number: string; amount: string }[];
+        }[]
+      ).find(
+        (f) => f.kind === 'PRODUCE_FROM_FARM' && f.toUnitName.toLowerCase().includes('supply'),
+      )!;
+      expect(produce.fromUnitName.toLowerCase()).toContain('akure');
+      expect(produce.documents).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            type: 'Harvest',
+            number: (h.body as { number: string }).number,
+          }),
+          expect.objectContaining({ type: 'CropCycleTrueUp', amount: '3000.00' }),
+        ]),
+      );
+      expect(flow.body.units.length).toBeGreaterThan(0);
     });
   });
 
