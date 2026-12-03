@@ -371,6 +371,30 @@ The tests create and drop their own databases; the dev database holds two throwa
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
 
+### 2026-12-03 — GDAS feedback, Stage B (PDFs, weekly product report, supply order PDF)
+
+- **Any report as a PDF (fixes 5 and 6).** `POST /reports/:key/export.pdf` runs the report for the caller (so the role,
+  store and money rules decide what is in it, and a report they may not run is refused at once), audits
+  `REPORT_EXPORTED` with `format: pdf`, and queues a `REPORT` document; the worker runs the report again as the same person
+  (`loadAuthUser`) and renders the `REPORT` template (logo, title, period, who prepared it, the table with a totals row,
+  the report's note). Seven or more columns go on a landscape A4 (`landscape` option on the renderer). The web polls it
+  like every other PDF. Reports screen: **Download PDF** beside Download Excel. Finance → Revenue: **Download PDF**;
+  Profit and loss: **Download PDF** (units) and, for the Admin only, **All units PDF** (D20 unchanged).
+  Formatting is pure and unit-tested (`report-document.ts`). The worker now registers `ReportsService` and
+  `CycleCostService`.
+- **New report `sales.product-weekly`, "Product sales by week, with stock left" (fix 5).** One row per product that sold
+  in the period or has stock; a column per week (Monday to Sunday, part-weeks named from the first day covered) with
+  the quantity sold after returns made that week; sold in period; in stock now at the stores in scope. Quantities only,
+  so store attendants can run it for their own store. At most 13 weeks.
+- **Supply order PDF (fix 2).** New document kind `SUPPLY_ORDER` (supply officer, Ops, Admin): each item with ordered, sent
+  and accepted kg. Prices and amounts only when an Admin or Ops Manager asked (D13): to an outside buyer the agreed price
+  per kg and line total; to our own store the value at cost the stock moved at, marked "not a sale" (D15). Button
+  "Order PDF" on every order that is not cancelled. The weekly supply sheet comes as a PDF through the Reports screen.
+- New demo seed `demo-supply.ts` (the demo had no supply orders): one to Greenfield Hotel delivered and priced, one to
+  Cathedral delivered and waiting to be received (shows "on the way in" from Stage A), one just ordered. Runs at the end
+  of the demo seed, alone with `db:seed:demo:supply`, and in the Azure migrate job.
+- Checked for real: report, P&L units, all-units P&L and both supply PDFs rendered by the worker against the demo data.
+
 ### 2026-12-03 — GDAS feedback, Stage A (payroll pay, transfer stock effect, count by product)
 
 GDAS sent seven fixes after trying the test site. Planned in three stages: **A** make existing features findable (1, 3, 4),
@@ -1853,6 +1877,9 @@ no route-level code splitting (web bundle is 564 kB / 179 kB gzip; do it when re
 
 ## Assumptions made
 
+- Supply order PDF (2026-12-03, open question to GDAS): an order to our own store shows the value at cost (the
+  transfer's cost per kg) to the Admin and Operations Manager, marked as not a sale; the supply officer's copy has
+  quantities only. Change if GDAS wants own-store deliveries without amounts.
 - Pay entered on a new employee (2026-12-03): a salary or weekly fixed pay is saved as Basic salary and counted for
   pension; a day or hour rate is saved as that rate and not counted for pension (the pay-component default). Either can
   be changed on the employee's page. Confirm with GDAS's accountant.
