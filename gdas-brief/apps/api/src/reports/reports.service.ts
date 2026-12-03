@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import ExcelJS from 'exceljs';
 import {
   addBusinessDays,
@@ -19,6 +20,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CycleCostService } from '../farms/cycle-cost.service';
 import { FinanceFiguresService } from '../finance/finance-figures.service';
 import { ReceivablesService } from '../receivables/receivables.service';
+import { PdfService } from '../pdf/pdf.service';
 import {
   conversionReport,
   outcomesReport,
@@ -62,6 +64,7 @@ import {
   salesBy,
   topCustomers,
   topProducts,
+  productWeekly,
   type Cell,
   type ReportColumn,
   type ReportResult,
@@ -202,6 +205,13 @@ const CATALOGUE: readonly ReportDef[] = [
     module: 'Sales',
     roles: SELLERS,
     filters: ['period', 'store', 'limit'],
+  },
+  {
+    key: 'sales.product-weekly',
+    title: 'Product sales by week, with stock left',
+    module: 'Sales',
+    roles: SELLERS,
+    filters: ['period', 'store'],
   },
   {
     key: 'sales.top-customers',
@@ -390,6 +400,7 @@ export class ReportsService {
     private readonly receivables: ReceivablesService,
     private readonly cycleCost: CycleCostService,
     private readonly figures: FinanceFiguresService,
+    private readonly moduleRef: ModuleRef,
   ) {}
 
   catalogue(user: AuthUser) {
@@ -498,6 +509,8 @@ export class ReportsService {
         return { ...out, ...(await salesBy(this.prisma, 'week', scope)) };
       case 'sales.top-products':
         return { ...out, ...(await topProducts(this.prisma, scope, q.limit)) };
+      case 'sales.product-weekly':
+        return { ...out, ...(await productWeekly(this.prisma, scope)) };
       case 'sales.top-customers':
         return { ...out, ...(await topCustomers(this.prisma, scope, q.limit)) };
       case 'sales.profit':
@@ -906,6 +919,28 @@ export class ReportsService {
   // ------------------------------------------------------------------ Excel
 
   /** The report as a workbook. Every export is written to the audit log (it may hold customer or money data). */
+  /**
+   * Asks for the report as a PDF. It is run here first, so a report the person may not run, or bad filters, fail now and
+   * not in the worker; the export is audited like the Excel one.
+   */
+  async requestPdf(user: AuthUser, key: string, q: ReportQuery) {
+    const r = await this.run(user, key, q);
+    await this.audit.record({
+      action: 'REPORT_EXPORTED',
+      entityType: 'Report',
+      entityId: key,
+      after: {
+        format: 'pdf',
+        rows: r.rows.length,
+        from: r.from ?? null,
+        to: r.to ?? null,
+        filters: q,
+      },
+    });
+    // PdfService is looked up when needed: it, in turn, runs reports in the worker.
+    return this.moduleRef.get(PdfService, { strict: false }).requestReport(user, key, q);
+  }
+
   async workbook(
     user: AuthUser,
     key: string,

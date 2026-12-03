@@ -369,3 +369,66 @@ export const SUMMARY_PACK_TEMPLATE = `<!doctype html>
   {{/each}}
   <p class="note">Confidential: for the Admin.</p>
 </body></html>`;
+
+/**
+ * Any report from the Reports screen as a PDF (`DocumentDataService` is not involved: `reportDocument` formats the
+ * report result). It prints whatever the report gave the person who asked, which the report has already limited by role,
+ * so for the Admin and Operations Manager it may carry revenue and profit.
+ */
+export const REPORT_TEMPLATE = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>{{title}}</title><style>${A4_CSS}
+  {{#if landscape}}@page { size: A4 landscape; margin: 12mm; }{{/if}}
+  .report th, .report td { padding: 5px 6px; font-size: 11px; }
+  .report thead { display: table-header-group; }
+  .report tr { page-break-inside: avoid; }
+  .report tfoot td { font-weight: 700; border-top: 2px solid #111; border-bottom: 0; }
+  .company { display: flex; gap: 12px; align-items: center; }
+  .company .logo { margin: 0; max-height: 44px; }
+</style></head>
+<body>
+  ${COMPANY_PARTIAL}
+  <h1>{{title}}</h1>
+  <table class="meta">
+    {{#if period}}<tr><td>Period</td><td><strong>{{period}}</strong></td></tr>{{/if}}
+    {{#each filters}}<tr><td>{{label}}</td><td>{{value}}</td></tr>{{/each}}
+    <tr><td>Prepared</td><td>{{preparedAt}} WAT, by {{preparedBy}}</td></tr>
+  </table>
+  {{#if rows.length}}
+  <table class="report">
+    <thead><tr>{{#each columns}}<th class="{{cls}}">{{label}}</th>{{/each}}</tr></thead>
+    <tbody>{{#each rows}}<tr>{{#each this}}<td class="{{cls}}">{{text}}</td>{{/each}}</tr>{{/each}}</tbody>
+    {{#if totals}}<tfoot><tr>{{#each totals}}<td class="{{cls}}">{{text}}</td>{{/each}}</tr></tfoot>{{/if}}
+  </table>
+  {{else}}
+  <p>Nothing to show for this period.</p>
+  {{/if}}
+  {{#if note}}<p class="note">{{note}}</p>{{/if}}
+</body></html>`;
+
+/**
+ * A supply order (GDAS feedback, 3 Dec 2026): items, quantities ordered, sent and accepted. Prices and amounts are printed
+ * only when the data builder was told the person may see them (the Admin and Operations Manager, docs/11 D13); to one of
+ * our own stores they are the value at cost, not a sale (D15).
+ */
+export const SUPPLY_ORDER_TEMPLATE = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Supply order {{number}}</title><style>${A4_CSS}
+  tfoot td { font-weight: 700; border-top: 2px solid #111; border-bottom: 0; }
+</style></head>
+<body>
+  ${COMPANY_PARTIAL}
+  <h1>Supply order</h1>
+  <table class="meta">
+    <tr><td>Order</td><td><strong>{{number}}</strong></td></tr>
+    <tr><td>Ordered</td><td>{{orderedOn}}</td></tr>
+    <tr><td>{{#if ownStore}}To our store{{else}}Buyer{{/if}}</td><td>{{destination}}</td></tr>
+    {{#if address}}<tr><td>Address</td><td>{{address}}</td></tr>{{/if}}
+    <tr><td>Status</td><td>{{status}}</td></tr>
+    {{#if deliveredOn}}<tr><td>Delivered</td><td>{{deliveredOn}}</td></tr>{{/if}}
+  </table>
+  <table>
+    <thead><tr><th>#</th><th>Item</th><th class="num">Ordered (kg)</th><th class="num">Sent (kg)</th><th class="num">Accepted (kg)</th>{{#if withMoney}}<th class="num">{{priceHead}}</th><th class="num">{{amountHead}}</th>{{/if}}</tr></thead>
+    <tbody>{{#each lines}}<tr><td>{{lineNo}}</td><td>{{name}}</td><td class="num">{{ordered}}</td><td class="num">{{sent}}</td><td class="num">{{accepted}}</td>{{#if ../withMoney}}<td class="num">{{perKg}}</td><td class="num">{{amount}}</td>{{/if}}</tr>{{/each}}</tbody>
+    <tfoot><tr><td></td><td>Total</td><td class="num">{{totals.ordered}}</td><td class="num">{{totals.sent}}</td><td></td>{{#if withMoney}}<td></td><td class="num">{{total}}</td>{{/if}}</tr></tfoot>
+  </table>
+  {{#if withMoney}}{{#if ownStore}}<p class="note">Moved to our own store at cost. This is not a sale and is not counted as revenue.</p>{{/if}}{{/if}}
+</body></html>`;

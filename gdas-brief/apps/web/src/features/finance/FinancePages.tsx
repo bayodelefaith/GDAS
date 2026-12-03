@@ -9,7 +9,8 @@ import { Input } from '@/components/ui/input';
 import { date, naira } from '@/lib/format';
 import { useAction, useGet } from '@/lib/query';
 import { Panel } from '../farms/shared';
-import { MonthField, currentMonth, useIsAdmin } from './shared';
+import { ReportPdfButton } from '../common/DocumentButton';
+import { MonthField, currentMonth, monthRange, useIsAdmin } from './shared';
 
 // ------------------------------------------------------------------------------------------------ revenue
 
@@ -67,7 +68,12 @@ export function RevenuePage() {
       <PageHeader
         title="Revenue"
         description="What each unit sold, week by week. Sales to our own stores are not revenue. Cash collected is shown separately."
-        actions={<MonthField value={month} onChange={setMonth} />}
+        actions={
+          <div className="flex flex-wrap items-end gap-3">
+            <MonthField value={month} onChange={setMonth} />
+            <ReportPdfButton reportKey="finance.revenue" query={monthRange(month)} disabled={!v} />
+          </div>
+        }
       />
       {q.isPending && <Loading />}
       <ErrorNote error={q.error} />
@@ -239,6 +245,22 @@ export function PnlPage() {
                 <option value="lastYear">Same month last year</option>
               </Select>
             </Field>
+            <ReportPdfButton
+              reportKey="finance.unit-pnl"
+              query={monthRange(month)}
+              disabled={!q.data}
+            >
+              Download PDF
+            </ReportPdfButton>
+            {admin && (
+              <ReportPdfButton
+                reportKey="finance.consolidated-pnl"
+                query={monthRange(month)}
+                disabled={!total}
+              >
+                All units PDF
+              </ReportPdfButton>
+            )}
           </>
         }
       />

@@ -19,6 +19,8 @@ import { PurchasingAlertsService } from './purchasing/purchasing-alerts.service'
 import { ClosedPeriodModule } from './finance/closed-period.module';
 import { FinanceFiguresService } from './finance/finance-figures.service';
 import { SummaryBuilderService } from './reports/summary-builder.service';
+import { ReportsService } from './reports/reports.service';
+import { CycleCostService } from './farms/cycle-cost.service';
 import { SummaryDeliveryService } from './reports/summary-delivery.service';
 import { RecurringExpensesService } from './finance/recurring-expenses.service';
 import { PayrollJobsService } from './payroll/payroll-jobs.service';
@@ -76,6 +78,9 @@ import { ReceivablesModule } from './receivables/receivables.module';
     SupplyDigestService,
     FinanceFiguresService,
     SummaryBuilderService,
+    // Reports as PDFs: the worker runs the report as the person who asked.
+    ReportsService,
+    CycleCostService,
     SummaryDeliveryService,
     RecurringExpensesService,
     PayrollJobsService,
