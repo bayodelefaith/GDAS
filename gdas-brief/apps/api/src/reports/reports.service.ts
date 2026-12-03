@@ -30,6 +30,7 @@ import {
   cycleSummaryReport,
   germinationReport,
   harvestDestinationsReport,
+  harvestReconciliationReport,
   tasksReport,
   treatmentsReport,
   yieldReport,
@@ -317,6 +318,13 @@ const CATALOGUE: readonly ReportDef[] = [
     filters: ['period', 'store'],
   },
   {
+    key: 'farm.harvest-reconciliation',
+    title: 'Harvest to sale, by crop cycle',
+    module: 'Farms',
+    roles: FARMERS,
+    filters: ['period', 'store'],
+  },
+  {
     key: 'farm.germination',
     title: 'Nursery germination',
     module: 'Farms',
@@ -505,6 +513,7 @@ export class ReportsService {
       case 'farm.yield':
       case 'farm.treatments':
       case 'farm.harvest-destinations':
+      case 'farm.harvest-reconciliation':
       case 'farm.germination':
       case 'farm.tasks':
       case 'farm.cycle-money': {
@@ -516,6 +525,7 @@ export class ReportsService {
           'farm.yield': yieldReport,
           'farm.treatments': treatmentsReport,
           'farm.harvest-destinations': harvestDestinationsReport,
+          'farm.harvest-reconciliation': harvestReconciliationReport,
           'farm.germination': germinationReport,
           'farm.tasks': tasksReport,
         }[d.key];

@@ -24,6 +24,7 @@ export const REPORT_KEYS = [
   'farm.yield',
   'farm.treatments',
   'farm.harvest-destinations',
+  'farm.harvest-reconciliation',
   'farm.germination',
   'farm.tasks',
   'farm.cycle-money',

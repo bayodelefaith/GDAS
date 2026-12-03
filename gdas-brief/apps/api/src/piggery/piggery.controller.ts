@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Put, Query, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Req } from '@nestjs/common';
 import {
   Action,
   Subject,
@@ -6,6 +6,7 @@ import {
   financePeriodQuerySchema,
   headcountSchema,
   pigSaleListQuerySchema,
+  voidPigSaleSchema,
 } from '@gdas/shared';
 import type { AuthedRequest } from '../auth/auth.guard';
 import { CheckAbility } from '../auth/decorators';
@@ -17,6 +18,7 @@ class CreateSaleDto extends createZodDto(createPigSaleSchema) {}
 class SaleListDto extends createZodDto(pigSaleListQuerySchema) {}
 class HeadcountDto extends createZodDto(headcountSchema) {}
 class PeriodDto extends createZodDto(financePeriodQuerySchema) {}
+class VoidDto extends createZodDto(voidPigSaleSchema) {}
 
 const F = Subject.Finance;
 
@@ -45,6 +47,14 @@ export class PiggeryController {
   get(@Param('id') id: string, @Req() req: AuthedRequest) {
     assertFinance(req.user!);
     return this.piggery.getSale(id);
+  }
+
+  /** Admin only: void a wrong sale, with a reason, before any payment on its invoice (docs/13 #16). */
+  @Post('sales/:id/void')
+  @HttpCode(200)
+  @CheckAbility(Action.Update, F)
+  voidSale(@Param('id') id: string, @Body() b: VoidDto, @Req() req: AuthedRequest) {
+    return this.piggery.voidSale(id, b.reason, req.user!);
   }
 
   @Get('headcount')

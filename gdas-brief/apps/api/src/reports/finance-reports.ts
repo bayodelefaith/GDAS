@@ -176,7 +176,7 @@ export async function piggerySummaryReport(
   const [pnls, sales] = await Promise.all([
     figures.unitPnls(s),
     prisma.pigSale.aggregate({
-      where: { date: { gte: bdToDate(s.from), lte: bdToDate(s.to) } },
+      where: { status: { not: 'VOIDED' }, date: { gte: bdToDate(s.from), lte: bdToDate(s.to) } },
       _sum: { pigsCount: true, amount: true },
       _count: true,
     }),
