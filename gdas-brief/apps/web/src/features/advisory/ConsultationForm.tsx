@@ -37,6 +37,8 @@ export interface Consultation {
   ageText: string | null;
   symptomIds: string[];
   extraSymptomsText: string | null;
+  /** Photos of the crop or animal (docs/07 §3.2 step 3). */
+  photoFileIds?: string[];
   severity: string | null;
   spreadPct: number | null;
   previousTreatmentsText: string | null;
