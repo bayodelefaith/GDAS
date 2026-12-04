@@ -8,6 +8,7 @@ export const REPORT_KEYS = [
   'sales.daily',
   'sales.weekly',
   'sales.top-products',
+  'sales.product-weekly',
   'sales.top-customers',
   'sales.profit',
   'sales.discounts-voids-returns',

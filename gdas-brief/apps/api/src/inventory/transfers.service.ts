@@ -39,6 +39,12 @@ export class TransfersService implements OnModuleInit {
   ) {}
 
   onModuleInit(): void {
+    // D31: a store's request of a farm waits for the Admin; once approved it goes on like any transfer.
+    this.approvals.register('FARM_STOCK_REQUEST', {
+      onApproved: (tx, req, by) => this.onTransferApproved(tx, req, by),
+      onRejected: (tx, req) => this.onTransferRejected(tx, req),
+      onCancelled: async () => undefined,
+    });
     this.approvals.register('TRANSFER', {
       onApproved: (tx, req, by) =>
         this.purpose(req) === 'TRANSIT_LOSS'
@@ -260,10 +266,24 @@ export class TransfersService implements OnModuleInit {
       this.step(t.status, 'SUBMIT');
       if (t.lines.length === 0)
         throw new AppError(ErrorCode.VALIDATION_FAILED, 'Add at least one item first.');
-      const needsApproval =
-        (await this.settings.getBoolean('inventory.transferRequiresApproval', undefined, tx)) &&
+      const [from, to] = await Promise.all([
+        tx.location.findUniqueOrThrow({ where: { id: t.fromLocationId } }),
+        tx.location.findUniqueOrThrow({ where: { id: t.toLocationId } }),
+      ]);
+      // D31: stock asked of a farm by anyone who does not work there (a store, or the Operations Manager) is the
+      // Admin's to approve, whatever the setting. A farm sending its own stock out is not a request.
+      const scope = locationScope(user);
+      const farmRequest =
+        t.kind === 'STANDARD' &&
+        from.type === 'FARM' &&
+        to.type !== 'FARM' &&
         user.role !== Role.ADMIN &&
-        user.role !== Role.OPS_MANAGER;
+        (!scope || !scope.includes(t.fromLocationId));
+      const needsApproval =
+        farmRequest ||
+        ((await this.settings.getBoolean('inventory.transferRequiresApproval', undefined, tx)) &&
+          user.role !== Role.ADMIN &&
+          user.role !== Role.OPS_MANAGER);
       if (!needsApproval) {
         await tx.transfer.update({
           where: { id },
@@ -290,16 +310,14 @@ export class TransfersService implements OnModuleInit {
         where: { id },
         data: { status: 'PENDING_APPROVAL', version: { increment: 1 } },
       });
-      const [from, to] = await Promise.all([
-        tx.location.findUniqueOrThrow({ where: { id: t.fromLocationId } }),
-        tx.location.findUniqueOrThrow({ where: { id: t.toLocationId } }),
-      ]);
       await this.approvals.request(
         {
-          type: 'TRANSFER',
+          type: farmRequest ? 'FARM_STOCK_REQUEST' : 'TRANSFER',
           entityType: 'Transfer',
           entityId: id,
-          summary: `Transfer ${t.number}: ${t.lines.length} item(s) from ${from.name} to ${to.name}`,
+          summary: farmRequest
+            ? `${to.name} asks ${from.name} for ${t.lines.length} ${t.lines.length === 1 ? 'item' : 'items'} (transfer ${t.number})`
+            : `Transfer ${t.number}: ${t.lines.length} ${t.lines.length === 1 ? 'item' : 'items'} from ${from.name} to ${to.name}`,
           payload: { purpose: 'TRANSFER_APPROVAL' },
         },
         user,
@@ -367,7 +385,12 @@ export class TransfersService implements OnModuleInit {
   /** Approve/reject from the transfer screen: decides the pending approval request, with all the usual rules. */
   async decide(user: AuthUser, id: string, decision: 'APPROVED' | 'REJECTED', note?: string) {
     const req = await this.prisma.approvalRequest.findFirst({
-      where: { type: 'TRANSFER', entityType: 'Transfer', entityId: id, status: 'PENDING' },
+      where: {
+        type: { in: ['TRANSFER', 'FARM_STOCK_REQUEST'] },
+        entityType: 'Transfer',
+        entityId: id,
+        status: 'PENDING',
+      },
     });
     if (!req)
       throw new AppError(ErrorCode.INVALID_STATE, 'This transfer is not waiting for approval.');
@@ -792,7 +815,7 @@ export class TransfersService implements OnModuleInit {
       include: { lines: { orderBy: { createdAt: 'asc' } } },
     });
     if (!t) throw new AppError(ErrorCode.NOT_FOUND, 'Transfer not found.');
-    const [names, products, batches, users, approval] = await Promise.all([
+    const [names, products, batches, users, approval, balances] = await Promise.all([
       this.locationNames([t.fromLocationId, t.toLocationId]),
       this.prisma.product.findMany({
         where: { id: { in: t.lines.map((l) => l.productId) } },
@@ -816,7 +839,20 @@ export class TransfersService implements OnModuleInit {
         where: { entityType: 'Transfer', entityId: t.id },
         orderBy: { createdAt: 'desc' },
       }),
+      // What each item stands at in both places now, so the screen can show what the transfer does to stock.
+      this.prisma.stockBalance.findMany({
+        where: {
+          productId: { in: t.lines.map((l) => l.productId) },
+          locationId: { in: [t.fromLocationId, t.toLocationId] },
+        },
+        select: { productId: true, locationId: true, qtyOnHand: true },
+      }),
     ]);
+    const onHand = (productId: string, locationId: string) =>
+      (
+        balances.find((x) => x.productId === productId && x.locationId === locationId)?.qtyOnHand ??
+        new Prisma.Decimal(0)
+      ).toString();
     const p = new Map(products.map((x) => [x.id, x]));
     const b = new Map(batches.map((x) => [x.id, x]));
     const u = new Map(users.map((x) => [x.id, x.name]));
@@ -834,6 +870,8 @@ export class TransfersService implements OnModuleInit {
         product: p.get(l.productId) ?? null,
         batchNo: l.batchId ? (b.get(l.batchId)?.batchNo ?? null) : null,
         expiryDate: l.batchId ? (b.get(l.batchId)?.expiryDate ?? null) : null,
+        onHandAtSource: onHand(l.productId, t.fromLocationId),
+        onHandAtDestination: onHand(l.productId, t.toLocationId),
       })),
     };
   }

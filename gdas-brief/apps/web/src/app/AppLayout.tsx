@@ -3,7 +3,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
-  Leaf,
   LogOut,
   MapPin,
   Menu,
@@ -236,6 +235,24 @@ export function AppLayout() {
       }
       return !o;
     });
+  // On a phone a section's tab row is wider than the screen: bring the current tab into view so you can see where you are.
+  useEffect(() => {
+    const reveal = () =>
+      document.querySelectorAll<HTMLElement>('nav.tabs').forEach((nav) => {
+        const on = nav.querySelector<HTMLElement>('[aria-current="page"]');
+        if (!on || nav.scrollWidth <= nav.clientWidth) return;
+        const n = nav.getBoundingClientRect();
+        const t = on.getBoundingClientRect();
+        nav.scrollLeft += t.left - n.left - (n.width - t.width) / 2;
+      });
+    // Once on the next frame, and again once a lazily loaded page has had time to draw its tabs.
+    const frame = requestAnimationFrame(reveal);
+    const later = setTimeout(reveal, 400);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(later);
+    };
+  }, [pathname]);
   const here = currentItem(items, pathname);
   const count = pending.data?.count ?? 0;
   const badge = (to: string) =>
@@ -267,7 +284,7 @@ export function AppLayout() {
       <header className="shell-topbar">
         <Link to="/" className="flex items-center gap-2.5 font-semibold" aria-label="GDAS home">
           <span className="shell-logo">
-            <Leaf className="size-4" aria-hidden />
+            <img src="/gdas-logo.png" alt="" width={26} height={26} />
           </span>
           <span className="hidden text-base lg:inline">GDAS</span>
         </Link>
@@ -302,6 +319,7 @@ export function AppLayout() {
                 key={to}
                 to={to}
                 end={to === '/'}
+                aria-label={to === '/approvals' && count > 0 ? `${text}, ${count} waiting` : text}
                 {...tipFor(to === '/approvals' && count > 0 ? `${text} · ${count} waiting` : text)}
               >
                 <Icon className="size-[19px] shrink-0" aria-hidden />
@@ -312,7 +330,7 @@ export function AppLayout() {
           </div>
           <div className="rail-group rail-bottom">
             {settings && (
-              <NavLink to={settings.to} {...tipFor(settings.label)}>
+              <NavLink to={settings.to} aria-label={settings.label} {...tipFor(settings.label)}>
                 <settings.icon className="size-[19px] shrink-0" aria-hidden />
                 <span className="rail-label">{settings.label}</span>
               </NavLink>

@@ -33,3 +33,7 @@ a decision without a new entry here approved by GDAS.
 | D26 | Two-step verification is required for Admin and Operations Manager. Individual accounts only (no shared logins); POS PIN switching for shared tablets. |
 | D27 | Stack: React (Vite) web app; NestJS + TypeScript API and worker; PostgreSQL + Prisma; Redis + BullMQ; S3-compatible storage; Amazon SES email; Termii SMS; modular monolith deployed with Docker. |
 | D28 | Advisory version 1 is rule-based on a GDAS-validated knowledge base; AI diagnosis is version 2 and will always require advisor confirmation. |
+| D29 | (3 Dec 2026, answering docs/13 D-1) Farm managers do **not** price their own farm sales. D12 stands: they record quantity and buyer; the Admin or Operations Manager enters the price. |
+| D30 | (3 Dec 2026, answering docs/13 D-2) The "Money flow" view (where money is made and spent across units, docs/13 C6) is for the **Admin only**. The Operations Manager does not see it. |
+| D31 | (3 Dec 2026, answering docs/13 D-3) A store **may** request stock from a farm (as well as from another store). Such a request is approved by the **Admin**, not the Operations Manager and not the farm manager. |
+| D32 | (3 Dec 2026, answering docs/13 D-5) Early harvests are re-valued by a **true-up at cycle close**: when a crop cycle closes, its final cost per kg is worked out and the difference on everything shared out earlier is posted between the farm and the unit that received it, as an internal line that cancels in the consolidated P&L. |

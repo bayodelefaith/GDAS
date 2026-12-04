@@ -3,6 +3,7 @@ import {
   type CropCycleStatusName,
   ErrorCode,
   businessDate,
+  cycleTrueUp,
   canMoveCycle,
   cycleYield,
   germinationPct,
@@ -18,7 +19,9 @@ import { InventoryService } from '../inventory/inventory.service';
 import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SequencesService } from '../settings/sequences.service';
+import { CycleCostService } from './cycle-cost.service';
 import { assertFarmAccess } from './farm-access';
+import { ClosedPeriodService } from '../finance/closed-period.service';
 
 type Db = Prisma.TransactionClient | PrismaService;
 
@@ -37,7 +40,93 @@ export class CyclesService {
     private readonly audit: AuditService,
     private readonly inventory: InventoryService,
     private readonly sequences: SequencesService,
+    private readonly cost: CycleCostService,
+    private readonly closed: ClosedPeriodService,
   ) {}
+
+  /**
+   * D32 (docs/13 #9): on closing a cycle, every earlier share-out to a store or supply is re-valued at the cycle's final
+   * cost per kg, and the difference is posted between the farm and the receiving unit (cycle_true_ups), dated today.
+   * A share-out already trued up once (the cycle was reopened and closed again) is measured from its last value.
+   */
+  private async trueUp(tx: Prisma.TransactionClient, cycleId: string, user: AuthUser) {
+    const cycle = await tx.cropCycle.findUniqueOrThrow({
+      where: { id: cycleId },
+      select: { farm: { select: { unitId: true } } },
+    });
+    const [cost, harvested, allocations, supplyUnit] = await Promise.all([
+      this.cost.cost(cycleId, tx),
+      tx.harvest.aggregate({ where: { cropCycleId: cycleId }, _sum: { marketableQty: true } }),
+      tx.harvestAllocation.findMany({
+        where: { harvest: { cropCycleId: cycleId }, destination: { in: ['STORE', 'SUPPLY'] } },
+        select: { id: true, qty: true, unitCost: true, destination: true, locationId: true },
+      }),
+      tx.unit.findFirst({ where: { type: 'SUPPLY' }, select: { id: true } }),
+    ]);
+    if (allocations.length === 0) return;
+    const last = await tx.cycleTrueUp.findMany({
+      where: { allocationId: { in: allocations.map((a) => a.id) } },
+      orderBy: { createdAt: 'desc' },
+    });
+    const lastValue = new Map<string, string>();
+    for (const l of last)
+      if (!lastValue.has(l.allocationId)) lastValue.set(l.allocationId, l.finalUnitCost.toString());
+    const r = cycleTrueUp(
+      cost.total,
+      harvested._sum.marketableQty?.toString() ?? '0',
+      allocations.map((a) => ({
+        allocationId: a.id,
+        qty: a.qty.toString(),
+        valuedAt: lastValue.get(a.id) ?? a.unitCost?.toString() ?? null,
+      })),
+    );
+    if (!r.finalUnitCost || r.lines.length === 0) return;
+    const today = businessDate();
+    await this.closed.assertOpen(today, user, { what: 'Crop cycle true-up' }, tx);
+    const places = new Map(
+      (
+        await tx.location.findMany({
+          where: {
+            id: { in: allocations.map((a) => a.locationId).filter((x): x is string => !!x) },
+          },
+          select: { id: true, unitId: true },
+        })
+      ).map((l) => [l.id, l.unitId]),
+    );
+    for (const line of r.lines) {
+      const a = allocations.find((x) => x.id === line.allocationId)!;
+      const toUnitId =
+        a.destination === 'SUPPLY'
+          ? supplyUnit?.id
+          : a.locationId
+            ? places.get(a.locationId)
+            : undefined;
+      if (!toUnitId) continue;
+      await tx.cycleTrueUp.create({
+        data: {
+          cropCycleId: cycleId,
+          allocationId: line.allocationId,
+          fromUnitId: cycle.farm.unitId,
+          toUnitId,
+          date: bdToDate(today),
+          qty: line.qty,
+          valuedAt: line.valuedAt,
+          finalUnitCost: r.finalUnitCost,
+          amount: line.amount,
+          createdById: user.id,
+        },
+      });
+    }
+    await this.audit.record(
+      {
+        action: 'CROP_CYCLE_TRUED_UP',
+        entityType: 'CropCycle',
+        entityId: cycleId,
+        after: { finalUnitCost: r.finalUnitCost, lines: r.lines.length, total: r.total },
+      },
+      tx,
+    );
+  }
 
   // ------------------------------------------------------------------------------------------------ cycles
 
@@ -302,6 +391,7 @@ export class CyclesService {
           ErrorCode.VERSION_CONFLICT,
           'Someone else changed this cycle. Reload it and try again.',
         );
+      if (input.status === 'CLOSED') await this.trueUp(tx, id, user);
       const after = await this.load(id, user, tx);
       await this.audit.record(
         {

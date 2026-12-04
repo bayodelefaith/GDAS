@@ -103,15 +103,20 @@ export function FarmAttendancePage() {
             <FarmSelect value={farm} onChange={setFarmId} />
           </Field>
         )}
-        <div className="flex items-center gap-2">
-          <Button variant="outline" onClick={() => shift(-7)}>
+        {/* On a phone the week sits on its own line above the two buttons, so the row never pushes the page sideways. */}
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" className="flex-1 sm:flex-none" onClick={() => shift(-7)}>
             Previous week
           </Button>
-          <p className="min-w-48 text-center text-sm font-medium" aria-live="polite">
+          <p
+            className="order-first basis-full text-center text-sm font-medium sm:order-none sm:min-w-48 sm:basis-auto"
+            aria-live="polite"
+          >
             Week of {date(monday)}
           </p>
           <Button
             variant="outline"
+            className="flex-1 sm:flex-none"
             onClick={() => shift(7)}
             disabled={monday >= startOfBusinessWeek(businessDate())}
           >

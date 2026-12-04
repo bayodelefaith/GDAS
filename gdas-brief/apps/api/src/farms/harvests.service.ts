@@ -1,13 +1,17 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, type OnModuleInit } from '@nestjs/common';
 import {
   type AllocateHarvestInput,
   type CreateHarvestInput,
   ErrorCode,
+  type ProduceRequestInput,
+  Role,
   allocationCheck,
   allocationValue,
   businessDate,
   daysBetween,
+  dec,
 } from '@gdas/shared';
+import { ApprovalsService } from '../approvals/approvals.service';
 import { AuditService } from '../audit/audit.service';
 import { locationScope } from '../authz/abilities';
 import { AppError } from '../common/app-error';
@@ -48,7 +52,7 @@ type Full = Prisma.HarvestGetPayload<{ include: typeof INCLUDE }>;
  * Operations Manager see; the cost is never revised afterwards, but they may set it before the store receives the produce.
  */
 @Injectable()
-export class HarvestsService {
+export class HarvestsService implements OnModuleInit {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
@@ -56,7 +60,112 @@ export class HarvestsService {
     private readonly cost: CycleCostService,
     private readonly sales: FarmSalesService,
     private readonly closed: ClosedPeriodService,
+    private readonly approvals: ApprovalsService,
   ) {}
+
+  onModuleInit(): void {
+    // D31: when the Admin approves a store's request for produce, it becomes a share-out to that store.
+    this.approvals.register('FARM_PRODUCE_REQUEST', {
+      onApproved: async (tx, req, by) => {
+        const p = req.payload as {
+          harvestId: string;
+          locationId: string;
+          productId: string;
+          qty: string;
+        };
+        const admin = await tx.user.findUniqueOrThrow({
+          where: { id: by },
+          select: { id: true, name: true },
+        });
+        const approver: AuthUser = {
+          id: admin.id,
+          name: admin.name,
+          role: Role.ADMIN,
+          isAdvisor: false,
+          discountLimitPct: null,
+          locationIds: [],
+          unitIds: [],
+          sessionId: 'approval',
+        };
+        const input: AllocateHarvestInput = {
+          destination: 'STORE',
+          qty: p.qty,
+          locationId: p.locationId,
+          productId: p.productId,
+        };
+        const product = await this.storeProduct(input, tx);
+        await this.allocateInTx(tx, p.harvestId, input, approver, product);
+      },
+      onRejected: async () => undefined,
+      onCancelled: async () => undefined,
+    });
+  }
+
+  /**
+   * A store asks a farm for produce harvested and not yet shared out (D31, docs/13 C2). Checked against what the harvest
+   * has left; the Admin approves, and the share-out to the store then happens as any other. One open request per
+   * harvest and store. Quantities only.
+   */
+  async requestProduce(harvestId: string, input: ProduceRequestInput, user: AuthUser) {
+    const scope = locationScope(user);
+    if (scope && !scope.includes(input.locationId))
+      throw new AppError(ErrorCode.FORBIDDEN, 'You can only ask for produce for your own store.');
+    await this.storeProduct({
+      destination: 'STORE',
+      qty: input.qty,
+      locationId: input.locationId,
+      productId: input.productId,
+    });
+    const h = await this.prisma.harvest.findUnique({
+      where: { id: harvestId },
+      include: {
+        allocations: { select: { qty: true } },
+        cropCycle: {
+          select: { farm: { select: { name: true } }, crop: { select: { name: true } } },
+        },
+      },
+    });
+    if (!h) throw new AppError(ErrorCode.NOT_FOUND, 'Harvest not found.');
+    const left = allocationCheck(
+      h.marketableQty.toString(),
+      h.allocations.map((a) => a.qty.toString()),
+    ).remaining;
+    if (dec(input.qty).gt(left))
+      throw new AppError(
+        ErrorCode.VALIDATION_FAILED,
+        `Only ${left} kg of this harvest is left to share out.`,
+      );
+    const store = await this.prisma.location.findUniqueOrThrow({ where: { id: input.locationId } });
+    return this.prisma.$transaction(async (tx) => {
+      const req = await this.approvals.request(
+        {
+          type: 'FARM_PRODUCE_REQUEST',
+          entityType: 'Harvest',
+          entityId: `${harvestId}:${input.locationId}`,
+          summary: `${store.name} asks ${h.cropCycle.farm.name} for ${input.qty} kg of ${h.cropCycle.crop.name} (harvest ${h.number})`,
+          payload: {
+            harvestId,
+            locationId: input.locationId,
+            productId: input.productId,
+            qty: input.qty,
+            ...(input.note ? { note: input.note } : {}),
+          },
+        },
+        user,
+        tx,
+      );
+      await this.audit.record(
+        {
+          action: 'PRODUCE_REQUESTED',
+          entityType: 'Harvest',
+          entityId: harvestId,
+          after: { store: store.name, qty: input.qty, approvalId: req.id },
+        },
+        tx,
+      );
+      return { approvalId: req.id, status: req.status };
+    });
+  }
 
   // ------------------------------------------------------------------------------------------------ views
 
@@ -204,135 +313,143 @@ export class HarvestsService {
 
   async allocate(harvestId: string, input: AllocateHarvestInput, user: AuthUser) {
     await this.load(harvestId, user);
-    let product: { id: string; name: string } | null = null;
+    const product = await this.storeProduct(input);
+    return this.prisma.$transaction((tx) => this.allocateInTx(tx, harvestId, input, user, product));
+  }
+
+  /** For a share-out to a store: the store and the produce item must be real and in use. */
+  private async storeProduct(input: AllocateHarvestInput, db: Db = this.prisma) {
+    if (input.destination !== 'STORE') return null;
+    const [loc, p] = await Promise.all([
+      db.location.findUnique({ where: { id: input.locationId! } }),
+      db.product.findUnique({ where: { id: input.productId! } }),
+    ]);
+    if (!loc?.isActive || loc.type !== 'STORE')
+      throw new AppError(ErrorCode.VALIDATION_FAILED, 'Choose one of the stores.');
+    if (!p?.isActive || p.type !== 'PRODUCE')
+      throw new AppError(ErrorCode.VALIDATION_FAILED, 'Choose a produce item the store sells.');
+    return { id: p.id, name: p.name };
+  }
+
+  /** Shares out a harvest inside the caller's transaction (also used when the Admin approves a store's request). */
+  private async allocateInTx(
+    tx: Prisma.TransactionClient,
+    harvestId: string,
+    input: AllocateHarvestInput,
+    user: AuthUser,
+    product: { id: string; name: string } | null,
+  ) {
+    // Two people sharing out the same harvest are taken one after the other, so the total can never pass what was harvested.
+    await tx.$queryRaw`SELECT "id" FROM "harvests" WHERE "id" = ${harvestId} FOR UPDATE`;
+    const h = await this.load(harvestId, user, tx);
+    // The day it was shared out (docs/13 #14): today unless given, never before the harvest, never in the future.
+    const day = input.date ?? businessDate();
+    if (day > businessDate())
+      throw new AppError(ErrorCode.VALIDATION_FAILED, 'Sharing out cannot be dated in the future.');
+    if (day < dateToBd(h.date))
+      throw new AppError(
+        ErrorCode.VALIDATION_FAILED,
+        `Sharing out cannot be dated before the harvest (${dateToBd(h.date)}).`,
+      );
+    await this.closed.assertOpen(day, user, { what: 'Harvest allocation' }, tx);
+    const check = allocationCheck(h.marketableQty.toString(), [
+      ...h.allocations.map((a) => a.qty.toString()),
+      input.qty,
+    ]);
+    if (check.over)
+      throw new AppError(
+        ErrorCode.VALIDATION_FAILED,
+        `Only ${
+          allocationCheck(
+            h.marketableQty.toString(),
+            h.allocations.map((a) => a.qty.toString()),
+          ).remaining
+        } of this harvest is left to share out.`,
+      );
+
+    const valued = input.destination === 'STORE' || input.destination === 'SUPPLY';
+    const pc = valued ? await this.cost.productionCost(h.cropCycleId, tx) : null;
+    const alloc = await tx.harvestAllocation.create({
+      data: {
+        harvestId,
+        destination: input.destination,
+        qty: input.qty,
+        date: bdToDate(day),
+        locationId: input.destination === 'STORE' ? input.locationId! : null,
+        unitCost: pc?.unitCost ?? null,
+        costPending: pc?.costPending ?? false,
+        createdById: user.id,
+      },
+    });
+
     if (input.destination === 'STORE') {
-      const [loc, p] = await Promise.all([
-        this.prisma.location.findUnique({ where: { id: input.locationId! } }),
-        this.prisma.product.findUnique({ where: { id: input.productId! } }),
-      ]);
-      if (!loc?.isActive || loc.type !== 'STORE')
-        throw new AppError(ErrorCode.VALIDATION_FAILED, 'Choose one of the stores.');
-      if (!p?.isActive || p.type !== 'PRODUCE')
-        throw new AppError(ErrorCode.VALIDATION_FAILED, 'Choose a produce item the store sells.');
-      product = p;
-    }
-
-    return this.prisma.$transaction(async (tx) => {
-      // Two people sharing out the same harvest are taken one after the other, so the total can never pass what was harvested.
-      await tx.$queryRaw`SELECT "id" FROM "harvests" WHERE "id" = ${harvestId} FOR UPDATE`;
-      const h = await this.load(harvestId, user, tx);
-      // The day it was shared out (docs/13 #14): today unless given, never before the harvest, never in the future.
-      const day = input.date ?? businessDate();
-      if (day > businessDate())
-        throw new AppError(
-          ErrorCode.VALIDATION_FAILED,
-          'Sharing out cannot be dated in the future.',
-        );
-      if (day < dateToBd(h.date))
-        throw new AppError(
-          ErrorCode.VALIDATION_FAILED,
-          `Sharing out cannot be dated before the harvest (${dateToBd(h.date)}).`,
-        );
-      await this.closed.assertOpen(day, user, { what: 'Harvest allocation' }, tx);
-      const check = allocationCheck(h.marketableQty.toString(), [
-        ...h.allocations.map((a) => a.qty.toString()),
-        input.qty,
-      ]);
-      if (check.over)
-        throw new AppError(
-          ErrorCode.VALIDATION_FAILED,
-          `Only ${
-            allocationCheck(
-              h.marketableQty.toString(),
-              h.allocations.map((a) => a.qty.toString()),
-            ).remaining
-          } of this harvest is left to share out.`,
-        );
-
-      const valued = input.destination === 'STORE' || input.destination === 'SUPPLY';
-      const pc = valued ? await this.cost.productionCost(h.cropCycleId, tx) : null;
-      const alloc = await tx.harvestAllocation.create({
+      const transfer = await tx.transfer.create({
         data: {
+          number: await this.sequences.next(tx, 'transfer'),
+          fromLocationId: h.cropCycle.farm.locationId,
+          toLocationId: input.locationId!,
+          // The produce is already on its way: there is no farm stock to take it from, and the store books it in on receipt.
+          status: 'DISPATCHED',
+          kind: 'HARVEST_TO_STORE',
           harvestId,
-          destination: input.destination,
-          qty: input.qty,
-          date: bdToDate(day),
-          locationId: input.destination === 'STORE' ? input.locationId! : null,
-          unitCost: pc?.unitCost ?? null,
-          costPending: pc?.costPending ?? false,
-          createdById: user.id,
-        },
-      });
-
-      if (input.destination === 'STORE') {
-        const transfer = await tx.transfer.create({
-          data: {
-            number: await this.sequences.next(tx, 'transfer'),
-            fromLocationId: h.cropCycle.farm.locationId,
-            toLocationId: input.locationId!,
-            // The produce is already on its way: there is no farm stock to take it from, and the store books it in on receipt.
-            status: 'DISPATCHED',
-            kind: 'HARVEST_TO_STORE',
-            harvestId,
-            requestedById: user.id,
-            dispatchedById: user.id,
-            dispatchedAt: new Date(),
-            notes: `Harvest ${h.number}, ${h.cropCycle.crop.name}`,
-            lines: {
-              create: {
-                productId: product!.id,
-                qtyRequested: input.qty,
-                qtySent: input.qty,
-                unitCost: pc!.unitCost,
-              },
+          requestedById: user.id,
+          dispatchedById: user.id,
+          dispatchedAt: new Date(),
+          notes: `Harvest ${h.number}, ${h.cropCycle.crop.name}`,
+          lines: {
+            create: {
+              productId: product!.id,
+              qtyRequested: input.qty,
+              qtySent: input.qty,
+              unitCost: pc!.unitCost,
             },
           },
-        });
-        await tx.harvestAllocation.update({
-          where: { id: alloc.id },
-          data: { transferId: transfer.id },
-        });
-      } else if (input.destination === 'DIRECT_SALE') {
-        const sale = await this.sales.record(
-          tx,
-          {
-            farmId: h.cropCycle.farmId,
-            harvestId,
-            date: day,
-            cropId: h.cropCycle.cropId,
-            qtySold: input.qty,
-            customerId: input.customerId,
-            buyerName: input.buyerName,
-            marketDestination: input.marketDestination,
-            agentName: input.agentName,
-          },
-          user,
-        );
-        await tx.harvestAllocation.update({
-          where: { id: alloc.id },
-          data: { farmSaleId: sale.id },
-        });
-      }
-
-      const fresh = await this.load(harvestId, user, tx);
-      const view = await this.view(fresh, tx);
-      await this.audit.record(
-        {
-          action: 'HARVEST_ALLOCATED',
-          entityType: 'Harvest',
-          entityId: harvestId,
-          after: {
-            allocationId: alloc.id,
-            destination: input.destination,
-            qty: input.qty,
-            unitCost: pc?.unitCost ?? null,
-            costPending: pc?.costPending ?? false,
-          },
         },
+      });
+      await tx.harvestAllocation.update({
+        where: { id: alloc.id },
+        data: { transferId: transfer.id },
+      });
+    } else if (input.destination === 'DIRECT_SALE') {
+      const sale = await this.sales.record(
         tx,
+        {
+          farmId: h.cropCycle.farmId,
+          harvestId,
+          date: day,
+          cropId: h.cropCycle.cropId,
+          qtySold: input.qty,
+          customerId: input.customerId,
+          buyerName: input.buyerName,
+          marketDestination: input.marketDestination,
+          agentName: input.agentName,
+        },
+        user,
       );
-      return view;
-    });
+      await tx.harvestAllocation.update({
+        where: { id: alloc.id },
+        data: { farmSaleId: sale.id },
+      });
+    }
+
+    const fresh = await this.load(harvestId, user, tx);
+    const view = await this.view(fresh, tx);
+    await this.audit.record(
+      {
+        action: 'HARVEST_ALLOCATED',
+        entityType: 'Harvest',
+        entityId: harvestId,
+        after: {
+          allocationId: alloc.id,
+          destination: input.destination,
+          qty: input.qty,
+          unitCost: pc?.unitCost ?? null,
+          costPending: pc?.costPending ?? false,
+        },
+      },
+      tx,
+    );
+    return view;
   }
 
   /**

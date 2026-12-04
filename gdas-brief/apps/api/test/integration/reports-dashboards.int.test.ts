@@ -294,6 +294,30 @@ describe('reports and dashboards', () => {
       expect((await report(ops, 'sales.top-products', 'limit=1')).rows).toHaveLength(1);
     });
 
+    it('product sales by week: sold each week after returns, and the stock left now', async () => {
+      const r = await report(ops, 'sales.product-weekly');
+      const weekCols = r.columns.filter((c) => c.key.startsWith('w'));
+      expect(weekCols.length).toBeGreaterThanOrEqual(5); // the last 30 days touch five or six weeks
+      const thisWeek = weekCols.at(-1)!.key;
+      // A: 6 sold at Cathedral, 2 came back this week; 45 left there (one went back on the shelf) and 50 at Oda.
+      expect(rowOf(r.rows, 'Product A')).toMatchObject({
+        [thisWeek]: '4.000',
+        total: '4.000',
+        onHand: '95.000',
+      });
+      expect(rowOf(r.rows, 'Product B')).toMatchObject({ total: '5.000', onHand: '95.000' });
+      expect(r.columns.map((c) => c.type)).not.toContain('money'); // quantities only
+
+      // The attendant sees their own store: what it sold, and its own shelf.
+      const mine = await report(att, 'sales.product-weekly');
+      expect(rowOf(mine.rows, 'Product A')).toMatchObject({ total: '4.000', onHand: '45.000' });
+      expect(rowOf(mine.rows, 'Product B')).toMatchObject({ total: '1.000', onHand: '49.000' });
+
+      const long = await ops.get('/reports/sales.product-weekly?from=2026-01-01&to=2026-06-30');
+      expect(long.status).toBe(400);
+      expect(long.body.error.message).toMatch(/13 weeks or less/);
+    });
+
     it('top customers', async () => {
       const r = await report(ops, 'sales.top-customers');
       expect(r.rows).toEqual([
@@ -521,6 +545,47 @@ describe('reports and dashboards', () => {
           where: { action: 'REPORT_EXPORTED', entityId: 'sales.profit' },
         }),
       ).toBe(1);
+    });
+
+    it('as a PDF: queued for the worker with the filters, run as the person who asked, and audited', async () => {
+      const res = await ops.post('/reports/finance.unit-pnl/export.pdf', {
+        from: '2026-11-01',
+        to: '2026-11-30',
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(202);
+      expect(res.body).toMatchObject({
+        kind: 'REPORT',
+        entityId: 'finance.unit-pnl',
+        status: 'QUEUED',
+      });
+      const doc = await t.prisma.generatedDocument.findUniqueOrThrow({
+        where: { id: res.body.id },
+      });
+      expect(doc.params).toMatchObject({ from: '2026-11-01', to: '2026-11-30' });
+      // Polled like every other PDF, by the person who asked.
+      expect((await ops.get(`/documents/${res.body.id}`)).status).toBe(200);
+      expect((await att.get(`/documents/${res.body.id}`)).status).toBe(404);
+      expect(
+        await t.prisma.auditLog.findFirst({
+          where: { action: 'REPORT_EXPORTED', entityId: 'finance.unit-pnl' },
+          select: { after: true },
+        }),
+      ).toMatchObject({ after: expect.objectContaining({ format: 'pdf' }) });
+    });
+
+    it('as a PDF, follows the same rules as the screen', async () => {
+      expect((await att.post('/reports/sales.profit/export.pdf', {})).status).toBe(404);
+      expect((await att.post('/reports/finance.consolidated-pnl/export.pdf', {})).status).toBe(404);
+      expect((await ops.post('/reports/finance.consolidated-pnl/export.pdf', {})).status).toBe(
+        404, // the all-units P&L is the Admin's (docs/11 D20)
+      );
+      expect((await att.post('/reports/sales.daily/export.pdf', { locationId: oda })).status).toBe(
+        403,
+      );
+      expect((await att.post('/reports/sales.product-weekly/export.pdf', {})).status).toBe(202);
+      expect((await admin.post('/reports/finance.consolidated-pnl/export.pdf', {})).status).toBe(
+        202,
+      );
     });
 
     it('follows the same rules as the screen', async () => {

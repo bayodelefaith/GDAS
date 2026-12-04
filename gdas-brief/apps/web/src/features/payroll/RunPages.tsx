@@ -72,6 +72,14 @@ export function RunsPage() {
         }
       />
       {adding && <NewRun onDone={() => setAdding(false)} />}
+      <p className="mb-4 text-sm text-muted-foreground">
+        A run takes each person's pay from their record: the monthly salary, or the weekly pay or
+        day or hour rate with the attendance.{' '}
+        <Link className="font-medium text-foreground underline" to="/payroll/employees">
+          Set or change pay under Employees
+        </Link>
+        .
+      </p>
       {list.isPending && <Loading />}
       <ErrorNote error={list.error} />
       {list.data && list.data.length === 0 && <Empty title="No payroll runs yet" />}
@@ -193,6 +201,7 @@ function NewRun({ onDone }: { onDone: () => void }) {
 
 /** Where a check on a run line is put right: attendance for hours, the employee's record for everything else. */
 function fixFor(code: string, employeeId: string): { to: string; label: string } {
+  if (code === 'NO_PAY') return { to: `/payroll/employees/${employeeId}`, label: 'Set pay' };
   if (code === 'NO_ATTENDANCE' || code === 'OVERTIME_SPIKE')
     return { to: '/payroll/attendance', label: 'Open attendance' };
   return { to: `/payroll/employees/${employeeId}`, label: 'Open employee' };
@@ -482,7 +491,9 @@ export function RunDetailPage() {
                 onClick={(e) => goToRow(e, c.lineId)}
                 className="inline-flex min-h-11 items-center gap-1 border border-line bg-card px-3 font-bold text-card-foreground underline-offset-4 hover:underline"
               >
-                <span aria-hidden="true">{c.code === 'MISSING_BANK' ? '●' : '▲'} </span>
+                <span aria-hidden="true">
+                  {c.code === 'MISSING_BANK' || c.code === 'NO_PAY' ? '●' : '▲'}{' '}
+                </span>
                 {c.text} · {c.who}
               </a>
             ))}
@@ -494,6 +505,15 @@ export function RunDetailPage() {
             </p>
           )}
         </NbCard>
+      )}
+      {r.status === 'DRAFT' && (
+        <p className="text-sm text-muted-foreground">
+          Pay comes from each person's record under{' '}
+          <Link className="font-medium text-foreground underline" to="/payroll/employees">
+            Employees
+          </Link>
+          . Changed someone's pay or added a person? Press Recalculate so this run picks it up.
+        </p>
       )}
       {inReview && <ReviewPanel runId={id} />}
 
@@ -647,7 +667,7 @@ export function RunDetailPage() {
                         <li key={c.code} className="flex flex-wrap items-center gap-x-2 font-bold">
                           <span>
                             <span aria-hidden="true">
-                              {c.code === 'MISSING_BANK' ? '● ' : '▲ '}
+                              {c.code === 'MISSING_BANK' || c.code === 'NO_PAY' ? '● ' : '▲ '}
                             </span>
                             {c.text}
                           </span>

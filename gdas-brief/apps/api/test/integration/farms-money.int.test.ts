@@ -975,6 +975,89 @@ describe('expenses, harvests and farm sales', () => {
     });
   });
 
+  // ================================================================================================ true-up (D32)
+
+  describe('true-up at cycle close (D32, docs/13 #9)', () => {
+    it('re-values what went to supply at the final cost, between the farm and supply, and the company total holds', async () => {
+      const month = today.slice(0, 7);
+      const { cycle } = await growing();
+      await approvedExpense(cycle, '10000.00');
+      const h = await akure.post(`/crop-cycles/${cycle}/harvests`, {
+        date: today,
+        marketableQty: '100',
+      });
+      // ₦10,000 over 100 kg: ₦100/kg. 60 kg to supply at ₦100.
+      const s = await akure.post(`/harvests/${id(h)}/allocations`, {
+        destination: 'SUPPLY',
+        qty: '60',
+      });
+      expect(s.status, JSON.stringify(s.body)).toBe(201);
+      // A late ₦5,000 bill: the final cost is ₦15,000 / 100 kg = ₦150/kg. 60 kg × ₦50 = ₦3,000 to true up.
+      await approvedExpense(cycle, '5000.00');
+      const pnl = async () =>
+        (await admin.get(`/finance/pnl/units?month=${month}`)).body.units as {
+          code: string;
+          trueUpRecovered: string;
+          trueUpCost: string;
+        }[];
+      const before = await pnl();
+      const cons = async () =>
+        (await admin.get(`/finance/pnl/consolidated?month=${month}`)).body.consolidated;
+      const consBefore = await cons();
+
+      const c = (await akure.get(`/crop-cycles/${cycle}`)).body as { version: number };
+      const closed = await akure.post(`/crop-cycles/${cycle}/status`, {
+        version: c.version,
+        status: 'CLOSED',
+      });
+      expect(closed.status, JSON.stringify(closed.body)).toBe(200);
+      const rows = await t.prisma.cycleTrueUp.findMany({ where: { cropCycleId: cycle } });
+      expect(rows).toHaveLength(1);
+      expect(rows[0]!.amount.toFixed(2)).toBe('3000.00');
+      expect(rows[0]!.finalUnitCost.toFixed(4)).toBe('150.0000');
+
+      const after = await pnl();
+      const byCode = (list: typeof after, code: string) => list.find((u) => u.code === code)!;
+      expect(
+        Number(byCode(after, 'AKURE_FARM').trueUpRecovered) -
+          Number(byCode(before, 'AKURE_FARM').trueUpRecovered),
+      ).toBe(3000);
+      expect(
+        Number(byCode(after, 'SUPPLY').trueUpCost) - Number(byCode(before, 'SUPPLY').trueUpCost),
+      ).toBe(3000);
+      const consAfter = await cons();
+      expect(consAfter.operatingResult).toBe(consBefore.operatingResult);
+      expect(consAfter.reconciliation.ok).toBe(true);
+
+      // Money flow (docs/13 C6), the Admin only (D30): produce from the farm to supply, with the share-out and the
+      // true-up behind it.
+      expect((await ops.get(`/finance/money-flow?month=${month}`)).status).toBe(403);
+      const flow = await admin.get(`/finance/money-flow?month=${month}`);
+      expect(flow.status, JSON.stringify(flow.body)).toBe(200);
+      const produce = (
+        flow.body.flows as {
+          kind: string;
+          fromUnitName: string;
+          toUnitName: string;
+          documents: { type: string; number: string; amount: string }[];
+        }[]
+      ).find(
+        (f) => f.kind === 'PRODUCE_FROM_FARM' && f.toUnitName.toLowerCase().includes('supply'),
+      )!;
+      expect(produce.fromUnitName.toLowerCase()).toContain('akure');
+      expect(produce.documents).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            type: 'Harvest',
+            number: (h.body as { number: string }).number,
+          }),
+          expect.objectContaining({ type: 'CropCycleTrueUp', amount: '3000.00' }),
+        ]),
+      );
+      expect(flow.body.units.length).toBeGreaterThan(0);
+    });
+  });
+
   // ================================================================================================ farm sales
 
   describe('farm sales', () => {

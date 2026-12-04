@@ -105,6 +105,53 @@ describe('payroll runs', () => {
     expect(screen.getByText("Operations Manager's own pay")).toBeInTheDocument();
   });
 
+  it('a person with no pay set up is flagged, with a link to set it', async () => {
+    mockApi({
+      ...ops,
+      'GET /payroll/runs/r1': run({
+        lines: [
+          line({
+            gross: '0.00',
+            netPay: '0.00',
+            checks: [{ code: 'NO_PAY', text: 'No pay set up' }],
+          }),
+        ],
+      }),
+    });
+    renderAt('/payroll/runs/r1');
+    expect(
+      await screen.findByRole('link', { name: 'Set pay for Monthly Manager' }),
+    ).toHaveAttribute('href', '/payroll/employees/e1');
+    expect(screen.getByText(/Press Recalculate so this run picks it up/)).toBeInTheDocument();
+  });
+
+  it('a new employee is saved with their pay, labelled by how they are paid', async () => {
+    const calls = mockApi({
+      ...ops,
+      'GET /payroll/employees': [],
+      'GET /units': { items: [{ id: 'u1', name: 'Akure farm' }] },
+      'POST /payroll/employees': { id: 'e9', fullName: 'Ada Obi', payslipPasswordOnce: '123456' },
+    });
+    const user = userEvent.setup();
+    renderAt('/payroll/employees');
+    await user.click(await screen.findByRole('button', { name: /Add an employee/ }));
+    await user.type(screen.getByLabelText('Staff code'), 'F7');
+    await user.type(screen.getByLabelText('Full name'), 'Ada Obi');
+    await user.type(screen.getByLabelText('Designation'), 'Farm hand');
+    await user.selectOptions(await screen.findByLabelText(/Unit/), 'u1');
+    expect(screen.getByLabelText('Salary per month (₦)')).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Paid'), 'WEEKLY');
+    await user.selectOptions(screen.getByLabelText('Weekly pay is'), 'DAILY');
+    await user.type(screen.getByLabelText('Pay per day (₦)'), '4,500');
+    await user.click(screen.getByRole('button', { name: 'Save employee' }));
+    await waitFor(() => expect(posted(calls, '/payroll/employees')).toHaveLength(1));
+    expect(posted(calls, '/payroll/employees')[0]!.body).toMatchObject({
+      payFrequency: 'WEEKLY',
+      rateBasis: 'DAILY',
+      pay: '4500',
+    });
+  });
+
   it('only the Admin can approve; the Operations Manager is told it is waiting', async () => {
     const review = {
       previousRun: null,

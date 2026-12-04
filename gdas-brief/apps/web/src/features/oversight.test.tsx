@@ -235,6 +235,37 @@ describe('reports', () => {
     expect(screen.getByRole('button', { name: /Download Excel/ })).toBeEnabled();
   });
 
+  it('downloads the report as a PDF made by the server for this person', async () => {
+    const open = vi.fn();
+    vi.stubGlobal('open', open);
+    const calls = mockApi({
+      'GET /auth/me': meOf('STORE_ATTENDANT'),
+      'GET /locations': { items: [] },
+      'GET /reports': defs,
+      'GET /reports/sales.daily': {
+        key: 'sales.daily',
+        title: 'Sales by day',
+        columns: [{ key: 'label', label: 'Day', type: 'text' }],
+        rows: [{ label: '2026-11-21' }],
+      },
+      'POST /reports/sales.daily/export.pdf': {
+        id: 'd1',
+        status: 'READY',
+        url: 'https://files.example/report.pdf',
+        error: null,
+      },
+    });
+    renderAt('/reports');
+    await screen.findByRole('table');
+    await userEvent.click(screen.getByRole('button', { name: /Download PDF/ }));
+    await waitFor(() =>
+      expect(open).toHaveBeenCalledWith('https://files.example/report.pdf', '_blank', 'noopener'),
+    );
+    const post = calls.find((c) => c.path === '/reports/sales.daily/export.pdf')!;
+    expect(post.method).toBe('POST');
+    expect(post.body).toEqual({}); // no empty filters sent
+  });
+
   it('asks for a customer before it runs a statement', async () => {
     const calls = mockApi({
       'GET /auth/me': meOf('STORE_ATTENDANT'),

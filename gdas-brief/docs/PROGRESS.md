@@ -371,6 +371,126 @@ The tests create and drop their own databases; the dev database holds two throwa
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
 
+### 2026-12-04 — GDAS feedback, Stage C (Admin adds a new store or farm)
+
+- **One step: Settings → Locations and units → "Add a store or farm" (fix 7).** `POST /locations/setup` (Admin only;
+  Ops and the scoped roles get 403) makes, in one transaction: the business unit (code from the name, e.g. `IKEJA_STORE`),
+  the stock location (`LOC-IKE`, or `-2`, `-3` … when taken, or a code the Admin types), and then
+  - for a **store**: its own receipt number sequence (`receipt.LOC-IKE`, prefix `IKE-R`). Without it a new store could
+    not complete a sale (that was a real gap: the old "add location" form never made one; it now does too);
+    optionally the reorder levels copied from an existing store;
+  - for a **farm**: the `Farm` record (size, water source, manager), its location named "<farm> store" as for Akure and
+    Ibadan, and an `OWN_FARM` supply source so the supply business can collect from it;
+  - the store attendants (store) or farm managers (farm) chosen, added to the people's existing places (nobody loses a
+    place). Wrong role or a leaver is refused and nothing is made. Audited `STORE_CREATED` / `FARM_CREATED`, plus
+    `USER_LOCATIONS_CHANGED` for each person.
+  Everything else already worked off the unit and location types, so the new place appears in selling, stock, transfers,
+  counts, requisitions, purchase orders, farm screens, payroll and expenses by unit, revenue and P&L by unit, and reports.
+- Locations page: address column, **Edit** (name, address, phone), the raw "add a location" form kept under "Add another
+  kind of location to an existing unit". **Receipts now print the store's own address and phone** when filled in.
+- Tests: `place-setup.int.test.ts` (8: a new store sells at once with `IKE-R` receipts, staff and reorder levels; a farm
+  with its record, source and manager who sees it; refusals; permissions; the old path), shared code helpers (5), receipt
+  template (1), web `place-setup.test.tsx` (3). Checked in the browser against the local API: Ikeja store and Oyo farm
+  added through the screen (they stay in the local demo database).
+- Assumptions: a new place's name must not match an existing unit's; a new farm's supply source takes the farm's name.
+
+### 2026-12-03 — GDAS feedback, Stage B (PDFs, weekly product report, supply order PDF)
+
+- **Any report as a PDF (fixes 5 and 6).** `POST /reports/:key/export.pdf` runs the report for the caller (so the role,
+  store and money rules decide what is in it, and a report they may not run is refused at once), audits
+  `REPORT_EXPORTED` with `format: pdf`, and queues a `REPORT` document; the worker runs the report again as the same person
+  (`loadAuthUser`) and renders the `REPORT` template (logo, title, period, who prepared it, the table with a totals row,
+  the report's note). Seven or more columns go on a landscape A4 (`landscape` option on the renderer). The web polls it
+  like every other PDF. Reports screen: **Download PDF** beside Download Excel. Finance → Revenue: **Download PDF**;
+  Profit and loss: **Download PDF** (units) and, for the Admin only, **All units PDF** (D20 unchanged).
+  Formatting is pure and unit-tested (`report-document.ts`). The worker now registers `ReportsService` and
+  `CycleCostService`.
+- **New report `sales.product-weekly`, "Product sales by week, with stock left" (fix 5).** One row per product that sold
+  in the period or has stock; a column per week (Monday to Sunday, part-weeks named from the first day covered) with
+  the quantity sold after returns made that week; sold in period; in stock now at the stores in scope. Quantities only,
+  so store attendants can run it for their own store. At most 13 weeks.
+- **Supply order PDF (fix 2).** New document kind `SUPPLY_ORDER` (supply officer, Ops, Admin): each item with ordered, sent
+  and accepted kg. Prices and amounts only when an Admin or Ops Manager asked (D13): to an outside buyer the agreed price
+  per kg and line total; to our own store the value at cost the stock moved at, marked "not a sale" (D15). Button
+  "Order PDF" on every order that is not cancelled. The weekly supply sheet comes as a PDF through the Reports screen.
+- New demo seed `demo-supply.ts` (the demo had no supply orders): one to Greenfield Hotel delivered and priced, one to
+  Cathedral delivered and waiting to be received (shows "on the way in" from Stage A), one just ordered. Runs at the end
+  of the demo seed, alone with `db:seed:demo:supply`, and in the Azure migrate job.
+- Checked for real: report, P&L units, all-units P&L and both supply PDFs rendered by the worker against the demo data.
+
+### 2026-12-03 — GDAS feedback, Stage A (payroll pay, transfer stock effect, count by product)
+
+GDAS sent seven fixes after trying the test site. Planned in three stages: **A** make existing features findable (1, 3, 4),
+**B** PDFs and a weekly product report (2, 5, 6), **C** Admin adds a store or farm (7). Stage A is done:
+
+- **Fix 1, where to enter pay.** Pay was only on each employee's page (Pay components) and the demo had no employees at
+  all. Now: the new-employee form asks for the pay, labelled by how the person is paid (salary per month, pay per week,
+  per day, per hour), saved by the API as the matching pay component from the start date in the same transaction
+  (`payComponentFor` in shared). A run line with nothing to pay gets a new check, **"No pay set up"**, with a **Set pay**
+  link to the person (not raised when the zero is for want of attendance, which has its own check). The runs list and a
+  draft run say where pay comes from and to press Recalculate after a change. New demo seed `demo-payroll.ts` (five
+  made-up staff, one with no pay and one with no bank details so the checks show); it runs at the end of the demo seed,
+  alone with `pnpm --filter @gdas/api db:seed:demo:payroll`, and in the Azure migrate job (skips itself when present).
+- **Fix 3, how a transfer shows in stock.** The ledger was already right (stock leaves on Send, arrives on Receive), but
+  the screen did not say so. A transfer now shows its four steps (Requested, Approved, Sent, Received), a sentence on
+  what has moved and what happens next, and **What this does to stock**: each item at both places, e.g. Oda 9 → 5 when
+  sent, Cathedral 22 → 26 when received; once sent, what is on the way; once received, what moved. The transfer API
+  returns `onHandAtSource` / `onHandAtDestination` per line (quantities only). The stock list returns `onTheWayIn` /
+  `onTheWayOut` (sent, not yet received) and the Stock page shows them under On hand.
+- **Fix 4, count by product.** Already possible ("Chosen items"); renamed **Chosen products (one or a few)** with a
+  "Find a product to count" search and a hint, and the counts list says "Chosen products".
+- Tests: shared 426 (+6: the new check, the pay mapping), payroll and transfers integration (+2 cases), web 397 (+3),
+  e2e desktop 17 passed.
+
+### 2026-12-03 — 14-E1 browser check (screenshot pass), logo, money-journey e2e
+
+- **Logo.** The GDAS logo replaces the leaf mark in the top bar, the sign-in screen, the favicon, the home-screen icons
+  and the web app manifest, and is the default logo on printed documents (an uploaded logo in Settings still wins).
+- **E2E.** `e2e/money-journeys.spec.ts`: finance (mark paid in a closed month, override with a reason), payroll (check,
+  then approve) and piggery (void a sale). Older specs brought up to date; rail links now have accessible names.
+- **Screenshot pass.** Every role (Admin, Ops, store attendant, farm manager, supply officer) on its main screens at
+  375, 768 and 1280 px, light and dark: 210 shots against the local API with the demo data, each checked for console
+  errors, failed API calls, sideways scrolling and error text. Shots are in `docs/design/audit/leaf/stage-check/` (not
+  committed, 19 MB). Fixed from it:
+  - Farms → Attendance scrolled sideways on phones (the week switcher did not wrap).
+  - On phones the current section tab could sit off-screen in the tab row; the shell now scrolls it into view.
+  - The store attendant's rail showed two identical grid icons (Counter and Dashboard); Counter now has a shop icon.
+  - Approval titles printed raw amounts ("variances worth ₦17200.00") and "1 item(s)"; they now use `formatNaira`
+    and a real plural (counts, adjustments, transfers, shift cash variance).
+- Not bugs, noted: full-page screenshots draw the sticky rail and the bottom tab bar mid-page; the demo data sits in
+  November, so December finance screens show ₦0.00 throughout.
+- The screenshot script is in the session scratchpad, not the repo. On this 8 GB machine Chromium ran out of memory
+  several times; the script now resumes and restarts the browser per theme, and waits for a fresh 2FA code per sign-in
+  (a code is accepted once).
+
+### 2026-12-03 — GDAS decisions D29 to D32, and Stage 7 of docs/15
+
+GDAS answered docs/13 Part D (recorded in `docs/11-decisions-log.md`): **D29** farm managers do not price farm sales;
+**D30** Money flow is the Admin's only; **D31** a store may request stock from a farm, the Admin approves; **D32** early
+harvests are re-valued by a true-up at cycle close. **D-4 (stock gains) is still open.**
+
+- **D31.** A transfer out of a farm raised by someone who does not work there always waits for the Admin (approval type
+  `FARM_STOCK_REQUEST`, Admin only), whatever the setting. `POST /harvests/:id/requests`: a store asks for produce not
+  yet shared out; the Admin approves (`FARM_PRODUCE_REQUEST`) and it becomes a share-out to that store. The "Where
+  else?" sheet has "Ask <farm> for it". Migration `20261213000000_farm_requests`.
+- **13 #9 / D32 true-up.** Closing a cycle posts `cycle_true_ups` (final cost per kg less what each earlier share-out to
+  a store or supply went at), dated the close; append-only, measured from the last value if reclosed. The farm's side
+  travels with its transfers out, the receiver bears it as a cost; consolidated unchanged. `cycleTrueUp` calc and the
+  P&L lines unit-tested from a worked example. Migration `20261213010000_cycle_true_up`. The P&L shows a true-up
+  column in a month that has one.
+- **13 C6 / D30 Money flow.** `GET /finance/money-flow` (Admin only) and Finance → Money flow: units with the outside
+  world, flows between units at cost (inputs to farms, returns, produce with true-ups, supply to stores), stock losses
+  and bad debt per unit, each with its documents.
+- **13 C7 farm input budgets** were not built: docs/13 marks them optional and GDAS has not asked for them.
+
+Tests: `cycleTrueUp` (5) and true-up P&L (1), `farm-requests.int.test.ts` (2), the farm money true-up and money
+flow test, web `finance/stage7.test.tsx` (3), the produce request (1).
+
+Assumptions made:
+- Only closing a cycle trues it up; abandoning one does not (D32 speaks of close).
+- A true-up that makes the cycle cheaper gives cost back to the receiver (a negative line).
+- A store request of a farm needs the Admin even when raised by the Operations Manager.
+
 ### 2026-12-03 — Stage 6 of docs/15: field evidence and farm attendance
 
 - **14-A2 photos and signatures.** Shared `PhotoPicker` (camera on phones, several files, thumbnails, remove before
@@ -1780,6 +1900,12 @@ no route-level code splitting (web bundle is 564 kB / 179 kB gzip; do it when re
 
 ## Assumptions made
 
+- Supply order PDF (2026-12-03, open question to GDAS): an order to our own store shows the value at cost (the
+  transfer's cost per kg) to the Admin and Operations Manager, marked as not a sale; the supply officer's copy has
+  quantities only. Change if GDAS wants own-store deliveries without amounts.
+- Pay entered on a new employee (2026-12-03): a salary or weekly fixed pay is saved as Basic salary and counted for
+  pension; a day or hour rate is saved as that rate and not counted for pension (the pay-component default). Either can
+  be changed on the employee's page. Confirm with GDAS's accountant.
 - Phase 1 schema: relations to tables from later phases (vendor, employee, expense, supply order, harvest, invoice)
   are plain nullable String columns; the FKs are added by the phase that creates the target table.
 - Actor columns (createdById, approvedById, requestedById ...) are indexed plain Strings holding a User id, not

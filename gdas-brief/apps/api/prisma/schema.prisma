@@ -85,6 +85,10 @@ enum ApprovalType {
   CASH_VARIANCE
   REMINDER_BATCH
   BANK_DETAIL_REVIEW
+  /// D31: a store asks a farm for stock it holds (a transfer). Admin only.
+  FARM_STOCK_REQUEST
+  /// D31: a store asks a farm for produce not yet shared out (becomes a share-out). Admin only.
+  FARM_PRODUCE_REQUEST
 }
 
 model Unit {
@@ -3995,4 +3999,26 @@ model CustomerReferral {
   @@index([productId])
   @@index([createdAt])
   @@map("customer_referrals")
+}
+
+/// D32 (docs/13 #9): the re-valuation of an earlier share-out at cycle close, between the farm and the receiving unit.
+/// Append-only: a cycle closed again after being reopened adds lines against the last value, never edits old ones.
+model CycleTrueUp {
+  id            String   @id @default(cuid())
+  cropCycleId   String
+  allocationId  String
+  fromUnitId    String
+  toUnitId      String
+  date          DateTime @db.Date
+  qty           Decimal  @db.Decimal(18, 3)
+  valuedAt      Decimal  @db.Decimal(18, 4)
+  finalUnitCost Decimal  @db.Decimal(18, 4)
+  amount        Decimal  @db.Decimal(18, 2)
+  createdById   String
+  createdAt     DateTime @default(now())
+
+  @@index([cropCycleId])
+  @@index([allocationId])
+  @@index([date])
+  @@map("cycle_true_ups")
 }

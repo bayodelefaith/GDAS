@@ -10,6 +10,7 @@ import {
   farmSaleListQuerySchema,
   harvestListQuerySchema,
   priceFarmSaleSchema,
+  produceRequestSchema,
 } from '@gdas/shared';
 import type { AuthedRequest } from '../auth/auth.guard';
 import { CheckAbility } from '../auth/decorators';
@@ -35,6 +36,7 @@ const F = Subject.Farm;
  * the agent's fee and transport, and a cycle's cost and profit are farm money, removed for everyone but the Admin and
  * Operations Manager.
  */
+class ProduceRequestDto extends createZodDto(produceRequestSchema) {}
 @Controller()
 @FieldClasses({
   costPending: 'FARM_MONEY',
@@ -78,6 +80,12 @@ export class HarvestsController {
   @CheckAbility(Action.Create, F)
   create(@Param('id') id: string, @Body() b: CreateHarvestDto, @Req() req: AuthedRequest) {
     return this.harvests.create(id, b, req.user!);
+  }
+  /** D31: a store asks for produce not yet shared out; the Admin approves. Stores may ask, so the check is on transfers. */
+  @Post('harvests/:id/requests')
+  @CheckAbility(Action.Create, Subject.Transfer)
+  requestProduce(@Param('id') id: string, @Body() b: ProduceRequestDto, @Req() req: AuthedRequest) {
+    return this.harvests.requestProduce(id, b, req.user!);
   }
   @Post('harvests/:id/allocations')
   @CheckAbility(Action.Update, F)

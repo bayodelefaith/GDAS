@@ -41,6 +41,9 @@ interface StockItem {
   /** The selling price and what the other stores have. Quantities and selling prices only. */
   sellingPrice?: string | null;
   otherStores?: { locationName: string; qtyOnHand: string }[];
+  /** Sent by a transfer and not yet received: coming here, and leaving here. */
+  onTheWayIn?: string;
+  onTheWayOut?: string;
   expiredBatchCount: number;
   nearExpiryBatchCount: number;
   hasBlockedBatch: boolean;
@@ -608,6 +611,16 @@ export function StockPage() {
                     i.packBreakdown !== `${i.qtyOnHand} ${i.baseUom.toLowerCase()}` && (
                       <div className="text-xs text-muted-foreground">{i.packBreakdown}</div>
                     )}
+                  {i.onTheWayIn && Number(i.onTheWayIn) > 0 && (
+                    <div className="text-xs font-semibold text-info-fg">
+                      +{qty(i.onTheWayIn)} on the way in
+                    </div>
+                  )}
+                  {i.onTheWayOut && Number(i.onTheWayOut) > 0 && (
+                    <div className="text-xs text-muted-foreground">
+                      {qty(i.onTheWayOut)} sent, not yet received
+                    </div>
+                  )}
                 </Td>
                 <Td className="text-right tabular-nums">{i.minLevel ? qty(i.minLevel) : '—'}</Td>
                 <Td className="text-right tabular-nums">

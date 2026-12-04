@@ -6,6 +6,13 @@ import { useAuth } from '@/lib/auth';
 
 export const currentMonth = (): string => businessDate().slice(0, 7);
 
+/** The first and last day of a month (YYYY-MM), for the reports behind a month screen. */
+export function monthRange(month: string): { from: string; to: string } {
+  const [y, m] = month.split('-').map(Number) as [number, number];
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return { from: `${month}-01`, to: `${month}-${String(last).padStart(2, '0')}` };
+}
+
 export const useIsAdmin = () => useAuth().me?.role === 'ADMIN';
 
 /** A month picker. The browser's month control gives `2026-11`, which is what the API takes. */
@@ -36,6 +43,8 @@ const TABS: { to: string; label: string; end?: boolean; admin?: boolean }[] = [
   { to: '/finance', label: 'Revenue', end: true },
   { to: '/finance/pnl', label: 'Profit and loss' },
   { to: '/finance/cash', label: 'Cash position', admin: true },
+  // D30: the Admin only.
+  { to: '/finance/flow', label: 'Money flow', admin: true },
   { to: '/finance/expenses', label: 'Expenses' },
   { to: '/finance/recurring', label: 'Recurring expenses' },
   { to: '/finance/months', label: 'Close a month', admin: true },
