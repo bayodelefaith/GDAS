@@ -435,3 +435,72 @@ describe('provider webhooks', () => {
     });
   });
 });
+
+/** Brevo delivery reports (D36). */
+describe('Brevo webhook', () => {
+  const secret = 'brevo-shared-secret-123';
+  let t: TestApp;
+  let off: TestApp;
+  beforeAll(async () => {
+    t = await startTestApp({ env: { BREVO_WEBHOOK_SECRET: secret } });
+    off = await startTestApp();
+  });
+  afterAll(async () => {
+    await t?.close();
+    await off?.close();
+  });
+
+  const sent = (providerMessageId: string) =>
+    t.prisma.outboundMessage.create({
+      data: {
+        channel: 'EMAIL',
+        templateKey: 'sale.receipt',
+        templateVersion: 1,
+        toAddress: 'ade@example.com',
+        body: 'Hello',
+        status: 'SENT',
+        sentAt: new Date(),
+        providerMessageId,
+      },
+    });
+  const post = (app: TestApp, url: string, body: object) =>
+    app.http().post(`/api/v1/webhooks/${url}`).send(body);
+
+  it('marks messages delivered or bounced, and refuses a wrong or missing secret', async () => {
+    const a = await sent('<a1@relay>');
+    const b = await sent('<b2@relay>');
+    expect((await post(t, 'brevo?token=wrong-secret-wrong', {})).status).toBe(403);
+    expect((await post(t, 'brevo', {})).status).toBe(403);
+    expect((await post(off, `brevo?token=${secret}`, {})).status).toBe(404);
+
+    const ok = await post(t, `brevo?token=${secret}`, {
+      event: 'delivered',
+      'message-id': '<a1@relay>',
+      ts_event: 1_800_000_000,
+    });
+    expect(ok.status, JSON.stringify(ok.body)).toBe(200);
+    expect(ok.body.handled).toBe('delivered');
+    expect((await t.prisma.outboundMessage.findUniqueOrThrow({ where: { id: a.id } })).status).toBe(
+      'DELIVERED',
+    );
+
+    // Without angle brackets, and with the secret as a bearer token.
+    const bounce = await t
+      .http()
+      .post('/api/v1/webhooks/brevo')
+      .set('Authorization', `Bearer ${secret}`)
+      .send({ event: 'hard_bounce', 'message-id': 'b2@relay', reason: 'mailbox unknown' });
+    expect(bounce.body.handled).toBe('bounced');
+    expect(await t.prisma.outboundMessage.findUniqueOrThrow({ where: { id: b.id } })).toMatchObject(
+      {
+        status: 'BOUNCED',
+        lastError: 'Bounced: mailbox unknown',
+      },
+    );
+    const soft = await post(t, `brevo?token=${secret}`, {
+      event: 'soft_bounce',
+      'message-id': '<a1@relay>',
+    });
+    expect(soft.body.handled).toBe('ignored');
+  });
+});

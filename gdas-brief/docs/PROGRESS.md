@@ -371,6 +371,20 @@ The tests create and drop their own databases; the dev database holds two throwa
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
 
+### 2026-12-04 — Email through Brevo (D36)
+
+- `EMAIL_PROVIDER=brevo` with `BREVO_API_KEY` sends through Brevo's transactional API (`BrevoEmailProvider`); bad
+  messages fail at once, a bad key, no credit, rate limits and outages are retried. Production now accepts `brevo` or `ses`.
+- Delivery reports: `POST /api/v1/webhooks/brevo?token=<BREVO_WEBHOOK_SECRET>` (also a bearer token or
+  `x-webhook-secret`). Delivered, hard bounce / blocked / invalid address, and spam complaints update the message log
+  and warn Admins on failure; soft bounces are left to Brevo.
+- `EMAIL_ALLOWLIST` (like `SMS_ALLOWLIST`) suppresses email to anyone else, for test sites with made-up addresses.
+  `deploy/azure/deploy.sh` uses Brevo when `.azure/test.env` has `BREVO_API_KEY`, `BREVO_FROM` and `EMAIL_ALLOWLIST`.
+- `pnpm --filter @gdas/api email:test <address>` sends one test email with the configured provider.
+- Tests: `brevo-email.provider.test.ts` (3), Brevo webhook case in `webhooks.int.test.ts`.
+- **Needs GDAS input:** the Brevo account and API key, a verified sender on GDAS's own domain with SPF, DKIM and DMARC.
+  Nothing has been sent through a real Brevo account yet.
+
 ### 2026-12-04 — How screens handle the hard moments (eight UI states)
 
 Asked by the owner. Built into the shared pieces every screen already uses, so it applies across the app:

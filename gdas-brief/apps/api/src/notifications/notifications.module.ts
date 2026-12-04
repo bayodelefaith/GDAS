@@ -8,6 +8,7 @@ import { MessagesLogController } from './messages-log.controller';
 import { MessagesLogService } from './messages-log.service';
 import { NotificationsController } from './notifications.controller';
 import { NotificationsService } from './notifications.service';
+import { BrevoEmailProvider } from './providers/brevo-email.provider';
 import { EMAIL_PROVIDER, SMS_PROVIDER } from './providers/providers';
 import { SesEmailProvider } from './providers/ses-email.provider';
 import { LogSmsProvider, TermiiSmsProvider } from './providers/sms.providers';
@@ -44,18 +45,20 @@ import { WebhooksService } from './webhooks/webhooks.service';
       provide: EMAIL_PROVIDER,
       inject: [APP_ENV],
       useFactory: (env: Env) =>
-        env.EMAIL_PROVIDER === 'ses'
-          ? SesEmailProvider.create({
-              from: env.EMAIL_FROM,
-              region: env.SES_REGION!,
-              accessKeyId: env.SES_ACCESS_KEY_ID!,
-              secretAccessKey: env.SES_SECRET_ACCESS_KEY!,
-            })
-          : SmtpEmailProvider.create({
-              from: env.EMAIL_FROM,
-              host: env.SMTP_HOST!,
-              port: env.SMTP_PORT!,
-            }),
+        env.EMAIL_PROVIDER === 'brevo'
+          ? new BrevoEmailProvider(env.EMAIL_FROM, env.BREVO_API_KEY!)
+          : env.EMAIL_PROVIDER === 'ses'
+            ? SesEmailProvider.create({
+                from: env.EMAIL_FROM,
+                region: env.SES_REGION!,
+                accessKeyId: env.SES_ACCESS_KEY_ID!,
+                secretAccessKey: env.SES_SECRET_ACCESS_KEY!,
+              })
+            : SmtpEmailProvider.create({
+                from: env.EMAIL_FROM,
+                host: env.SMTP_HOST!,
+                port: env.SMTP_PORT!,
+              }),
     },
     {
       provide: SMS_PROVIDER,

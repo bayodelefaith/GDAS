@@ -180,6 +180,23 @@ build_settings() {
     "S3_ACCESS_KEY_ID=secretref:s3-key" "S3_SECRET_ACCESS_KEY=secretref:s3-secret" "S3_FORCE_PATH_STYLE=true"
     "EMAIL_PROVIDER=smtp" "SMTP_HOST=127.0.0.1" "SMTP_PORT=1025" "EMAIL_FROM=GDAS test <notifications@gdas-test.example>"
     "SMS_PROVIDER=log" "QPDF_PATH=qpdf")
+  # Real email through Brevo, once .azure/test.env has BREVO_API_KEY, BREVO_FROM (a verified sender) and EMAIL_ALLOWLIST.
+  # The allowlist is required here: the test site is full of made-up addresses that must never be mailed.
+  if [ -n "${BREVO_API_KEY:-}" ]; then
+    : "${BREVO_FROM:?set BREVO_FROM in $STATE}" "${EMAIL_ALLOWLIST:?set EMAIL_ALLOWLIST in $STATE}"
+    SECRETS+=("brevo-key=$BREVO_API_KEY")
+    ENVV+=("EMAIL_PROVIDER=brevo" "BREVO_API_KEY=secretref:brevo-key" "EMAIL_FROM=$BREVO_FROM" "EMAIL_ALLOWLIST=$EMAIL_ALLOWLIST")
+    if [ -n "${BREVO_WEBHOOK_SECRET:-}" ]; then
+      SECRETS+=("brevo-hook=$BREVO_WEBHOOK_SECRET")
+      ENVV+=("BREVO_WEBHOOK_SECRET=secretref:brevo-hook")
+    fi
+    # the later settings win over the mail-catcher ones above
+    local kept=() v
+    for v in "${ENVV[@]}"; do
+      case "$v" in "EMAIL_PROVIDER=smtp"|"EMAIL_FROM=GDAS test <notifications@gdas-test.example>") ;; *) kept+=("$v") ;; esac
+    done
+    ENVV=("${kept[@]}")
+  fi
 }
 
 FETCH_API='mkdir -p /repo && curl -fsSL "$ARTIFACT_URL" | tar xz -C /repo'
