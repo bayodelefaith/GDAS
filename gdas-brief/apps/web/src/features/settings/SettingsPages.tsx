@@ -13,6 +13,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge, Field, Select, Table, Td, Textarea, Th } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/lib/auth';
+import { PlaceSetup } from './PlaceSetup';
 import { UserEditor } from './UserEditor';
 import { date, dateTime, label } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
@@ -36,7 +37,7 @@ export const SECTIONS = [
   {
     to: '/settings/locations',
     title: 'Locations and units',
-    text: 'Stores, farms and the places stock is kept.',
+    text: 'Add a new store or farm, and the places stock is kept.',
   },
   {
     to: '/settings/sequences',
@@ -806,21 +807,28 @@ export function SystemSettingsPage() {
 
 // ---------------------------------------------------------------------------------------------- locations and sequences
 
+interface LocRow {
+  id: string;
+  code: string;
+  name: string;
+  type: string;
+  isActive: boolean;
+  unitId: string;
+  address: string | null;
+  phone: string | null;
+}
+
 export function LocationsPage() {
-  const locs = useGet<{
-    items: {
-      id: string;
-      code: string;
-      name: string;
-      type: string;
-      isActive: boolean;
-      unitId: string;
-    }[];
-  }>('/locations', { includeInactive: true, includeHidden: true });
+  const locs = useGet<{ items: LocRow[] }>('/locations', {
+    includeInactive: true,
+    includeHidden: true,
+  });
   const units = useGet<{ items: { id: string; code: string; name: string; type: string }[] }>(
     '/units',
   );
   const [f, setF] = useState({ code: '', name: '', type: 'STORE', unitId: '' });
+  const [editing, setEditing] = useState<LocRow | null>(null);
+  const [details, setDetails] = useState({ name: '', address: '', phone: '' });
   const create = useAction(
     () => ({
       path: '/locations',
@@ -835,12 +843,30 @@ export function LocationsPage() {
     ({ id, isActive }) => ({ path: `/locations/${id}`, method: 'PATCH', body: { isActive } }),
     { invalidate: ['/locations'] },
   );
+  const saveDetails = useAction(
+    () => ({
+      path: `/locations/${editing!.id}`,
+      method: 'PATCH',
+      body: {
+        name: details.name.trim(),
+        address: details.address.trim() || null,
+        phone: details.phone.trim() || null,
+      },
+    }),
+    { invalidate: ['/locations'], onSuccess: () => setEditing(null) },
+  );
+  const edit = (l: LocRow) => {
+    setEditing(l);
+    setDetails({ name: l.name, address: l.address ?? '', phone: l.phone ?? '' });
+    saveDetails.reset();
+  };
   const unitName = (id: string) => units.data?.items.find((u) => u.id === id)?.name ?? '—';
+  const stores = (locs.data?.items ?? []).filter((l) => l.type === 'STORE' && l.isActive);
   return (
-    <section className="mx-auto max-w-4xl">
+    <section className="mx-auto max-w-5xl">
       <PageHeader
         title="Locations and units"
-        description="A unit is a business line. A location is a place that holds stock."
+        description="A unit is a business line, such as a store or a farm. A location is a place that holds stock."
         back={{ to: '/settings', label: 'Settings' }}
       />
       {locs.isPending && <Loading />}
@@ -848,10 +874,11 @@ export function LocationsPage() {
         <Table>
           <thead>
             <tr>
-              <Th>Code</Th>
               <Th>Name</Th>
+              <Th>Code</Th>
               <Th>Type</Th>
               <Th>Unit</Th>
+              <Th>Address</Th>
               <Th>Status</Th>
               <Th />
             </tr>
@@ -859,20 +886,26 @@ export function LocationsPage() {
           <tbody>
             {locs.data.items.map((l) => (
               <tr key={l.id}>
+                <Td className="font-medium">{l.name}</Td>
                 <Td className="font-mono text-xs">{l.code}</Td>
-                <Td>{l.name}</Td>
                 <Td>{label(l.type)}</Td>
                 <Td>{unitName(l.unitId)}</Td>
+                <Td className="text-ink-2">{l.address ?? '—'}</Td>
                 <Td>{l.isActive ? <Badge tone="good">Active</Badge> : <Badge>Inactive</Badge>}</Td>
                 <Td>
                   {l.type !== 'PIGGERY' && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => toggle.mutate({ id: l.id, isActive: !l.isActive })}
-                    >
-                      {l.isActive ? 'Deactivate' : 'Activate'}
-                    </Button>
+                    <div className="flex flex-wrap justify-end gap-2">
+                      <Button size="sm" variant="outline" onClick={() => edit(l)}>
+                        Edit
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => toggle.mutate({ id: l.id, isActive: !l.isActive })}
+                      >
+                        {l.isActive ? 'Deactivate' : 'Activate'}
+                      </Button>
+                    </div>
                   )}
                 </Td>
               </tr>
@@ -881,11 +914,18 @@ export function LocationsPage() {
         </Table>
       )}
       <ErrorNote error={toggle.error} />
-      <Card className="mt-6">
-        <CardHeader>
-          <CardTitle className="text-base">Add a location</CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-3 sm:grid-cols-4">
+
+      <PlaceSetup stores={stores} />
+
+      <details className="mt-6 rounded-xl border border-line bg-surface p-4">
+        <summary className="cursor-pointer text-sm font-medium">
+          Add another kind of location to an existing unit
+        </summary>
+        <p className="mt-2 text-sm text-ink-2">
+          For example a second stockroom for a store. To add a new store or farm, use the form
+          above.
+        </p>
+        <div className="mt-3 grid gap-3 sm:grid-cols-4">
           <Field label="Code" htmlFor="l-code">
             <Input
               id="l-code"
@@ -933,6 +973,7 @@ export function LocationsPage() {
           </div>
           <div>
             <Button
+              variant="outline"
               disabled={
                 create.isPending ||
                 f.code.trim().length < 2 ||
@@ -944,8 +985,43 @@ export function LocationsPage() {
               Add location
             </Button>
           </div>
-        </CardContent>
-      </Card>
+        </div>
+      </details>
+
+      <ConfirmDialog
+        open={!!editing}
+        title={editing ? `Edit ${editing.name}` : ''}
+        body="The address and phone number are printed on this place's receipts."
+        confirmLabel="Save"
+        busy={saveDetails.isPending}
+        onConfirm={() => saveDetails.mutate()}
+        onCancel={() => setEditing(null)}
+      >
+        <div className="grid gap-3">
+          <Field label="Name" htmlFor="e-name">
+            <Input
+              id="e-name"
+              value={details.name}
+              onChange={(e) => setDetails({ ...details, name: e.target.value })}
+            />
+          </Field>
+          <Field label="Address" htmlFor="e-address">
+            <Input
+              id="e-address"
+              value={details.address}
+              onChange={(e) => setDetails({ ...details, address: e.target.value })}
+            />
+          </Field>
+          <Field label="Phone" htmlFor="e-phone">
+            <Input
+              id="e-phone"
+              value={details.phone}
+              onChange={(e) => setDetails({ ...details, phone: e.target.value })}
+            />
+          </Field>
+          <ErrorNote error={saveDetails.error} />
+        </div>
+      </ConfirmDialog>
     </section>
   );
 }
