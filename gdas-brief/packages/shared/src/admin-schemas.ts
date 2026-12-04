@@ -69,6 +69,66 @@ export const patchLocationSchema = z
   })
   .strict();
 
+/**
+ * Admin adds a whole new store or farm in one step (GDAS fix 7): its business unit, its stock location, its receipt
+ * numbers (store), its farm record and own-farm supply source (farm), the staff who work there and, for a store,
+ * optionally the reorder levels of an existing store.
+ */
+export const setupPlaceSchema = z
+  .object({
+    kind: z.enum(['STORE', 'FARM']),
+    name: z.string().trim().min(2).max(60),
+    /** Location code such as LOC-IKJ. Made from the name when left out. */
+    code: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(/^LOC-[A-Z0-9-]{2,26}$/, 'Use LOC- followed by letters or numbers, like LOC-IKJ.')
+      .optional(),
+    address: z.string().trim().max(200).optional(),
+    phone: z.string().trim().max(30).optional(),
+    /** Store attendants (store) or farm managers (farm) who will work here. */
+    staffUserIds: z.array(z.string().min(1)).max(50).default([]),
+    /** Store only: copy the reorder levels of this existing store. */
+    copyReorderFromLocationId: z.string().min(1).optional(),
+    /** Farm only. */
+    sizeHa: z
+      .string()
+      .trim()
+      .regex(/^\d{1,12}(\.\d{1,3})?$/, 'Enter the size in hectares, like 12.5.')
+      .optional(),
+    waterSource: z.string().trim().max(120).optional(),
+    managerUserId: z.string().min(1).optional(),
+  })
+  .strict()
+  .superRefine((v, ctx) => {
+    if (v.kind === 'STORE' && (v.sizeHa || v.waterSource || v.managerUserId))
+      ctx.addIssue({ code: 'custom', message: 'Size, water source and manager are for farms.' });
+    if (v.kind === 'FARM' && v.copyReorderFromLocationId)
+      ctx.addIssue({ code: 'custom', message: 'Reorder levels can only be copied to a store.' });
+  });
+export type SetupPlaceInput = z.infer<typeof setupPlaceSchema>;
+
+/** Location code made from a place name: "Ikeja store" → LOC-IKE. The caller adds -2, -3 … when it is taken. */
+export function locationCodeFor(name: string): string {
+  const word = name
+    .toUpperCase()
+    .replace(/[^A-Z0-9 ]/g, '')
+    .trim()
+    .split(/\s+/)[0];
+  return `LOC-${(word || 'NEW').slice(0, 3).padEnd(2, 'X')}`;
+}
+
+/** Unit code made from a place name: "Ikeja store" → IKEJA_STORE. */
+export function unitCodeFor(name: string): string {
+  const code = name
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 26);
+  return code.length >= 2 ? code : 'NEW_UNIT';
+}
+
 export const approvalListQuerySchema = z
   .object({
     page: z.coerce.number().int().min(1).default(1),
