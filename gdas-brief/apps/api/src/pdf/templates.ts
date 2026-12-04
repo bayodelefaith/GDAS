@@ -61,6 +61,8 @@ export const RECEIPT_TEMPLATE = `<!doctype html>
     {{#each company.addresses}}<div class="small">{{this}}</div>{{/each}}
     {{#if company.phones.length}}<div class="small">{{#each company.phones}}{{this}}{{#unless @last}} · {{/unless}}{{/each}}</div>{{/if}}
     <div>{{store}}</div>
+    {{#if storeAddress}}<div class="small">{{storeAddress}}</div>{{/if}}
+    {{#if storePhone}}<div class="small">{{storePhone}}</div>{{/if}}
   </div>
   {{#if reprint}}<div class="reprint">REPRINT{{#if reprintNumber}} #{{reprintNumber}}{{/if}}</div>{{/if}}
   <hr>
