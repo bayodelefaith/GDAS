@@ -371,6 +371,29 @@ The tests create and drop their own databases; the dev database holds two throwa
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
 
+### 2026-12-04 — GDAS feedback, Stage C (Admin adds a new store or farm)
+
+- **One step: Settings → Locations and units → "Add a store or farm" (fix 7).** `POST /locations/setup` (Admin only;
+  Ops and the scoped roles get 403) makes, in one transaction: the business unit (code from the name, e.g. `IKEJA_STORE`),
+  the stock location (`LOC-IKE`, or `-2`, `-3` … when taken, or a code the Admin types), and then
+  - for a **store**: its own receipt number sequence (`receipt.LOC-IKE`, prefix `IKE-R`). Without it a new store could
+    not complete a sale (that was a real gap: the old "add location" form never made one; it now does too);
+    optionally the reorder levels copied from an existing store;
+  - for a **farm**: the `Farm` record (size, water source, manager), its location named "<farm> store" as for Akure and
+    Ibadan, and an `OWN_FARM` supply source so the supply business can collect from it;
+  - the store attendants (store) or farm managers (farm) chosen, added to the people's existing places (nobody loses a
+    place). Wrong role or a leaver is refused and nothing is made. Audited `STORE_CREATED` / `FARM_CREATED`, plus
+    `USER_LOCATIONS_CHANGED` for each person.
+  Everything else already worked off the unit and location types, so the new place appears in selling, stock, transfers,
+  counts, requisitions, purchase orders, farm screens, payroll and expenses by unit, revenue and P&L by unit, and reports.
+- Locations page: address column, **Edit** (name, address, phone), the raw "add a location" form kept under "Add another
+  kind of location to an existing unit". **Receipts now print the store's own address and phone** when filled in.
+- Tests: `place-setup.int.test.ts` (8: a new store sells at once with `IKE-R` receipts, staff and reorder levels; a farm
+  with its record, source and manager who sees it; refusals; permissions; the old path), shared code helpers (5), receipt
+  template (1), web `place-setup.test.tsx` (3). Checked in the browser against the local API: Ikeja store and Oyo farm
+  added through the screen (they stay in the local demo database).
+- Assumptions: a new place's name must not match an existing unit's; a new farm's supply source takes the farm's name.
+
 ### 2026-12-03 — GDAS feedback, Stage B (PDFs, weekly product report, supply order PDF)
 
 - **Any report as a PDF (fixes 5 and 6).** `POST /reports/:key/export.pdf` runs the report for the caller (so the role,
