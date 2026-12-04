@@ -75,6 +75,7 @@ import {
   UsersPage,
 } from '@/features/settings/SettingsPages';
 import { JobsPage } from '@/features/settings/JobsPage';
+import { BackupsPage } from '@/features/settings/BackupsPage';
 import { SettingsLayout } from '@/features/settings/SettingsLayout';
 import { MessageDetailPage, MessageLogPage } from '@/features/settings/MessageLogPages';
 import {
@@ -432,6 +433,7 @@ export const routes: RouteObject[] = [
                   { path: 'settings/messages', element: <MessageLogPage /> },
                   { path: 'settings/messages/:id', element: <MessageDetailPage /> },
                   { path: 'settings/jobs', element: <JobsPage /> },
+                  { path: 'settings/backups', element: <BackupsPage /> },
                 ],
               },
             ],

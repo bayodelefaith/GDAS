@@ -371,6 +371,50 @@ The tests create and drop their own databases; the dev database holds two throwa
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
 
+### 2026-12-04 — Backups, restore points and resets (Admin)
+
+Asked by the owner after Stage C: the Admin can (1) reset one store, farm or the supply business, (2) reset all data
+with a special safeguard, (3) make several dated restore points and restore one. Decisions D33 to D35 (docs/11).
+
+- **Restore points.** Settings → Backups and reset. A restore point copies every table (except the three system tables)
+  in one consistent snapshot, as each column's own Postgres text form, gzipped and AES-256-GCM encrypted with a key derived
+  from `FIELD_ENCRYPTION_KEY`, into file storage under `backups/`. Made by hand (with an optional name), every night at
+  01:30 (job `system-backup-nightly`; `backups.keepNightly` = 30 kept) and automatically before any reset or restore.
+  Hand-made and before-reset points are kept until an Admin deletes them. Uploaded files are not copied: nothing ever
+  deletes them, so a restored record still finds its file. A point carries a fingerprint of every table's columns; one
+  made before a system update that changed the tables is shown as "made before a system update" and cannot be restored.
+- **Restore** and **reset all data** wait `system.resetDelayHours` (24) after the Admin asks, with a reason. Only one may
+  wait at a time. Every active Admin and Operations Manager is told by email and in the app when it is asked for,
+  cancelled, done or failed (`alert.system_operation`, mandatory for both). Any Admin can cancel while it waits. When it
+  runs (job `system-work`, every minute) a restore point is made first, then everything happens in one transaction: the
+  append-only guards are switched off only inside it and foreign keys are checked once at the end, so a failure changes
+  nothing (tested with a damaged point). The `system_operations` table is never cleared, so it is the lasting record of
+  every reset and restore; the audit log starts again with `SYSTEM_RESET_DONE` / `SYSTEM_RESTORE_DONE`.
+- **Reset all data** keeps users, places, products and prices, customers, vendors, employees and pay setup, the knowledge
+  base, settings and templates (`KEPT_ON_RESET`), and clears every transaction, the stock ledger, money, payroll runs,
+  approvals, messages and the audit log (`CLEARED_ON_RESET`). Document numbers start again from 1, credit paused for
+  overdue invoices is reopened, and files attached to cleared records are unlisted. An integration test fails if a new
+  table is added to the database without being put in one of the lists, and checks no kept table links to a cleared one.
+- **Reset one place** (immediate, Admin, with a reason): refused while a transfer to or from it is on its way; otherwise
+  its open transfers, counts and adjustments are closed and one approved adjustment per stock location brings every
+  product (each batch) to zero, booked as a loss like any adjustment. Nothing is deleted. Audited `PLACE_RESET`.
+- API (Admin only, 403 for everyone else): `GET/POST /system/backups`, `DELETE /system/backups/:id`,
+  `GET/POST /system/operations`, `POST /system/operations/:id/cancel`, `GET/POST /system/places/:unitId/reset`.
+  Migration `20261214000000_backups_and_resets`. Settings `system.resetDelayHours`, `backups.keepNightly`.
+- Tests: `system-backups.int.test.ts` (9: every table classified; no kept-to-cleared link; Admin only; place reset;
+  restore exact including money to four places, the wait, the notices, the safety point and the guards back on; nightly
+  pruning; a failed restore changes nothing; cancel; reset all keeps setup), `backup-file.test.ts` (3), web
+  `backups.test.tsx` (6).
+- Assumptions made:
+  - "Close open documents" when resetting a place means transfers not yet sent, counts and adjustments not yet approved.
+    Purchase orders, supply orders, requisitions, invoices and crop cycles are left as they are (the screen says so).
+  - The Admin's place reset adjustment is approved by the Admin who presses the button; it does not go to the approvals
+    inbox.
+  - A restore waits 24 hours like a reset (the same safeguard), and is refused for a point made before a change to the
+    tables.
+  - On the Azure test site files live on the storage container's own disk, so restore points there are lost when it
+    restarts. In production they go to the private S3 bucket.
+
 ### 2026-12-04 — GDAS feedback, Stage C (Admin adds a new store or farm)
 
 - **One step: Settings → Locations and units → "Add a store or farm" (fix 7).** `POST /locations/setup` (Admin only;

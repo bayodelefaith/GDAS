@@ -1,6 +1,7 @@
 import {
   ArrowLeftRight,
   Bell,
+  DatabaseBackup,
   Briefcase,
   ClipboardList,
   FileSpreadsheet,
@@ -34,6 +35,7 @@ const ICON: Record<string, LucideIcon> = {
   '/settings/imports': FileSpreadsheet,
   '/settings/messages': Bell,
   '/settings/jobs': RefreshCw,
+  '/settings/backups': DatabaseBackup,
 };
 
 /**

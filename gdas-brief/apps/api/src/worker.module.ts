@@ -37,6 +37,7 @@ import { PdfModule } from './pdf/pdf.module';
 import { PdfProcessor } from './pdf/pdf.processor';
 import { RedisModule } from './redis/redis.module';
 import { ReceivablesModule } from './receivables/receivables.module';
+import { SystemCoreModule } from './system/system-core.module';
 
 /** The worker process: BullMQ processors and schedules. No HTTP server. */
 @Module({
@@ -58,6 +59,7 @@ import { ReceivablesModule } from './receivables/receivables.module';
     ReceivablesModule,
     CustomersModule, // the credit job pauses customers
     PdfModule,
+    SystemCoreModule,
   ],
   providers: [
     SampleProcessor,

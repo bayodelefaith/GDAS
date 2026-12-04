@@ -1,5 +1,6 @@
 import { type QueryKey, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch, type RequestOptions } from '@/lib/api-client';
+import { type Success, celebrate } from '@/lib/success';
 
 export type Query = Record<string, string | number | boolean | undefined>;
 
@@ -23,9 +24,19 @@ export function useGet<T>(
  * A write. After it succeeds, every cached read whose path starts with one of `invalidate` is refetched, so lists and
  * detail pages never show stale numbers (stock, approvals).
  */
+type Celebration = Omit<Success, 'id'>;
+
+/**
+ * A save. `success` (a message, or a function of the answer) shows a confirmation with what to do next once it worked;
+ * use it where people need to know it went through, not for every small edit.
+ */
 export function useAction<TRes = unknown, TVars = void>(
   request: (vars: TVars) => { path: string } & RequestOptions,
-  opts: { invalidate?: string[]; onSuccess?: (res: TRes, vars: TVars) => void } = {},
+  opts: {
+    invalidate?: string[];
+    onSuccess?: (res: TRes, vars: TVars) => void;
+    success?: Celebration | ((res: TRes, vars: TVars) => Celebration | null);
+  } = {},
 ) {
   const qc = useQueryClient();
   return useMutation({
@@ -43,6 +54,8 @@ export function useAction<TRes = unknown, TVars = void>(
         ),
       );
       opts.onSuccess?.(res, vars);
+      const c = typeof opts.success === 'function' ? opts.success(res, vars) : opts.success;
+      if (c) celebrate(c);
     },
   });
 }

@@ -66,6 +66,12 @@ export const NOTIFICATION_TYPES: readonly NotificationTypeDef[] = [
     channels: ['IN_APP', 'EMAIL'],
   },
   {
+    key: 'alert.system_operation',
+    label: 'A whole-system reset or restore is scheduled, cancelled or finished',
+    channels: ['IN_APP', 'EMAIL'],
+    mandatoryFor: APPROVERS,
+  },
+  {
     key: 'alert.login_lockout',
     label: 'An account was locked after failed sign-ins',
     channels: ['IN_APP', 'EMAIL'],

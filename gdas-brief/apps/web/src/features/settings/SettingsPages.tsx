@@ -75,6 +75,11 @@ export const SECTIONS = [
     title: 'Background jobs',
     text: 'What runs by itself, when, how it went, and Run now.',
   },
+  {
+    to: '/settings/backups',
+    title: 'Backups and reset',
+    text: 'Restore points, and starting a place or everything again.',
+  },
 ];
 
 export function SettingsHubPage() {

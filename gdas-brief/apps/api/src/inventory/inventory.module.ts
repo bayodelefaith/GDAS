@@ -40,6 +40,7 @@ import { StockService } from './stock.service';
     PiggeryIssuesService,
   ],
   exports: [
+    AdjustmentsService,
     PiggeryIssuesService,
     InventoryService,
     StockService,
