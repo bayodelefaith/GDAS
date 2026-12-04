@@ -464,7 +464,18 @@ export function NewProductPage() {
         ...(form.sellingPrice ? { sellingPrice: form.sellingPrice } : {}),
       },
     }),
-    { invalidate: ['/products'], onSuccess: (p) => void navigate(`/catalogue/${p.id}`) },
+    {
+      invalidate: ['/products'],
+      onSuccess: (p) => void navigate(`/catalogue/${p.id}`),
+      success: {
+        title: `${form.name.trim()} is in the catalogue`,
+        body: 'Next, give it a selling price, then bring stock in with a purchase order or a transfer.',
+        next: [
+          { label: 'Add another product', to: '/catalogue/new' },
+          { label: 'New purchase order', to: '/purchasing/orders/new' },
+        ],
+      },
+    },
   );
   return (
     <section className="mx-auto max-w-3xl">

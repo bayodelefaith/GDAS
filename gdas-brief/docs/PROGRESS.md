@@ -371,6 +371,41 @@ The tests create and drop their own databases; the dev database holds two throwa
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
 
+### 2026-12-04 — How screens handle the hard moments (eight UI states)
+
+Asked by the owner. Built into the shared pieces every screen already uses, so it applies across the app:
+
+1. **No search results**: `NoResults` names what was searched, suggests the spelling meant ("Did you mean SSP fertilizer
+   50kg?", one tap searches it) and gives tips. Suggestions come from `GET /search/suggest/products|customers` (same
+   ability as searching, so nothing new is revealed), using `closestMatch` in shared (`fuzzy.ts`: one or two typos,
+   swapped letters, word starts). Used on the Search page, the product picker and the till's customer picker.
+2. **Inline validation**: `Field` takes `required` and `check` (run when the person leaves the field, cleared as soon
+   as it is right) and `name`; inside `<FormErrors error={…}>` the server's field problems appear under their own
+   field, the first gets the focus, and the summary says "Fix the marked fields" instead of repeating them. Invalid
+   fields get `aria-invalid`, a red edge and the message linked by `aria-describedby`. Applied to New customer (phone
+   and email checks) and Add a store or farm.
+3. **Empty states**: `Empty` takes an icon, and `filtered` + `onClear` for "nothing matches these filters" with a
+   Clear the filters button, so nobody thinks their data is gone.
+4. **Slow network**: a thin progress bar along the top while anything loads or saves (after 400 ms); `Loading` is a
+   skeleton that says "Still working…" after 6 s and "taking longer than usual" with Try again after 20 s; a banner
+   when the device goes offline and when it is back.
+5. **Permission denied**: pages a role cannot open say what and why and offer Go back and Go to my dashboard; an action
+   the server refuses says "Your role cannot do this" and to ask an Admin.
+6. **Success**: `celebrate()` / `useAction({ success })` shows a confirmation with a tick that pops (still for people
+   who prefer less motion) and links to the next step. On: new customer, new product, expense reported, restore point.
+7. **Session expired**: when a request finds the session gone, everything typed on the page is copied to this tab's
+   storage and the person signs in again in a dialog over the page (password, then the two-step code for Admin and
+   Ops). The request that failed is then sent again, so the save completes. "Sign out instead" keeps the typing and
+   puts it back when they return to that page. Passwords are never kept.
+8. **Error state**: each error says what went wrong and how to fix it: lost connection (nothing saved, Try again),
+   server fault (with the reference to quote), someone else changed it (Reload), too many tries, not found, not enough
+   stock. Field paths are named in words ("Line 1, qty change"). The crash and not-found pages say the data is safe
+   and give a way out; a stale app version after an update says to refresh.
+
+Tests: shared `fuzzy.test.ts` (5), API `search-suggest.int.test.ts` (2), web `ui-states.test.tsx` (12, one per state
+plus drafts). Checked in the browser against the local API, including a session cut mid-form, signing in again with the
+two-step code, and the customer then saved.
+
 ### 2026-12-04 — Backups, restore points and resets (Admin)
 
 Asked by the owner after Stage C: the Admin can (1) reset one store, farm or the supply business, (2) reset all data

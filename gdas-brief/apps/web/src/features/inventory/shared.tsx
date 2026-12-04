@@ -4,7 +4,7 @@ import { Search } from 'lucide-react';
 import { Role } from '@gdas/shared';
 import { Select } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
-import { PageHeader } from '@/components/common/common';
+import { NoResults, PageHeader } from '@/components/common/common';
 import { ScanButton } from '@/components/common/ScanSheet';
 import { useAuth } from '@/lib/auth';
 import { type Page, useGet } from '@/lib/query';
@@ -118,7 +118,15 @@ export function ProductPicker({
         >
           {q.isPending && <li className="px-3 py-2 text-sm text-muted-foreground">Searching…</li>}
           {q.data?.items.length === 0 && (
-            <li className="px-3 py-2 text-sm text-muted-foreground">No products match.</li>
+            <li>
+              <NoResults
+                compact
+                term={text.trim()}
+                what="products"
+                suggestFrom="products"
+                onSuggest={setText}
+              />
+            </li>
           )}
           {q.data?.items.map((p) => (
             <li key={p.id}>

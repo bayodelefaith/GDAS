@@ -36,6 +36,7 @@ import { SecurityModule } from './modules/security/security.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { QueuesModule } from './queues/queues.module';
 import { SystemModule } from './system/system.module';
+import { SearchModule } from './search/search.module';
 
 @Module({
   providers: [{ provide: APP_INTERCEPTOR, useClass: FieldFilterInterceptor }],
@@ -76,6 +77,7 @@ import { SystemModule } from './system/system.module';
     HealthModule,
     JobsModule,
     SystemModule,
+    SearchModule,
   ],
 })
 export class AppModule {}

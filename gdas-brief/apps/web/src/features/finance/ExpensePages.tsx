@@ -265,7 +265,17 @@ export function NewExpensePage() {
         ...(manager && amount ? { amount } : {}),
       },
     }),
-    { invalidate: ['/expenses'], onSuccess: (r) => navigate(`/finance/expenses/${r.id}`) },
+    {
+      invalidate: ['/expenses'],
+      onSuccess: (r) => navigate(`/finance/expenses/${r.id}`),
+      success: {
+        title: 'Expense reported',
+        body: manager
+          ? 'It is saved. If it is above the approval limit it waits for the Admin.'
+          : 'An Admin or the Operations Manager will add the amount and approve it.',
+        next: [{ label: 'Report another', to: '/finance/expenses/new' }],
+      },
+    },
   );
   return (
     <section className="max-w-xl">

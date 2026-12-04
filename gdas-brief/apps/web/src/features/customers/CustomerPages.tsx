@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { BadgeCheck, PauseCircle, Plus, Search, Users, Wallet } from 'lucide-react';
-import { dec } from '@gdas/shared';
+import { dec, looksLikeEmail, normalizePhone } from '@gdas/shared';
 import { Button } from '@/components/ui/button';
 import { Kpi } from '@/components/ui/nb';
 import { Badge, Field, Select, Table, Td, Textarea, Th } from '@/components/ui/form';
@@ -20,6 +20,7 @@ import { date, dateTime, label, naira } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
 import { CustomerPicker } from '@/features/sales/CustomerPicker';
 import { InvoiceTable, RecordPaymentForm, type InvoiceRow } from './ReceivablesPages';
+import { FormErrors } from '@/lib/form-errors';
 
 export interface CustomerRow {
   id: string;
@@ -348,78 +349,111 @@ export function NewCustomerPage() {
         ...(f.address.trim() ? { address: f.address.trim() } : {}),
       },
     }),
-    { invalidate: ['/customers'], onSuccess: (c) => void navigate(`/customers/${c.id}`) },
+    {
+      invalidate: ['/customers'],
+      onSuccess: (c) => void navigate(`/customers/${c.id}`),
+      success: () => ({
+        title: `${f.name.trim()} is a customer now`,
+        body: 'They can be picked at the till straight away.',
+        next: [
+          { label: 'Start a sale', to: '/counter' },
+          { label: 'Add another customer', to: '/customers/new' },
+        ],
+      }),
+    },
   );
   return (
     <div>
       <PageHeader title="New customer" back={{ to: '/customers', label: 'Customers' }} />
-      <form
-        className="grid max-w-lg gap-4"
-        onSubmit={(e) => {
-          e.preventDefault();
-          create.mutate();
-        }}
-      >
-        <Field label="Name" htmlFor="nc-name">
-          <Input id="nc-name" value={f.name} onChange={(e) => set('name', e.target.value)} />
-        </Field>
-        <Field label="Phone number" htmlFor="nc-phone" hint="For example 08031234567">
-          <Input
-            id="nc-phone"
-            inputMode="tel"
-            value={f.phone}
-            onChange={(e) => set('phone', e.target.value)}
-          />
-        </Field>
-        <Field label="Email (optional)" htmlFor="nc-email">
-          <Input
-            id="nc-email"
-            type="email"
-            value={f.email}
-            onChange={(e) => set('email', e.target.value)}
-          />
-        </Field>
-        <Field label="Address (optional)" htmlFor="nc-address">
-          <Input
-            id="nc-address"
-            value={f.address}
-            onChange={(e) => set('address', e.target.value)}
-          />
-        </Field>
-        <Field label="Type" htmlFor="nc-type">
-          <Select id="nc-type" value={f.type} onChange={(e) => set('type', e.target.value)}>
-            {CUSTOMER_TYPES.map((t) => (
-              <option key={t} value={t}>
-                {label(t)}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <label className="flex items-start gap-2 text-sm">
-          <input
-            type="checkbox"
-            className="mt-1"
-            checked={f.consentSms}
-            onChange={(e) => set('consentSms', e.target.checked)}
-          />
-          <span>The customer agrees to receive messages by SMS</span>
-        </label>
-        <label className="flex items-start gap-2 text-sm">
-          <input
-            type="checkbox"
-            className="mt-1"
-            checked={f.consentEmail}
-            onChange={(e) => set('consentEmail', e.target.checked)}
-          />
-          <span>The customer agrees to receive messages by email (needs an email address)</span>
-        </label>
-        <ErrorNote error={create.error} />
-        <div>
-          <Button type="submit" disabled={!f.name.trim() || !f.phone.trim() || create.isPending}>
-            {create.isPending ? 'Saving…' : 'Save customer'}
-          </Button>
-        </div>
-      </form>
+      <FormErrors error={create.error}>
+        <form
+          className="grid max-w-lg gap-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            create.mutate();
+          }}
+        >
+          <Field label="Name" htmlFor="nc-name" name="name" required>
+            <Input id="nc-name" value={f.name} onChange={(e) => set('name', e.target.value)} />
+          </Field>
+          <Field
+            label="Phone number"
+            htmlFor="nc-phone"
+            name="phone"
+            required
+            hint="For example 08031234567"
+            check={(v) =>
+              normalizePhone(v)
+                ? undefined
+                : 'This is not a Nigerian phone number. For example 08031234567.'
+            }
+          >
+            <Input
+              id="nc-phone"
+              inputMode="tel"
+              value={f.phone}
+              onChange={(e) => set('phone', e.target.value)}
+            />
+          </Field>
+          <Field
+            label="Email (optional)"
+            htmlFor="nc-email"
+            name="email"
+            check={(v) =>
+              looksLikeEmail(v)
+                ? undefined
+                : 'Check the email address, for example ade@example.com.'
+            }
+          >
+            <Input
+              id="nc-email"
+              type="email"
+              value={f.email}
+              onChange={(e) => set('email', e.target.value)}
+            />
+          </Field>
+          <Field label="Address (optional)" htmlFor="nc-address" name="address">
+            <Input
+              id="nc-address"
+              value={f.address}
+              onChange={(e) => set('address', e.target.value)}
+            />
+          </Field>
+          <Field label="Type" htmlFor="nc-type">
+            <Select id="nc-type" value={f.type} onChange={(e) => set('type', e.target.value)}>
+              {CUSTOMER_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {label(t)}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={f.consentSms}
+              onChange={(e) => set('consentSms', e.target.checked)}
+            />
+            <span>The customer agrees to receive messages by SMS</span>
+          </label>
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={f.consentEmail}
+              onChange={(e) => set('consentEmail', e.target.checked)}
+            />
+            <span>The customer agrees to receive messages by email (needs an email address)</span>
+          </label>
+          <ErrorNote error={create.error} />
+          <div>
+            <Button type="submit" disabled={!f.name.trim() || !f.phone.trim() || create.isPending}>
+              {create.isPending ? 'Saving…' : 'Save customer'}
+            </Button>
+          </div>
+        </form>
+      </FormErrors>
     </div>
   );
 }

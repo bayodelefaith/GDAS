@@ -327,15 +327,19 @@ describe('navigation depends on the role', () => {
     mockApi({ 'GET /auth/me': meOf('STORE_ATTENDANT') });
     renderAt('/settings/users');
     expect(
-      await screen.findByRole('heading', { name: 'You do not have access to this page' }),
+      await screen.findByRole('heading', { name: 'You cannot open this page' }),
     ).toBeInTheDocument();
+    // It says why and gives a way back, not a dead end.
+    expect(screen.getByText(/Your role does not include it/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Go back' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Go to my dashboard' })).toHaveAttribute('href', '/');
   });
 
   it('payroll and finance are closed to roles that have no ability on them', async () => {
     mockApi({ 'GET /auth/me': meOf('STORE_ATTENDANT') });
     renderAt('/payroll');
     expect(
-      await screen.findByRole('heading', { name: 'You do not have access to this page' }),
+      await screen.findByRole('heading', { name: 'You cannot open this page' }),
     ).toBeInTheDocument();
   });
 

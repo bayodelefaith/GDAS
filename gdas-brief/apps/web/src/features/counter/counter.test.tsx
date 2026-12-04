@@ -183,7 +183,7 @@ describe('the cashier home on the counter tablet', () => {
     expect(navFor(Role.FARM_MANAGER).map((n) => n.label)).not.toContain('Counter');
     mockApi({ 'GET /auth/me': meOf('FARM_MANAGER'), ...locations });
     renderAt('/counter');
-    expect(await screen.findByText('You do not have access to this page')).toBeInTheDocument();
+    expect(await screen.findByText('You cannot open this page')).toBeInTheDocument();
   });
 });
 

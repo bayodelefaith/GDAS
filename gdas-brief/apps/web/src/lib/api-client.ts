@@ -19,6 +19,11 @@ export class ApiError extends Error {
     this.name = 'ApiError';
   }
 
+  /** True when no answer came back at all (offline, or the server could not be reached). */
+  get isNetwork(): boolean {
+    return this.status === 0;
+  }
+
   /** Field-level problems from a VALIDATION_FAILED response, keyed by field path. */
   get fieldErrors(): Record<string, string> {
     const issues = (this.details?.issues ?? []) as { path: string; message: string }[];
@@ -45,6 +50,18 @@ export interface RequestOptions {
   parse?: 'json' | 'text' | 'blob';
   /** The Admin's reason for changing something dated in a closed month (docs/13 #13). Usually filled in by the prompt. */
   closedMonthReason?: string;
+  /** Set on the repeat after signing in again, so an expired session is only handled once per request. */
+  sessionRetried?: boolean;
+}
+
+/**
+ * Called when the session has ended in the middle of work. Resolves true once the person has signed in again (the
+ * request is then sent again), false if they chose to leave. Registered by the app shell (SessionExpiredDialog).
+ */
+type SessionExpired = () => Promise<boolean>;
+let onSessionExpired: SessionExpired | null = null;
+export function setSessionExpiredHandler(handler: SessionExpired | null): void {
+  onSessionExpired = handler;
 }
 
 /**
@@ -112,17 +129,40 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
     // URL-encoded, because a header can only carry plain ASCII.
     if (options.closedMonthReason)
       headers['X-Closed-Month-Reason'] = encodeURIComponent(options.closedMonthReason);
-    return fetch(buildUrl(path, options.query), {
-      method,
-      headers,
-      credentials: 'same-origin',
-      signal: options.signal,
-      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-    });
+    try {
+      return await fetch(buildUrl(path, options.query), {
+        method,
+        headers,
+        credentials: 'same-origin',
+        signal: options.signal,
+        body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      });
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') throw e;
+      // No answer at all: the connection dropped or the server is down. Nothing reached the server.
+      throw new ApiError(
+        0,
+        ErrorCode.INTERNAL,
+        'GDAS could not be reached. Check your internet connection, then try again.',
+        { network: true },
+      );
+    }
   };
 
   let token = unsafe ? await ensureCsrfToken() : undefined;
   let res = await attempt(token);
+
+  // The session ran out while the person was working: let them sign in again where they are, then send this again.
+  if (
+    res.status === 401 &&
+    onSessionExpired &&
+    !path.startsWith('/auth/') &&
+    !options.sessionRetried
+  ) {
+    const error = await toApiError(res.clone());
+    if (error.code === ErrorCode.UNAUTHENTICATED && (await onSessionExpired()))
+      return apiFetch<T>(path, { ...options, sessionRetried: true });
+  }
 
   // The cookie can rotate (expired or tampered). Retry once, but only if we really got a new token.
   if (unsafe && res.status === 403) {

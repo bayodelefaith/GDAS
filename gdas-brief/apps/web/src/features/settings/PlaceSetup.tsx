@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, Select } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
+import { FormErrors } from '@/lib/form-errors';
 import { type Page, useAction, useGet } from '@/lib/query';
 
 interface Person {
@@ -85,190 +86,208 @@ export function PlaceSetup({ stores }: { stores: { id: string; name: string }[] 
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
-        {made && (
-          <div role="status" className="rounded-lg border border-line bg-surface-2 p-4 text-sm">
-            <p className="flex items-center gap-2 font-medium">
-              <CheckCircle2 className="size-4 text-ok-fg" aria-hidden />
-              {made.location.name} is ready ({made.location.code}).
-            </p>
-            <ul className="mt-2 list-disc space-y-1 pl-5 text-ink-2">
-              {made.receiptPrefix && (
-                <li>Receipts will be numbered {made.receiptPrefix}-2026-000001 and so on.</li>
-              )}
-              <li>
-                {made.staffAssigned === 0
-                  ? 'Nobody works here yet. Assign people under Users.'
-                  : `${made.staffAssigned} ${made.staffAssigned === 1 ? 'person' : 'people'} can now work here.`}
-              </li>
-              {made.reorderCopied > 0 && (
-                <li>
-                  {made.reorderCopied} reorder {made.reorderCopied === 1 ? 'level' : 'levels'}{' '}
-                  copied.
-                </li>
-              )}
-              <li>
-                {made.farm ? (
-                  <>
-                    Next: <Link to="/farms/plots">add its plots</Link>, then send it seed and inputs
-                    with a <Link to="/inventory/transfers/new">transfer</Link>.
-                  </>
-                ) : (
-                  <>
-                    Next: stock it with a <Link to="/inventory/transfers/new">transfer</Link> from
-                    another store or a <Link to="/purchasing/orders/new">purchase order</Link>.
-                  </>
+        <FormErrors error={save.error}>
+          {made && (
+            <div role="status" className="rounded-lg border border-line bg-surface-2 p-4 text-sm">
+              <p className="flex items-center gap-2 font-medium">
+                <CheckCircle2 className="size-4 text-ok-fg" aria-hidden />
+                {made.location.name} is ready ({made.location.code}).
+              </p>
+              <ul className="mt-2 list-disc space-y-1 pl-5 text-ink-2">
+                {made.receiptPrefix && (
+                  <li>Receipts will be numbered {made.receiptPrefix}-2026-000001 and so on.</li>
                 )}
-              </li>
-            </ul>
-          </div>
-        )}
+                <li>
+                  {made.staffAssigned === 0
+                    ? 'Nobody works here yet. Assign people under Users.'
+                    : `${made.staffAssigned} ${made.staffAssigned === 1 ? 'person' : 'people'} can now work here.`}
+                </li>
+                {made.reorderCopied > 0 && (
+                  <li>
+                    {made.reorderCopied} reorder {made.reorderCopied === 1 ? 'level' : 'levels'}{' '}
+                    copied.
+                  </li>
+                )}
+                <li>
+                  {made.farm ? (
+                    <>
+                      Next: <Link to="/farms/plots">add its plots</Link>, then send it seed and
+                      inputs with a <Link to="/inventory/transfers/new">transfer</Link>.
+                    </>
+                  ) : (
+                    <>
+                      Next: stock it with a <Link to="/inventory/transfers/new">transfer</Link> from
+                      another store or a <Link to="/purchasing/orders/new">purchase order</Link>.
+                    </>
+                  )}
+                </li>
+              </ul>
+            </div>
+          )}
 
-        <fieldset>
-          <legend className="mb-2 text-sm font-medium">What are you adding?</legend>
-          <div className="flex flex-wrap gap-2">
-            {(['STORE', 'FARM'] as const).map((k) => (
-              <Button
-                key={k}
-                type="button"
-                variant={kind === k ? 'default' : 'outline'}
-                aria-pressed={kind === k}
-                onClick={() => pick(k)}
-              >
-                {k === 'STORE' ? 'A store' : 'A farm'}
-              </Button>
-            ))}
-          </div>
-        </fieldset>
+          <fieldset>
+            <legend className="mb-2 text-sm font-medium">What are you adding?</legend>
+            <div className="flex flex-wrap gap-2">
+              {(['STORE', 'FARM'] as const).map((k) => (
+                <Button
+                  key={k}
+                  type="button"
+                  variant={kind === k ? 'default' : 'outline'}
+                  aria-pressed={kind === k}
+                  onClick={() => pick(k)}
+                >
+                  {k === 'STORE' ? 'A store' : 'A farm'}
+                </Button>
+              ))}
+            </div>
+          </fieldset>
 
-        <div className="grid gap-3 sm:grid-cols-3">
-          <Field
-            label={kind === 'STORE' ? 'Store name' : 'Farm name'}
-            htmlFor="p-name"
-            hint={kind === 'STORE' ? 'For example: Ikeja store' : 'For example: Oyo farm'}
-          >
-            <Input
-              id="p-name"
-              value={f.name}
-              onChange={(e) => setF({ ...f, name: e.target.value })}
-            />
-          </Field>
-          <Field label="Address" htmlFor="p-address" hint="Optional. Printed on receipts.">
-            <Input
-              id="p-address"
-              value={f.address}
-              onChange={(e) => setF({ ...f, address: e.target.value })}
-            />
-          </Field>
-          <Field label="Phone" htmlFor="p-phone" hint="Optional.">
-            <Input
-              id="p-phone"
-              inputMode="tel"
-              value={f.phone}
-              onChange={(e) => setF({ ...f, phone: e.target.value })}
-            />
-          </Field>
-        </div>
-
-        {kind === 'FARM' && (
           <div className="grid gap-3 sm:grid-cols-3">
-            <Field label="Size (hectares)" htmlFor="p-size" hint="Optional.">
+            <Field
+              label={kind === 'STORE' ? 'Store name' : 'Farm name'}
+              htmlFor="p-name"
+              name="name"
+              required
+              check={(v) => (v.length < 2 ? 'Use at least two letters.' : undefined)}
+              hint={kind === 'STORE' ? 'For example: Ikeja store' : 'For example: Oyo farm'}
+            >
               <Input
-                id="p-size"
-                inputMode="decimal"
-                value={f.sizeHa}
-                onChange={(e) => setF({ ...f, sizeHa: e.target.value })}
+                id="p-name"
+                value={f.name}
+                onChange={(e) => setF({ ...f, name: e.target.value })}
               />
             </Field>
-            <Field label="Water source" htmlFor="p-water" hint="Optional. For example: borehole.">
+            <Field
+              label="Address"
+              htmlFor="p-address"
+              name="address"
+              hint="Optional. Printed on receipts."
+            >
               <Input
-                id="p-water"
-                value={f.waterSource}
-                onChange={(e) => setF({ ...f, waterSource: e.target.value })}
+                id="p-address"
+                value={f.address}
+                onChange={(e) => setF({ ...f, address: e.target.value })}
               />
             </Field>
-            <Field label="Farm manager" htmlFor="p-manager" hint="Gets the farm's alerts.">
-              <Select
-                id="p-manager"
-                value={f.managerUserId}
-                onChange={(e) => setF({ ...f, managerUserId: e.target.value })}
+            <Field label="Phone" htmlFor="p-phone" name="phone" hint="Optional.">
+              <Input
+                id="p-phone"
+                inputMode="tel"
+                value={f.phone}
+                onChange={(e) => setF({ ...f, phone: e.target.value })}
+              />
+            </Field>
+          </div>
+
+          {kind === 'FARM' && (
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Field
+                label="Size (hectares)"
+                htmlFor="p-size"
+                name="sizeHa"
+                hint="Optional."
+                check={(v) =>
+                  /^\d+(\.\d{1,2})?$/.test(v) ? undefined : 'Enter a number, for example 12.5.'
+                }
               >
-                <option value="">Choose later</option>
-                {staff.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
+                <Input
+                  id="p-size"
+                  inputMode="decimal"
+                  value={f.sizeHa}
+                  onChange={(e) => setF({ ...f, sizeHa: e.target.value })}
+                />
+              </Field>
+              <Field label="Water source" htmlFor="p-water" hint="Optional. For example: borehole.">
+                <Input
+                  id="p-water"
+                  value={f.waterSource}
+                  onChange={(e) => setF({ ...f, waterSource: e.target.value })}
+                />
+              </Field>
+              <Field label="Farm manager" htmlFor="p-manager" hint="Gets the farm's alerts.">
+                <Select
+                  id="p-manager"
+                  value={f.managerUserId}
+                  onChange={(e) => setF({ ...f, managerUserId: e.target.value })}
+                >
+                  <option value="">Choose later</option>
+                  {staff.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            </div>
+          )}
+
+          {kind === 'STORE' && (
+            <Field
+              label="Reorder levels"
+              htmlFor="p-copy"
+              hint="Start with the same low-stock levels as another store. You can change them later."
+            >
+              <Select
+                id="p-copy"
+                value={f.copyFrom}
+                onChange={(e) => setF({ ...f, copyFrom: e.target.value })}
+                className="sm:max-w-xs"
+              >
+                <option value="">Set them later</option>
+                {stores.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    Copy from {s.name}
                   </option>
                 ))}
               </Select>
             </Field>
-          </div>
-        )}
-
-        {kind === 'STORE' && (
-          <Field
-            label="Reorder levels"
-            htmlFor="p-copy"
-            hint="Start with the same low-stock levels as another store. You can change them later."
-          >
-            <Select
-              id="p-copy"
-              value={f.copyFrom}
-              onChange={(e) => setF({ ...f, copyFrom: e.target.value })}
-              className="sm:max-w-xs"
-            >
-              <option value="">Set them later</option>
-              {stores.map((s) => (
-                <option key={s.id} value={s.id}>
-                  Copy from {s.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        )}
-
-        <fieldset>
-          <legend className="mb-1 text-sm font-medium">
-            {kind === 'STORE'
-              ? 'Store attendants who will work here'
-              : 'Farm managers who will work here'}
-          </legend>
-          <p className="mb-2 text-xs text-ink-2">
-            They keep the places they already work at. To add someone new, use Users first.
-          </p>
-          {people.isPending && <p className="text-sm text-ink-2">Loading people…</p>}
-          {people.data && staff.length === 0 && (
-            <p className="text-sm text-ink-2">
-              There are no {kind === 'STORE' ? 'store attendants' : 'farm managers'} yet.
-            </p>
           )}
-          <div className="grid gap-1 sm:grid-cols-2">
-            {staff.map((p) => (
-              <label key={p.id} className="flex min-h-11 items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  className="size-4"
-                  checked={f.staff.includes(p.id) || f.managerUserId === p.id}
-                  disabled={f.managerUserId === p.id}
-                  onChange={(e) => toggle(p.id, e.target.checked)}
-                />
-                {p.name}
-                {p.status === 'INVITED' && <span className="text-xs text-ink-2">(invited)</span>}
-              </label>
-            ))}
-          </div>
-        </fieldset>
 
-        <ErrorNote error={save.error} />
-        <div>
-          <Button
-            disabled={save.isPending || f.name.trim().length < 2}
-            onClick={() => {
-              setMade(null);
-              save.mutate();
-            }}
-          >
-            {save.isPending ? `Adding ${word}…` : `Add ${word}`}
-          </Button>
-        </div>
+          <fieldset>
+            <legend className="mb-1 text-sm font-medium">
+              {kind === 'STORE'
+                ? 'Store attendants who will work here'
+                : 'Farm managers who will work here'}
+            </legend>
+            <p className="mb-2 text-xs text-ink-2">
+              They keep the places they already work at. To add someone new, use Users first.
+            </p>
+            {people.isPending && <p className="text-sm text-ink-2">Loading people…</p>}
+            {people.data && staff.length === 0 && (
+              <p className="text-sm text-ink-2">
+                There are no {kind === 'STORE' ? 'store attendants' : 'farm managers'} yet.
+              </p>
+            )}
+            <div className="grid gap-1 sm:grid-cols-2">
+              {staff.map((p) => (
+                <label key={p.id} className="flex min-h-11 items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    className="size-4"
+                    checked={f.staff.includes(p.id) || f.managerUserId === p.id}
+                    disabled={f.managerUserId === p.id}
+                    onChange={(e) => toggle(p.id, e.target.checked)}
+                  />
+                  {p.name}
+                  {p.status === 'INVITED' && <span className="text-xs text-ink-2">(invited)</span>}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+
+          <ErrorNote error={save.error} />
+          <div>
+            <Button
+              disabled={save.isPending || f.name.trim().length < 2}
+              onClick={() => {
+                setMade(null);
+                save.mutate();
+              }}
+            >
+              {save.isPending ? `Adding ${word}…` : `Add ${word}`}
+            </Button>
+          </div>
+        </FormErrors>
       </CardContent>
     </Card>
   );

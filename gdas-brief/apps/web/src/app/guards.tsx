@@ -2,7 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router';
 import { Role } from '@gdas/shared';
-import { ErrorNote, Loading } from '@/components/common/common';
+import { ErrorNote, Loading, PermissionDenied } from '@/components/common/common';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field } from '@/components/ui/form';
@@ -110,19 +110,10 @@ export function LockScreen({ onUnlocked }: { onUnlocked: () => void }) {
   );
 }
 
-/** Pages only some roles may open: anyone else sees a plain message, not a broken screen. */
+/** Pages only some roles may open: anyone else is told why, and given a way back. */
 export function RequireAbility({ action, subject }: { action: string; subject: string }) {
   const { can } = useAuth();
-  if (!can(action, subject)) {
-    return (
-      <section className="mx-auto max-w-md py-16 text-center">
-        <h1 className="mb-2 text-2xl font-semibold tracking-tight">
-          You do not have access to this page
-        </h1>
-        <p className="text-muted-foreground">If you think you should, ask your administrator.</p>
-      </section>
-    );
-  }
+  if (!can(action, subject)) return <PermissionDenied />;
   return <Outlet />;
 }
 
