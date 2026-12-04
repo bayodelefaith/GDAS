@@ -5,6 +5,7 @@ import {
   FileText,
   Minus,
   PauseCircle,
+  PlayCircle,
   Plus,
   ScanLine,
   Search,
@@ -368,7 +369,7 @@ export function PosPage() {
 
         <section
           aria-label="Cart"
-          className="nb-card grid content-start gap-3 p-[18px] lg:sticky lg:top-[76px]"
+          className="nb-card grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-3 p-[18px] lg:sticky lg:top-[76px]"
         >
           <div className="flex items-center justify-between gap-2">
             <h2 className="card-title">
@@ -510,10 +511,11 @@ export function PosPage() {
             sale.requirements.needsDiscountApproval && <Badge tone="good">Manager approved</Badge>}
 
           <ErrorNote error={error} />
-          <div className="grid grid-cols-[auto_auto_1fr] gap-2">
+          <div className="grid grid-cols-2 gap-2">
             <Button
               variant="outline"
               size="xl"
+              className="w-full"
               disabled={!sale || sale.lines.length === 0}
               onClick={() => setMode({ kind: 'hold' })}
             >
@@ -522,6 +524,7 @@ export function PosPage() {
             <Button
               variant="outline"
               size="xl"
+              className="w-full"
               disabled={!sale}
               onClick={() =>
                 sale &&
@@ -535,10 +538,11 @@ export function PosPage() {
             >
               <XCircle aria-hidden /> Close cart
             </Button>
-            {/* The one "do this next" action: green, 60px (templates/pos.html "Pay"). */}
+            {/* The one "do this next" action: green, 60px, full width (templates/pos.html "Pay"). */}
             <Button
               variant="cta"
               size="xl"
+              className="col-span-2 w-full"
               disabled={!canPay}
               onClick={() => setMode({ kind: 'pay' })}
             >
@@ -1075,7 +1079,7 @@ function BillDiscount({
       <Button
         variant="ghost"
         size="sm"
-        className="justify-start"
+        className="-ml-3 w-fit justify-start px-3"
         onClick={() => setOpen((v) => !v)}
       >
         {value
@@ -1134,39 +1138,58 @@ function HeldList({
   return (
     <div className="grid gap-2">
       {items.length === 0 && <p className="text-[13px] text-ink-3">No carts are on hold.</p>}
-      {items.map((s) => (
-        <div key={s.id} className="flex items-center gap-2">
-          <button
-            type="button"
-            className="list-row min-h-14 min-w-0 flex-1 rounded-xl px-2 text-left hover:bg-surface-2"
-            onClick={() => onResume(s.id)}
-            aria-label={`Resume ${s.heldLabel || 'unnamed cart'}, ${naira(s.total)}`}
-          >
-            <span>
-              <span className="font-medium">{s.heldLabel || 'Unnamed cart'}</span>
-              {s.customer && (
-                <span className="block text-[11.5px] text-ink-3">{s.customer.name}</span>
-              )}
-            </span>
-            <span className="ml-auto font-medium tabular-nums">{naira(s.total)}</span>
-          </button>
-          <Button
-            variant="outline"
-            className="min-h-11"
-            aria-label={`Close ${s.heldLabel || 'unnamed cart'}`}
-            onClick={() =>
-              onClose({
-                id: s.id,
-                label: s.heldLabel,
-                total: s.total,
-                lines: s._count?.lines ?? 0,
-              })
-            }
-          >
-            <XCircle aria-hidden /> Close
-          </Button>
-        </div>
-      ))}
+      {items.length > 0 && (
+        <ul className="grid gap-2" aria-label="Carts on hold">
+          {items.map((s) => {
+            const name = s.heldLabel || 'Unnamed cart';
+            const count = s._count?.lines;
+            const details = [
+              s.customer?.name,
+              count !== undefined ? `${count} item${count === 1 ? '' : 's'}` : null,
+            ].filter(Boolean);
+            return (
+              <li
+                key={s.id}
+                className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2.5 rounded-[13px] border border-line bg-surface p-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-[13.5px] font-medium">{name}</p>
+                  {details.length > 0 && (
+                    <p className="truncate text-[11.5px] text-ink-3">{details.join(' · ')}</p>
+                  )}
+                </div>
+                <span className="text-right text-[13.5px] font-semibold tabular-nums">
+                  {naira(s.total)}
+                </span>
+                <div className="col-span-2 grid grid-cols-2 gap-2 sm:col-span-1">
+                  <Button
+                    className="min-h-11 w-full"
+                    aria-label={`Resume ${s.heldLabel || 'unnamed cart'}, ${naira(s.total)}`}
+                    onClick={() => onResume(s.id)}
+                  >
+                    <PlayCircle aria-hidden /> Resume
+                  </Button>
+                  <Button
+                    variant="outline"
+                    className="min-h-11 w-full"
+                    aria-label={`Close ${s.heldLabel || 'unnamed cart'}`}
+                    onClick={() =>
+                      onClose({
+                        id: s.id,
+                        label: s.heldLabel,
+                        total: s.total,
+                        lines: s._count?.lines ?? 0,
+                      })
+                    }
+                  >
+                    <XCircle aria-hidden /> Close
+                  </Button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
       <ErrorNote error={error} />
     </div>
   );
