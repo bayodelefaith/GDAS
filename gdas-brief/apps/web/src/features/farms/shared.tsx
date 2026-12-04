@@ -59,7 +59,7 @@ export function usePlots(farmId: string) {
 }
 
 export function useCrops() {
-  const q = useGet<{ items: CropRow[] }>('/advisory/crops');
+  const q = useGet<{ items: CropRow[] }>('/farm-crops');
   return { ...q, crops: q.data?.items ?? [] };
 }
 

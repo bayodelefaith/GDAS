@@ -204,16 +204,34 @@ export const routes: RouteObject[] = [
             children: [
               { index: true, element: <StockPage /> },
               { path: 'products/:productId', element: <ProductStockCardPage /> },
-              { path: 'transfers', element: <TransfersPage /> },
-              { path: 'transfers/new', element: <NewTransferPage /> },
-              { path: 'transfers/:id', element: <TransferDetailPage /> },
-              { path: 'counts', element: <CountsPage /> },
-              { path: 'counts/new', element: <NewCountPage /> },
-              { path: 'counts/:id', element: <CountDetailPage /> },
-              { path: 'adjustments', element: <AdjustmentsPage /> },
-              { path: 'adjustments/new', element: <NewAdjustmentPage /> },
-              { path: 'adjustments/:id', element: <AdjustmentDetailPage /> },
-              { path: 'batches', element: <BatchesPage /> },
+              {
+                element: <RequireAbility action="read" subject="Transfer" />,
+                children: [
+                  { path: 'transfers', element: <TransfersPage /> },
+                  { path: 'transfers/new', element: <NewTransferPage /> },
+                  { path: 'transfers/:id', element: <TransferDetailPage /> },
+                ],
+              },
+              {
+                element: <RequireAbility action="read" subject="StockCount" />,
+                children: [
+                  { path: 'counts', element: <CountsPage /> },
+                  { path: 'counts/new', element: <NewCountPage /> },
+                  { path: 'counts/:id', element: <CountDetailPage /> },
+                ],
+              },
+              {
+                element: <RequireAbility action="read" subject="StockAdjustment" />,
+                children: [
+                  { path: 'adjustments', element: <AdjustmentsPage /> },
+                  { path: 'adjustments/new', element: <NewAdjustmentPage /> },
+                  { path: 'adjustments/:id', element: <AdjustmentDetailPage /> },
+                ],
+              },
+              {
+                element: <RequireAbility action="read" subject="Batch" />,
+                children: [{ path: 'batches', element: <BatchesPage /> }],
+              },
               { path: 'valuation', element: <ValuationPage /> },
               {
                 element: <RequireAbility action="read" subject="Requisition" />,
@@ -340,7 +358,10 @@ export const routes: RouteObject[] = [
             path: 'purchasing',
             element: <PurchasingLayout />,
             children: [
-              { index: true, element: <PurchasingOverviewPage /> },
+              {
+                element: <RequireAbility action="read" subject="PurchaseOrder" />,
+                children: [{ index: true, element: <PurchasingOverviewPage /> }],
+              },
               {
                 element: <RequireAbility action="read" subject="PurchaseOrder" />,
                 children: [

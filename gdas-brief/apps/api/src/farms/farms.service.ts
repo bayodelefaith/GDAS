@@ -48,6 +48,16 @@ export class FarmsService {
     };
   }
 
+  /** Active crops by name, for picking a crop on a cycle or nursery batch. */
+  async crops() {
+    const items = await this.prisma.crop.findMany({
+      where: { isActive: true },
+      orderBy: { name: 'asc' },
+      select: { id: true, name: true },
+    });
+    return { items };
+  }
+
   async list(user: AuthUser) {
     const scope = locationScope(user);
     const rows = await this.prisma.farm.findMany({

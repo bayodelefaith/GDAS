@@ -111,6 +111,15 @@ export class FarmsController {
   list(@Req() req: AuthedRequest) {
     return this.farms.list(req.user!);
   }
+  /**
+   * The crops a farm can grow, by name only, for the cycle and nursery forms. The full crop records belong to Advisory,
+   * which farm managers cannot open; this gives them the names without any advisory content.
+   */
+  @Get('farm-crops')
+  @CheckAbility(Action.Read, F)
+  crops() {
+    return this.farms.crops();
+  }
   @Get('farms/:id')
   @CheckAbility(Action.Read, F)
   get(@Param('id') id: string, @Req() req: AuthedRequest) {

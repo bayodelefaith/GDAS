@@ -371,6 +371,25 @@ The tests create and drop their own databases; the dev database holds two throwa
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
 
+### 2026-12-04 — API reachable only through the website; no page asks for what its role is refused
+
+- Prompted by a farm manager seeing "You do not have permission" on Inventory › Batches, with a 403 in the console. The
+  server refused correctly; the faults were (a) screens asking the API for things the role may not have, and (b) the
+  API's own Azure address being open to anyone.
+- **Gateway secret.** `API_GATEWAY_SECRET` (≥ 24 chars): when set, the API answers only requests carrying a matching
+  `X-Gateway-Secret` header (the web container's nginx adds it) or coming from the same machine; anything else gets a plain
+  404. `deploy.sh` generates it once into `.azure/test.env` and gives it to both container apps. Not set locally.
+- **Quiet health check.** `/health` tells outside callers only `{status, time}`; database, Redis and queue detail is for
+  local calls. Unknown routes answer "Not found." without echoing the path.
+- **UI trails closed**, found by signing in as each demo role and following every link (Playwright crawl):
+  farm manager — Batches tab and Purchasing overview (tab hidden, route guarded), Nursery and new cycle crop list (new
+  `GET /farm-crops`, names only, for anyone who can read farms; `/advisory/crops` stays Advisory-only); supply officer —
+  Transfers, Counts and Adjustments tabs and routes now need their read ability, and the Stock page's "Transfers in
+  transit" only asks when the role can read transfers. Final crawl: all six roles, zero 401/403 responses.
+- Tests: `gateway.test.ts` (3), `health.test.ts` updated, `role-trails.test.tsx` (2), `farm-crops` case in
+  `farms.int.test.ts`.
+- Takes effect on Azure at the next deploy (not yet done).
+
 ### 2026-12-04 — Email through Brevo (D36)
 
 - `EMAIL_PROVIDER=brevo` with `BREVO_API_KEY` sends through Brevo's transactional API (`BrevoEmailProvider`); bad

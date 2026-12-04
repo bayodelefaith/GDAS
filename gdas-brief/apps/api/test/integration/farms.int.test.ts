@@ -117,6 +117,25 @@ describe('farm structure and records', () => {
       }
       expect((await t.http().get('/api/v1/farms')).status).toBe(401);
     });
+
+    it('a farm manager can list crops by name for their forms, without opening Advisory', async () => {
+      const notAdvisor = await t.as(
+        await t.createUser({
+          role: Role.FARM_MANAGER,
+          locationCodes: ['LOC-AKR'],
+          isAdvisor: false,
+        }),
+      );
+      expect((await notAdvisor.get('/advisory/crops')).status).toBe(403);
+      const r = await notAdvisor.get('/farm-crops');
+      expect(r.status).toBe(200);
+      const items = (r.body as { items: Record<string, unknown>[] }).items;
+      expect(items.map((c) => c.name)).toEqual(
+        expect.arrayContaining([`Maize ${tag}`, `Tomato ${tag}`]),
+      );
+      for (const c of items) expect(Object.keys(c).sort()).toEqual(['id', 'name']);
+      for (const c of [attendant, supply]) expect((await c.get('/farm-crops')).status).toBe(403);
+    });
     it('setting up a farm is for the Admin and Operations Manager, and is audited', async () => {
       expect((await akure.patch(`/farms/${akureFarm}`, { waterSource: 'Borehole' })).status).toBe(
         403,

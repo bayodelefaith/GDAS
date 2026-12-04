@@ -204,10 +204,10 @@ const TABS: {
   ability?: [string, string];
 }[] = [
   { to: '/inventory', label: 'Stock', end: true },
-  { to: '/inventory/transfers', label: 'Transfers' },
-  { to: '/inventory/counts', label: 'Counts' },
-  { to: '/inventory/adjustments', label: 'Adjustments' },
-  { to: '/inventory/batches', label: 'Batches' },
+  { to: '/inventory/transfers', label: 'Transfers', ability: ['read', 'Transfer'] },
+  { to: '/inventory/counts', label: 'Counts', ability: ['read', 'StockCount'] },
+  { to: '/inventory/adjustments', label: 'Adjustments', ability: ['read', 'StockAdjustment'] },
+  { to: '/inventory/batches', label: 'Batches', ability: ['read', 'Batch'] },
   { to: '/inventory/valuation', label: 'Stock value', money: true },
   { to: '/inventory/requisitions', label: 'Requisitions', ability: ['read', 'Requisition'] },
   { to: '/inventory/piggery', label: 'Issue to piggery', ability: ['read', 'PiggeryIssue'] },

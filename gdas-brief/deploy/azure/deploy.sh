@@ -51,6 +51,11 @@ EOF
 fi
 # shellcheck disable=SC1090
 source "$STATE"
+# Added later than the first setup, so an existing state file gets it here (kept from then on).
+if [ -z "${API_GATEWAY_SECRET:-}" ]; then
+  API_GATEWAY_SECRET=$(hex 24)
+  printf 'API_GATEWAY_SECRET=%s\n' "$API_GATEWAY_SECRET" >> "$STATE"
+fi
 
 ACR_SERVER="$ACR.azurecr.io"
 ST="${ACR}st" # storage account for the build results (3-24 lower-case letters and digits)
@@ -168,9 +173,9 @@ build_settings() {
     "session-secret=$SESSION_SECRET" "csrf-secret=$CSRF_SECRET" "field-key=$FIELD_ENCRYPTION_KEY"
     "s3-key=$S3_ACCESS_KEY_ID" "s3-secret=$S3_SECRET_ACCESS_KEY"
     "admin-password=$SEED_ADMIN_PASSWORD" "demo-password=$DEMO_USER_PASSWORD"
-    "artifact-url=$API_ARTIFACT_URL")
+    "artifact-url=$API_ARTIFACT_URL" "gateway-secret=$API_GATEWAY_SECRET")
   ENVV=("NODE_ENV=test" "TZ=Africa/Lagos" "APP_URL=$WEB" "API_URL=$WEB" "API_PORT=3000" "LOG_LEVEL=info"
-    "ARTIFACT_URL=secretref:artifact-url"
+    "ARTIFACT_URL=secretref:artifact-url" "API_GATEWAY_SECRET=secretref:gateway-secret"
     "DATABASE_URL=secretref:database-url" "REDIS_URL=redis://127.0.0.1:6379"
     "SESSION_SECRET=secretref:session-secret" "CSRF_SECRET=secretref:csrf-secret" "FIELD_ENCRYPTION_KEY=secretref:field-key"
     "TOTP_ISSUER=GDAS-test"
@@ -219,8 +224,8 @@ stage_apps() {
   # Web: serves the screens and passes /api to the api.
   # shellcheck disable=SC1090
   source "$ARTIFACTS"
-  APP_SECRETS=("artifact-url=$WEB_ARTIFACT_URL")
-  APP_ENV=("ARTIFACT_URL=secretref:artifact-url" "API_UPSTREAM_URL=https://gdas-api.$D" "API_HOST=gdas-api.$D" "S3_PUBLIC_HOST=gdas-minio.$D")
+  APP_SECRETS=("artifact-url=$WEB_ARTIFACT_URL" "gateway-secret=$API_GATEWAY_SECRET")
+  APP_ENV=("ARTIFACT_URL=secretref:artifact-url" "API_GATEWAY_SECRET=secretref:gateway-secret" "API_UPSTREAM_URL=https://gdas-api.$D" "API_HOST=gdas-api.$D" "S3_PUBLIC_HOST=gdas-minio.$D")
   put_spec app gdas-web --image "$NODE_IMG" --cpu 0.5 --memory 1Gi --ingress external --port 80     --script 'mkdir -p /web && curl -fsSL "$ARTIFACT_URL" | tar xz -C /web && exec bash /web/run-web.sh'
   echo "apps ready: https://gdas-web.$D (they take a few minutes to download and start)"
 }

@@ -14,6 +14,11 @@ export const envSchema = z
     APP_URL: z.url(),
     API_URL: z.url(),
     API_PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+    /** When set, only requests carrying it in X-Gateway-Secret (added by the web server) are answered. */
+    API_GATEWAY_SECRET: z.preprocess(
+      (v) => (v === '' ? undefined : v),
+      z.string().min(24).optional(),
+    ),
     LOG_LEVEL: z
       .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
       .default('info'),

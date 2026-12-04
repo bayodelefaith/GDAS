@@ -1,5 +1,5 @@
 import type { Queue } from 'bullmq';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../prisma/prisma.service';
 import { HealthController } from './health.controller';
@@ -51,11 +51,14 @@ describe('HealthService', () => {
   });
 });
 
+const fromOutside = { socket: { remoteAddress: '10.0.0.7' }, headers: {} } as unknown as Request;
+const onTheMachine = { socket: { remoteAddress: '127.0.0.1' }, headers: {} } as unknown as Request;
+
 describe('HealthController', () => {
   it('answers 503 when degraded so uptime monitors alert', async () => {
     const controller = new HealthController(build({ db: false }));
     const status = vi.fn();
-    const body = await controller.get({ status } as unknown as Response);
+    const body = await controller.get(fromOutside, { status } as unknown as Response);
     expect(status).toHaveBeenCalledWith(503);
     expect(body.status).toBe('degraded');
   });
@@ -63,7 +66,14 @@ describe('HealthController', () => {
   it('keeps 200 when ok', async () => {
     const controller = new HealthController(build());
     const status = vi.fn();
-    await controller.get({ status } as unknown as Response);
+    await controller.get(fromOutside, { status } as unknown as Response);
     expect(status).not.toHaveBeenCalled();
+  });
+
+  it('tells the outside world only ok or degraded, and the machine itself the details', async () => {
+    const controller = new HealthController(build());
+    const res = { status: vi.fn() } as unknown as Response;
+    expect(Object.keys(await controller.get(fromOutside, res)).sort()).toEqual(['status', 'time']);
+    expect(await controller.get(onTheMachine, res)).toHaveProperty('checks');
   });
 });

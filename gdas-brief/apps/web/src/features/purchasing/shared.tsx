@@ -214,7 +214,7 @@ const TABS: {
   managers?: boolean;
   ability?: [string, string];
 }[] = [
-  { to: '/purchasing', label: 'Overview', end: true },
+  { to: '/purchasing', label: 'Overview', end: true, ability: ['read', 'PurchaseOrder'] },
   { to: '/purchasing/orders', label: 'Orders', ability: ['read', 'PurchaseOrder'] },
   { to: '/purchasing/reorder', label: 'Reorder list', ability: ['create', 'PurchaseOrder'] },
   { to: '/purchasing/receiving', label: 'Receiving', ability: ['read', 'GoodsReceipt'] },

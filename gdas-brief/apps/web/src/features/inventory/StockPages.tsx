@@ -131,6 +131,7 @@ const levelBadge = (i: StockItem) => {
 
 /** Transfers on the road now (templates/inventory.html "Transfers in transit"). Hidden when there are none. */
 function TransfersInTransit() {
+  const { can } = useAuth();
   const q = useGet<
     Page<{
       id: string;
@@ -139,7 +140,7 @@ function TransfersInTransit() {
       toLocationName: string;
       lineCount: number;
     }>
-  >('/transfers', { status: 'DISPATCHED', pageSize: 4 });
+  >('/transfers', { status: 'DISPATCHED', pageSize: 4 }, { enabled: can('read', 'Transfer') });
   const items = q.data?.items ?? [];
   if (items.length === 0) return null;
   return (
