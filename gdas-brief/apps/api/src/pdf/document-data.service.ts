@@ -112,7 +112,7 @@ export class DocumentDataService {
         lines: { orderBy: { lineNo: 'asc' } },
         payments: { orderBy: { createdAt: 'asc' } },
         customer: { select: { id: true, name: true } },
-        location: { select: { name: true } },
+        location: { select: { name: true, address: true, phone: true } },
       },
     });
     if (!sale || sale.status !== 'COMPLETED' || !sale.number || !sale.completedAt) {
@@ -136,6 +136,9 @@ export class DocumentDataService {
       innerWidth: narrow ? 54 : 74,
       company: await this.company(),
       store: sale.location.name,
+      // The store's own address and phone, when the Admin has filled them in (Settings, Locations).
+      storeAddress: sale.location.address,
+      storePhone: sale.location.phone,
       number: sale.number,
       dateTime: formatBusinessDateTime(sale.completedAt),
       cashier: (cashier?.name ?? '').split(' ')[0] ?? '',
