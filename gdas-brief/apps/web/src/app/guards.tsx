@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { Navigate, Outlet, useLocation } from 'react-router';
+import { Navigate, Outlet } from 'react-router';
 import { Role } from '@gdas/shared';
 import { ErrorNote, Loading, PermissionDenied } from '@/components/common/common';
 import { Button } from '@/components/ui/button';
@@ -13,16 +13,10 @@ import { useAuth } from '@/lib/auth';
 /** Everything behind sign-in. Half-finished sign-ins go back to the login page, which resumes them. */
 export function RequireAuth() {
   const { me, loading, reset } = useAuth();
-  const location = useLocation();
   useIdleLock();
   if (loading) return <Loading label="Checking your sign-in…" />;
-  if (!me || me.pending.length > 0) {
-    const next =
-      location.pathname === '/'
-        ? ''
-        : `?next=${encodeURIComponent(location.pathname + location.search)}`;
-    return <Navigate to={`/login${next}`} replace />;
-  }
+  // A fresh sign-in always starts on the dashboard, wherever the browser was pointing.
+  if (!me || me.pending.length > 0) return <Navigate to="/login" replace />;
   if (me.locked) return <LockScreen onUnlocked={() => void reset()} />;
   return <Outlet />;
 }

@@ -10,12 +10,13 @@ import {
   Search,
   Trash2,
   UserRound,
+  XCircle,
 } from 'lucide-react';
 import { dec } from '@gdas/shared';
 import { Button } from '@/components/ui/button';
 import { Badge, Field, Select } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
-import { ErrorNote, Loading, PageHeader, Show } from '@/components/common/common';
+import { ConfirmDialog, ErrorNote, Loading, PageHeader, Show } from '@/components/common/common';
 import { useAuth } from '@/lib/auth';
 import { naira, qty as fmtQty } from '@/lib/format';
 import { useAction, useGet } from '@/lib/query';
@@ -115,6 +116,28 @@ export function PosPage() {
       setMode({ kind: 'cart' });
     },
   });
+  // Closing a cart for good: nothing is sold and no stock moves; the sale is voided with a reason, for the record.
+  const [closing, setClosing] = useState<ClosingCart | null>(null);
+  const [closeReason, setCloseReason] = useState<string>(CLOSE_REASONS[0]);
+  const discard = useAction<Sale, { id: string; reason: string }>(
+    (v) => ({ path: `/sales/${v.id}/void`, body: { reason: v.reason } }),
+    {
+      invalidate: ['/sales/held'],
+      onSuccess: (s) => {
+        if (sale?.id === s.id) setSale(null);
+        setClosing(null);
+      },
+      success: (_s, v) => ({
+        title: 'Cart closed',
+        body: `Nothing was sold and no stock moved. Reason: ${v.reason.toLowerCase()}.`,
+      }),
+    },
+  );
+  const askToClose = (c: ClosingCart) => {
+    discard.reset();
+    setCloseReason(CLOSE_REASONS[0]);
+    setClosing(c);
+  };
 
   const busy = create.isPending || setLines.isPending;
   const error = create.error ?? setLines.error ?? setCustomer.error ?? reprice.error;
@@ -487,7 +510,7 @@ export function PosPage() {
             sale.requirements.needsDiscountApproval && <Badge tone="good">Manager approved</Badge>}
 
           <ErrorNote error={error} />
-          <div className="grid grid-cols-[auto_1fr] gap-2">
+          <div className="grid grid-cols-[auto_auto_1fr] gap-2">
             <Button
               variant="outline"
               size="xl"
@@ -495,6 +518,22 @@ export function PosPage() {
               onClick={() => setMode({ kind: 'hold' })}
             >
               <PauseCircle aria-hidden /> Hold
+            </Button>
+            <Button
+              variant="outline"
+              size="xl"
+              disabled={!sale}
+              onClick={() =>
+                sale &&
+                askToClose({
+                  id: sale.id,
+                  label: sale.heldLabel,
+                  total: sale.total,
+                  lines: sale.lines.length,
+                })
+              }
+            >
+              <XCircle aria-hidden /> Close cart
             </Button>
             {/* The one "do this next" action: green, 60px (templates/pos.html "Pay"). */}
             <Button
@@ -555,9 +594,53 @@ export function PosPage() {
         <HeldList
           locationId={locationId}
           onResume={(id) => resume.mutate(id)}
+          onClose={askToClose}
           error={resume.error}
         />
       </Modal>
+      <ConfirmDialog
+        open={closing !== null}
+        title="Close this cart for good?"
+        body={
+          closing && (
+            <>
+              <p>
+                <strong>{closing.label || 'This cart'}</strong>
+                {closing.lines > 0 && (
+                  <>
+                    {' '}
+                    ({closing.lines} item{closing.lines === 1 ? '' : 's'}, {naira(closing.total)})
+                  </>
+                )}{' '}
+                will be closed and emptied. Nothing is sold and no stock moves.
+              </p>
+              <p className="mt-2">
+                A closed cart cannot be opened again. To keep it for later, use Hold instead.
+              </p>
+            </>
+          )
+        }
+        confirmLabel="Close cart"
+        destructive
+        busy={discard.isPending}
+        onConfirm={() => closing && discard.mutate({ id: closing.id, reason: closeReason })}
+        onCancel={() => setClosing(null)}
+      >
+        <Field label="Why is it being closed?" htmlFor="close-reason">
+          <Select
+            id="close-reason"
+            value={closeReason}
+            onChange={(e) => setCloseReason(e.target.value)}
+          >
+            {CLOSE_REASONS.map((r) => (
+              <option key={r} value={r}>
+                {r}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <ErrorNote error={discard.error} />
+      </ConfirmDialog>
       <Modal
         open={mode.kind === 'hold'}
         title="Hold this cart"
@@ -1013,13 +1096,28 @@ function BillDiscount({
   );
 }
 
+interface ClosingCart {
+  id: string;
+  label: string | null;
+  total: string;
+  lines: number;
+}
+const CLOSE_REASONS: readonly [string, ...string[]] = [
+  'Customer changed their mind',
+  'Customer left without paying',
+  'Started by mistake',
+  'Duplicate cart',
+];
+
 function HeldList({
   locationId,
   onResume,
+  onClose,
   error,
 }: {
   locationId: string;
   onResume: (id: string) => void;
+  onClose: (c: ClosingCart) => void;
   error: unknown;
 }) {
   const q = useGet<{
@@ -1028,6 +1126,7 @@ function HeldList({
       heldLabel: string | null;
       total: string;
       customer: { name: string } | null;
+      _count?: { lines: number };
     }[];
   }>('/sales/held', { locationId });
   if (q.isLoading) return <Loading />;
@@ -1036,20 +1135,37 @@ function HeldList({
     <div className="grid gap-2">
       {items.length === 0 && <p className="text-[13px] text-ink-3">No carts are on hold.</p>}
       {items.map((s) => (
-        <button
-          key={s.id}
-          type="button"
-          className="list-row min-h-14 w-full rounded-xl px-2 text-left hover:bg-surface-2"
-          onClick={() => onResume(s.id)}
-        >
-          <span>
-            <span className="font-medium">{s.heldLabel || 'Unnamed cart'}</span>
-            {s.customer && (
-              <span className="block text-[11.5px] text-ink-3">{s.customer.name}</span>
-            )}
-          </span>
-          <span className="ml-auto font-medium tabular-nums">{naira(s.total)}</span>
-        </button>
+        <div key={s.id} className="flex items-center gap-2">
+          <button
+            type="button"
+            className="list-row min-h-14 min-w-0 flex-1 rounded-xl px-2 text-left hover:bg-surface-2"
+            onClick={() => onResume(s.id)}
+            aria-label={`Resume ${s.heldLabel || 'unnamed cart'}, ${naira(s.total)}`}
+          >
+            <span>
+              <span className="font-medium">{s.heldLabel || 'Unnamed cart'}</span>
+              {s.customer && (
+                <span className="block text-[11.5px] text-ink-3">{s.customer.name}</span>
+              )}
+            </span>
+            <span className="ml-auto font-medium tabular-nums">{naira(s.total)}</span>
+          </button>
+          <Button
+            variant="outline"
+            className="min-h-11"
+            aria-label={`Close ${s.heldLabel || 'unnamed cart'}`}
+            onClick={() =>
+              onClose({
+                id: s.id,
+                label: s.heldLabel,
+                total: s.total,
+                lines: s._count?.lines ?? 0,
+              })
+            }
+          >
+            <XCircle aria-hidden /> Close
+          </Button>
+        </div>
       ))}
       <ErrorNote error={error} />
     </div>

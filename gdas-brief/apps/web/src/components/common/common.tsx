@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { ErrorCode } from '@gdas/shared';
 import { Button } from '@/components/ui/button';
-import { ApiError, apiFetch } from '@/lib/api-client';
+import { ApiError, apiFetch, isRefusal, refusalReason } from '@/lib/api-client';
 import { useInlineFields } from '@/lib/form-errors';
 
 export function PageHeader({
@@ -130,9 +130,12 @@ function explain(error: unknown): {
 export function PermissionDenied({
   what = 'this page',
   compact,
+  reason,
 }: {
   what?: string;
   compact?: boolean;
+  /** The server's own reason, when it gave one (for example "This sale belongs to another cashier."). */
+  reason?: string;
 }) {
   const navigate = useNavigate();
   const back = (
@@ -150,10 +153,12 @@ export function PermissionDenied({
       <div role="alert" className="rounded-xl bg-warn-bg px-3.5 py-3 text-[13px] text-warn-fg">
         <p className="flex items-center gap-2 font-medium">
           <Lock className="size-4 shrink-0" aria-hidden />
-          Your role cannot do this.
+          {reason ?? 'Your role cannot do this.'}
         </p>
         <p className="mt-1">
-          If your work needs it, ask an Admin to change your role or to do it for you.
+          {reason
+            ? 'If you think this is wrong, ask an Admin.'
+            : 'If your work needs it, ask an Admin to change your role or to do it for you.'}
         </p>
       </div>
     );
@@ -189,8 +194,7 @@ export function ErrorNote({ error, onRetry }: { error: unknown; onRetry?: () => 
     (error instanceof ApiError && (error.isNetwork || error.status >= 500)
       ? () => void qc.refetchQueries({ type: 'active' })
       : undefined);
-  if (error instanceof ApiError && error.code === ErrorCode.FORBIDDEN)
-    return <PermissionDenied compact />;
+  if (isRefusal(error)) return <PermissionDenied compact reason={refusalReason(error)} />;
   const { what, fix, retry, reload } = explain(error);
   const fields =
     error instanceof ApiError

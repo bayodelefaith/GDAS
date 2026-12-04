@@ -174,6 +174,28 @@ describe('5 and 8. refusals and errors say what happened and what to do', () => 
     expect(screen.getByRole('alert')).toHaveTextContent('Your role cannot do this.');
     expect(screen.getByRole('alert')).toHaveTextContent('ask an Admin');
   });
+
+  it('a refusal with a particular reason says that reason instead', () => {
+    inApp(
+      <ErrorNote error={new ApiError(403, 'FORBIDDEN', 'This sale belongs to another cashier.')} />,
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent('This sale belongs to another cashier.');
+    expect(screen.getByRole('alert')).not.toHaveTextContent('Your role cannot do this.');
+  });
+
+  it('the server’s bare “no permission” wording never reaches the screen', async () => {
+    mockApi({
+      ...shell,
+      'GET /customers': { items: [], page: 1, pageSize: 20, total: 0 },
+      'POST /customers': () => apiError(403, 'FORBIDDEN', 'You do not have permission to do that.'),
+    });
+    renderAt('/customers/new');
+    await userEvent.type(await screen.findByLabelText('Name'), 'Ade Farmer');
+    await userEvent.type(screen.getByLabelText('Phone number'), '08031234567');
+    await userEvent.click(screen.getByRole('button', { name: 'Save customer' }));
+    expect(await screen.findByText('Your role cannot do this.')).toBeInTheDocument();
+    expect(screen.queryByText(/You do not have permission/)).not.toBeInTheDocument();
+  });
 });
 
 describe('6. success', () => {

@@ -213,7 +213,7 @@ export function SessionExpiredDialog() {
       }}
       onLeave={() => {
         finish(false);
-        navigate(`/login?next=${encodeURIComponent(pathRef.current)}`);
+        navigate(`/login?resume=1&next=${encodeURIComponent(pathRef.current)}`);
       }}
     />
   );

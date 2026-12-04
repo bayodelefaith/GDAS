@@ -47,8 +47,7 @@ export function AuthLayout() {
           </div>
           <p className="mt-8 text-[11px] text-ink-3">
             Internal system for Green Development and Agro-Allied Services Limited. For authorised
-            staff only. Every sign-in is recorded in the audit log. New accounts are created by an
-            Admin.
+            staff only. New accounts are created by an Admin.
           </p>
         </div>
       </section>

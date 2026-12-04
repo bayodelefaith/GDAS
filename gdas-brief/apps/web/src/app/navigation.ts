@@ -136,6 +136,5 @@ const TABS: Record<Role, readonly TabItem[]> = {
 export const primaryTabsFor = (role: Role | undefined): TabItem[] =>
   role ? [...(TABS[role] ?? [])] : [];
 
-/** Where a person lands after signing in: store attendants go straight to the counter; the dashboard is one tap away. */
-export const homeFor = (role: Role | undefined): string =>
-  role === STORE_ATTENDANT ? '/counter' : '/';
+/** Where a person lands after signing in: every role starts on their own dashboard. */
+export const homeFor = (_role?: Role): string => '/';

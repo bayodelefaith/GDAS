@@ -32,7 +32,8 @@ export function LoginPage() {
   const [needsPasswordChange, setNeedsPasswordChange] = useState(false);
   const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
 
-  // Once signed in, go where the person was heading, or to their role's home (the counter for store attendants).
+  // Once signed in, go to the dashboard. Only someone whose session ran out mid-task goes back to that page (their
+  // typing was kept there).
   const [done, setDone] = useState(false);
   const finish = async () => {
     await reset();
@@ -40,7 +41,7 @@ export function LoginPage() {
   };
   useEffect(() => {
     if (!done || !me || me.pending.length > 0) return;
-    const to = params.get('next');
+    const to = params.get('resume') === '1' ? params.get('next') : null;
     void navigate(to && to.startsWith('/') && !to.startsWith('//') ? to : homeFor(me.role), {
       replace: true,
     });

@@ -371,6 +371,24 @@ The tests create and drop their own databases; the dev database holds two throwa
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
 
+### 2026-12-04 — Closing carts, dashboard after sign-in, friendly refusals, sign-in wording
+
+- **Close a cart for good** (till): a **Close cart** button beside Hold, and a **Close** button on every row of Held carts.
+  Both ask first ("Close this cart for good?", what is in it, that nothing is sold and no stock moves, that it cannot be
+  reopened) with a reason to pick; confirming voids the held sale (`POST /sales/:id/void`, already audited, already limited
+  to the cashier's own carts or a manager). Hold still parks a cart for later. Closing held carts also clears the way to
+  close the shift, which refuses while any are held.
+- **Every sign-in lands on the dashboard**, for every role (store attendants used to go to the counter), whatever page
+  the browser was on. Only signing back in after a session ran out returns to that page, because its typing was kept.
+- **Refusals (403) are caught in the app**: the server's bare "You do not have permission to do that." / "Forbidden" is
+  replaced in the API client by plain wording; the inline note says "Your role cannot do this" (or the server's
+  particular reason, such as "This sale belongs to another cashier."); a refusal that reaches the page error screen
+  shows "You cannot open this page" with Go back / Go to my dashboard instead of "This screen stopped working".
+  (The browser's own network log still lists the 403 line; that is the browser, not the app.)
+- **Sign-in screen** no longer mentions the audit log.
+- Tests: two close-cart tests in `pos.test.tsx`, two refusal tests in `ui-states.test.tsx`, sign-in landing tests in
+  `App.test.tsx` updated. Full web suite: 45 files, 425 tests passing.
+
 ### 2026-12-04 — API reachable only through the website; no page asks for what its role is refused
 
 - Prompted by a farm manager seeing "You do not have permission" on Inventory › Batches, with a 403 in the console. The

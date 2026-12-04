@@ -93,16 +93,33 @@ async function ensureCsrfToken(forceRefresh = false): Promise<string> {
   return readCookie(CSRF_COOKIE) ?? ((await res.json()) as { csrfToken: string }).csrfToken;
 }
 
+/** What a refusal says when the server gave no particular reason beyond "not allowed". */
+export const REFUSED = 'Your role does not include this.';
+/** The server's catch-all refusal wordings, replaced with REFUSED so no screen shows them as they are. */
+const GENERIC_REFUSAL = /^(forbidden\.?|you do not have permission to do that\.?|)$/i;
+
+/** True when the server refused because of the person's role or places (HTTP 403). */
+export const isRefusal = (e: unknown): e is ApiError =>
+  e instanceof ApiError && (e.status === 403 || e.code === ErrorCode.FORBIDDEN);
+
+/** The server's particular reason for a refusal ("This sale belongs to another cashier."), or undefined if it gave none. */
+export const refusalReason = (e: ApiError): string | undefined => {
+  const m = e.message.trim();
+  return m === REFUSED || GENERIC_REFUSAL.test(m) ? undefined : m;
+};
+
 async function toApiError(res: Response): Promise<ApiError> {
   try {
     const parsed = apiErrorSchema.safeParse(await res.json());
     if (parsed.success) {
       const { code, message, details, requestId } = parsed.data.error;
-      return new ApiError(res.status, code, message, details, requestId);
+      const refused = res.status === 403 && GENERIC_REFUSAL.test(message.trim());
+      return new ApiError(res.status, code, refused ? REFUSED : message, details, requestId);
     }
   } catch {
     // Not JSON (for example a proxy error page): fall through.
   }
+  if (res.status === 403) return new ApiError(403, ErrorCode.FORBIDDEN, REFUSED);
   return new ApiError(res.status, ErrorCode.INTERNAL, 'Something went wrong. Please try again.');
 }
 

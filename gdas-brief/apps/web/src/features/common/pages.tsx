@@ -2,6 +2,8 @@ import { Link, useNavigate, useRouteError } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { navFor } from '@/app/navigation';
+import { PermissionDenied } from '@/components/common/common';
+import { isRefusal } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth';
 
 export function ComingSoonPage({ title, phase }: { title: string; phase: string }) {
@@ -65,6 +67,8 @@ export function NotFoundPage() {
 /** A screen that broke while drawing: what happened, that their data is safe, and how to get going again. */
 export function RouteErrorPage() {
   const error = useRouteError();
+  // A refusal that reached this far is still a refusal, not a broken screen: explain it and offer a way back.
+  if (isRefusal(error)) return <PermissionDenied />;
   const stale =
     error instanceof Error && /dynamically imported module|Loading chunk/i.test(error.message);
   return (
