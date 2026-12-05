@@ -6,7 +6,7 @@ a decision without a new entry here approved by GDAS.
 | # | Decision |
 |---|---|
 | D01 | Internal, web-based, mobile-friendly system. Not public-facing; no customer, farmer or vendor logins. |
-| D02 | No offline mode. Connectivity is expected to be reliable. |
+| D02 | No offline mode. Connectivity is expected to be reliable. (Narrowed by D37: farm managers and supply officers may record without signal.) |
 | D03 | Both stores (Cathedral, Oda) sell agro-inputs **and** farm produce. |
 | D04 | Advisory is staff-assisted: staff advise farmers who visit the stores. |
 | D05 | Store attendants and Admin are trained and act as agronomist/vet ("Advisors"). No separate agronomist/vet role and no separate agronomist dashboard. Operations Manager also uses and edits Advisory. |
@@ -41,3 +41,4 @@ a decision without a new entry here approved by GDAS.
 | D34 | (4 Dec 2026, owner) **Resetting one store, farm or the supply business** brings its stock to zero with an approved adjustment and closes its open stock documents. **Nothing is deleted**; its history stays. |
 | D35 | (4 Dec 2026, owner) **Restore points** are of the whole system: made by the Admin at any time, every night (newest 30 kept) and before any reset or restore. Restoring one replaces all data and has the same 24-hour wait and notice as a reset. No restoring of one place on its own. |
 | D36 | (4 Dec 2026, owner) **Email is sent through Brevo** (its transactional API), replacing Amazon SES as the chosen provider in D27. SES stays supported in code. SMS stays with Termii. |
+| D37 | (5 Dec 2026, owner) **Field mode: farm managers and supply officers can record without signal.** This narrows D02 for those two roles only; stores stay online. Records of things that already happened (tasks done, new tasks, harvests, attendance, soil and nursery records, transplanting, equipment logs, farm sales by quantity and buyer, expense reports with receipt photos; for supply: collections, holding, waste, deliveries with signature, new trips) are kept on the phone with their photos and sent by themselves when there is signal, each saved once (`offline_entries`). The server re-checks every entry; one it refuses stays on the phone marked "Not saved" and the Admin and Operations Manager are told (`alert.field_entry_failed`, page `/field-entries`). Anything needing a live check stays online-only: treatments (safety check, D24), crop cycle status, new plots, cycles and equipment, prices, and everything at the till. The phone opens GDAS without signal with a 4 to 6 digit field PIN kept on that phone only; signing out removes its saved pages and PIN but keeps unsent entries. |

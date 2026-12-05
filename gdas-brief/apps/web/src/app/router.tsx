@@ -155,6 +155,7 @@ import { AppLayout } from './AppLayout';
 import { CounterLayout } from './CounterLayout';
 import { RequireAbility, RequireAuth } from './guards';
 import { MoneyFlowPage } from '@/features/finance/MoneyFlowPage';
+import { FieldEntriesPage } from '@/features/notifications/FieldEntriesPage';
 
 export const routes: RouteObject[] = [
   {
@@ -194,6 +195,7 @@ export const routes: RouteObject[] = [
           { path: 'profile/history', element: <LoginHistoryPage own /> },
           { path: 'notifications', element: <NotificationsPage /> },
           { path: 'notifications/preferences', element: <NotificationPreferencesPage /> },
+          { path: 'field-entries', element: <FieldEntriesPage /> },
           {
             element: <RequireAbility action="approve" subject="Approval" />,
             children: [{ path: 'approvals', element: <ApprovalsPage /> }],

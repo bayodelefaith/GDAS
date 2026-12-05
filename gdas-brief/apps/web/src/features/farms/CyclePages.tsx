@@ -28,6 +28,7 @@ import {
 } from './shared';
 import { TreatmentPanel } from './TreatmentPanel';
 import { PhotoPicker } from '@/components/common/PhotoPicker';
+import { type PendingFile, pendingFiles } from '@/offline/queue';
 
 export function CyclesPage() {
   const [status, setStatus] = useState('');
@@ -286,6 +287,13 @@ export function CycleDetailPage() {
     },
   );
   const [tPhotos, setTPhotos] = useState<string[]>([]);
+  const [tKept, setTKept] = useState<PendingFile[]>([]);
+  const clearTransplant = () => {
+    setBeds('');
+    setPerBed('');
+    setTPhotos([]);
+    setTKept([]);
+  };
   const transplant = useAction(
     () => ({
       path: `/crop-cycles/${id}/transplanting`,
@@ -297,10 +305,12 @@ export function CycleDetailPage() {
     }),
     {
       invalidate: ['/crop-cycles'],
-      onSuccess: () => {
-        setBeds('');
-        setPerBed('');
-        setTPhotos([]);
+      onSuccess: clearTransplant,
+      offline: {
+        label: () =>
+          `Transplanting${c ? ` of ${c.number} ${c.cropName}` : ''} on ${date(tDate)}${beds ? `, ${beds} beds` : ''}`,
+        files: () => pendingFiles('photoFileIds', 'farm-photo', tKept),
+        onQueued: clearTransplant,
       },
     },
   );
@@ -389,7 +399,7 @@ export function CycleDetailPage() {
       )}
 
       <TreatmentPanel cycleId={c.id} active={!finished} />
-      <HarvestPanel cycleId={c.id} status={c.status} />
+      <HarvestPanel cycleId={c.id} status={c.status} cycle={`${c.number} ${c.cropName}`} />
 
       <Panel title="Transplanting">
         {transplants.data?.items.length === 0 && (
@@ -459,6 +469,8 @@ export function CycleDetailPage() {
           label="Photos of the transplanting (optional)"
           value={tPhotos}
           onChange={setTPhotos}
+          pending={tKept}
+          onPending={setTKept}
         />
         <ErrorNote error={transplant.error} />
       </Panel>

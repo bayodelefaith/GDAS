@@ -131,6 +131,11 @@ export function NewTripPage() {
   const create = useAction<{ id: string }>(() => ({ path: '/delivery-trips', body }), {
     invalidate: ['/delivery-trips', '/supply-orders'],
     onSuccess: (r) => navigate(`/supply/trips/${r.id}`),
+    offline: {
+      label: () =>
+        `Trip on ${date(body.tripDate)}${body.vehicle ? ` in ${body.vehicle}` : ''}: ${body.orders.length} order${body.orders.length === 1 ? '' : 's'}`,
+      onQueued: () => navigate('/supply/trips'),
+    },
   });
   return (
     <section className="max-w-3xl">

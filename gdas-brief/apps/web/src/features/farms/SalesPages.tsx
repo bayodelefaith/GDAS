@@ -134,6 +134,15 @@ export function FarmSalesPage() {
   const harvest = open.find((h) => h.id === harvestId);
   const loose = harvestId === 'NONE';
 
+  const clearSale = () => {
+    setAdding(false);
+    setKg('');
+    setHarvestId('');
+    setWhy('');
+    setBuyer('');
+    setMarket('');
+    setAgent('');
+  };
   const create = useAction(
     () => ({
       path: '/farm-sales',
@@ -149,14 +158,10 @@ export function FarmSalesPage() {
     }),
     {
       invalidate: ['/farm-sales'],
-      onSuccess: () => {
-        setAdding(false);
-        setKg('');
-        setHarvestId('');
-        setWhy('');
-        setBuyer('');
-        setMarket('');
-        setAgent('');
+      onSuccess: () => clearSale(),
+      offline: {
+        label: () => `Farm sale: ${qty(kg)} to ${buyer.trim()} on ${date(day)}`,
+        onQueued: () => clearSale(),
       },
     },
   );

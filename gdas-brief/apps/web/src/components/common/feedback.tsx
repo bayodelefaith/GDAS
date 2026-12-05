@@ -10,6 +10,7 @@ import { ApiError, apiFetch, setSessionExpiredHandler } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth';
 import { dropDraft, restoreDraft, saveDraft } from '@/lib/drafts';
 import { celebrate, dismiss, useSuccesses } from '@/lib/success';
+import { isFieldRole } from '@/offline/profile';
 
 /**
  * A thin bar along the top while anything loads or saves, so a slow connection shows progress instead of a still
@@ -32,6 +33,9 @@ export function GlobalProgress() {
 
 /** Says plainly when the device has lost its connection, and when it is back. */
 export function OfflineBanner() {
+  const { me } = useAuth();
+  // Farm managers and supply officers save to the phone without signal (field mode, D37); everyone else waits.
+  const field = isFieldRole(me?.role);
   const [online, setOnline] = useState(() => navigator.onLine);
   const [back, setBack] = useState(false);
   useEffect(() => {
@@ -64,8 +68,10 @@ export function OfflineBanner() {
         </>
       ) : (
         <>
-          <WifiOff className="size-4" aria-hidden /> You are offline. What you have typed stays on
-          this page; save it when the connection is back.
+          <WifiOff className="size-4" aria-hidden />{' '}
+          {field
+            ? 'No signal. What you save is kept on this phone and sent when the signal is back.'
+            : 'You are offline. What you have typed stays on this page; save it when the connection is back.'}
         </>
       )}
     </div>

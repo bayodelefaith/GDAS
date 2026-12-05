@@ -34,6 +34,7 @@ import { SupplyFinanceService } from './supply-finance.service';
 import { SupplyLogisticsService } from './supply-logistics.service';
 import { SupplyOrdersService } from './supply-orders.service';
 import { SupplySourcesService } from './supply-sources.service';
+import { OfflineCapable } from '../offline/offline-capable';
 
 class CreateSourceDto extends createZodDto(createSupplySourceSchema) {}
 class UpdateSourceDto extends createZodDto(updateSupplySourceSchema) {}
@@ -158,6 +159,7 @@ export class SupplyController {
 
   // ---- sourcing
 
+  @OfflineCapable()
   @Post('supply-orders/:id/lines/:lineId/sourcings')
   @CheckAbility(Action.Update, S)
   addSourcing(
@@ -194,17 +196,20 @@ export class SupplyController {
   prices(@Param('id') id: string, @Body() b: PricesDto, @Req() req: AuthedRequest) {
     return this.orders.setPrices(id, b, req.user!);
   }
+  @OfflineCapable()
   @Post('supply-orders/:id/hold')
   @HttpCode(200)
   @CheckAbility(Action.Update, S)
   hold(@Param('id') id: string, @Body() b: HoldDto, @Req() req: AuthedRequest) {
     return this.logistics.hold(id, b, req.user!);
   }
+  @OfflineCapable()
   @Post('supply-orders/:id/waste')
   @CheckAbility(Action.Update, S)
   waste(@Param('id') id: string, @Body() b: WasteDto, @Req() req: AuthedRequest) {
     return this.logistics.recordWaste(id, b, req.user!);
   }
+  @OfflineCapable()
   @Post('supply-orders/:id/delivery')
   @CheckAbility(Action.Update, S)
   delivery(@Param('id') id: string, @Body() b: DeliveryDto, @Req() req: AuthedRequest) {
@@ -222,6 +227,7 @@ export class SupplyController {
   trips(@Query() q: TripListDto) {
     return this.logistics.listTrips(q);
   }
+  @OfflineCapable()
   @Post('delivery-trips')
   @CheckAbility(Action.Create, S)
   createTrip(@Body() b: TripDto, @Req() req: AuthedRequest) {

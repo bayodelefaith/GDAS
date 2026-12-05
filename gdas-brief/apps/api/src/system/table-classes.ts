@@ -65,6 +65,7 @@ export const CLEARED_ON_RESET = [
   'login_events',
   'password_reset_tokens',
   'audit_logs',
+  'offline_entries',
   'approval_requests',
   'stock_balances',
   'batches',

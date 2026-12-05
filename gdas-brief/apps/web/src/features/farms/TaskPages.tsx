@@ -19,6 +19,7 @@ import { date, label } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { type Page, useAction, useGet } from '@/lib/query';
 import { FarmSelect, Panel, StatusPill, useFarms } from './shared';
+import { useWaitingPaths } from '@/offline/outbox';
 
 interface Task {
   id: string;
@@ -80,11 +81,25 @@ export function TasksPage() {
         setWho('');
         setEvery('');
       },
+      offline: {
+        label: () => `New task: ${title.trim()}, due ${date(due)}`,
+        onQueued: () => {
+          setAdding(false);
+          setTitle('');
+          setWho('');
+          setEvery('');
+        },
+      },
     },
   );
+  const waitingPaths = useWaitingPaths();
+  const taskTitle = (id: string) =>
+    [...(open.data?.items ?? []), ...(list.data?.items ?? [])].find((t) => t.id === id)?.title ?? 'a task';
   const done = useAction<unknown, string>((id) => ({ path: `/farm-tasks/${id}/complete` }), {
     invalidate: ['/farm-'],
+    offline: { label: (id) => `Task done: ${taskTitle(id)}` },
   });
+  const sending = (t: Task) => waitingPaths.has(`/farm-tasks/${t.id}/complete`);
   const cancel = useAction<unknown, string>(
     (id) => ({ path: `/farm-tasks/${id}/cancel`, body: {} }),
     {
@@ -230,10 +245,24 @@ export function TasksPage() {
           <ErrorNote error={done.error ?? cancel.error} />
           <div className="board">
             <BoardColumn title="Late" tasks={late} empty="Nothing is late.">
-              {(t) => <TaskCard key={t.id} t={t} onDone={() => done.mutate(t.id)} />}
+              {(t) => (
+                <TaskCard
+                  key={t.id}
+                  t={t}
+                  sending={sending(t)}
+                  onDone={() => done.mutate(t.id)}
+                />
+              )}
             </BoardColumn>
             <BoardColumn title="To do" tasks={toDo} empty="Nothing else to do.">
-              {(t) => <TaskCard key={t.id} t={t} onDone={() => done.mutate(t.id)} />}
+              {(t) => (
+                <TaskCard
+                  key={t.id}
+                  t={t}
+                  sending={sending(t)}
+                  onDone={() => done.mutate(t.id)}
+                />
+              )}
             </BoardColumn>
             <BoardColumn title="Done" tasks={doneList.data?.items ?? []} empty="Nothing done yet.">
               {(t) => <TaskCard key={t.id} t={t} />}
@@ -277,7 +306,9 @@ export function TasksPage() {
                   <StatusPill status={t.status} />
                 </Td>
                 <Td className="whitespace-nowrap text-right">
-                  {t.status === 'OPEN' && t.sourceType !== 'Treatment' && (
+                  {sending(t) ? (
+                    <Badge tone="info">Done · waiting to send</Badge>
+                  ) : t.status === 'OPEN' && t.sourceType !== 'Treatment' && (
                     <>
                       <Button size="sm" variant="outline" onClick={() => done.mutate(t.id)}>
                         Done
@@ -330,7 +361,7 @@ function BoardColumn({
 }
 
 /** A task card (template `.task`): what, where, when, who, and its state as a symbol and a word. */
-function TaskCard({ t, onDone }: { t: Task; onDone?: () => void }) {
+function TaskCard({ t, onDone, sending }: { t: Task; onDone?: () => void; sending?: boolean }) {
   const fromTreatment = t.sourceType === 'Treatment';
   return (
     <article className={cn('task-card', t.overdue && t.status === 'OPEN' && 'border-bad-fg')}>
@@ -358,14 +389,16 @@ function TaskCard({ t, onDone }: { t: Task; onDone?: () => void }) {
         )}
       </div>
       <div className="flex items-center justify-between gap-2">
-        {t.status === 'DONE' ? (
+        {sending ? (
+          <Badge tone="info">Done · waiting to send</Badge>
+        ) : t.status === 'DONE' ? (
           <Badge tone="good">Done</Badge>
         ) : t.overdue ? (
           <Badge tone="bad">Late</Badge>
         ) : (
           <Badge>Not started</Badge>
         )}
-        {onDone && t.status === 'OPEN' && !fromTreatment && (
+        {onDone && t.status === 'OPEN' && !fromTreatment && !sending && (
           <Button size="sm" variant="outline" onClick={onDone} aria-label={`Mark ${t.title} done`}>
             Done
           </Button>

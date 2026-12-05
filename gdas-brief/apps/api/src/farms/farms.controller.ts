@@ -54,6 +54,7 @@ import { TreatmentsService } from './treatments.service';
 import { UnusedInputsService } from './unused-inputs.service';
 import { FarmAttendanceService } from './farm-attendance.service';
 import { farmAttendanceQuerySchema, farmAttendanceSchema } from '@gdas/shared';
+import { OfflineCapable } from '../offline/offline-capable';
 
 class UpdateFarmDto extends createZodDto(updateFarmSchema) {}
 class PlotListDto extends createZodDto(plotListQuerySchema) {}
@@ -148,6 +149,7 @@ export class FarmsController {
   ) {
     return this.attendance.week(id, q.periodStart, req.user!);
   }
+  @OfflineCapable()
   @Put('farms/:id/attendance')
   @CheckAbility(Action.Update, F)
   enterAttendance(
@@ -210,6 +212,7 @@ export class FarmsController {
   transplantings(@Param('id') id: string, @Req() req: AuthedRequest) {
     return this.cycles.transplantings(id, req.user!);
   }
+  @OfflineCapable()
   @Post('crop-cycles/:id/transplanting')
   @CheckAbility(Action.Create, F)
   transplant(@Param('id') id: string, @Body() b: TransplantDto, @Req() req: AuthedRequest) {
@@ -221,6 +224,7 @@ export class FarmsController {
   soil(@Query() q: SoilListDto, @Req() req: AuthedRequest) {
     return this.farms.soilRecords(q, req.user!);
   }
+  @OfflineCapable()
   @Post('soil-records')
   @CheckAbility(Action.Create, F)
   createSoil(@Body() b: CreateSoilDto, @Req() req: AuthedRequest) {
@@ -232,6 +236,7 @@ export class FarmsController {
   nurseries(@Query() q: NurseryListDto, @Req() req: AuthedRequest) {
     return this.cycles.nurseries(q, req.user!);
   }
+  @OfflineCapable()
   @Post('nursery-batches')
   @CheckAbility(Action.Create, F)
   createNursery(@Body() b: CreateNurseryDto, @Req() req: AuthedRequest) {
@@ -242,6 +247,7 @@ export class FarmsController {
   nursery(@Param('id') id: string, @Req() req: AuthedRequest) {
     return this.cycles.getNursery(id, req.user!);
   }
+  @OfflineCapable()
   @Patch('nursery-batches/:id')
   @CheckAbility(Action.Update, F)
   updateNursery(@Param('id') id: string, @Body() b: UpdateNurseryDto, @Req() req: AuthedRequest) {
@@ -344,6 +350,7 @@ export class FarmsController {
   ) {
     return this.equipment.update(id, b, req.user!);
   }
+  @OfflineCapable()
   @Post('equipment/:id/logs')
   @CheckAbility(Action.Create, F)
   logEquipment(@Param('id') id: string, @Body() b: EquipmentLogDto, @Req() req: AuthedRequest) {
@@ -357,6 +364,7 @@ export class FarmsController {
   taskList(@Query() q: TaskListDto, @Req() req: AuthedRequest) {
     return this.tasks.list(q, req.user!);
   }
+  @OfflineCapable()
   @Post('farm-tasks')
   @CheckAbility(Action.Create, F)
   createTask(@Body() b: CreateTaskDto, @Req() req: AuthedRequest) {
@@ -372,6 +380,7 @@ export class FarmsController {
   updateTask(@Param('id') id: string, @Body() b: UpdateTaskDto, @Req() req: AuthedRequest) {
     return this.tasks.update(id, b, req.user!);
   }
+  @OfflineCapable()
   @Post('farm-tasks/:id/complete')
   @HttpCode(200)
   @CheckAbility(Action.Update, F)

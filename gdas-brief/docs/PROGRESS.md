@@ -371,6 +371,36 @@ The tests create and drop their own databases; the dev database holds two throwa
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
 
+### 2026-12-05 — Field mode: farm managers and supply officers work without signal (D37)
+
+- **Server.** `offline_entries` table (migration `20261215000000_offline_entries`, cleared by a whole-system reset).
+  `OfflineEntryInterceptor` (global, outermost) handles `X-Offline-Entry: <id made on the phone>` on routes marked
+  `@OfflineCapable()`: the first answer is stored and replayed to any repeat (permanently, unlike the one-day
+  `Idempotency-Key`); `X-Offline-Recorded-At` is the phone's time, read by services through `entryTime()` (task
+  completion, trip departure, delivery and its transfer). `X-Offline-Live: 1` marks the first attempt made on the form:
+  it carries the id the phone would resend with, so a save whose answer was lost is never made twice; a refused live
+  attempt leaves nothing behind. A refused queued entry stays FAILED, the Admin and Operations Manager are told once
+  (`alert.field_entry_failed`, mandatory for them), and anyone can list their own (`GET /offline-entries/refused`;
+  Admin/Ops see all) and discard (`POST /offline-entries/:id/discard`, audited). Routes: attendance, soil records,
+  nursery create and count, transplanting, equipment logs, new tasks, task done, harvests, farm sales, expense reports,
+  supply collections, holding, waste, delivery, new trips. Treatments stay online (safety check and D24).
+- **Web.** `src/offline/`: IndexedDB store (memory fallback), outbox, sender (`sendWaiting`: oldest first, stops on no
+  signal / signed out / server trouble, uploads kept photos once), field profile with a PBKDF2-hashed field PIN (5 tries),
+  saved copy of the pages' data (TanStack dehydrate/hydrate, kept 14 days), "download my pages" (`downloadForField`,
+  same keys as the pages). `useAction({ offline: { label, files, onQueued } })` keeps a save on the phone when there is
+  no answer. PhotoPicker and SignaturePad keep photos taken without signal. Top-bar pill and Field mode sheet (waiting,
+  not saved with Try again / Discard, set up the phone, change PIN); "No signal" PIN screen and "GDAS cannot be reached"
+  screen in `RequireAuth`; `/field-entries` page for the Admin and Operations Manager; built service worker
+  (`apps/web/service-worker.ts` emits `/sw.js` listing every built file; `/api` never goes through it).
+- **Checks.** API integration `offline-entries.int.test.ts` (6) plus supply, farms, finance, attendance, backups and
+  notifications suites; web `src/offline/field-mode.test.tsx` (8); full web suite. Live, on a production build in
+  Chromium at phone size as the Akure farm manager: set the phone up, lost signal, marked a task done ("Saved on this
+  phone", pill "1 waiting"), reloaded with no signal, opened with the PIN onto the saved Tasks page, signal back, sent;
+  the database shows it saved once with `completedAt` equal to the time it was done on the phone.
+- **Not done / next.** Pickers that search the server (product picker on soil and nursery forms) need signal. A phone
+  out of signal more than 14 days loses its saved pages (not its entries). Offline treatments would need the safety
+  rules downloaded to the phone. The stores keep the backup-internet and paper-book advice.
+
 ### 2026-12-04 — Closing carts, dashboard after sign-in, friendly refusals, sign-in wording
 
 - **Close a cart for good** (till): a **Close cart** button beside Hold, and a **Close** button on every row of Held carts.

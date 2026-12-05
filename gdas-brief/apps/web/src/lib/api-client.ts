@@ -52,6 +52,8 @@ export interface RequestOptions {
   closedMonthReason?: string;
   /** Set on the repeat after signing in again, so an expired session is only handled once per request. */
   sessionRetried?: boolean;
+  /** Extra headers (the field-mode entry headers, D37). */
+  headers?: Record<string, string>;
 }
 
 /**
@@ -133,6 +135,7 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
 
   const attempt = async (csrfToken?: string): Promise<Response> => {
     const headers: Record<string, string> = {
+      ...options.headers,
       Accept:
         options.parse === 'text'
           ? 'text/html'

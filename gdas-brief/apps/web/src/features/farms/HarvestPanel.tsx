@@ -6,6 +6,7 @@ import { Field, Table, Td, Th } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { date, qty } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
+import { WaitingHere } from '@/offline/FieldUi';
 import { Panel } from './shared';
 
 export interface HarvestRow {
@@ -23,7 +24,16 @@ export interface HarvestRow {
 }
 
 /** Harvests of one crop cycle, and the form that records a new one. Sharing it out happens on the harvest's own page. */
-export function HarvestPanel({ cycleId, status }: { cycleId: string; status: string }) {
+export function HarvestPanel({
+  cycleId,
+  status,
+  cycle,
+}: {
+  cycleId: string;
+  status: string;
+  /** "CC-000012 Tomato", to name a harvest kept on the phone. */
+  cycle?: string;
+}) {
   const list = useGet<Page<HarvestRow>>('/harvests', { cropCycleId: cycleId, pageSize: 50 });
   const [open, setOpen] = useState(false);
   const [day, setDay] = useState(new Date().toISOString().slice(0, 10));
@@ -43,14 +53,20 @@ export function HarvestPanel({ cycleId, status }: { cycleId: string; status: str
     }),
     {
       invalidate: ['/harvests', '/crop-cycles', '/farm-'],
-      onSuccess: () => {
-        setOpen(false);
-        setGood('');
-        setWaste('');
-        setDead('');
+      onSuccess: reset,
+      offline: {
+        label: () =>
+          `Harvest${cycle ? ` of ${cycle}` : ''}: ${qty(good || '0')} on ${date(day)}${waste ? `, ${qty(waste)} waste` : ''}`,
+        onQueued: reset,
       },
     },
   );
+  function reset() {
+    setOpen(false);
+    setGood('');
+    setWaste('');
+    setDead('');
+  }
   return (
     <Panel
       title="Harvests"
@@ -62,6 +78,7 @@ export function HarvestPanel({ cycleId, status }: { cycleId: string; status: str
         ) : undefined
       }
     >
+      <WaitingHere path={`/crop-cycles/${cycleId}/harvests`} />
       {list.data?.items.length === 0 && (
         <p className="text-sm text-muted-foreground">
           {canHarvest

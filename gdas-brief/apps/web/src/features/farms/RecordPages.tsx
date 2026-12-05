@@ -11,6 +11,7 @@ import { type Page, useAction, useGet } from '@/lib/query';
 import { ProductPicker, type ProductRow } from '../inventory/shared';
 import { FarmSelect, Panel, PlotSelect, StatusPill, useCrops, useFarms, usePlots } from './shared';
 import { PhotoPicker, PhotoStrip } from '@/components/common/PhotoPicker';
+import { type PendingFile, pendingFiles } from '@/offline/queue';
 
 // ------------------------------------------------------------------------------------------------ plots
 
@@ -168,6 +169,12 @@ export function NurseryPage() {
   const [counting, setCounting] = useState<string | null>(null);
   const [germinated, setGerminated] = useState('');
   const farm = farmId || (farms.length === 1 ? farms[0]!.id : '');
+  const clearSowing = () => {
+    setAdding(false);
+    setSown('');
+    setSeed(null);
+    setSeedQty('');
+  };
   const create = useAction(
     () => ({
       path: '/nursery-batches',
@@ -181,11 +188,10 @@ export function NurseryPage() {
     }),
     {
       invalidate: ['/nursery-batches', '/stock', '/crop-cycles'],
-      onSuccess: () => {
-        setAdding(false);
-        setSown('');
-        setSeed(null);
-        setSeedQty('');
+      onSuccess: () => clearSowing(),
+      offline: {
+        label: () => `Nursery sowing: ${sown} sown on ${date(sowDate)}`,
+        onQueued: () => clearSowing(),
       },
     },
   );
@@ -200,6 +206,13 @@ export function NurseryPage() {
       onSuccess: () => {
         setCounting(null);
         setGerminated('');
+      },
+      offline: {
+        label: () => `Nursery count: ${germinated} came up`,
+        onQueued: () => {
+          setCounting(null);
+          setGerminated('');
+        },
       },
     },
   );
@@ -405,7 +418,16 @@ export function SoilPage() {
   const [prod, setProd] = useState<ProductRow | null>(null);
   const [amount, setAmount] = useState('');
   const [files, setFiles] = useState<string[]>([]);
+  const [kept, setKept] = useState<PendingFile[]>([]);
   const farm = farmId || (farms.length === 1 ? farms[0]!.id : '');
+  const clearSoil = () => {
+    setAdding(false);
+    setObs('');
+    setFiles([]);
+    setKept([]);
+    setProd(null);
+    setAmount('');
+  };
   const create = useAction(
     () => ({
       path: '/soil-records',
@@ -419,12 +441,11 @@ export function SoilPage() {
     }),
     {
       invalidate: ['/soil-records', '/stock'],
-      onSuccess: () => {
-        setAdding(false);
-        setObs('');
-        setFiles([]);
-        setProd(null);
-        setAmount('');
+      onSuccess: () => clearSoil(),
+      offline: {
+        label: () => `Soil record, ${date(day)}: ${obs.trim().slice(0, 60)}`,
+        files: () => pendingFiles('testResultFileIds', 'farm-document', kept),
+        onQueued: () => clearSoil(),
       },
     },
   );
@@ -504,6 +525,8 @@ export function SoilPage() {
                 label="Soil test result (photo or PDF)"
                 value={files}
                 onChange={setFiles}
+                pending={kept}
+                onPending={setKept}
               />
               <ErrorNote error={create.error} />
             </div>

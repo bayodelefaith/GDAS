@@ -33,6 +33,7 @@ import { LocationSelect, ProductPicker, type ProductRow } from '../inventory/sha
 import { Facts, Panel, StatusPill } from '../farms/shared';
 import { DeliveryPanel, MoneyPanel, SourcingPanel, TransportPanel } from './OrderPanels';
 import { type Order, useBuyers, useIsManager } from './shared';
+import { WaitingHere } from '@/offline/FieldUi';
 
 interface OrderRow {
   id: string;
@@ -509,6 +510,9 @@ export function OrderDetailPage() {
         }
       />
       <ErrorNote error={cancel.error ?? complete.error ?? invoice.error} />
+      <div className="mb-4">
+        <WaitingHere path={`/supply-orders/${o.id}/`} startsWith />
+      </div>
       {o.status === 'CANCELLED' && o.cancelledReason && (
         <p className="mb-4 text-sm text-muted-foreground">Cancelled: {o.cancelledReason}</p>
       )}

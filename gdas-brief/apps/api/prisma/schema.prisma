@@ -4104,3 +4104,39 @@ model SystemOperation {
   @@index([status, runAt])
   @@map("system_operations")
 }
+
+enum OfflineEntryStatus {
+  SENDING
+  DONE
+  FAILED
+  DISCARDED
+}
+
+/// Something recorded on a phone without signal (D37) and sent later. The id is made on the phone, so an entry sent twice
+/// over a bad connection is saved once (the stored answer is replayed). A refused entry stays FAILED until it is sent again
+/// successfully or the person discards it, and the Admin and Operations Manager can see it.
+model OfflineEntry {
+  id           String             @id
+  userId       String
+  userName     String
+  method       String
+  path         String
+  label        String?
+  status       OfflineEntryStatus @default(SENDING)
+  bodyHash     String
+  recordedAt   DateTime
+  receivedAt   DateTime           @default(now())
+  finishedAt   DateTime?
+  attempts     Int                @default(1)
+  lastTriedAt  DateTime           @default(now())
+  httpStatus   Int?
+  response     Json?
+  errorCode    String?
+  errorMessage String?
+  requestId    String?
+  discardedAt  DateTime?
+
+  @@index([status, receivedAt])
+  @@index([userId, status])
+  @@map("offline_entries")
+}

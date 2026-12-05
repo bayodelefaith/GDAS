@@ -19,6 +19,7 @@ import { createZodDto } from '../common/zod';
 import { CycleCostService } from './cycle-cost.service';
 import { FarmSalesService } from './farm-sales.service';
 import { HarvestsService } from './harvests.service';
+import { OfflineCapable } from '../offline/offline-capable';
 
 class CreateHarvestDto extends createZodDto(createHarvestSchema) {}
 class HarvestListDto extends createZodDto(harvestListQuerySchema) {}
@@ -76,6 +77,7 @@ export class HarvestsController {
   traceability(@Param('id') id: string, @Req() req: AuthedRequest) {
     return this.harvests.traceability(id, req.user!);
   }
+  @OfflineCapable()
   @Post('crop-cycles/:id/harvests')
   @CheckAbility(Action.Create, F)
   create(@Param('id') id: string, @Body() b: CreateHarvestDto, @Req() req: AuthedRequest) {
@@ -108,6 +110,7 @@ export class HarvestsController {
   saleList(@Query() q: SaleListDto, @Req() req: AuthedRequest) {
     return this.sales.list(q, req.user!);
   }
+  @OfflineCapable()
   @Post('farm-sales')
   @CheckAbility(Action.Create, F)
   async createSale(@Body() b: CreateSaleDto, @Req() req: AuthedRequest) {

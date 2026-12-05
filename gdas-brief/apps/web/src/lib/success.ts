@@ -43,3 +43,9 @@ export function useSuccesses(): Success[] {
     () => items,
   );
 }
+
+/** For tests: start with no confirmations showing. */
+export function clearSuccesses(): void {
+  items = [];
+  emit();
+}

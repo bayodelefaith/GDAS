@@ -30,6 +30,8 @@ import {
   SessionExpiredDialog,
   SuccessToaster,
 } from '@/components/common/feedback';
+import { useFieldMode } from '@/offline/FieldMode';
+import { FieldStatusButton } from '@/offline/FieldUi';
 
 const RAIL_KEY = 'gdas-rail';
 
@@ -134,9 +136,14 @@ function UserMenu() {
   const { preference, setPreference } = useTheme();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  const field = useFieldMode();
   const logout = useMutation({
     mutationFn: () => apiFetch('/auth/logout', { method: 'POST' }),
-    onSuccess: () => void reset(),
+    // Signing out takes this person's saved pages and field PIN off the phone; unsent entries stay (D37).
+    onSuccess: async () => {
+      await field.forget();
+      await reset();
+    },
   });
   useEffect(() => {
     if (!open) return;
@@ -228,9 +235,14 @@ export function AppLayout() {
   const tabs = primaryTabsFor(me?.role);
   const pending = usePendingApprovals(can('approve', 'Approval'));
   const [railOpen, setRailOpen] = useState(readRail);
+  const field = useFieldMode();
   const logout = useMutation({
     mutationFn: () => apiFetch('/auth/logout', { method: 'POST' }),
-    onSuccess: () => void reset(),
+    // Signing out takes this person's saved pages and field PIN off the phone; unsent entries stay (D37).
+    onSuccess: async () => {
+      await field.forget();
+      await reset();
+    },
   });
   const toggleRail = () =>
     setRailOpen((o) => {
@@ -302,6 +314,7 @@ export function AppLayout() {
           <TopSearch />
           <LocationPill />
           <WatClock />
+          <FieldStatusButton />
           <NotificationBell className="pill relative w-11 justify-center px-0" />
           <UserMenu />
         </div>

@@ -32,6 +32,8 @@ interface AuthState {
   me: Me | null;
   /** `true` until the first /auth/me answer arrives. */
   loading: boolean;
+  /** The server could not be reached to ask who is signed in (no signal, or GDAS is down). */
+  unreachable: boolean;
   ability: WebAbility;
   can: (action: string, subject: string) => boolean;
   refresh: () => Promise<void>;
@@ -58,7 +60,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
     staleTime: 60_000,
     retry: false,
+    // Ask even without signal, so "no signal" is known at once (field mode opens with a PIN then, D37) rather than
+    // waiting forever; and do not re-ask the moment the signal returns, which would throw a field worker out mid-entry.
+    networkMode: 'always',
+    refetchOnReconnect: false,
   });
+  const unreachable = query.error instanceof ApiError && query.error.isNetwork && !query.data;
   const me = query.data ?? null;
   const ability = useMemo(
     () => (me ? (createMongoAbility(me.abilityRules) as WebAbility) : EMPTY),
@@ -78,8 +85,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [qc]);
 
   const value = useMemo<AuthState>(
-    () => ({ me, loading: query.isPending, ability, can, refresh, reset }),
-    [me, query.isPending, ability, can, refresh, reset],
+    () => ({ me, loading: query.isPending, unreachable, ability, can, refresh, reset }),
+    [me, query.isPending, unreachable, ability, can, refresh, reset],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

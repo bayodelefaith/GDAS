@@ -9,12 +9,21 @@ import { Field } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { apiFetch } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth';
+import { useFieldMode } from '@/offline/FieldMode';
+import { NoSignal, OfflineUnlock } from '@/offline/FieldUi';
 
 /** Everything behind sign-in. Half-finished sign-ins go back to the login page, which resumes them. */
 export function RequireAuth() {
-  const { me, loading, reset } = useAuth();
+  const { me, loading, unreachable, refresh, reset } = useAuth();
+  const field = useFieldMode();
   useIdleLock();
   if (loading) return <Loading label="Checking your sign-in…" />;
+  // No signal (or GDAS is down): a phone set up for the field opens with its PIN (D37); anything else says so plainly.
+  if (!me && unreachable) {
+    if (!field.ready) return <Loading label="Checking your sign-in…" />;
+    if (field.profile) return <OfflineUnlock onRetry={() => void refresh()} />;
+    return <NoSignal onRetry={() => void refresh()} />;
+  }
   // A fresh sign-in always starts on the dashboard, wherever the browser was pointing.
   if (!me || me.pending.length > 0) return <Navigate to="/login" replace />;
   if (me.locked) return <LockScreen onUnlocked={() => void reset()} />;
@@ -48,6 +57,7 @@ function useIdleLock() {
 
 export function LockScreen({ onUnlocked }: { onUnlocked: () => void }) {
   const { me, reset } = useAuth();
+  const field = useFieldMode();
   const [pin, setPin] = useState('');
   const unlock = useMutation({
     mutationFn: () => apiFetch('/auth/pin/unlock', { method: 'POST', body: { pin } }),
@@ -55,7 +65,10 @@ export function LockScreen({ onUnlocked }: { onUnlocked: () => void }) {
   });
   const logout = useMutation({
     mutationFn: () => apiFetch('/auth/logout', { method: 'POST' }),
-    onSuccess: () => void reset(),
+    onSuccess: async () => {
+      await field.forget();
+      await reset();
+    },
   });
   return (
     <div className="flex min-h-dvh items-center justify-center px-4">

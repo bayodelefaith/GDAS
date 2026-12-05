@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { date } from '@/lib/format';
 import { useAction, useGet } from '@/lib/query';
 import { FarmSelect, useFarms } from './shared';
+import { isQueued } from '@/offline/queue';
 
 interface Entry {
   daysWorked: string | null;
@@ -72,15 +73,24 @@ export function FarmAttendancePage() {
         },
       };
     },
-    { invalidate: [`/farms/${farm}/attendance`] },
+    {
+      invalidate: [`/farms/${farm}/attendance`],
+      offline: { label: (w) => `Attendance: ${w.fullName}, week of ${date(monday)}` },
+    },
   );
   const saveAll = async () => {
     const changed = (q.data?.workers ?? []).filter(
       (w) => edits[w.employeeId] && !w.entry?.confirmed,
     );
-    for (const w of changed) await save.mutateAsync(w);
+    let kept = 0;
+    for (const w of changed) if (isQueued(await save.mutateAsync(w))) kept += 1;
     setEdits({});
-    setSaved(`Saved ${changed.length} ${changed.length === 1 ? 'worker' : 'workers'}.`);
+    const n = (k: number) => `${k} ${k === 1 ? 'worker' : 'workers'}`;
+    setSaved(
+      kept === 0
+        ? `Saved ${n(changed.length)}.`
+        : `Kept ${n(kept)} on this phone, to be sent when there is signal.`,
+    );
   };
   const invalid = Object.values(edits).some((r) =>
     Object.values(r).some((v) => v !== '' && !QTY.test(v)),

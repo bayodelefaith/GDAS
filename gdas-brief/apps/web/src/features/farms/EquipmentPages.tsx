@@ -10,6 +10,7 @@ import { date, label } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
 import { Facts, FarmSelect, Panel, StatusPill, useFarms } from './shared';
 import { PhotoPicker, PhotoStrip } from '@/components/common/PhotoPicker';
+import { type PendingFile, pendingFiles } from '@/offline/queue';
 
 interface Equipment {
   id: string;
@@ -200,6 +201,13 @@ export function EquipmentDetailPage() {
   const [by, setBy] = useState('');
   const [notes, setNotes] = useState('');
   const [logPhotos, setLogPhotos] = useState<string[]>([]);
+  const [logKept, setLogKept] = useState<PendingFile[]>([]);
+  const clearLog = () => {
+    setNotes('');
+    setBy('');
+    setLogPhotos([]);
+    setLogKept([]);
+  };
   const log = useAction(
     () => ({
       path: `/equipment/${id}/logs`,
@@ -213,10 +221,12 @@ export function EquipmentDetailPage() {
     }),
     {
       invalidate: ['/equipment'],
-      onSuccess: () => {
-        setNotes('');
-        setBy('');
-        setLogPhotos([]);
+      onSuccess: clearLog,
+      offline: {
+        label: () =>
+          `${q.data?.name ?? 'Equipment'}: ${label(kind).toLowerCase()} on ${date(day)}`,
+        files: () => pendingFiles('photoFileIds', 'farm-photo', logKept),
+        onQueued: clearLog,
       },
     },
   );
@@ -302,6 +312,8 @@ export function EquipmentDetailPage() {
                 label="Photos (optional)"
                 value={logPhotos}
                 onChange={setLogPhotos}
+                pending={logKept}
+                onPending={setLogKept}
               />
               <ErrorNote error={log.error ?? retire.error} />
               <Button type="submit" disabled={log.isPending}>
