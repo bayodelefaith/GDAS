@@ -24,7 +24,7 @@ import {
   Panel,
   PlotSelect,
   StatusPill,
-  useCrops,
+  CropPicker,
 } from './shared';
 import { TreatmentPanel } from './TreatmentPanel';
 import { PhotoPicker } from '@/components/common/PhotoPicker';
@@ -134,7 +134,6 @@ export function CyclesPage() {
 
 export function NewCyclePage() {
   const navigate = useNavigate();
-  const { crops } = useCrops();
   const [farmId, setFarmId] = useState('');
   const [plotId, setPlotId] = useState('');
   const [cropId, setCropId] = useState('');
@@ -177,14 +176,7 @@ export function NewCyclePage() {
           <PlotSelect farmId={farmId} value={plotId} onChange={setPlotId} />
         </Field>
         <Field label="Crop" htmlFor="crop">
-          <Select id="crop" value={cropId} onChange={(e) => setCropId(e.target.value)}>
-            <option value="">Choose a crop…</option>
-            {crops.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </Select>
+          <CropPicker id="crop" value={cropId} onChange={setCropId} />
         </Field>
         <Field label="Variety" htmlFor="variety">
           <Input id="variety" value={variety} onChange={(e) => setVariety(e.target.value)} />

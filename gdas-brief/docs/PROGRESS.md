@@ -371,6 +371,12 @@ The tests create and drop their own databases; the dev database holds two throwa
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
 
+### 2026-12-05 — Admin and Operations Manager add crops from the farm forms
+
+- The crop list on the cycle and nursery forms was empty on the test site (crops could only be added under Advisory → Crops and animals). `POST /farm-crops` (Admin and Ops only, audited) adds a crop by name; it is the same `crops` record Advisory uses, so stages and advice can be added there later. The same name in any case is refused; a switched-off crop is switched back on.
+- The web crop picker (`CropPicker`) has "Add a crop" for the Admin and Ops; the new crop is chosen at once. Farm managers see "No crops yet" and who to ask.
+- Assumption made: adding a crop is a farm set-up step like adding a plot, so it follows the plot rule (Admin and Ops).
+
 ### 2026-12-05 — Two-step verification switched off (D38)
 
 - New server setting `TWO_FACTOR` (`off` by default, or `required`). While off, sign-in never asks for a code or for authenticator set-up, for any role, even if a code was set up earlier. `/auth/me` returns `twoFactorOn`.

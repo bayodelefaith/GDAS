@@ -136,6 +136,28 @@ describe('farm structure and records', () => {
       for (const c of items) expect(Object.keys(c).sort()).toEqual(['id', 'name']);
       for (const c of [attendant, supply]) expect((await c.get('/farm-crops')).status).toBe(403);
     });
+    it('the Admin or Operations Manager adds a crop from the farm forms; a farm manager cannot', async () => {
+      const name = `Okra ${randomBytes(3).toString('hex')}`;
+      expect((await akure.post('/farm-crops', { name })).status).toBe(403);
+      for (const c of [attendant, supply]) expect((await c.post('/farm-crops', { name })).status).toBe(403);
+      const made = await admin.post('/farm-crops', { name });
+      expect(made.status).toBe(201);
+      expect(Object.keys(made.body as object).sort()).toEqual(['id', 'name']);
+      const id = (made.body as { id: string }).id;
+      // Farm managers then see it in their list, and it is the same record Advisory uses.
+      const list = (await akure.get('/farm-crops')).body as { items: { id: string }[] };
+      expect(list.items.map((c) => c.id)).toContain(id);
+      expect(await t.prisma.crop.findUnique({ where: { id } })).toMatchObject({ name, isActive: true });
+      // The same name again (any case) is refused; a switched-off crop comes back on instead.
+      expect((await ops.post('/farm-crops', { name: name.toUpperCase() })).status).toBe(409);
+      await t.prisma.crop.update({ where: { id }, data: { isActive: false } });
+      const again = await ops.post('/farm-crops', { name });
+      expect(again.status).toBe(201);
+      expect((again.body as { id: string }).id).toBe(id);
+      const audit = await t.prisma.auditLog.findMany({ where: { entityType: 'Crop', entityId: id } });
+      expect(audit.map((r) => r.action).sort()).toEqual(['CROP_CREATED', 'CROP_REACTIVATED']);
+    });
+
     it('setting up a farm is for the Admin and Operations Manager, and is audited', async () => {
       expect((await akure.patch(`/farms/${akureFarm}`, { waterSource: 'Borehole' })).status).toBe(
         403,

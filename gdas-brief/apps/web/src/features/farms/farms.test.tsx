@@ -493,3 +493,43 @@ describe('errors', () => {
     expect(await screen.findByText('This task is already dealt with.')).toBeInTheDocument();
   });
 });
+
+describe('adding a crop from the cycle form', () => {
+  const farmRoutes = {
+    'GET /farms': { items: [{ id: 'f1', name: 'Akure farm', locationId: 'loc-akr' }] },
+    'GET /farms/:id/plots': page([]),
+  };
+
+  it('the Operations Manager adds a crop by name and it is chosen', async () => {
+    const user = userEvent.setup();
+    let crops: { id: string; name: string }[] = [];
+    const calls = mockApi({
+      ...ops,
+      ...farmRoutes,
+      'GET /farm-crops': () => ({ items: crops }),
+      'POST /farm-crops': () => {
+        crops = [{ id: 'c9', name: 'Okra' }];
+        return crops[0];
+      },
+    });
+    renderAt('/farms/cycles/new');
+    const picker = await screen.findByLabelText('Crop');
+    await waitFor(() => expect(within(picker).getByText('No crops yet')).toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: 'Add a crop' }));
+    await user.type(screen.getByLabelText('New crop name'), 'Okra{Enter}');
+    await waitFor(() => expect(picker).toHaveValue('c9'));
+    expect(calls.find((c) => c.path === '/farm-crops' && c.method === 'POST')?.body).toEqual({
+      name: 'Okra',
+    });
+    expect(calls.some((c) => c.path === '/crop-cycles')).toBe(false);
+  });
+
+  it('a farm manager cannot add one, and is told who can', async () => {
+    mockApi({ ...farmer, ...farmRoutes, 'GET /farm-crops': { items: [] } });
+    renderAt('/farms/cycles/new');
+    expect(
+      await screen.findByText(/Ask the Admin or Operations Manager to add one\./),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add a crop' })).not.toBeInTheDocument();
+  });
+});

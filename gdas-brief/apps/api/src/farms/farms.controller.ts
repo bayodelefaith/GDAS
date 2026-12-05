@@ -14,6 +14,7 @@ import {
   Action,
   Subject,
   cancelFarmTaskSchema,
+  createCropSchema,
   cancelTreatmentSchema,
   checkTreatmentSchema,
   completeTreatmentSchema,
@@ -59,6 +60,7 @@ import { OfflineCapable } from '../offline/offline-capable';
 class UpdateFarmDto extends createZodDto(updateFarmSchema) {}
 class PlotListDto extends createZodDto(plotListQuerySchema) {}
 class CreatePlotDto extends createZodDto(createPlotSchema) {}
+class CreateFarmCropDto extends createZodDto(createCropSchema) {}
 class UpdatePlotDto extends createZodDto(updatePlotSchema) {}
 class CycleListDto extends createZodDto(cycleListQuerySchema) {}
 class CreateCycleDto extends createZodDto(createCycleSchema) {}
@@ -120,6 +122,12 @@ export class FarmsController {
   @CheckAbility(Action.Read, F)
   crops() {
     return this.farms.crops();
+  }
+  /** The Admin or Operations Manager adds a crop by name while setting up a farm, as they add a plot. */
+  @Post('farm-crops')
+  @CheckAbility(Action.Update, F)
+  addCrop(@Body() b: CreateFarmCropDto, @Req() req: AuthedRequest) {
+    return this.farms.addCrop(b, req.user!);
   }
   @Get('farms/:id')
   @CheckAbility(Action.Read, F)

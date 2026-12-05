@@ -9,7 +9,7 @@ import { useAuth } from '@/lib/auth';
 import { date, label, qty } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
 import { ProductPicker, type ProductRow } from '../inventory/shared';
-import { FarmSelect, Panel, PlotSelect, StatusPill, useCrops, useFarms, usePlots } from './shared';
+import { FarmSelect, Panel, PlotSelect, StatusPill, CropPicker, useFarms, usePlots } from './shared';
 import { PhotoPicker, PhotoStrip } from '@/components/common/PhotoPicker';
 import { type PendingFile, pendingFiles } from '@/offline/queue';
 
@@ -156,7 +156,6 @@ interface Nursery {
 
 export function NurseryPage() {
   const { farms } = useFarms();
-  const { crops } = useCrops();
   const [page, setPage] = useState(1);
   const list = useGet<Page<Nursery>>('/nursery-batches', { page, pageSize: 25 });
   const [adding, setAdding] = useState(false);
@@ -244,14 +243,7 @@ export function NurseryPage() {
               </Field>
             )}
             <Field label="Crop" htmlFor="n-crop">
-              <Select id="n-crop" value={cropId} onChange={(e) => setCropId(e.target.value)}>
-                <option value="">Choose a crop…</option>
-                {crops.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </Select>
+              <CropPicker id="n-crop" value={cropId} onChange={setCropId} />
             </Field>
             <Field label="Sown on" htmlFor="n-date">
               <Input
