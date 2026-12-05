@@ -89,6 +89,8 @@ enum ApprovalType {
   FARM_STOCK_REQUEST
   /// D31: a store asks a farm for produce not yet shared out (becomes a share-out). Admin only.
   FARM_PRODUCE_REQUEST
+  /// A farm manager asks to abandon a crop cycle; the Admin or Operations Manager decides.
+  CYCLE_ABANDONMENT
 }
 
 model Unit {

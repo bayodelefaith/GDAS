@@ -134,11 +134,11 @@ describe('crop cycle page', () => {
     });
   });
 
-  it('a stage change asks for a reason when the cycle is abandoned', async () => {
+  it('the Operations Manager abandons a cycle directly, giving a reason', async () => {
     const user = userEvent.setup();
     const calls = mockApi({
-      ...farmer,
-      ...cycleRoutes(),
+      ...ops,
+      ...cycleRoutes({ 'GET /crop-cycles/cy1/money': apiError(403, 'FORBIDDEN', 'No.') }),
       'POST /crop-cycles/cy1/status': cycle({ status: 'ABANDONED' }),
     });
     renderAt('/farms/cycles/cy1');
@@ -531,5 +531,65 @@ describe('adding a crop from the cycle form', () => {
       await screen.findByText(/Ask the Admin or Operations Manager to add one\./),
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add a crop' })).not.toBeInTheDocument();
+  });
+});
+
+describe('abandoning a crop cycle', () => {
+  const pending = {
+    id: 'ap1',
+    reason: 'Flooded',
+    requestedByName: 'Bisi',
+    requestedAt: '2026-12-05T09:00:00.000Z',
+  };
+
+  it('a farm manager asks for approval instead of abandoning it', async () => {
+    const user = userEvent.setup();
+    let asked = false;
+    const calls = mockApi({
+      ...farmer,
+      ...cycleRoutes({
+        'GET /crop-cycles/cy1': () => cycle(asked ? { pendingAbandonment: pending } : {}),
+        'POST /crop-cycles/:id/status': () => {
+          asked = true;
+          return cycle({ pendingAbandonment: pending });
+        },
+      }),
+    });
+    renderAt('/farms/cycles/cy1');
+    await user.click(await screen.findByRole('button', { name: 'Ask to abandon' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Ask to abandon this cycle?' });
+    expect(within(dialog).getByText(/must approve this/)).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText('Why'), 'Flooded');
+    await user.click(within(dialog).getByRole('button', { name: 'Ask for approval' }));
+    expect(await screen.findByText('Sent for approval')).toBeInTheDocument();
+    expect(calls.find((c) => c.path === '/crop-cycles/cy1/status')?.body).toMatchObject({
+      status: 'ABANDONED',
+      reason: 'Flooded',
+    });
+    expect(
+      await screen.findByText('Waiting for approval to abandon this cycle'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Ask to abandon' })).not.toBeInTheDocument();
+  });
+
+  it('the Operations Manager sees the request with a link to decide it', async () => {
+    mockApi({
+      ...ops,
+      ...cycleRoutes({
+        'GET /crop-cycles/cy1': cycle({ pendingAbandonment: pending }),
+        'GET /crop-cycles/cy1/money': {
+          cost: { expenses: '0.00', stockUse: '0.00', total: '0.00' },
+          income: { salesNet: '0.00', transferredAtCost: '0.00', total: '0.00' },
+          productionCostPerKg: null,
+          result: { profit: '0.00', costPerHectare: null, profitPerHectare: null },
+        },
+      }),
+    });
+    renderAt('/farms/cycles/cy1');
+    expect(await screen.findByRole('link', { name: 'Approve or reject it' })).toHaveAttribute(
+      'href',
+      '/approvals?id=ap1',
+    );
+    expect(screen.getByRole('button', { name: 'Move to abandoned' })).toBeInTheDocument();
   });
 });

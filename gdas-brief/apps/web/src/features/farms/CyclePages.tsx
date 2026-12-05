@@ -14,7 +14,8 @@ import { Button } from '@/components/ui/button';
 import { Field, Select, Table, Td, Textarea, Th } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/lib/auth';
-import { date, label, naira, qty } from '@/lib/format';
+import { date, dateTime, label, naira, qty } from '@/lib/format';
+import { celebrate } from '@/lib/success';
 import { type Page, useAction, useGet } from '@/lib/query';
 import { HarvestPanel } from './HarvestPanel';
 import {
@@ -214,9 +215,17 @@ export function NewCyclePage() {
   );
 }
 
+interface PendingAbandonment {
+  id: string;
+  reason: string | null;
+  requestedByName: string | null;
+  requestedAt: string;
+}
 interface CycleDetail extends CycleRow {
   plotAreaM2: string;
   notes: string | null;
+  /** A farm manager's request to abandon this cycle, waiting for the Admin or Operations Manager. */
+  pendingAbandonment?: PendingAbandonment | null;
   counts: { nurseries: number; transplantings: number; treatments: number; harvests: number };
   yield: {
     totalMarketable: string;
@@ -255,7 +264,7 @@ export function CycleDetailPage() {
   const [perBed, setPerBed] = useState('');
 
   const c = q.data;
-  const status = useAction<unknown, CropCycleStatusName>(
+  const status = useAction<{ pendingAbandonment?: PendingAbandonment | null }, CropCycleStatusName>(
     (to) => ({
       path: `/crop-cycles/${id}/status`,
       body: {
@@ -265,10 +274,15 @@ export function CycleDetailPage() {
       },
     }),
     {
-      invalidate: ['/crop-cycles'],
-      onSuccess: () => {
+      invalidate: ['/crop-cycles', '/approvals'],
+      onSuccess: (r) => {
         setMove(null);
         setReason('');
+        if (r?.pendingAbandonment)
+          celebrate({
+            title: 'Sent for approval',
+            body: 'The Admin or Operations Manager will decide. The cycle carries on until then.',
+          });
       },
     },
   );
@@ -311,6 +325,7 @@ export function CycleDetailPage() {
   if (!c) return <ErrorNote error={q.error} />;
   const next = CROP_CYCLE_STATUSES.filter((s) => canMoveCycle(c.status as CropCycleStatusName, s));
   const finished = c.status === 'CLOSED' || c.status === 'ABANDONED';
+  const asking = c.pendingAbandonment ?? null;
   return (
     <section>
       <PageHeader
@@ -325,19 +340,41 @@ export function CycleDetailPage() {
                 Get advice
               </Button>
             )}
-            {next.map((s) => (
-              <Button
-                key={s}
-                variant={s === 'ABANDONED' ? 'destructive' : 'outline'}
-                onClick={() => setMove(s)}
-              >
-                Move to {label(s).toLowerCase()}
-              </Button>
-            ))}
+            {next
+              .filter((s) => !(s === 'ABANDONED' && asking && !manager))
+              .map((s) => (
+                <Button
+                  key={s}
+                  variant={s === 'ABANDONED' ? 'destructive' : 'outline'}
+                  onClick={() => setMove(s)}
+                >
+                  {s === 'ABANDONED' && !manager
+                    ? 'Ask to abandon'
+                    : `Move to ${label(s).toLowerCase()}`}
+                </Button>
+              ))}
           </>
         }
       />
       <ErrorNote error={advice.error} />
+      {asking && !finished && (
+        <div role="status" className="banner warn mb-4 grid gap-1 text-[13px]">
+          <p className="font-medium">Waiting for approval to abandon this cycle</p>
+          <p>
+            {asking.requestedByName ?? 'The farm manager'} asked on {dateTime(asking.requestedAt)}
+            {asking.reason ? `: ${asking.reason}` : '.'}
+          </p>
+          {manager ? (
+            <p>
+              <Link to={`/approvals?id=${asking.id}`} className="underline underline-offset-4">
+                Approve or reject it
+              </Link>
+            </p>
+          ) : (
+            <p>The cycle carries on as normal until the Admin or Operations Manager decides.</p>
+          )}
+        </div>
+      )}
       <Panel title="About this crop cycle">
         <Facts
           items={[
@@ -469,15 +506,23 @@ export function CycleDetailPage() {
 
       <ConfirmDialog
         open={move !== null}
-        title={move ? `Move to ${label(move).toLowerCase()}?` : ''}
-        body={
-          move === 'ABANDONED'
-            ? 'The crop cycle ends and cannot be reopened. Say why.'
-            : move === 'CLOSED'
-              ? 'The crop cycle is finished and can no longer be changed.'
-              : 'The crop cycle moves to the next stage.'
+        title={
+          move === 'ABANDONED' && !manager
+            ? 'Ask to abandon this cycle?'
+            : move
+              ? `Move to ${label(move).toLowerCase()}?`
+              : ''
         }
-        confirmLabel="Move"
+        body={
+          move === 'ABANDONED' && !manager
+            ? 'The Admin or Operations Manager must approve this. Once approved, the crop cycle ends and cannot be reopened. Say why.'
+            : move === 'ABANDONED'
+              ? 'The crop cycle ends and cannot be reopened. Say why.'
+              : move === 'CLOSED'
+                ? 'The crop cycle is finished and can no longer be changed.'
+                : 'The crop cycle moves to the next stage.'
+        }
+        confirmLabel={move === 'ABANDONED' && !manager ? 'Ask for approval' : 'Move'}
         destructive={move === 'ABANDONED'}
         busy={status.isPending}
         onConfirm={() => move && status.mutate(move)}

@@ -371,6 +371,11 @@ The tests create and drop their own databases; the dev database holds two throwa
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
 
+### 2026-12-05 — Abandoning a crop cycle needs approval for farm managers (D39)
+
+- `POST /crop-cycles/:id/status` with `ABANDONED` from a farm manager creates a `CYCLE_ABANDONMENT` approval (Admin or Ops; migration `20261216000000_cycle_abandonment`) and returns the unchanged cycle with `pendingAbandonment`. On approval the cycle is abandoned with the reason given; if it has meanwhile closed or been abandoned the approval is refused with a note to reject instead. `GET /crop-cycles/:id` returns `pendingAbandonment`.
+- Web: farm managers see "Ask to abandon", a "Sent for approval" message and a waiting banner; the Admin and Ops see the banner with a link to decide.
+
 ### 2026-12-05 — Admin and Operations Manager add crops from the farm forms
 
 - The crop list on the cycle and nursery forms was empty on the test site (crops could only be added under Advisory → Crops and animals). `POST /farm-crops` (Admin and Ops only, audited) adds a crop by name; it is the same `crops` record Advisory uses, so stages and advice can be added there later. The same name in any case is refused; a switched-off crop is switched back on.

@@ -19,7 +19,8 @@ export type ApprovalTypeName =
   | 'REMINDER_BATCH'
   | 'BANK_DETAIL_REVIEW'
   | 'FARM_STOCK_REQUEST'
-  | 'FARM_PRODUCE_REQUEST';
+  | 'FARM_PRODUCE_REQUEST'
+  | 'CYCLE_ABANDONMENT';
 
 export interface Thresholds {
   /** purchasing.poApprovalThreshold */

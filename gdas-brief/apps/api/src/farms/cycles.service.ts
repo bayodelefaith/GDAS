@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, type OnModuleInit } from '@nestjs/common';
 import {
   type CropCycleStatusName,
   ErrorCode,
@@ -10,6 +10,7 @@ import {
   isCycleActive,
   totalPopulation,
 } from '@gdas/shared';
+import { ApprovalsService } from '../approvals/approvals.service';
 import { AuditService } from '../audit/audit.service';
 import { locationScope } from '../authz/abilities';
 import { AppError } from '../common/app-error';
@@ -20,7 +21,7 @@ import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SequencesService } from '../settings/sequences.service';
 import { CycleCostService } from './cycle-cost.service';
-import { assertFarmAccess } from './farm-access';
+import { assertFarmAccess, isOverseer } from './farm-access';
 import { ClosedPeriodService } from '../finance/closed-period.service';
 
 type Db = Prisma.TransactionClient | PrismaService;
@@ -34,7 +35,7 @@ type CycleFull = Prisma.CropCycleGetPayload<{ include: typeof CYCLE_INCLUDE }>;
 
 /** Crop cycles, the nursery and transplanting. Quantities and activities only: nothing here carries money. */
 @Injectable()
-export class CyclesService {
+export class CyclesService implements OnModuleInit {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
@@ -42,7 +43,48 @@ export class CyclesService {
     private readonly sequences: SequencesService,
     private readonly cost: CycleCostService,
     private readonly closed: ClosedPeriodService,
+    private readonly approvals: ApprovalsService,
   ) {}
+
+  onModuleInit(): void {
+    // A farm manager's request to abandon a cycle: on approval the cycle is abandoned, with the reason they gave.
+    this.approvals.register('CYCLE_ABANDONMENT', {
+      onApproved: async (tx, req) => {
+        const c = await tx.cropCycle.findUnique({ where: { id: req.entityId } });
+        if (!c) throw new AppError(ErrorCode.NOT_FOUND, 'This crop cycle no longer exists.');
+        if (!canMoveCycle(c.status, 'ABANDONED'))
+          throw new AppError(
+            ErrorCode.INVALID_STATE,
+            `This cycle is now ${c.status.toLowerCase()} and cannot be abandoned. Reject the request instead.`,
+          );
+        const { reason } = req.payload as { reason: string };
+        await this.move(tx, c, 'ABANDONED', reason);
+      },
+    });
+  }
+
+  /** The farm manager's open request to abandon this cycle, if any. */
+  private async pendingAbandonment(cycleId: string) {
+    const r = await this.prisma.approvalRequest.findFirst({
+      where: {
+        type: 'CYCLE_ABANDONMENT',
+        entityType: 'CropCycle',
+        entityId: cycleId,
+        status: 'PENDING',
+      },
+    });
+    if (!r) return null;
+    const by = await this.prisma.user.findUnique({
+      where: { id: r.requestedById },
+      select: { name: true },
+    });
+    return {
+      id: r.id,
+      reason: (r.payload as { reason?: string }).reason ?? null,
+      requestedByName: by?.name ?? null,
+      requestedAt: r.createdAt,
+    };
+  }
 
   /**
    * D32 (docs/13 #9): on closing a cycle, every earlier share-out to a store or supply is re-valued at the cycle's final
@@ -189,18 +231,21 @@ export class CyclesService {
   /** One cycle with what has been recorded on it and its yield so far (quantities only; the money views come later). */
   async get(id: string, user: AuthUser) {
     const c = await this.load(id, user);
-    const [nurseries, transplantings, treatments, harvests, sums] = await Promise.all([
-      this.prisma.nurseryBatch.count({ where: { cropCycleId: id } }),
-      this.prisma.transplanting.count({ where: { cropCycleId: id } }),
-      this.prisma.treatment.count({ where: { cropCycleId: id, status: 'DONE' } }),
-      this.prisma.harvest.count({ where: { cropCycleId: id } }),
-      this.prisma.harvest.aggregate({
-        where: { cropCycleId: id },
-        _sum: { marketableQty: true, wasteQty: true },
-      }),
-    ]);
+    const [nurseries, transplantings, treatments, harvests, sums, pendingAbandonment] =
+      await Promise.all([
+        this.prisma.nurseryBatch.count({ where: { cropCycleId: id } }),
+        this.prisma.transplanting.count({ where: { cropCycleId: id } }),
+        this.prisma.treatment.count({ where: { cropCycleId: id, status: 'DONE' } }),
+        this.prisma.harvest.count({ where: { cropCycleId: id } }),
+        this.prisma.harvest.aggregate({
+          where: { cropCycleId: id },
+          _sum: { marketableQty: true, wasteQty: true },
+        }),
+        this.pendingAbandonment(id),
+      ]);
     return {
       ...this.view(c),
+      pendingAbandonment,
       counts: { nurseries, transplantings, treatments, harvests },
       yield: cycleYield({
         marketableQty: sums._sum.marketableQty?.toString() ?? '0',
@@ -353,7 +398,11 @@ export class CyclesService {
     });
   }
 
-  /** Moves a cycle along (docs/modules/farms.md §1). Closing and abandoning stamp the time; abandoning keeps the reason. */
+  /**
+   * Moves a cycle along (docs/modules/farms.md §1). Closing and abandoning stamp the time; abandoning keeps the reason.
+   * A farm manager cannot abandon a cycle on their own: it goes to the Admin or Operations Manager as an approval, and
+   * the cycle stays as it is until then (the answer carries `pendingAbandonment`).
+   */
   async setStatus(
     id: string,
     input: { version: number; status: CropCycleStatusName; reason?: string | undefined },
@@ -374,38 +423,81 @@ export class CyclesService {
           ErrorCode.INVALID_STATE,
           `A cycle that is ${before.status.toLowerCase()} cannot become ${input.status.toLowerCase()}.`,
         );
-      const finishing = input.status === 'CLOSED' || input.status === 'ABANDONED';
-      const moved = await tx.cropCycle.updateMany({
-        where: { id, version: before.version },
-        data: {
-          status: input.status,
-          closedAt: finishing ? new Date() : null,
-          ...(input.status === 'ABANDONED' && input.reason
-            ? { notes: [before.notes, `Abandoned: ${input.reason}`].filter(Boolean).join('\n') }
-            : {}),
-          version: { increment: 1 },
-        },
-      });
-      if (moved.count === 0)
-        throw new AppError(
-          ErrorCode.VERSION_CONFLICT,
-          'Someone else changed this cycle. Reload it and try again.',
+      if (input.status === 'ABANDONED' && !isOverseer(user)) {
+        const req = await this.approvals.request(
+          {
+            type: 'CYCLE_ABANDONMENT',
+            entityType: 'CropCycle',
+            entityId: id,
+            payload: { reason: input.reason ?? '' },
+            summary: `Abandon ${before.crop.name} cycle ${before.number} (${before.farm.name}, plot ${before.plot.code}): ${input.reason ?? ''}`,
+          },
+          user,
+          tx,
         );
+        return {
+          ...this.view(before),
+          pendingAbandonment: {
+            id: req.id,
+            reason: input.reason ?? null,
+            requestedByName: user.name,
+            requestedAt: req.createdAt,
+          },
+        };
+      }
+      await this.move(tx, before, input.status, input.reason);
       if (input.status === 'CLOSED') await this.trueUp(tx, id, user);
-      const after = await this.load(id, user, tx);
-      await this.audit.record(
-        {
-          action: 'CROP_CYCLE_STATUS_CHANGED',
-          entityType: 'CropCycle',
-          entityId: id,
-          before: { status: before.status },
-          after: { status: input.status },
-          reason: input.reason ?? null,
-        },
-        tx,
-      );
-      return this.view(after);
+      return this.view(await this.load(id, user, tx));
     });
+  }
+
+  /** Changes the status and records it. A cycle that finishes takes any open request to abandon it off the list. */
+  private async move(
+    tx: Prisma.TransactionClient,
+    before: { id: string; status: CropCycleStatusName; version: number; notes: string | null },
+    status: CropCycleStatusName,
+    reason: string | undefined,
+  ) {
+    const finishing = status === 'CLOSED' || status === 'ABANDONED';
+    const moved = await tx.cropCycle.updateMany({
+      where: { id: before.id, version: before.version },
+      data: {
+        status,
+        closedAt: finishing ? new Date() : null,
+        ...(status === 'ABANDONED' && reason
+          ? { notes: [before.notes, `Abandoned: ${reason}`].filter(Boolean).join('\n') }
+          : {}),
+        version: { increment: 1 },
+      },
+    });
+    if (moved.count === 0)
+      throw new AppError(
+        ErrorCode.VERSION_CONFLICT,
+        'Someone else changed this cycle. Reload it and try again.',
+      );
+    if (finishing) {
+      // Leave the request being approved alone: the approval itself is what is abandoning the cycle.
+      await tx.approvalRequest.updateMany({
+        where: {
+          type: 'CYCLE_ABANDONMENT',
+          entityType: 'CropCycle',
+          entityId: before.id,
+          status: 'PENDING',
+        },
+        data: { status: 'CANCELLED', version: { increment: 1 } },
+      });
+    }
+    await this.audit.record(
+      {
+        action: 'CROP_CYCLE_STATUS_CHANGED',
+        entityType: 'CropCycle',
+        entityId: before.id,
+        before: { status: before.status },
+        after: { status },
+        reason: reason ?? null,
+      },
+      tx,
+    );
   }
 
   // ------------------------------------------------------------------------------------------------ nursery
