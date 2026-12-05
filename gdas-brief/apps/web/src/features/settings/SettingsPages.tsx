@@ -134,6 +134,7 @@ const STATUS_TONE: Record<string, 'good' | 'warn' | 'bad' | 'neutral'> = {
 };
 
 export function UsersPage() {
+  const twoStep = useAuth().me?.twoFactorOn ?? false;
   const [q, setQ] = useState('');
   const [role, setRole] = useState('');
   const [status, setStatus] = useState('');
@@ -238,7 +239,7 @@ export function UsersPage() {
               <Th>Name</Th>
               <Th>Role</Th>
               <Th>Status</Th>
-              <Th>Two-step</Th>
+              {twoStep && <Th>Two-step</Th>}
               <Th>Last sign-in</Th>
               <Th />
             </tr>
@@ -254,7 +255,7 @@ export function UsersPage() {
                 <Td>
                   <Badge tone={STATUS_TONE[u.status] ?? 'neutral'}>{label(u.status)}</Badge>
                 </Td>
-                <Td>{u.totpEnabled ? 'On' : 'Off'}</Td>
+                {twoStep && <Td>{u.totpEnabled ? 'On' : 'Off'}</Td>}
                 <Td className="whitespace-nowrap">{dateTime(u.lastLoginAt)}</Td>
                 <Td>
                   <div className="flex flex-wrap gap-1">
@@ -281,7 +282,7 @@ export function UsersPage() {
                         >
                           Reset password
                         </Button>
-                        {u.totpEnabled && (
+                        {twoStep && u.totpEnabled && (
                           <Button
                             size="sm"
                             variant="outline"

@@ -23,6 +23,8 @@ export interface Me {
   locked: boolean;
   pending: ('TWO_FACTOR_VERIFY' | 'TWO_FACTOR_ENROL' | 'PASSWORD_CHANGE')[];
   requiresTwoFactor: boolean;
+  /** False while two-step verification is switched off for everyone (D38). */
+  twoFactorOn?: boolean;
   abilityRules: RawRuleOf<WebAbility>[];
 }
 

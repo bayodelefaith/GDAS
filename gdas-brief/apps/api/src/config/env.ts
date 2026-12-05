@@ -35,6 +35,8 @@ export const envSchema = z
         message: 'must be 32 bytes, base64 encoded (AES-256-GCM key)',
       }),
     TOTP_ISSUER: z.string().min(1).default('GDAS'),
+    /** Two-step verification at sign-in (D38): off by default; `required` brings back the D26 rule for Admin and Ops. */
+    TWO_FACTOR: z.enum(['off', 'required']).default('off'),
 
     SEED_ADMIN_NAME: z.string().min(1),
     SEED_ADMIN_EMAIL: z.email(),

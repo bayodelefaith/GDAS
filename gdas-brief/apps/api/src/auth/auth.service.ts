@@ -62,6 +62,12 @@ export class AuthService {
     return phone ? this.prisma.user.findUnique({ where: { phone } }) : null;
   }
 
+  /** Whether sign-in asks for two-step verification at all (D38: off unless TWO_FACTOR=required). */
+  private get twoFactorOn(): boolean {
+    return this.env.TWO_FACTOR === 'required';
+  }
+
+  /** PIN switching never lands on an Admin or Ops account, nor on one with two-step set up. */
   private requires2fa(user: Pick<User, 'role' | 'totpEnabled'>): boolean {
     return user.totpEnabled || ROLES_REQUIRING_2FA.includes(user.role);
   }
@@ -138,8 +144,10 @@ export class AuthService {
     });
 
     const pending: PendingStep[] = [];
-    if (user.totpEnabled) pending.push('TWO_FACTOR_VERIFY');
-    else if (ROLES_REQUIRING_2FA.includes(user.role)) pending.push('TWO_FACTOR_ENROL');
+    if (this.twoFactorOn) {
+      if (user.totpEnabled) pending.push('TWO_FACTOR_VERIFY');
+      else if (ROLES_REQUIRING_2FA.includes(user.role)) pending.push('TWO_FACTOR_ENROL');
+    }
     if (user.mustChangePassword) pending.push('PASSWORD_CHANGE');
 
     const { id } = await this.newSession(user, pending, client);

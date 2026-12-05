@@ -205,7 +205,10 @@ export class AuthController {
       hasPin: Boolean(row.pinHash),
       locked: session.locked,
       pending: session.pending,
-      requiresTwoFactor: row.role === Role.ADMIN || row.role === Role.OPS_MANAGER,
+      requiresTwoFactor:
+        this.env.TWO_FACTOR === 'required' &&
+        (row.role === Role.ADMIN || row.role === Role.OPS_MANAGER),
+      twoFactorOn: this.env.TWO_FACTOR === 'required',
       abilityRules: ability.rules,
     };
   }

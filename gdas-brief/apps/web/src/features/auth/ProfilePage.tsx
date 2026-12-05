@@ -38,9 +38,11 @@ export function ProfilePage() {
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap gap-2">
-          <Badge tone={me.totpEnabled ? 'good' : 'warn'}>
-            {me.totpEnabled ? 'Two-step verification on' : 'Two-step verification off'}
-          </Badge>
+          {me.twoFactorOn && (
+            <Badge tone={me.totpEnabled ? 'good' : 'warn'}>
+              {me.totpEnabled ? 'Two-step verification on' : 'Two-step verification off'}
+            </Badge>
+          )}
           <Badge tone={me.hasPin ? 'good' : 'neutral'}>{me.hasPin ? 'PIN set' : 'No PIN'}</Badge>
           {me.isAdvisor && <Badge tone="info">Advisor</Badge>}
           <Link to="/profile/history" className="text-sm underline underline-offset-4">

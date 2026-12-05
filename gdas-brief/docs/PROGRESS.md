@@ -371,6 +371,13 @@ The tests create and drop their own databases; the dev database holds two throwa
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
 
+### 2026-12-05 — Two-step verification switched off (D38)
+
+- New server setting `TWO_FACTOR` (`off` by default, or `required`). While off, sign-in never asks for a code or for authenticator set-up, for any role, even if a code was set up earlier. `/auth/me` returns `twoFactorOn`.
+- The web hides the two-step badge (profile) and the two-step column and Reset button (Users) while it is off.
+- Integration tests run with `TWO_FACTOR=required` so the D26 rule stays tested; `auth-two-factor-off.int.test.ts` covers sign-in with it off.
+- Nothing to set on Azure: leaving `TWO_FACTOR` unset means off.
+
 ### 2026-12-05 — Field mode: farm managers and supply officers work without signal (D37)
 
 - **Server.** `offline_entries` table (migration `20261215000000_offline_entries`, cleared by a whole-system reset).
