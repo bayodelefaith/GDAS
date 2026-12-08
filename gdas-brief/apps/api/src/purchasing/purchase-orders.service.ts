@@ -6,6 +6,7 @@ import {
   dec,
   formatNaira,
   lineTotal,
+  poPayment,
   poTotals,
   remainingPacks,
   splitFlagged,
@@ -20,6 +21,7 @@ import { AppError } from '../common/app-error';
 import { bdToDate, dateToBd } from '../common/business-date';
 import type { AuthUser } from '../common/request-context';
 import { Prisma } from '../generated/prisma/client';
+import { FilesService } from '../files/files.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { SequencesService } from '../settings/sequences.service';
@@ -79,6 +81,7 @@ export class PurchaseOrdersService implements OnModuleInit {
     private readonly approvals: ApprovalsService,
     private readonly abilities: AbilityService,
     private readonly notifications: NotificationsService,
+    private readonly files: FilesService,
   ) {}
 
   onModuleInit(): void {
@@ -190,6 +193,7 @@ export class PurchaseOrdersService implements OnModuleInit {
           select: { id: true },
         })
       : null;
+    const money = manager ? await this.paymentAndLpos(po) : null;
     return {
       id: po.id,
       number: po.number,
@@ -250,9 +254,120 @@ export class PurchaseOrdersService implements OnModuleInit {
             approvalLimit: extras!.approvalLimit,
             trail: extras!.trail,
             sendTo: extras!.sendTo,
+            lpos: money!.lpos,
+            payment: money!.payment,
           }
         : {}),
     };
+  }
+
+  /**
+   * D41, Admin and Operations Manager only: the signed LPOs kept on the order, and how far it has been paid, from the vendor's
+   * bills entered against it.
+   */
+  private async paymentAndLpos(po: PoFull) {
+    const [files, links] = await Promise.all([
+      this.prisma.fileObject.findMany({
+        where: { entityType: 'PurchaseOrder', entityId: po.id, purpose: 'lpo' },
+        orderBy: { createdAt: 'asc' },
+      }),
+      this.prisma.vendorInvoicePo.findMany({
+        where: { poId: po.id },
+        include: {
+          invoice: {
+            include: { _count: { select: { pos: true } } },
+          },
+        },
+      }),
+    ]);
+    const uploaders = await this.prisma.user.findMany({
+      where: { id: { in: files.map((f) => f.uploadedById).filter((x): x is string => !!x) } },
+      select: { id: true, name: true },
+    });
+    const bills = links.map((l) => l.invoice);
+    return {
+      lpos: files.map((f) => ({
+        id: f.id,
+        name: f.originalName,
+        mimeType: f.mimeType,
+        uploadedAt: f.createdAt,
+        uploadedByName: uploaders.find((u) => u.id === f.uploadedById)?.name ?? null,
+      })),
+      payment: {
+        ...poPayment(
+          po.total.toString(),
+          bills.map((b) => ({
+            amount: b.amount.toString(),
+            amountPaid: b.amountPaid.toString(),
+            writtenOffAmount: b.writtenOffAmount.toString(),
+            cancelled: b.status === 'CANCELLED',
+          })),
+        ),
+        bills: bills
+          .sort((a, b) => a.invoiceDate.getTime() - b.invoiceDate.getTime())
+          .map((b) => ({
+            id: b.id,
+            invoiceNo: b.invoiceNo,
+            invoiceDate: dateToBd(b.invoiceDate),
+            dueDate: dateToBd(b.dueDate),
+            amount: toMoneyString(b.amount.toString()),
+            amountPaid: toMoneyString(b.amountPaid.toString()),
+            status: b.status,
+            /** The bill also covers other orders, so its amounts are not this order's alone. */
+            sharedWithOtherOrders: b._count.pos > 1,
+          })),
+      },
+    };
+  }
+
+  // ------------------------------------------------------------------------------------------------ LPO (D41)
+
+  /** Keeps a signed LPO (uploaded first through /files, purpose `lpo`) on the order. Admin and Operations Manager. */
+  async attachLpo(user: AuthUser, id: string, fileId: string) {
+    const po = await this.load(user, id);
+    if (po.status === 'CANCELLED')
+      throw new AppError(ErrorCode.INVALID_STATE, 'This order is cancelled.');
+    const file = await this.prisma.fileObject.findUnique({ where: { id: fileId } });
+    if (!file || file.purpose !== 'lpo')
+      throw new AppError(ErrorCode.VALIDATION_FAILED, 'Upload the LPO as an LPO file first.');
+    await this.prisma.$transaction(async (tx) => {
+      await this.files.attach([fileId], 'PurchaseOrder', id, user, tx);
+      await this.audit.record(
+        {
+          action: 'PO_LPO_ATTACHED',
+          entityType: 'PurchaseOrder',
+          entityId: id,
+          after: { fileId, name: file.originalName },
+        },
+        tx,
+      );
+    });
+    return this.get(user, id);
+  }
+
+  /** Takes a wrongly uploaded LPO off the order. The file is kept (unattached) and the removal is in the audit log. */
+  async removeLpo(user: AuthUser, id: string, fileId: string) {
+    await this.load(user, id);
+    const file = await this.prisma.fileObject.findFirst({
+      where: { id: fileId, entityType: 'PurchaseOrder', entityId: id, purpose: 'lpo' },
+    });
+    if (!file) throw new AppError(ErrorCode.NOT_FOUND, 'That LPO is not on this order.');
+    await this.prisma.$transaction(async (tx) => {
+      await tx.fileObject.update({
+        where: { id: fileId },
+        data: { entityType: null, entityId: null },
+      });
+      await this.audit.record(
+        {
+          action: 'PO_LPO_REMOVED',
+          entityType: 'PurchaseOrder',
+          entityId: id,
+          before: { fileId, name: file.originalName },
+        },
+        tx,
+      );
+    });
+    return this.get(user, id);
   }
 
   /** Vendor's current price for each (product, pack), from the price list. Missing means the vendor does not list it. */
@@ -426,8 +541,15 @@ export class PurchaseOrdersService implements OnModuleInit {
         },
       }),
     ]);
+    const extra = isManager(user) ? await this.listMoney(rows.map((r) => r.id)) : null;
     return {
       items: rows.map((po) => ({
+        ...(extra
+          ? {
+              paymentStatus: poPayment(po.total.toString(), extra.bills.get(po.id) ?? []).status,
+              lpoCount: extra.lpos.get(po.id) ?? 0,
+            }
+          : {}),
         id: po.id,
         number: po.number,
         displayNumber: poDisplayNumber(po.number, po.revision),
@@ -445,6 +567,40 @@ export class PurchaseOrdersService implements OnModuleInit {
       page: q.page,
       pageSize: q.pageSize,
       total,
+    };
+  }
+
+  /** For the order list (managers): each order's bills and how many LPOs it has, in two queries. */
+  private async listMoney(ids: string[]) {
+    const [links, files] = await Promise.all([
+      this.prisma.vendorInvoicePo.findMany({
+        where: { poId: { in: ids } },
+        include: {
+          invoice: {
+            select: { amount: true, amountPaid: true, writtenOffAmount: true, status: true },
+          },
+        },
+      }),
+      this.prisma.fileObject.groupBy({
+        by: ['entityId'],
+        where: { entityType: 'PurchaseOrder', entityId: { in: ids }, purpose: 'lpo' },
+        _count: true,
+      }),
+    ]);
+    const bills = new Map<string, Parameters<typeof poPayment>[1][number][]>();
+    for (const l of links) {
+      const list = bills.get(l.poId) ?? [];
+      list.push({
+        amount: l.invoice.amount.toString(),
+        amountPaid: l.invoice.amountPaid.toString(),
+        writtenOffAmount: l.invoice.writtenOffAmount.toString(),
+        cancelled: l.invoice.status === 'CANCELLED',
+      });
+      bills.set(l.poId, list);
+    }
+    return {
+      bills,
+      lpos: new Map(files.map((f) => [f.entityId!, f._count])),
     };
   }
 

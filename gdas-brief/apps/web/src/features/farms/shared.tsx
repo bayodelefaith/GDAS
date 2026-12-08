@@ -137,7 +137,12 @@ export function CropPicker({
             />
             <ErrorNote error={add.error} />
             <div className="flex flex-wrap gap-2">
-              <Button type="button" size="sm" onClick={save} disabled={!name.trim() || add.isPending}>
+              <Button
+                type="button"
+                size="sm"
+                onClick={save}
+                disabled={!name.trim() || add.isPending}
+              >
                 {add.isPending ? 'Adding…' : 'Add crop'}
               </Button>
               <Button
@@ -302,6 +307,7 @@ const TABS = [
   { to: '/farms/plots', label: 'Plots' },
   { to: '/farms/nursery', label: 'Nursery' },
   { to: '/farms/soil', label: 'Soil' },
+  { to: '/farms/water', label: 'Water' },
   { to: '/farms/seed-lots', label: 'Seed lots' },
   { to: '/farms/equipment', label: 'Equipment' },
   { to: '/farms/attendance', label: 'Attendance' },

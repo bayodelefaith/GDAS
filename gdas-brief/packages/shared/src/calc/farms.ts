@@ -287,3 +287,21 @@ export function cycleTrueUp(
   const total = lines.reduce((s, l) => s.plus(l.amount), dec(0));
   return { finalUnitCost: final.toFixed(4), lines, total: round2(total).toFixed(2) };
 }
+
+// ------------------------------------------------------------------------------------------------ water (D40)
+
+/** How a pump's rate is written on its plate or measured on the farm. */
+export const PUMP_RATE_UNITS = ['L_PER_MIN', 'L_PER_HOUR', 'M3_PER_HOUR'] as const;
+export type PumpRateUnit = (typeof PUMP_RATE_UNITS)[number];
+const LITRES_PER_HOUR: Record<PumpRateUnit, number> = {
+  L_PER_MIN: 60,
+  L_PER_HOUR: 1,
+  M3_PER_HOUR: 1000,
+};
+
+/** Litres pumped: the pump's rate for the time it ran, to three decimals. 2,000 L/h for 1 h 30 min is 3,000 L. */
+export const waterPumpedLitres = (
+  rate: DecimalInput,
+  unit: PumpRateUnit,
+  minutes: number,
+): MoneyDecimal => round3(dec(rate).times(LITRES_PER_HOUR[unit]).times(minutes).div(60));

@@ -509,3 +509,6 @@ export const payablesAgingQuerySchema = z.object({ vendorId: idStr.optional() })
 export const vendorStatementQuerySchema = z
   .object({ from: businessDateStr.optional(), to: businessDateStr.optional() })
   .strict();
+
+/** D41: the signed LPO uploaded first through /files (purpose `lpo`), then attached to the order. */
+export const attachLpoSchema = z.object({ fileId: idStr }).strict();

@@ -18,6 +18,7 @@ import { StepIndicator } from '@/components/ui/step-indicator';
 import { Badge, Field, Select, Table, Td, Textarea, Th } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/lib/auth';
+import { useUploader } from '@/lib/upload';
 import { date, dateTime, naira, qty } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
 import { LocationSelect } from '@/features/inventory/shared';
@@ -47,6 +48,9 @@ interface OrderRow {
   lineCount: number;
   splitFlagged: boolean;
   createdById: string;
+  /** Admin and Operations Manager only (D41). */
+  paymentStatus?: string;
+  lpoCount?: number;
 }
 interface OrderLine {
   id: string;
@@ -82,6 +86,26 @@ export interface Order extends Omit<OrderRow, 'lineCount'> {
   approvalLimit?: { amount: string; effectiveFrom: string } | null;
   trail?: { at: string; actor: string; text: string }[];
   sendTo?: { email: string | null; sms: string | null };
+  /** Managers only (D41): the signed LPOs kept on the order, and how far it has been paid. */
+  lpos?: { id: string; name: string | null; uploadedAt: string; uploadedByName: string | null }[];
+  payment?: OrderPayment;
+}
+interface OrderPayment {
+  status: string;
+  billed: string;
+  paid: string;
+  outstanding: string;
+  notBilled: string;
+  bills: {
+    id: string;
+    invoiceNo: string;
+    invoiceDate: string;
+    dueDate: string;
+    amount: string;
+    amountPaid: string;
+    status: string;
+    sharedWithOtherOrders: boolean;
+  }[];
 }
 
 export const deliverTo = (o: Pick<OrderRow, 'deliverToPiggery' | 'deliveryLocation'>) =>
@@ -110,6 +134,7 @@ export function OrdersPage() {
   const [page, setPage] = useState(1);
   const list = useGet<Page<OrderRow>>('/purchase-orders', { status, vendorId, page, pageSize: 25 });
   const showTotals = list.data?.items.some((o) => o.total !== undefined) ?? false;
+  const showPayment = list.data?.items.some((o) => o.paymentStatus !== undefined) ?? false;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = list.data?.items.find((o) => o.id === selectedId) ?? list.data?.items[0];
   return (
@@ -204,6 +229,7 @@ export function OrdersPage() {
                   <Th>Items</Th>
                   {showTotals && <Th className="text-right">Total</Th>}
                   <Th>Status</Th>
+                  {showPayment && <Th>Payment</Th>}
                 </tr>
               </thead>
               <tbody>
@@ -230,6 +256,18 @@ export function OrdersPage() {
                     <Td>
                       <Status value={o.status} />
                     </Td>
+                    {showPayment && (
+                      <Td className="whitespace-nowrap">
+                        {o.paymentStatus && o.status !== 'CANCELLED' ? (
+                          <Status value={o.paymentStatus} />
+                        ) : (
+                          '—'
+                        )}
+                        {!!o.lpoCount && (
+                          <span className="ml-1.5 text-xs text-muted-foreground">· LPO</span>
+                        )}
+                      </Td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -756,6 +794,167 @@ const PO_STEP_OF: Record<string, number> = {
   CLOSED: 5,
 };
 
+/**
+ * D41: the signed LPO GDAS gave the vendor, kept on the order, and how far the order has been paid from the vendor's bills
+ * entered against it. Admin and Operations Manager only (the server sends none of it to anyone else).
+ */
+function LpoAndPayment({ o }: { o: Order }) {
+  const p = o.payment!;
+  const input = useRef<HTMLInputElement>(null);
+  const uploader = useUploader('lpo');
+  const [removing, setRemoving] = useState<string | null>(null);
+  const attach = useAction<unknown, string>(
+    (fileId) => ({ path: `/purchase-orders/${o.id}/lpo`, body: { fileId } }),
+    { invalidate: ['/purchase-orders'] },
+  );
+  const remove = useAction<unknown, string>(
+    (fileId) => ({ path: `/purchase-orders/${o.id}/lpo/${fileId}`, method: 'DELETE' }),
+    { invalidate: ['/purchase-orders'], onSuccess: () => setRemoving(null) },
+  );
+  const pick = async (files: FileList | null) => {
+    for (const f of Array.from(files ?? [])) {
+      const up = await uploader.upload(f);
+      if (up) await attach.mutateAsync(up.id).catch(() => undefined);
+    }
+    if (input.current) input.current.value = '';
+  };
+  const canBill = !['DRAFT', 'PENDING_APPROVAL', 'CANCELLED'].includes(o.status);
+  return (
+    <NbCard aria-label="LPO and payment" className="gap-3 text-sm">
+      <NbTitle>LPO and payment</NbTitle>
+      <div className="grid gap-1.5">
+        <p className="font-semibold">Signed LPO</p>
+        {o.lpos && o.lpos.length > 0 ? (
+          <ul className="grid gap-1.5">
+            {o.lpos.map((f) => (
+              <li key={f.id} className="flex items-center justify-between gap-2">
+                <span className="min-w-0">
+                  <LpoLink id={f.id} name={f.name} />
+                  <span className="block text-xs text-muted-foreground">
+                    {dateTime(f.uploadedAt)}
+                    {f.uploadedByName ? ` · ${f.uploadedByName}` : ''}
+                  </span>
+                </span>
+                <Button variant="ghost" onClick={() => setRemoving(f.id)}>
+                  Remove
+                </Button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-muted-foreground">No LPO uploaded yet.</p>
+        )}
+        {o.status !== 'CANCELLED' && (
+          <>
+            <input
+              ref={input}
+              id="lpo-file"
+              aria-label="LPO file"
+              type="file"
+              accept="application/pdf,image/jpeg,image/png,image/webp"
+              className="sr-only"
+              onChange={(e) => void pick(e.target.files)}
+            />
+            <Button
+              variant="outline"
+              disabled={uploader.busy || attach.isPending}
+              onClick={() => input.current?.click()}
+            >
+              {uploader.busy || attach.isPending ? 'Uploading…' : 'Upload the LPO (PDF or photo)'}
+            </Button>
+          </>
+        )}
+        {uploader.error && (
+          <p role="alert" className="text-destructive">
+            {uploader.error}
+          </p>
+        )}
+        <ErrorNote error={attach.error ?? remove.error} />
+      </div>
+
+      <div className="grid gap-1.5 border-t border-line pt-3">
+        <div className="flex items-center justify-between gap-2">
+          <p className="font-semibold">Payment</p>
+          <Status value={p.status} />
+        </div>
+        <dl className="grid gap-1">
+          <Meta k="Order total" v={naira(o.total)} />
+          <Meta k="Billed by the vendor" v={naira(p.billed)} />
+          <Meta k="Paid" v={naira(p.paid)} />
+          <Meta k="Still owed on bills" v={naira(p.outstanding)} />
+          {p.notBilled !== '0.00' && p.status !== 'NOT_BILLED' && (
+            <Meta k="Not billed yet" v={naira(p.notBilled)} />
+          )}
+        </dl>
+        {p.bills.length > 0 && (
+          <ul className="grid gap-1">
+            {p.bills.map((b) => (
+              <li key={b.id}>
+                <Link className={linkClass} to={`/purchasing/invoices/${b.id}`}>
+                  Bill {b.invoiceNo}
+                </Link>{' '}
+                · {naira(b.amount)} · due {date(b.dueDate)} · <Status value={b.status} />
+                {b.sharedWithOtherOrders && (
+                  <span className="block text-xs text-muted-foreground">
+                    This bill also covers other orders.
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="flex flex-wrap gap-2">
+          {canBill && (
+            <Button variant="outline" asChild>
+              <Link to={`/purchasing/invoices/new?vendorId=${o.vendor.id}&poId=${o.id}`}>
+                Enter the vendor&apos;s bill
+              </Link>
+            </Button>
+          )}
+          {p.outstanding !== '0.00' && (
+            <Button asChild>
+              <Link
+                to={`/purchasing/payments/new?vendorId=${o.vendor.id}${
+                  p.bills.find((b) => b.status !== 'PAID' && b.status !== 'CANCELLED')
+                    ? `&invoiceId=${p.bills.find((b) => b.status !== 'PAID' && b.status !== 'CANCELLED')!.id}`
+                    : ''
+                }`}
+              >
+                Record a payment
+              </Link>
+            </Button>
+          )}
+        </div>
+      </div>
+      <ConfirmDialog
+        open={removing !== null}
+        title="Remove this LPO from the order?"
+        body="Use this when the wrong file was uploaded. The removal is kept in the audit log."
+        confirmLabel="Remove"
+        destructive
+        busy={remove.isPending}
+        onConfirm={() => removing && remove.mutate(removing)}
+        onCancel={() => setRemoving(null)}
+      />
+    </NbCard>
+  );
+}
+
+function LpoLink({ id, name }: { id: string; name: string | null }) {
+  const url = useGet<{ url: string }>(`/files/${id}/url`);
+  return (
+    <a
+      className={linkClass}
+      href={url.data?.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-disabled={!url.data}
+    >
+      {name ?? 'LPO'}
+    </a>
+  );
+}
+
 export function OrderDetailPage() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
@@ -1204,6 +1403,7 @@ export function OrderDetailPage() {
                 )}
               </NbCard>
             )}
+            {o.payment && <LpoAndPayment o={o} />}
             {o.trail && (
               <NbCard aria-label="Audit trail" className="gap-2 text-sm">
                 <NbTitle>Audit trail</NbTitle>

@@ -371,6 +371,13 @@ The tests create and drop their own databases; the dev database holds two throwa
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
 
+### 2026-12-08 — Water pumped on the farm (D40) and LPOs on purchase orders (D41)
+
+- Water: new `water_pumping` table (migration `20261217000000_water_pumping`). `GET /water-pumping` (with this month's and last month's totals), `POST /water-pumping` (offline-capable; volume = rate × time, `waterPumpedLitres` in shared), `POST /water-pumping/:id/void` (recorder, Admin or Ops, with a reason). Web: Farms → Water tab; the form starts from the last entry's rate and pump; downloaded for field mode.
+- LPO: file purpose `lpo` (Admin/Ops or the uploader). `POST /purchase-orders/:id/lpo` and `DELETE /purchase-orders/:id/lpo/:fileId` (Admin/Ops, audited `PO_LPO_ATTACHED`/`PO_LPO_REMOVED`). The order view gives managers `lpos` and `payment` (status, billed, paid, outstanding, not billed, the bills), worked out by `poPayment` in shared from the vendor bills linked to the order; the list gives `paymentStatus` and `lpoCount`. Web: an "LPO and payment" card on the order with links to enter the bill (vendor and order pre-filled) and record a payment; a Payment column on the order list.
+- Assumption: a bill that covers several orders counts in full on each of them (marked "This bill also covers other orders").
+- Tests: shared `water-and-lpo.test.ts`; integration `water-and-lpo.int.test.ts` (7); web `water.test.tsx`, `lpo.test.tsx`.
+
 ### 2026-12-05 — Abandoning a crop cycle needs approval for farm managers (D39)
 
 - `POST /crop-cycles/:id/status` with `ABANDONED` from a farm manager creates a `CYCLE_ABANDONMENT` approval (Admin or Ops; migration `20261216000000_cycle_abandonment`) and returns the unchanged cycle with `pendingAbandonment`. On approval the cycle is abandoned with the reason given; if it has meanwhile closed or been abandoned the approval is refused with a note to reject instead. `GET /crop-cycles/:id` returns `pendingAbandonment`.

@@ -39,10 +39,7 @@ export async function downloadForField(
     ['/dashboards/me', { period: 'today' }],
     ['/locations'],
     ['/expenses', { page: 1, pageSize: 25 }],
-    [
-      '/expenses/categories',
-      { unitType: me.role === Role.FARM_MANAGER ? 'FARM' : 'SUPPLY' },
-    ],
+    ['/expenses/categories', { unitType: me.role === Role.FARM_MANAGER ? 'FARM' : 'SUPPLY' }],
   ];
 
   if (me.role === Role.FARM_MANAGER) {
@@ -61,6 +58,7 @@ export async function downloadForField(
       ['/farm-sales', { page: 1, pageSize: 25 }],
       ['/nursery-batches', { page: 1, pageSize: 25 }],
       ['/soil-records', { page: 1, pageSize: 25 }],
+      ['/water-pumping', { page: 1, pageSize: 25 }],
       ['/seed-lots'],
     ]);
     const monday = startOfBusinessWeek(businessDate());

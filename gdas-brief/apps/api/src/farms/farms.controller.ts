@@ -43,6 +43,9 @@ import {
   updateFarmSchema,
   updateNurseryBatchSchema,
   updatePlotSchema,
+  createWaterPumpingSchema,
+  voidWaterPumpingSchema,
+  waterPumpingListQuerySchema,
 } from '@gdas/shared';
 import type { AuthedRequest } from '../auth/auth.guard';
 import { CheckAbility } from '../auth/decorators';
@@ -52,12 +55,16 @@ import { EquipmentService } from './equipment.service';
 import { FarmsService } from './farms.service';
 import { TasksService } from './tasks.service';
 import { TreatmentsService } from './treatments.service';
+import { WaterService } from './water.service';
 import { UnusedInputsService } from './unused-inputs.service';
 import { FarmAttendanceService } from './farm-attendance.service';
 import { farmAttendanceQuerySchema, farmAttendanceSchema } from '@gdas/shared';
 import { OfflineCapable } from '../offline/offline-capable';
 
 class UpdateFarmDto extends createZodDto(updateFarmSchema) {}
+class WaterListDto extends createZodDto(waterPumpingListQuerySchema) {}
+class CreateWaterDto extends createZodDto(createWaterPumpingSchema) {}
+class VoidWaterDto extends createZodDto(voidWaterPumpingSchema) {}
 class PlotListDto extends createZodDto(plotListQuerySchema) {}
 class CreatePlotDto extends createZodDto(createPlotSchema) {}
 class CreateFarmCropDto extends createZodDto(createCropSchema) {}
@@ -107,6 +114,7 @@ export class FarmsController {
     private readonly tasks: TasksService,
     private readonly unusedInputs: UnusedInputsService,
     private readonly attendance: FarmAttendanceService,
+    private readonly water: WaterService,
   ) {}
 
   @Get('farms')
@@ -363,6 +371,26 @@ export class FarmsController {
   @CheckAbility(Action.Create, F)
   logEquipment(@Param('id') id: string, @Body() b: EquipmentLogDto, @Req() req: AuthedRequest) {
     return this.equipment.log(id, b, req.user!);
+  }
+
+  // ---- water pumped (D40)
+
+  @Get('water-pumping')
+  @CheckAbility(Action.Read, F)
+  waterList(@Query() q: WaterListDto, @Req() req: AuthedRequest) {
+    return this.water.list(q, req.user!);
+  }
+  @OfflineCapable()
+  @Post('water-pumping')
+  @CheckAbility(Action.Create, F)
+  recordWater(@Body() b: CreateWaterDto, @Req() req: AuthedRequest) {
+    return this.water.create(b, req.user!);
+  }
+  @Post('water-pumping/:id/void')
+  @HttpCode(200)
+  @CheckAbility(Action.Update, F)
+  voidWater(@Param('id') id: string, @Body() b: VoidWaterDto, @Req() req: AuthedRequest) {
+    return this.water.void(id, b.reason, req.user!);
   }
 
   // ---- tasks and the calendar

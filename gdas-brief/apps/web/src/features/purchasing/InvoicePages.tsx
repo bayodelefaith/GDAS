@@ -224,7 +224,9 @@ let seed = 0;
 export function NewInvoicePage() {
   const navigate = useNavigate();
   const today = businessDate();
-  const [vendorId, setVendorId] = useState('');
+  // Opened from an order's "Enter the vendor's bill" (D41): that vendor, and that order ticked.
+  const [params] = useSearchParams();
+  const [vendorId, setVendorId] = useState(params.get('vendorId') ?? '');
   const [invoiceNo, setInvoiceNo] = useState('');
   const [invoiceDate, setInvoiceDate] = useState(today);
   const [dueDate, setDueDate] = useState('');
@@ -233,7 +235,7 @@ export function NewInvoicePage() {
   const [wht, setWht] = useState('');
   const [notes, setNotes] = useState('');
   const [grnIds, setGrnIds] = useState<string[]>([]);
-  const [poIds, setPoIds] = useState<string[]>([]);
+  const [poIds, setPoIds] = useState<string[]>(params.get('poId') ? [params.get('poId')!] : []);
   const [lines, setLines] = useState<ILine[]>([]);
   const [fileId, setFileId] = useState<{ id: string; name: string } | null>(null);
   const [shown, setShown] = useState(false);

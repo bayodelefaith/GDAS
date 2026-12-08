@@ -1619,6 +1619,7 @@ model Farm {
   soil      SoilRecord[]
   nurseries NurseryBatch[]
   farmSales FarmSale[]
+  water     WaterPumping[]
 
   @@map("farms")
 }
@@ -1676,6 +1677,37 @@ model CropCycle {
   @@index([farmId, status])
   @@index([plotId, status])
   @@map("crop_cycles")
+}
+
+enum PumpRateUnit {
+  L_PER_MIN
+  L_PER_HOUR
+  M3_PER_HOUR
+}
+
+/// D40: water pumped onto a farm. A spell of pumping at a known rate; the volume is worked out when it is saved.
+model WaterPumping {
+  id           String       @id @default(cuid())
+  farmId       String
+  farm         Farm         @relation(fields: [farmId], references: [id], onDelete: Restrict)
+  date         DateTime     @db.Date
+  minutes      Int
+  rate         Decimal      @db.Decimal(18, 3)
+  rateUnit     PumpRateUnit
+  volumeLitres Decimal      @db.Decimal(18, 3)
+  equipmentId  String?
+  equipment    Equipment?   @relation(fields: [equipmentId], references: [id], onDelete: SetNull)
+  source       String?
+  notes        String?
+  createdById  String
+  createdAt    DateTime     @default(now())
+  /// A mistaken entry is voided with a reason, never deleted.
+  voidedAt     DateTime?
+  voidedById   String?
+  voidReason   String?
+
+  @@index([farmId, date])
+  @@map("water_pumping")
 }
 
 model SoilRecord {
@@ -1827,6 +1859,7 @@ model Equipment {
 
   logs  EquipmentLog[]
   tasks FarmTask[]
+  water WaterPumping[]
 
   @@map("equipment")
 }

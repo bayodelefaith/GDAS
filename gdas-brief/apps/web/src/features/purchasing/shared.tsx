@@ -50,6 +50,7 @@ const TONES: Record<string, Tone> = {
   UNPAID: 'warn',
   PART_PAID: 'warn',
   PAID: 'good',
+  NOT_BILLED: 'neutral',
   OVERDUE: 'bad',
   WRITTEN_OFF: 'neutral',
   // three-way match
@@ -73,6 +74,7 @@ const WORDS: Record<string, string> = {
   MATCHED: 'Matches',
   PENDING_APPROVAL: 'Waiting for approval',
   WRITTEN_OFF: 'Written off',
+  NOT_BILLED: 'Not billed yet',
 };
 
 /** Status is shown as a word, never colour alone (docs/07 §1). */

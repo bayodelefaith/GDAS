@@ -129,6 +129,7 @@ import { FarmAttendancePage } from '@/features/farms/AttendancePage';
 import { HarvestDetailPage, HarvestsPage } from '@/features/farms/HarvestPages';
 import { FarmsOverviewPage } from '@/features/farms/OverviewPage';
 import { NurseryPage, PlotsPage, SeedLotsPage, SoilPage } from '@/features/farms/RecordPages';
+import { WaterPage } from '@/features/farms/WaterPage';
 import { FarmSalesPage } from '@/features/farms/SalesPages';
 import { FarmsLayout } from '@/features/farms/shared';
 import { CalendarPage, TasksPage } from '@/features/farms/TaskPages';
@@ -272,6 +273,7 @@ export const routes: RouteObject[] = [
                   { path: 'plots', element: <PlotsPage /> },
                   { path: 'nursery', element: <NurseryPage /> },
                   { path: 'soil', element: <SoilPage /> },
+                  { path: 'water', element: <WaterPage /> },
                   { path: 'seed-lots', element: <SeedLotsPage /> },
                   { path: 'equipment', element: <EquipmentPage /> },
                   { path: 'equipment/:id', element: <EquipmentDetailPage /> },

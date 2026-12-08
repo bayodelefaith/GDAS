@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   Patch,
@@ -13,6 +14,7 @@ import {
   Action,
   Subject,
   amendPoSchema,
+  attachLpoSchema,
   cancelPoSchema,
   closePoSchema,
   confirmPoSchema,
@@ -46,6 +48,7 @@ class ReorderQueryDto extends createZodDto(reorderListQuerySchema) {}
 class DraftDto extends createZodDto(draftPosFromReorderSchema) {}
 class SendDto extends createZodDto(sendPoSchema) {}
 class PreviewQueryDto extends createZodDto(poSendPreviewQuerySchema) {}
+class LpoDto extends createZodDto(attachLpoSchema) {}
 
 /**
  * What a vendor charges is a vendor price (docs/03 §4). Attendants draft orders without prices, and the filter removes
@@ -166,6 +169,19 @@ export class PurchaseOrdersController {
   @CheckAbility(Action.Approve, Subject.PurchaseOrder)
   confirm(@Param('id') id: string, @Body() body: ConfirmDto, @Req() req: AuthedRequest) {
     return this.orders.confirm(req.user!, id, body);
+  }
+
+  /** D41: the signed LPO given to the vendor, kept on the order. */
+  @Post(':id/lpo')
+  @CheckAbility(Action.Approve, Subject.PurchaseOrder)
+  attachLpo(@Param('id') id: string, @Body() body: LpoDto, @Req() req: AuthedRequest) {
+    return this.orders.attachLpo(req.user!, id, body.fileId);
+  }
+
+  @Delete(':id/lpo/:fileId')
+  @CheckAbility(Action.Approve, Subject.PurchaseOrder)
+  removeLpo(@Param('id') id: string, @Param('fileId') fileId: string, @Req() req: AuthedRequest) {
+    return this.orders.removeLpo(req.user!, id, fileId);
   }
 
   @Post(':id/amend')

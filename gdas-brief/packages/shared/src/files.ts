@@ -38,6 +38,13 @@ export const FILE_PURPOSES = {
     image: false,
     access: 'OWNER_OR_MANAGER',
   },
+  /** D41: the signed LPO (local purchase order) GDAS gave a vendor, kept on the order. Carries prices, so Admin and Ops only. */
+  lpo: {
+    mimeTypes: [...IMAGES, ...PDF],
+    maxBytes: 15 * MB,
+    image: false,
+    access: 'OWNER_OR_MANAGER',
+  },
   // docs/14 A2: photos and files on advisory, farm and supply records. Quantities and activities, so any staff may see them,
   // except trip receipts, which carry money.
   'advisory-photo': { mimeTypes: IMAGES, maxBytes: 15 * MB, image: true, access: 'ANY' },
