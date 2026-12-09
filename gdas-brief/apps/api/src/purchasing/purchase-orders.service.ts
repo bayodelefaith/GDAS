@@ -517,12 +517,20 @@ export class PurchaseOrdersService implements OnModuleInit {
       status?: string | undefined;
       vendorId?: string | undefined;
       locationId?: string | undefined;
+      payment?: 'OWED' | 'NOT_BILLED' | 'UNPAID' | 'PART_PAID' | 'PAID' | undefined;
       page: number;
       pageSize: number;
     },
   ) {
+    if (q.payment && !isManager(user))
+      throw new AppError(
+        ErrorCode.FORBIDDEN,
+        'Only the Admin or Operations Manager can filter orders by payment.',
+      );
     const where: Prisma.PurchaseOrderWhereInput = {
       ...(isManager(user) ? {} : { createdById: user.id }),
+      // Under AND so a status filter narrows the payment filter instead of replacing its "committed orders" condition.
+      ...(q.payment ? { AND: [await this.paymentWhere(q.payment)] } : {}),
       ...(q.status ? { status: q.status as PoStatusName } : {}),
       ...(q.vendorId ? { vendorId: q.vendorId } : {}),
       ...(q.locationId ? { deliveryLocationId: q.locationId } : {}),
@@ -568,6 +576,55 @@ export class PurchaseOrdersService implements OnModuleInit {
       pageSize: q.pageSize,
       total,
     };
+  }
+
+  /**
+   * D41: the orders in a payment state. Only orders committed to the vendor (approved onwards, not cancelled) have one. The
+   * state is worked out from the bills on each order exactly as on the order screen (`poPayment`).
+   */
+  private async paymentWhere(
+    filter: 'OWED' | 'NOT_BILLED' | 'UNPAID' | 'PART_PAID' | 'PAID',
+  ): Promise<Prisma.PurchaseOrderWhereInput> {
+    const committed: Prisma.PurchaseOrderWhereInput = {
+      status: { in: ['APPROVED', 'SENT', 'CONFIRMED', 'PARTIALLY_RECEIVED', 'RECEIVED', 'CLOSED'] },
+    };
+    const rows = await this.prisma.$queryRaw<
+      { poId: string; total: string; billed: string; paid: string; writtenOff: string }[]
+    >`
+      SELECT po.id AS "poId", po.total::text AS total,
+             SUM(vi.amount)::text AS billed, SUM(vi."amountPaid")::text AS paid,
+             SUM(vi."writtenOffAmount")::text AS "writtenOff"
+      FROM purchase_orders po
+      JOIN vendor_invoice_pos vip ON vip."poId" = po.id
+      JOIN vendor_invoices vi ON vi.id = vip."invoiceId" AND vi.status <> 'CANCELLED'
+      GROUP BY po.id, po.total`;
+    const status = new Map(
+      rows.map((r) => [
+        r.poId,
+        poPayment(r.total, [
+          {
+            amount: r.billed,
+            amountPaid: r.paid,
+            writtenOffAmount: r.writtenOff,
+            cancelled: false,
+          },
+        ]).status,
+      ]),
+    );
+    const billed = [...status.keys()];
+    const having = (wanted: string[]) =>
+      [...status.entries()].filter(([, v]) => wanted.includes(v)).map(([k]) => k);
+    switch (filter) {
+      case 'NOT_BILLED':
+        return { ...committed, id: { notIn: billed } };
+      case 'OWED':
+        return {
+          ...committed,
+          OR: [{ id: { notIn: billed } }, { id: { in: having(['UNPAID', 'PART_PAID']) } }],
+        };
+      default:
+        return { ...committed, id: { in: having([filter]) } };
+    }
   }
 
   /** For the order list (managers): each order's bills and how many LPOs it has, in two queries. */
@@ -628,11 +685,25 @@ export class PurchaseOrdersService implements OnModuleInit {
       expectedDate?: string | undefined;
       notes?: string | undefined;
       lines: LineInput[];
+      lpoFileIds?: string[] | undefined;
     },
   ) {
     const manager = isManager(user);
     if (!manager && input.lines.some((l) => l.unitPrice !== undefined))
       throw new AppError(ErrorCode.FORBIDDEN, 'Only an Admin or Operations Manager sets prices.');
+    const lpoIds = [...new Set(input.lpoFileIds ?? [])];
+    if (lpoIds.length) {
+      if (!manager)
+        throw new AppError(
+          ErrorCode.FORBIDDEN,
+          'Only an Admin or Operations Manager keeps an LPO on an order.',
+        );
+      const n = await this.prisma.fileObject.count({
+        where: { id: { in: lpoIds }, purpose: 'lpo' },
+      });
+      if (n !== lpoIds.length)
+        throw new AppError(ErrorCode.VALIDATION_FAILED, 'Upload the LPO as an LPO file first.');
+    }
     const vendor = await this.prisma.vendor.findUnique({ where: { id: input.vendorId } });
     if (!vendor) throw new AppError(ErrorCode.NOT_FOUND, 'Vendor not found.');
     if (!vendor.isActive)
@@ -687,6 +758,18 @@ export class PurchaseOrdersService implements OnModuleInit {
         },
         tx,
       );
+      if (lpoIds.length) {
+        await this.files.attach(lpoIds, 'PurchaseOrder', po.id, user, tx);
+        await this.audit.record(
+          {
+            action: 'PO_LPO_ATTACHED',
+            entityType: 'PurchaseOrder',
+            entityId: po.id,
+            after: { fileIds: lpoIds },
+          },
+          tx,
+        );
+      }
       return po.id;
     });
     return this.get(user, id);

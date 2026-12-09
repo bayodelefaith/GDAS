@@ -131,8 +131,15 @@ export function OrdersPage() {
   const [params] = useSearchParams();
   const [status, setStatus] = useState(params.get('status') ?? '');
   const [vendorId, setVendorId] = useState('');
+  const [payment, setPayment] = useState(params.get('payment') ?? '');
   const [page, setPage] = useState(1);
-  const list = useGet<Page<OrderRow>>('/purchase-orders', { status, vendorId, page, pageSize: 25 });
+  const list = useGet<Page<OrderRow>>('/purchase-orders', {
+    status,
+    vendorId,
+    ...(manager && payment ? { payment } : {}),
+    page,
+    pageSize: 25,
+  });
   const showTotals = list.data?.items.some((o) => o.total !== undefined) ?? false;
   const showPayment = list.data?.items.some((o) => o.paymentStatus !== undefined) ?? false;
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -171,7 +178,12 @@ export function OrdersPage() {
           }}
         />
       )}
-      <div className="mb-4 grid max-w-xl gap-3 sm:grid-cols-2">
+      <div
+        className={cn(
+          'mb-4 grid gap-3 sm:grid-cols-2',
+          manager ? 'max-w-3xl lg:grid-cols-3' : 'max-w-xl',
+        )}
+      >
         <Select
           aria-label="Status"
           value={status}
@@ -199,6 +211,23 @@ export function OrdersPage() {
               setVendorId(v);
             }}
           />
+        )}
+        {manager && (
+          <Select
+            aria-label="Payment"
+            value={payment}
+            onChange={(e) => {
+              setPage(1);
+              setPayment(e.target.value);
+            }}
+          >
+            <option value="">Any payment</option>
+            <option value="OWED">Not fully paid</option>
+            <option value="NOT_BILLED">Not billed yet</option>
+            <option value="UNPAID">Billed, unpaid</option>
+            <option value="PART_PAID">Part paid</option>
+            <option value="PAID">Paid</option>
+          </Select>
         )}
       </div>
       {list.isPending && <Loading />}
@@ -545,9 +574,13 @@ export function NewOrderPage() {
   const [notes, setNotes] = useState('');
   const [lines, setLines] = useState<EditorLine[]>([]);
   const [shown, setShown] = useState(false);
+  const [lpos, setLpos] = useState<{ id: string; name: string }[]>([]);
+  const lpoInput = useRef<HTMLInputElement>(null);
+  const lpoUploader = useUploader('lpo');
 
   const body = {
     vendorId,
+    ...(manager && lpos.length ? { lpoFileIds: lpos.map((f) => f.id) } : {}),
     ...(piggery ? { deliverToPiggery: true } : { deliveryLocationId: place || undefined }),
     expectedDate: expected || undefined,
     notes: notes.trim() || undefined,
@@ -601,6 +634,59 @@ export function NewOrderPage() {
         <Field label="Notes for the order" htmlFor="po-notes">
           <Textarea id="po-notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
         </Field>
+        {manager && (
+          <div className="grid gap-2">
+            <p className="text-[13px] font-medium">Signed LPO (optional)</p>
+            <p className="text-sm text-muted-foreground">
+              If the vendor already has a signed LPO for this order, upload it here (PDF or photo).
+              You can also add it later on the order.
+            </p>
+            {lpos.length > 0 && (
+              <ul className="grid gap-1 text-sm">
+                {lpos.map((f) => (
+                  <li key={f.id} className="flex items-center justify-between gap-2">
+                    <span className="min-w-0 truncate">{f.name}</span>
+                    <Button
+                      variant="ghost"
+                      onClick={() => setLpos(lpos.filter((x) => x.id !== f.id))}
+                    >
+                      Remove
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <input
+              ref={lpoInput}
+              type="file"
+              aria-label="LPO file"
+              accept="application/pdf,image/jpeg,image/png,image/webp"
+              className="sr-only"
+              onChange={async (e) => {
+                const picked = Array.from(e.target.files ?? []);
+                for (const f of picked) {
+                  const up = await lpoUploader.upload(f);
+                  if (up) setLpos((l) => [...l, { id: up.id, name: up.originalName ?? f.name }]);
+                }
+                if (lpoInput.current) lpoInput.current.value = '';
+              }}
+            />
+            <div>
+              <Button
+                variant="outline"
+                disabled={lpoUploader.busy || lpos.length >= 5}
+                onClick={() => lpoInput.current?.click()}
+              >
+                {lpoUploader.busy ? 'Uploading…' : 'Upload the LPO'}
+              </Button>
+            </div>
+            {lpoUploader.error && (
+              <p role="alert" className="text-sm text-destructive">
+                {lpoUploader.error}
+              </p>
+            )}
+          </div>
+        )}
         {shown && problem && (
           <p role="alert" className="text-sm text-destructive">
             {problem}
@@ -1118,6 +1204,7 @@ export function OrderDetailPage() {
             {o.cancelReason && <Meta k="Cancelled because" v={o.cancelReason} />}
             {o.notes && <Meta k="Notes" v={o.notes} />}
           </dl>
+          {o.payment && <LpoAndPayment o={o} />}
 
           <Table>
             <caption className="nb-heading p-3 text-left text-[13px]">
@@ -1403,7 +1490,6 @@ export function OrderDetailPage() {
                 )}
               </NbCard>
             )}
-            {o.payment && <LpoAndPayment o={o} />}
             {o.trail && (
               <NbCard aria-label="Audit trail" className="gap-2 text-sm">
                 <NbTitle>Audit trail</NbTitle>

@@ -371,6 +371,13 @@ The tests create and drop their own databases; the dev database holds two throwa
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
 
+### 2026-12-09 — Water and LPO follow-ups: summary, report, filters
+
+- Water (D40): `GET /water-pumping` takes `from`/`to` and returns `period` totals for the range; new `GET /water-pumping/summary` (this month, last month, last 7 days, last recorded day, and each farm's litres this month and last) feeds a water card on the farm overview. New report `farm.water` ("Water pumped", group by day, week, month or farm; voided entries left out; quantities only, farm managers see their own farm).
+- LPO (D41): an LPO can be attached as a new order is created (`lpoFileIds` on `POST /purchase-orders`, Admin/Ops only, audited `PO_LPO_ATTACHED`). The order list filters by `payment` (`OWED`, `NOT_BILLED`, `UNPAID`, `PART_PAID`, `PAID`; Admin/Ops only, others refused). Fixed in review: the payment filter now sits under `AND`, so a status filter narrows it instead of replacing its "committed orders only" condition.
+- Farm lists: a farm filter on equipment, nursery batches and soil records (`farmId` added to `GET /soil-records`), and farm, status and date filters on farm sales.
+- Tests: integration cases added to `water-and-lpo.int.test.ts` (range and summary, water report by role, LPO on create, payment filter by role); web `water.test.tsx`, `lpo.test.tsx`. Unit and component tests pass (shared 441, api 242 + 2 skipped, web 448); lint and typecheck clean. **The integration suite was not run this session**: Docker is not installed on this machine. Run `pnpm test:int` before relying on these changes.
+
 ### 2026-12-08 — Water pumped on the farm (D40) and LPOs on purchase orders (D41)
 
 - Water: new `water_pumping` table (migration `20261217000000_water_pumping`). `GET /water-pumping` (with this month's and last month's totals), `POST /water-pumping` (offline-capable; volume = rate × time, `waterPumpedLitres` in shared), `POST /water-pumping/:id/void` (recorder, Admin or Ops, with a reason). Web: Farms → Water tab; the form starts from the last entry's rate and pump; downloaded for field mode.

@@ -175,3 +175,51 @@ describe('LPO and payment on a purchase order (D41)', () => {
     expect(screen.getByText('· LPO')).toBeInTheDocument();
   });
 });
+
+describe('LPO on a new order and the payment filter (D41)', () => {
+  it('a new order can carry the signed LPO from the start', async () => {
+    const user = userEvent.setup({ applyAccept: false });
+    const calls = mockApi({
+      ...ops,
+      'GET /vendors': {
+        items: [{ id: 'v1', name: 'Agrovet Supplies Ltd', isActive: true }],
+        page: 1,
+        pageSize: 100,
+        total: 1,
+      },
+      'POST /files/presign': { key: 'k1', uploadUrl: '/upload/k1', headers: {} },
+      'PUT /upload/:key': {},
+      'POST /files/confirm': {
+        id: 'f9',
+        key: 'k1',
+        originalName: 'LPO 201.pdf',
+        mimeType: 'application/pdf',
+      },
+    });
+    renderAt('/purchasing/orders/new');
+    expect(await screen.findByText('Signed LPO (optional)')).toBeInTheDocument();
+    await user.upload(
+      screen.getByLabelText('LPO file'),
+      new File(['%PDF-1.4'], 'LPO 201.pdf', { type: 'application/pdf' }),
+    );
+    expect(await screen.findByText('LPO 201.pdf')).toBeInTheDocument();
+    expect(calls.find((c) => c.path === '/files/presign')?.body).toMatchObject({ purpose: 'lpo' });
+  });
+
+  it('the order list filters by payment', async () => {
+    const user = userEvent.setup();
+    const asked: string[] = [];
+    mockApi({
+      ...ops,
+      'GET /purchase-orders': ({ url }: { url: URL }) => (
+        asked.push(url.search),
+        { items: [], page: 1, pageSize: 25, total: 0 }
+      ),
+      'GET /purchase-orders/summary': {},
+      'GET /vendors': { items: [], page: 1, pageSize: 100, total: 0 },
+    });
+    renderAt('/purchasing/orders');
+    await user.selectOptions(await screen.findByLabelText('Payment'), 'OWED');
+    await waitFor(() => expect(asked.some((q) => q.includes('payment=OWED'))).toBe(true));
+  });
+});

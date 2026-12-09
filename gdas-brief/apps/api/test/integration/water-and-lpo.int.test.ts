@@ -109,6 +109,60 @@ describe('water pumped on the farm (D40) and LPOs on purchase orders (D41)', () 
     });
   });
 
+  describe('water: filters, the overview and the report', () => {
+    it('narrows the list to a date range with its total, and sums each farm for the overview', async () => {
+      const day = '2026-11-03';
+      const r = await akure.post('/water-pumping', {
+        farmId: akureFarm,
+        date: day,
+        minutes: 120,
+        rate: '1500',
+        rateUnit: 'L_PER_HOUR',
+      });
+      expect(r.status, JSON.stringify(r.body)).toBe(201);
+      const ranged = await akure.get(`/water-pumping?from=${day}&to=${day}`);
+      expect(ranged.status).toBe(200);
+      expect(ranged.body.items.map((i: { id: string }) => i.id)).toContain(r.body.id);
+      expect(ranged.body.items.every((i: { date: string }) => i.date === day)).toBe(true);
+      expect(Number(ranged.body.period.litres)).toBeGreaterThanOrEqual(3000);
+      expect((await akure.get('/water-pumping?from=2026-12-02&to=2026-12-01')).status).toBe(400);
+
+      const mine = await akure.get('/water-pumping/summary');
+      expect(mine.status).toBe(200);
+      expect(mine.body.byFarm.map((f: { farmName: string }) => f.farmName)).toEqual(['Akure farm']);
+      const all = await admin.get('/water-pumping/summary');
+      expect(all.body.byFarm.length).toBeGreaterThanOrEqual(2);
+      const akr = all.body.byFarm.find((f: { farmId: string }) => f.farmId === akureFarm);
+      expect(akr.thisMonthLitres).toBe(mine.body.thisMonth.litres);
+      expect([403, 404]).toContain((await attendant.get('/water-pumping/summary')).status);
+    });
+
+    it('the Admin runs the water report for every farm; the farm manager for their own', async () => {
+      const q = '?from=2026-11-01&to=2026-11-30';
+      const byFarm = await admin.get(`/reports/farm.water${q}&groupBy=farm`);
+      expect(byFarm.status, JSON.stringify(byFarm.body)).toBe(200);
+      expect(byFarm.body.rows.find((x: { farm: string }) => x.farm === 'Akure farm')).toMatchObject(
+        {
+          entries: expect.any(Number),
+        },
+      );
+      expect(Number(byFarm.body.totals.litres)).toBeGreaterThanOrEqual(3000);
+      const byDay = await admin.get(`/reports/farm.water${q}`);
+      expect(byDay.body.rows).toContainEqual(
+        expect.objectContaining({ period: '2026-11-03', farm: 'Akure farm' }),
+      );
+      const byMonth = await admin.get(`/reports/farm.water${q}&groupBy=month`);
+      expect(byMonth.body.rows[0].period).toBe('2026-11');
+      const xlsx = await admin.get(`/reports/farm.water/export.xlsx${q}`);
+      expect(xlsx.status).toBe(200);
+
+      const theirs = await ibadan.get(`/reports/farm.water${q}&groupBy=farm`);
+      expect(theirs.status).toBe(200);
+      expect(theirs.body.rows.every((x: { farm: string }) => x.farm !== 'Akure farm')).toBe(true);
+      expect([403, 404]).toContain((await attendant.get(`/reports/farm.water${q}`)).status);
+    });
+  });
+
   describe('LPOs and payment on a purchase order', () => {
     const order = async () => {
       const v = await admin.post('/vendors', { name: `LPO Vendor ${++n}`, paymentTermsDays: 0 });
@@ -240,6 +294,90 @@ describe('water pumped on the farm (D40) and LPOs on purchase orders (D41)', () 
       ]);
       const list = await ops.get('/purchase-orders');
       expect(list.body.items.find((i: { id: string }) => i.id === poId).paymentStatus).toBe('PAID');
+    });
+
+    it('an LPO can be kept on a new order as it is created', async () => {
+      const v = await admin.post('/vendors', { name: `LPO Vendor ${++n}`, paymentTermsDays: 0 });
+      const p = await mkProduct(t, { name: `LPO item ${++n}` });
+      const pack = await t.prisma.productPack.create({
+        data: { productId: p.id, name: 'bag', uom: 'EACH', unitsPerPack: '1', isPurchasable: true },
+      });
+      const body = (lpoFileIds: string[]) => ({
+        vendorId: v.body.id,
+        deliveryLocationId: cat,
+        lines: [{ productId: p.id, packId: pack.id, qtyPacks: '2', unitPrice: '5000' }],
+        lpoFileIds,
+      });
+      const fileId = await upload(ops);
+      const r = await ops.post('/purchase-orders', body([fileId]));
+      expect(r.status, JSON.stringify(r.body)).toBe(201);
+      expect(r.body.lpos).toEqual([expect.objectContaining({ id: fileId })]);
+      // Not by a store attendant, and only LPO files.
+      const theirs = await upload(attendant);
+      expect(
+        (
+          await attendant.post('/purchase-orders', {
+            ...body([theirs]),
+            lines: [{ productId: p.id, packId: pack.id, qtyPacks: '2' }],
+          })
+        ).status,
+      ).toBe(403);
+      expect(
+        (await ops.post('/purchase-orders', body([await upload(ops, 'vendor-invoice')]))).status,
+      ).toBe(400);
+    });
+
+    it('the order list filters by payment, for the Admin and Operations Manager only', async () => {
+      const approved = async () => {
+        const o = await order();
+        expect((await admin.post(`/purchase-orders/${o.poId}/approve`)).status).toBe(201);
+        return o;
+      };
+      const notBilled = await approved();
+      const owed = await approved();
+      const paid = await approved();
+      const draft = await order(); // a draft has no payment state yet
+      const bill = async (o: { poId: string; vendorId: string }) =>
+        (
+          await admin.post('/vendor-invoices', {
+            vendorId: o.vendorId,
+            invoiceNo: `F-INV-${++n}`,
+            invoiceDate: businessDate(),
+            dueDate: '2099-12-31',
+            amount: '100000',
+            poIds: [o.poId],
+          })
+        ).body.id as string;
+      await bill(owed);
+      const paidBill = await bill(paid);
+      const pay = await admin
+        .post('/vendor-payments')
+        .send({
+          vendorId: paid.vendorId,
+          amount: '100000',
+          method: 'TRANSFER',
+          reference: `TRF-${++n}`,
+          allocations: [{ invoiceId: paidBill, amount: '100000' }],
+        })
+        .set('Idempotency-Key', key());
+      expect(pay.status, JSON.stringify(pay.body)).toBe(201);
+
+      const ids = async (f: string) =>
+        (
+          (await ops.get(`/purchase-orders?payment=${f}&pageSize=100`)).body.items as {
+            id: string;
+          }[]
+        ).map((i) => i.id);
+      const owedIds = await ids('OWED');
+      expect(owedIds).toEqual(expect.arrayContaining([notBilled.poId, owed.poId]));
+      expect(owedIds).not.toContain(paid.poId);
+      expect(owedIds).not.toContain(draft.poId);
+      expect(await ids('PAID')).toContain(paid.poId);
+      expect(await ids('PAID')).not.toContain(owed.poId);
+      expect(await ids('UNPAID')).toContain(owed.poId);
+      expect(await ids('NOT_BILLED')).toContain(notBilled.poId);
+      expect(await ids('NOT_BILLED')).not.toContain(owed.poId);
+      expect((await attendant.get('/purchase-orders?payment=OWED')).status).toBe(403);
     });
   });
 });
