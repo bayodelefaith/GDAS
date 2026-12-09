@@ -1,30 +1,32 @@
- 
-
 # PROGRESS (living log — update at the end of every session)
 
 ## Current phase
 
-**Phase 5 — Farms and supply: started 2026-11-23, at the owner's request.** Phases 0 to 4 are built and tested; none of Phases 1, 2,
-3 and 4 has been accepted by GDAS yet (acceptance is a people decision: someone at GDAS has to try each one). `CLAUDE.md`
-says not to start a phase before the previous one's acceptance passes; Phases 2, 3, 4 and 5 were each started as a deliberate
-exception. If GDAS finds problems in an earlier phase, fix those first.
+**Phases 0 to 6 are built; GDAS feedback and decisions D29 to D41 have been worked through (updated 2026-12-09).** None of
+Phases 1 to 6 has been accepted by GDAS yet (acceptance is a people decision: someone at GDAS has to try each one). `CLAUDE.md`
+says not to start a phase before the previous one's acceptance passes; Phases 2 to 6 were each started as a deliberate
+exception at the owner's request. If GDAS finds problems in an earlier phase, fix those first. Phase 7 (hardening) waits.
 
-| Phase | State on 2026-11-23 |
+| Phase | State on 2026-12-09 |
 | ----- | ------------------- |
 | 0 Scaffold | Done |
 | 1 Foundation (auth, users, catalogue, inventory, imports) | Built and tested. **Acceptance not signed off** |
 | 2 Stores (POS, customers, receivables, returns, notifications, dashboards, reports) | Built and tested, screens included. **Acceptance not signed off** |
-| 3 Purchasing and alerts (vendors, orders, send, receiving, invoices, payments, alerts, message log, jobs) | Built and tested, screens included. **Acceptance not signed off** |
-| 4 Advisory (knowledge base, imports, consultation, prescriptions, follow-ups, reports, screens) | Built and tested, screens included; **not seen in a browser**. **Acceptance not signed off** (see the slice table below) |
-| 5 Farms and supply | Built and tested, screens included; **not seen in a browser**. **Acceptance not signed off** (see the slice table and the acceptance map below) |
-| 6 Finance, payroll, piggery, dashboards | **Started 2026-11-24 at the owner's request, as another deliberate exception; local only, not deployed until the owner says so.** Slice 1 done (see "Phase 6" below) |
+| 3 Purchasing and alerts (vendors, orders, send, receiving, invoices, payments, alerts, message log, jobs) | Built and tested, screens included; LPOs and payment tracking added (D41). **Acceptance not signed off** |
+| 4 Advisory (knowledge base, imports, consultation, prescriptions, follow-ups, reports, screens) | Built and tested, screens included. **Acceptance not signed off**; the real knowledge base is still needed from GDAS |
+| 5 Farms and supply | Built and tested, screens included; field mode (D37), approval to abandon a cycle (D39) and water pumped (D40) added. **Acceptance not signed off** |
+| 6 Finance, payroll, piggery, dashboards | All 8 slices done (see "Phase 6" below). **Acceptance not signed off** |
+| GDAS feedback (docs/15 stages 1 to 7, feedback stages A to C, D29 to D41) | Done (session log, 2026-12-02 to 2026-12-09) |
 | 7 Hardening | Not started |
 
-**Where the numbers are** (2026-11-23): shared unit 298, API unit 210, web 220, Playwright 29 passed and 1 skipped by design.
-API integration: 933 of 933 (56 files) in the last full run (2026-11-23, after Phase 5 slice 7); Phase 5 added 161 of them in twelve files. Lint, typecheck and Prettier clean. CI has never run (see "Not yet verified").
+**Where the numbers are** (2026-12-09): shared unit 441, API unit 242 (+2 skipped), web 448; lint and typecheck clean.
+**The API integration suite has not been run since the D40/D41 changes** (no Docker on this machine): run `pnpm test:int`
+before relying on them. CI has never run (see "Not yet verified").
+**Branch:** the work is on `feat/stage-7`, pushed to GitHub, not yet merged to `main`.
+**Azure test site:** blocked since 2026-11-30 (the Azure for Students subscription is disabled); nothing since then is deployed.
 **Running it** (Windows, no Docker): double-click `start-gdas.bat` (stop with `stop-gdas.bat`). The app is at
 http://localhost:5173 and emails land in Mailpit at http://localhost:8025. Demo accounts (all with the password
-`Demo-Pass-2026!`): `admin@demo.gdas.test`, `ops@demo.gdas.test` (both need a code: `pnpm --filter @gdas/api demo:code`),
+`Demo-Pass-2026!`): `admin@demo.gdas.test`, `ops@demo.gdas.test` (no code needed while two-step is off, D38),
 `attendant.cathedral@demo.gdas.test`, `attendant.oda@demo.gdas.test` (till PIN 1234), `farm.akure@demo.gdas.test`,
 `supply@demo.gdas.test`. `pnpm db:seed:demo` loads the demo data (once per database).
 
