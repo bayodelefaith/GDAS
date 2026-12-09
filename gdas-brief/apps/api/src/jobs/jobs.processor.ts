@@ -5,6 +5,7 @@ import type { Job, Queue } from 'bullmq';
 import { FollowUpsService } from '../advisory/follow-ups.service';
 import { FarmDigestService } from '../farms/farm-digest.service';
 import { UnpricedFarmSalesService } from '../farms/unpriced-sales.service';
+import { UnusedInputsService } from '../farms/unused-inputs.service';
 import { RecurringExpensesService } from '../finance/recurring-expenses.service';
 import { PayrollJobsService } from '../payroll/payroll-jobs.service';
 import { SummaryDeliveryService } from '../reports/summary-delivery.service';
@@ -51,6 +52,7 @@ export class JobsProcessor extends WorkerHost implements OnApplicationBootstrap 
     private readonly followUps: FollowUpsService,
     private readonly farmDigest: FarmDigestService,
     private readonly unpricedFarmSales: UnpricedFarmSalesService,
+    private readonly unusedInputs: UnusedInputsService,
     private readonly supplyDigest: SupplyDigestService,
     private readonly recurring: RecurringExpensesService,
     private readonly payrollJobs: PayrollJobsService,
@@ -132,6 +134,8 @@ export class JobsProcessor extends WorkerHost implements OnApplicationBootstrap 
         return this.farmDigest.run();
       case 'farms-unpriced-sales':
         return this.unpricedFarmSales.run();
+      case 'farms-unused-inputs':
+        return this.unusedInputs.runWeekly();
       case 'supply-digest':
         return this.supplyDigest.run();
       case 'finance-recurring-expenses':

@@ -5,6 +5,7 @@ import { businessDate } from '@gdas/shared';
 import { date, label, qty } from '@/lib/format';
 import { type Page, useGet } from '@/lib/query';
 import { type CycleRow, StatusPill } from './shared';
+import { UnusedInputsCard } from './UnusedInputs';
 
 interface FarmCard {
   activeCycles: number;
@@ -185,6 +186,7 @@ export function FarmsOverviewPage() {
         <ActiveCycles />
         <DueToday />
       </div>
+      <UnusedInputsCard />
       {f && (
         <div>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">

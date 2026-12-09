@@ -110,6 +110,11 @@ export const NOTIFICATION_TYPES: readonly NotificationTypeDef[] = [
   { key: 'supply.to_do', label: 'Supply work waiting for me', channels: ['IN_APP'] },
   { key: 'supply.waste_alert', label: 'A supply order has a lot of waste', channels: ['IN_APP'] },
   {
+    key: 'farm.unused_inputs',
+    label: 'Farm inputs to use or send back',
+    channels: ['IN_APP'],
+  },
+  {
     key: 'farm.sales_unpriced',
     label: 'Farm sales waiting for a price',
     channels: ['IN_APP'],

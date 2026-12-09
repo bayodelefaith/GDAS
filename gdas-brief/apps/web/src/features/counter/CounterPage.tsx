@@ -133,6 +133,13 @@ export function CounterPage() {
       )
     : 0;
   const others = allLocations.filter((l) => l.type === 'STORE' && l.id !== locationId);
+  // Requests other places have made of this store, not yet sent (docs/14 D12).
+  const incoming = useGet<{ total: number }>(
+    '/transfers',
+    { incoming: 'true', pageSize: 1 },
+    { enabled: can('create', 'Transfer') },
+  );
+  const waiting = incoming.data?.total ?? 0;
   const place = allLocations.find((l) => l.id === locationId);
 
   return (
@@ -243,14 +250,21 @@ export function CounterPage() {
             )}
             {can('create', 'Transfer') && (
               <Tile
-                to="/inventory/transfers/new"
+                to={waiting > 0 ? '/inventory/transfers?incoming=true' : '/inventory/transfers/new'}
                 tone="plain"
                 icon={ArrowLeftRight}
                 title="Transfer stock"
                 hint={
-                  others.length === 1
-                    ? `Send to or request from ${others[0]!.name}`
-                    : 'Send to or request from another store'
+                  waiting > 0 ? (
+                    <span className="font-medium">
+                      <span aria-hidden="true">▲ </span>
+                      {waiting} {waiting === 1 ? 'request' : 'requests'} from other places waiting
+                    </span>
+                  ) : others.length === 1 ? (
+                    `Send to or request from ${others[0]!.name}`
+                  ) : (
+                    'Send to or request from another store'
+                  )
                 }
               />
             )}

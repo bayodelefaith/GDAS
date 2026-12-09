@@ -13,6 +13,7 @@ export const REPORT_KEYS = [
   'sales.discounts-voids-returns',
   'sales.cash-reconciliation',
   'sales.cash-variance-by-cashier',
+  'sales.referrals',
   'receivables.aging',
   'receivables.statement',
   'advisory.problems',
