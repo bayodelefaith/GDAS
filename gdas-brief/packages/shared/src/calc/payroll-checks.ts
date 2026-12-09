@@ -1,7 +1,7 @@
 import { type DecimalInput, dec } from '../money';
 
 /**
- * The checks the Admin clears before approving a payroll run (docs/design/ui-handoff.md §6). Pure: the service fetches the line,
+ * The checks the Admin clears before approving a payroll run (docs/design/screen-behaviour.md §6). Pure: the service fetches the line,
  * the previous run's line and the two settings, and hands them in.
  *
  * Both limits are settings, not code (CLAUDE.md rule 9): `payroll.reviewPayChangePct` and `payroll.reviewOvertimeSpikeHours`.

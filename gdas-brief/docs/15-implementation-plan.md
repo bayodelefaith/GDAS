@@ -11,7 +11,7 @@ Small items that need no decision.
 | Item | What |
 |---|---|
 | 14-A7 | Fix the blank camera scanner: a time limit with a "why" message, "Type the code instead", switch camera, torch, 44px Cancel. Then add the scanner to stock counts and receiving |
-| 14-A1 | `CLAUDE.md`, `MASTER.md`, `ui-audit.md` and `PROGRESS.md` say the design is Leaf |
+| 14-A1 | `CLAUDE.md` and `PROGRESS.md` say the design is Leaf; the earlier design files are removed |
 | 14-A3 | The three `Number()` money sums use the shared decimal helpers |
 | 14-A4, E3 | A confirmation on every Send, write-off, void and payment action |
 | 14-A5, A6 | Each role gets the tab bar the spec lists; store attendants go to `/counter` when they sign in |

@@ -1,6 +1,6 @@
 import { cn } from '@/lib/utils';
 
-/** A 14px bar with a 3px border and a green fill, with its value written beside it (MASTER.md: never colour alone). */
+/** A 14px bar with a thin border and a green fill, with its value written beside it (never colour alone). */
 export function ProgressBar({
   value,
   label,

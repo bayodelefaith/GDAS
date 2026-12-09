@@ -373,6 +373,18 @@ The tests create and drop their own databases; the dev database holds two throwa
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
 
+### 2026-12-09 — Earlier design files removed
+
+At the owner's request the files of the design used before Leaf were deleted and also removed from the git history of
+every branch (force-pushed): the design handoff bundle, the design-system folder, the canvas source and screen copies, the
+25 Nov audit screenshots and the two design documents. What the screens show and do, and the product rules every screen
+follows, are kept in `docs/design/screen-behaviour.md`. **Anyone with an older clone must re-clone** (or reset each
+branch to `origin`); pushing from an old clone would bring the removed files back.
+
+Still to do: the shared components keep `Nb*` names and `nb-` CSS classes (they draw Leaf styling), and three screens
+(`StockPages.tsx`, `purchasing/OrderPages.tsx`, `PosPage.tsx`) cite the old handoff in comments. They were left because those
+files had uncommitted changes on 2026-12-09.
+
 ### 2026-12-09 — Water and LPO follow-ups: summary, report, filters
 
 - Water (D40): `GET /water-pumping` takes `from`/`to` and returns `period` totals for the range; new `GET /water-pumping/summary` (this month, last month, last 7 days, last recorded day, and each farm's litres this month and last) feeds a water card on the farm overview. New report `farm.water` ("Water pumped", group by day, week, month or farm; voided entries left out; quantities only, farm managers see their own farm).
@@ -833,8 +845,7 @@ Assumptions made in Stage 2:
 ### 2026-12-02 — Stage 1 of docs/15 (quick fixes), and the Leaf design recorded
 
 **The design is Leaf.** On 30 Nov 2026 the screens were rebuilt from the Leaf templates in `templates/` at the owner's
-request, replacing Neubrutalism. `CLAUDE.md` now says so; `MASTER.md`, `docs/design/ui-handoff.md` and
-`docs/design/ui-audit.md` are marked superseded for styling. **GDAS has not signed off the Leaf design.**
+request. `CLAUDE.md` now says so. **GDAS has not signed off the Leaf design.**
 
 The 2 Dec review is in `docs/13-problems-to-solve.md` and `docs/14-ui-improvements.md`; the staged plan is
 `docs/15-implementation-plan.md`. Stage 1, done today:
