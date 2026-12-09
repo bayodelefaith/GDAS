@@ -250,6 +250,8 @@ export class StockService {
       ok: items.filter((i) => i.level === null).length,
       low: items.filter((i) => i.level === 'LOW').length,
       outSoon: items.filter((i) => i.level === 'OUT_SOON' || i.level === 'OUT').length,
+      // Products whose nearest batch expires within the second warning window (30 days by default): "Expiring in 30 days".
+      expiring: items.filter((i) => i.expiringWithin30Days).length,
     };
     if (q.status === 'OK') items = items.filter((i) => i.level === null);
     else if (q.status === 'LOW') items = items.filter((i) => i.level === 'LOW');
@@ -546,6 +548,52 @@ export class StockService {
       page: q.page,
       pageSize: q.pageSize,
       total,
+    };
+  }
+
+  /**
+   * The newest stock movements at the places this person sees, newest first: what moved, by how much, why and who.
+   * Quantities only: no unit cost or value, so it is safe for every role that may read stock.
+   */
+  async recentMovements(user: AuthUser, q: { locationId?: string; limit: number }) {
+    const locationIds = await this.visibleLocationIds(user, q.locationId);
+    const rows = await this.prisma.stockMovement.findMany({
+      where: { locationId: { in: locationIds } },
+      orderBy: [{ at: 'desc' }, { id: 'desc' }],
+      take: q.limit,
+      select: {
+        id: true,
+        at: true,
+        type: true,
+        qty: true,
+        refType: true,
+        refId: true,
+        reason: true,
+        reversalOfId: true,
+        createdById: true,
+        product: { select: { id: true, name: true, baseUom: true } },
+        location: { select: { name: true } },
+      },
+    });
+    const users = await this.prisma.user.findMany({
+      where: { id: { in: [...new Set(rows.map((r) => r.createdById))] } },
+      select: { id: true, name: true },
+    });
+    const nameOf = new Map(users.map((u) => [u.id, u.name]));
+    return {
+      items: rows.map((r) => ({
+        id: r.id,
+        at: r.at,
+        type: r.type,
+        qty: r.qty.toString(),
+        isReversal: r.reversalOfId !== null,
+        reason: r.reason,
+        productId: r.product.id,
+        productName: r.product.name,
+        baseUom: r.product.baseUom,
+        locationName: r.location.name,
+        createdByName: nameOf.get(r.createdById) ?? null,
+      })),
     };
   }
 

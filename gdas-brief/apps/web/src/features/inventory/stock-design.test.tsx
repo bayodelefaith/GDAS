@@ -96,19 +96,19 @@ describe('the status tiles', () => {
     renderAt('/inventory');
     await screen.findByRole('table');
     const tiles = within(screen.getByRole('group', { name: 'Show items by status' }));
-    expect(tiles.getByRole('button', { name: /All items\s*412/ })).toHaveAttribute(
+    // templates/inventory.html: products in stock, low stock (low, out soon and out together), expiring in 30 days.
+    expect(tiles.getByRole('button', { name: /Products in stock\s*412/ })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
-    expect(tiles.getByRole('button', { name: /✓ OK\s*401/ })).toHaveAttribute(
+    expect(tiles.getByRole('button', { name: /▲ Low stock\s*11/ })).toHaveAttribute(
       'aria-pressed',
       'false',
     );
-    expect(tiles.getByRole('button', { name: /▲ Low\s*9/ })).toBeInTheDocument();
-    expect(tiles.getByRole('button', { name: /● Out or out soon\s*2/ })).toBeInTheDocument();
+    expect(tiles.getByRole('button', { name: /Expiring in 30 days/ })).toBeInTheDocument();
   });
 
-  it('filter the list: pressing Low asks the server for low items and presses that tile', async () => {
+  it('filter the list: pressing Low asks the server for low items and presses that filter and the Low stock tile', async () => {
     const user = userEvent.setup();
     const seen: (string | null)[] = [];
     mockApi({
@@ -120,17 +120,21 @@ describe('the status tiles', () => {
     });
     renderAt('/inventory');
     await screen.findByRole('table');
-    await user.click(screen.getByRole('button', { name: /▲ Low/ }));
+    await user.click(screen.getByRole('button', { name: '▲ Low' }));
     await waitFor(() => expect(seen).toContain('LOW'));
-    expect(screen.getByRole('button', { name: /▲ Low/ })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: /All items/ })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: '▲ Low' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: /▲ Low stock/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByRole('button', { name: /Products in stock/ })).toHaveAttribute(
       'aria-pressed',
       'false',
     );
     expect(seen[0]).toBeNull();
-    // Going back to "All items" shows the list it already has; the tile is pressed again.
-    await user.click(screen.getByRole('button', { name: /All items/ }));
-    expect(screen.getByRole('button', { name: /All items/ })).toHaveAttribute(
+    // Going back to "Products in stock" shows the list it already has; the tile is pressed again.
+    await user.click(screen.getByRole('button', { name: /Products in stock/ }));
+    expect(screen.getByRole('button', { name: /Products in stock/ })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
@@ -150,7 +154,7 @@ describe('the status tiles', () => {
       await screen.findByText(/Showing everything at or below its reorder level/),
     ).toBeInTheDocument();
     expect(seen[0]).toBe('ATTENTION');
-    expect(screen.getByRole('button', { name: /All items/ })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: /Products in stock/ })).toHaveAttribute(
       'aria-pressed',
       'false',
     );
@@ -193,8 +197,8 @@ describe('the table', () => {
     renderAt('/inventory');
     const table = within(await screen.findByRole('table'));
     for (const name of [
-      'Item',
-      'SKU',
+      'Product',
+      'Nearest expiry',
       'Status',
       'On hand',
       'Reorder at',
