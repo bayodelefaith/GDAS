@@ -1079,6 +1079,165 @@
     letter-spacing: -0.01em;
     font-variant-numeric: tabular-nums;
   }
+  /* ---------- Farm plot drawing (templates/farms.html hero) ---------- */
+  .plot-scene {
+    position: relative;
+    border-radius: 16px;
+    background: linear-gradient(180deg, var(--surface-2), var(--surface));
+    overflow: hidden;
+    --ps-top: #6aa83a;
+    --ps-side-l: #8a5a33;
+    --ps-side-r: #a06b3f;
+    --ps-leaf-1: #4cae1b;
+    --ps-leaf-2: #2f7d16;
+    --ps-fruit-1: #e2462c;
+    --ps-fruit-2: #f08a24;
+    --ps-stubble: #c9a26b;
+  }
+  .dark .plot-scene {
+    --ps-top: #4f7f2c;
+    --ps-side-l: #5c3c22;
+    --ps-side-r: #6e4829;
+  }
+  .plot-scene svg {
+    display: block;
+    width: 100%;
+    max-height: 330px;
+  }
+  .plot-scene .ps-shadow {
+    fill: rgba(0, 0, 0, 0.08);
+  }
+  .plot-scene .ps-top {
+    fill: var(--ps-top);
+  }
+  .plot-scene .ps-side-l {
+    fill: var(--ps-side-l);
+  }
+  .plot-scene .ps-side-r {
+    fill: var(--ps-side-r);
+  }
+  .plot-scene .ps-leaf-1 {
+    fill: var(--ps-leaf-1);
+  }
+  .plot-scene .ps-leaf-2 {
+    fill: var(--ps-leaf-2);
+  }
+  .plot-scene .ps-fruit-1 {
+    fill: var(--ps-fruit-1);
+  }
+  .plot-scene .ps-fruit-2 {
+    fill: var(--ps-fruit-2);
+  }
+  .plot-scene .ps-stubble {
+    fill: var(--ps-stubble);
+  }
+  .plot-scene .ps-stem {
+    stroke: var(--ps-leaf-2);
+    stroke-width: 1.4;
+  }
+  .scene-chip {
+    position: absolute;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: var(--surface);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+    font-size: 12px;
+    font-weight: 500;
+  }
+  /* ---------- Timeline (cycle timeline) ---------- */
+  .timeline {
+    display: grid;
+    gap: 14px;
+    position: relative;
+  }
+  .timeline > li {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    position: relative;
+  }
+  .timeline > li:not(:last-child)::after {
+    content: '';
+    position: absolute;
+    left: 13px;
+    top: 28px;
+    bottom: -14px;
+    width: 2px;
+    background: var(--brand-lime);
+  }
+  .timeline .t-dot {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    flex: none;
+    background: var(--brand-bright);
+    color: #fff;
+  }
+  .timeline > li.now .t-dot {
+    background: var(--dark);
+    color: var(--on-dark);
+  }
+  /* ---------- Weekly bars (harvest by week) ---------- */
+  .week-bars {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 12px;
+    height: 220px;
+  }
+  .week-bars > li {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+  .week-bars .wb-track {
+    position: relative;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: center;
+    border-radius: 8px;
+    background: repeating-linear-gradient(
+      135deg,
+      var(--surface-2) 0 6px,
+      var(--surface) 6px 12px
+    );
+  }
+  .week-bars .wb-bar {
+    width: 100%;
+    border-radius: 8px;
+    background: var(--brand-lime);
+  }
+  .week-bars .wb-bar.best {
+    background: var(--brand-bright);
+  }
+  .week-bars .wb-bar.now {
+    background: var(--yellow);
+  }
+  .week-bars .wb-val {
+    margin-bottom: 4px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--surface);
+    font-size: 11px;
+    white-space: nowrap;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  }
+  .week-bars .wb-val.best {
+    background: var(--dark);
+    color: var(--on-dark);
+  }
+  .week-bars .wb-label {
+    text-align: center;
+    font-size: 11.5px;
+    color: var(--ink-3);
+  }
   .dark .tint-green {
     --tile-tint: rgba(126, 196, 80, 0.16);
   }

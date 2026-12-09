@@ -582,6 +582,15 @@ describe('expenses, harvests and farm sales', () => {
       storeAlloc = view.allocations[0]!.id;
       storeTransfer = view.allocations[0]!.transferId;
       expect(moneyKeys(r.body)).toEqual([]);
+      // The cycle says where its harvest went, in kilograms only.
+      const cyc = (await akure.get(`/crop-cycles/${cycle}`)).body as Record<string, unknown>;
+      expect(cyc.sharedOut).toEqual({
+        STORE: '40.000',
+        SUPPLY: '0.000',
+        DIRECT_SALE: '0.000',
+        WASTE: '0.000',
+      });
+      expect(moneyKeys(cyc)).toEqual([]);
       // 1,980.00 + 20.00 over 100 kg is 20.0000 a kilogram, so 40 kg is worth 800.00
       const seen = (await admin.get(`/harvests/${harvest}`)).body as {
         allocations: { unitCost: string; costPending: boolean; value: string }[];

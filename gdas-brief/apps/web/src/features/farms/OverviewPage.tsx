@@ -1,9 +1,22 @@
+import { useState } from 'react';
 import { Link } from 'react-router';
 import { ErrorNote, Loading, PageHeader } from '@/components/common/common';
-import { ClipboardList, Droplets, Sprout } from 'lucide-react';
+import { ClipboardList, Droplets, Plus } from 'lucide-react';
 import { businessDate } from '@gdas/shared';
+import { Button } from '@/components/ui/button';
+import { Table, Td, Th } from '@/components/ui/form';
+import { useAuth } from '@/lib/auth';
 import { date, label, qty } from '@/lib/format';
 import { type Page, useGet } from '@/lib/query';
+import { cn } from '@/lib/utils';
+import {
+  type CycleDetail,
+  CycleActions,
+  CycleSpotlight,
+  cycleLine,
+  cycleTitle,
+  daysBetween,
+} from './CycleSpotlight';
 import { type CycleRow, StatusPill } from './shared';
 import { UnusedInputsCard } from './UnusedInputs';
 
@@ -43,75 +56,95 @@ function Tile({
   );
 }
 
-/** Whole days from one business date (YYYY-MM-DD) to another. */
-const daysBetween = (from: string, to: string) =>
-  Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+/** Order of interest for the cycle shown first: the one being picked, then growing, then the rest. */
+const STAGE_ORDER = ['HARVESTING', 'GROWING', 'NURSERY', 'PLANNED'];
 
-/** The crop cycles going now (templates/farms.html "cycle" view): plot, crop, stage, and how far along each is. */
-function ActiveCycles() {
-  const q = useGet<Page<CycleRow>>('/crop-cycles', { active: 'true', pageSize: 8 });
+/** Every cycle going, one row each (templates/farms.html "Crop cycles at a glance"); picking one shows it above. */
+function CyclesAtAGlance({
+  cycles,
+  picked,
+  onPick,
+}: {
+  cycles: CycleRow[];
+  picked: string | undefined;
+  onPick: (id: string) => void;
+}) {
+  const { can } = useAuth();
   const today = businessDate();
   return (
-    <section className="nb-card p-[18px] lg:col-span-8" aria-labelledby="farm-cycles">
-      <div className="card-head">
+    <section className="nb-card mb-4 overflow-hidden p-0" aria-labelledby="farm-cycles">
+      <div className="card-head px-[18px] pt-[18px]">
         <div>
           <h2 id="farm-cycles" className="card-title">
-            Crop cycles going
+            Crop cycles at a glance
           </h2>
-          <p className="card-sub">Planting to last harvest, by plot</p>
+          <p className="card-sub">{[...new Set(cycles.map((c) => c.farmName))].join(' · ')}</p>
         </div>
-        <Link
-          to="/farms/cycles"
-          className="inline-flex min-h-10 items-center rounded-[9px] border border-line-2 bg-surface px-3 text-[12.5px] font-medium hover:bg-surface-2"
-        >
-          All cycles
-        </Link>
-      </div>
-      {q.isPending && <Loading />}
-      {q.data && q.data.items.length === 0 && (
-        <p className="text-[13px] text-ink-3">No crop is growing right now.</p>
-      )}
-      <ul className="grid gap-2.5 sm:grid-cols-2">
-        {q.data?.items.map((c) => {
-          const day = Math.max(0, daysBetween(c.startDate, today)) + 1;
-          const length = c.expectedHarvestDate
-            ? daysBetween(c.startDate, c.expectedHarvestDate)
-            : null;
-          const pct = length && length > 0 ? Math.min(100, Math.round((day / length) * 100)) : null;
-          return (
-            <li key={c.id}>
-              <Link
-                to={`/farms/cycles/${c.id}`}
-                className="kpi h-full gap-2 no-underline transition-colors hover:bg-surface-3"
-              >
-                <span className="flex items-start justify-between gap-2">
-                  <span className="min-w-0">
-                    <span className="flex items-center gap-1.5 text-[13.5px] font-medium">
-                      <Sprout className="size-4 text-brand-text" aria-hidden />
-                      {c.cropName}
-                      {c.varietyText ? ` (${c.varietyText})` : ''}
-                    </span>
-                    <span className="block text-[11.5px] text-ink-3">
-                      {c.farmName} · plot {c.plotCode} · {c.number}
-                    </span>
-                  </span>
-                  <StatusPill status={c.status} />
-                </span>
-                <span className="text-[12px] text-ink-2">
-                  Day {day}
-                  {length ? ` of about ${length}` : ''}
-                  {c.expectedHarvestDate ? ` · harvest from ${date(c.expectedHarvestDate)}` : ''}
-                </span>
-                {pct !== null && (
-                  <span className="progress" aria-hidden="true">
-                    <span style={{ width: `${pct}%` }} />
-                  </span>
-                )}
+        <div className="flex gap-2">
+          <Button variant="outline" size="sm" asChild>
+            <Link to="/farms/cycles">All cycles</Link>
+          </Button>
+          {can('create', 'CropCycle') && (
+            <Button variant="outline" size="sm" asChild>
+              <Link to="/farms/cycles/new">
+                <Plus aria-hidden /> New cycle
               </Link>
-            </li>
-          );
-        })}
-      </ul>
+            </Button>
+          )}
+        </div>
+      </div>
+      <Table className="rounded-none border-0 shadow-none">
+        <thead>
+          <tr>
+            <Th>Plot</Th>
+            <Th>Crop</Th>
+            <Th>Stage</Th>
+            <Th className="text-right">Day</Th>
+            <Th>Expected harvest</Th>
+            <Th>Cycle</Th>
+          </tr>
+        </thead>
+        <tbody>
+          {cycles.map((c) => (
+            <tr
+              key={c.id}
+              className={cn(picked === c.id && 'sel', 'cursor-pointer')}
+              onClick={() => onPick(c.id)}
+            >
+              <Td className="font-medium">
+                <button
+                  type="button"
+                  className="min-h-11 text-left font-medium hover:underline"
+                  aria-pressed={picked === c.id}
+                  onClick={() => onPick(c.id)}
+                >
+                  {c.plotCode}
+                  {cycles.some((x) => x.farmId !== c.farmId) ? ` · ${c.farmName}` : ''}
+                </button>
+              </Td>
+              <Td>
+                {c.cropName}
+                {c.varietyText ? ` (${c.varietyText})` : ''}
+              </Td>
+              <Td>
+                <StatusPill status={c.status} />
+              </Td>
+              <Td className="text-right tabular-nums">
+                {Math.max(0, daysBetween(c.startDate, today)) + 1}
+              </Td>
+              <Td>{c.expectedHarvestDate ? date(c.expectedHarvestDate) : '—'}</Td>
+              <Td>
+                <Link
+                  to={`/farms/cycles/${c.id}`}
+                  className="font-medium text-brand-text hover:underline"
+                >
+                  {c.number}
+                </Link>
+              </Td>
+            </tr>
+          ))}
+        </tbody>
+      </Table>
     </section>
   );
 }
@@ -131,7 +164,7 @@ function DueToday() {
   const today = businessDate();
   const due = (q.data?.items ?? []).filter((t) => t.overdue || t.dueDate <= today).slice(0, 6);
   return (
-    <section className="nb-card nb-card-hero p-[18px] lg:col-span-4" aria-labelledby="farm-due">
+    <section className="nb-card nb-card-hero p-[18px]" aria-labelledby="farm-due">
       <div className="card-head">
         <div>
           <h2 id="farm-due" className="card-title">
@@ -266,18 +299,51 @@ function WaterCard() {
 export function FarmsOverviewPage() {
   const q = useGet<{ sections?: { farm?: FarmCard } }>('/dashboards/me', { period: 'month' });
   const f = q.data?.sections?.farm;
+  const cycles = useGet<Page<CycleRow>>('/crop-cycles', { active: 'true', pageSize: 50 });
+  const going = [...(cycles.data?.items ?? [])].sort(
+    (a, b) => STAGE_ORDER.indexOf(a.status) - STAGE_ORDER.indexOf(b.status),
+  );
+  const [pickedId, setPickedId] = useState<string | null>(null);
+  const picked = going.find((c) => c.id === pickedId) ?? going[0];
+  const detail = useGet<CycleDetail>(`/crop-cycles/${picked?.id ?? ''}`, undefined, {
+    enabled: !!picked,
+  });
+  const c = detail.data?.id === picked?.id ? detail.data : undefined;
   return (
     <section>
-      <PageHeader
-        title="Farms"
-        description="What is growing, what is due, and what needs doing today."
-      />
-      {q.isPending && <Loading />}
-      <ErrorNote error={q.error} />
-      <div className="mb-4 grid items-start gap-4 lg:grid-cols-12">
-        <ActiveCycles />
-        <DueToday />
-      </div>
+      {c ? (
+        <PageHeader
+          title={cycleTitle(c)}
+          badge={<StatusPill status={c.status} />}
+          description={cycleLine(c)}
+          actions={<CycleActions c={c} />}
+        />
+      ) : (
+        <PageHeader
+          title="Farms"
+          description="What is growing, what is due, and what needs doing today."
+        />
+      )}
+      {(q.isPending || cycles.isPending) && <Loading />}
+      <ErrorNote error={q.error ?? cycles.error ?? detail.error} />
+      {c ? (
+        <CycleSpotlight c={c} aside={<DueToday />} />
+      ) : (
+        cycles.data && (
+          <div className="mb-4 grid items-start gap-4 lg:grid-cols-12">
+            <section className="nb-card p-[18px] lg:col-span-8">
+              <h2 className="card-title">Crop cycles going</h2>
+              <p className="mt-1 text-[13px] text-ink-3">No crop is growing right now.</p>
+            </section>
+            <div className="lg:col-span-4">
+              <DueToday />
+            </div>
+          </div>
+        )
+      )}
+      {going.length > 0 && (
+        <CyclesAtAGlance cycles={going} picked={picked?.id} onPick={setPickedId} />
+      )}
       <WaterCard />
       <UnusedInputsCard />
       {f && (

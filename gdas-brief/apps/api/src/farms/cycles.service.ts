@@ -8,6 +8,7 @@ import {
   cycleYield,
   germinationPct,
   isCycleActive,
+  round3,
   totalPopulation,
 } from '@gdas/shared';
 import { ApprovalsService } from '../approvals/approvals.service';
@@ -231,7 +232,7 @@ export class CyclesService implements OnModuleInit {
   /** One cycle with what has been recorded on it and its yield so far (quantities only; the money views come later). */
   async get(id: string, user: AuthUser) {
     const c = await this.load(id, user);
-    const [nurseries, transplantings, treatments, harvests, sums, pendingAbandonment] =
+    const [nurseries, transplantings, treatments, harvests, sums, pendingAbandonment, shared] =
       await Promise.all([
         this.prisma.nurseryBatch.count({ where: { cropCycleId: id } }),
         this.prisma.transplanting.count({ where: { cropCycleId: id } }),
@@ -242,11 +243,25 @@ export class CyclesService implements OnModuleInit {
           _sum: { marketableQty: true, wasteQty: true },
         }),
         this.pendingAbandonment(id),
+        this.prisma.harvestAllocation.groupBy({
+          by: ['destination'],
+          where: { harvest: { cropCycleId: id } },
+          _sum: { qty: true },
+        }),
       ]);
+    const sharedTo = (d: string) =>
+      round3(String(shared.find((x) => x.destination === d)?._sum.qty ?? 0)).toFixed(3);
     return {
       ...this.view(c),
       pendingAbandonment,
       counts: { nurseries, transplantings, treatments, harvests },
+      /** Where the harvest went, in kilograms (templates/farms.html "Harvest allocation"). Quantities only. */
+      sharedOut: {
+        STORE: sharedTo('STORE'),
+        SUPPLY: sharedTo('SUPPLY'),
+        DIRECT_SALE: sharedTo('DIRECT_SALE'),
+        WASTE: sharedTo('WASTE'),
+      },
       yield: cycleYield({
         marketableQty: sums._sum.marketableQty?.toString() ?? '0',
         wasteQty: sums._sum.wasteQty?.toString() ?? '0',

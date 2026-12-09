@@ -50,8 +50,10 @@ describe('crop cycle page', () => {
   it('a farm manager sees yield in kilograms and no money', async () => {
     const calls = mockApi({ ...farmer, ...cycleRoutes() });
     renderAt('/farms/cycles/cy1');
-    expect(await screen.findByRole('heading', { name: /CC-2026-000001/ })).toBeInTheDocument();
-    expect(screen.getByText('Yield so far')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /^Plot / })).toBeInTheDocument();
+    expect(screen.getByText(/cycle CC-2026-000001/)).toBeInTheDocument();
+    expect(screen.getByText('Harvest to date')).toBeInTheDocument();
+    expect(screen.getByText('Farm costs and profit not shown for your role')).toBeInTheDocument();
     expect(screen.queryByText('Cost, income and profit')).not.toBeInTheDocument();
     expect(calls.some((c) => c.path.endsWith('/money'))).toBe(false);
   });
@@ -70,7 +72,10 @@ describe('crop cycle page', () => {
     });
     renderAt('/farms/cycles/cy1');
     expect(await screen.findByText('Cost, income and profit')).toBeInTheDocument();
-    expect(screen.getByText('₦5,000.00')).toBeInTheDocument();
+    expect(screen.getAllByText('₦5,000.00').length).toBeGreaterThanOrEqual(1);
+    expect(
+      screen.queryByText('Farm costs and profit not shown for your role'),
+    ).not.toBeInTheDocument();
     expect(screen.getAllByText('₦2,900.00').length).toBeGreaterThanOrEqual(1);
   });
 

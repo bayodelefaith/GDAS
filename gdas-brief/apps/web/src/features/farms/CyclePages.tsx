@@ -14,9 +14,16 @@ import { Button } from '@/components/ui/button';
 import { Field, Select, Table, Td, Textarea, Th } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/lib/auth';
-import { date, dateTime, label, naira, qty } from '@/lib/format';
+import { date, dateTime, label, naira } from '@/lib/format';
 import { celebrate } from '@/lib/success';
 import { type Page, useAction, useGet } from '@/lib/query';
+import {
+  type CycleDetail,
+  CycleActions,
+  CycleSpotlight,
+  cycleLine,
+  cycleTitle,
+} from './CycleSpotlight';
 import { HarvestPanel } from './HarvestPanel';
 import {
   type CycleRow,
@@ -216,25 +223,6 @@ export function NewCyclePage() {
   );
 }
 
-interface PendingAbandonment {
-  id: string;
-  reason: string | null;
-  requestedByName: string | null;
-  requestedAt: string;
-}
-interface CycleDetail extends CycleRow {
-  plotAreaM2: string;
-  notes: string | null;
-  /** A farm manager's request to abandon this cycle, waiting for the Admin or Operations Manager. */
-  pendingAbandonment?: PendingAbandonment | null;
-  counts: { nurseries: number; transplantings: number; treatments: number; harvests: number };
-  yield: {
-    totalMarketable: string;
-    totalWaste: string;
-    perHectare: string | null;
-    wastePct: string | null;
-  };
-}
 interface Money {
   cost: { expenses: string; stockUse: string; total: string };
   income: { salesNet: string; transferredAtCost: string; total: string };
@@ -252,7 +240,6 @@ interface Transplanting {
 
 export function CycleDetailPage() {
   const { id = '' } = useParams();
-  const navigate = useNavigate();
   const { me } = useAuth();
   const manager = me?.role === 'ADMIN' || me?.role === 'OPS_MANAGER';
   const q = useGet<CycleDetail>(`/crop-cycles/${id}`);
@@ -265,7 +252,7 @@ export function CycleDetailPage() {
   const [perBed, setPerBed] = useState('');
 
   const c = q.data;
-  const status = useAction<{ pendingAbandonment?: PendingAbandonment | null }, CropCycleStatusName>(
+  const status = useAction<{ pendingAbandonment?: CycleDetail['pendingAbandonment'] }, CropCycleStatusName>(
     (to) => ({
       path: `/crop-cycles/${id}/status`,
       body: {
@@ -285,12 +272,6 @@ export function CycleDetailPage() {
             body: 'The Admin or Operations Manager will decide. The cycle carries on until then.',
           });
       },
-    },
-  );
-  const advice = useAction<{ id: string }>(
-    () => ({ path: `/crop-cycles/${id}/advice`, body: {} }),
-    {
-      onSuccess: (r) => navigate(`/advisory/consultations/${r.id}`),
     },
   );
   const [tPhotos, setTPhotos] = useState<string[]>([]);
@@ -330,17 +311,13 @@ export function CycleDetailPage() {
   return (
     <section>
       <PageHeader
-        title={`${c.number}: ${c.cropName}`}
-        description={`${c.farmName}, plot ${c.plotCode}`}
+        title={cycleTitle(c)}
+        badge={<StatusPill status={c.status} />}
+        description={cycleLine(c)}
         back={{ to: '/farms/cycles', label: 'Crop cycles' }}
         actions={
           <>
-            <StatusPill status={c.status} />
-            {!finished && (
-              <Button variant="outline" onClick={() => advice.mutate()} disabled={advice.isPending}>
-                Get advice
-              </Button>
-            )}
+            <CycleActions c={c} />
             {next
               .filter((s) => !(s === 'ABANDONED' && asking && !manager))
               .map((s) => (
@@ -357,7 +334,6 @@ export function CycleDetailPage() {
           </>
         }
       />
-      <ErrorNote error={advice.error} />
       {asking && !finished && (
         <div role="status" className="banner warn mb-4 grid gap-1 text-[13px]">
           <p className="font-medium">Waiting for approval to abandon this cycle</p>
@@ -376,30 +352,8 @@ export function CycleDetailPage() {
           )}
         </div>
       )}
-      <Panel title="About this crop cycle">
-        <Facts
-          items={[
-            ['Variety', c.varietyText],
-            ['Started', date(c.startDate)],
-            ['Expected harvest', c.expectedHarvestDate ? date(c.expectedHarvestDate) : null],
-            ['Plot area', `${qty(c.plotAreaM2)} m²`],
-            ['Treatments done', c.counts.treatments],
-            ['Nursery sowings', c.counts.nurseries],
-          ]}
-        />
-        {c.notes && <p className="mt-3 text-sm text-muted-foreground">{c.notes}</p>}
-      </Panel>
-
-      <Panel title="Yield so far">
-        <Facts
-          items={[
-            ['Marketable', `${qty(c.yield.totalMarketable)} kg`],
-            ['Waste', `${qty(c.yield.totalWaste)} kg`],
-            ['Per hectare', c.yield.perHectare ? `${qty(c.yield.perHectare)} kg` : null],
-            ['Waste share', c.yield.wastePct ? `${c.yield.wastePct}%` : null],
-          ]}
-        />
-      </Panel>
+      <CycleSpotlight c={c} />
+      {c.notes && <p className="mb-4 text-[13px] text-ink-2">{c.notes}</p>}
 
       {manager && money.data && (
         <Panel title="Cost, income and profit">
@@ -428,8 +382,12 @@ export function CycleDetailPage() {
         </Panel>
       )}
 
-      <TreatmentPanel cycleId={c.id} active={!finished} />
-      <HarvestPanel cycleId={c.id} status={c.status} cycle={`${c.number} ${c.cropName}`} />
+      <div id="treatments" className="scroll-mt-24">
+        <TreatmentPanel cycleId={c.id} active={!finished} />
+      </div>
+      <div id="harvests" className="scroll-mt-24">
+        <HarvestPanel cycleId={c.id} status={c.status} cycle={`${c.number} ${c.cropName}`} />
+      </div>
 
       <Panel title="Transplanting">
         {transplants.data?.items.length === 0 && (
