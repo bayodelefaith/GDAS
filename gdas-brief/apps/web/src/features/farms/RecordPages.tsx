@@ -10,6 +10,7 @@ import { date, label, qty } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
 import { ProductPicker, type ProductRow } from '../inventory/shared';
 import { FarmSelect, Panel, PlotSelect, StatusPill, useCrops, useFarms, usePlots } from './shared';
+import { PhotoPicker, PhotoStrip } from '@/components/common/PhotoPicker';
 
 // ------------------------------------------------------------------------------------------------ plots
 
@@ -389,6 +390,7 @@ interface SoilRecord {
   observation: string;
   operatorName: string | null;
   applications: { id: string; productName?: string; qtyBase: string }[];
+  testResultFileIds?: string[];
 }
 
 export function SoilPage() {
@@ -402,6 +404,7 @@ export function SoilPage() {
   const [obs, setObs] = useState('');
   const [prod, setProd] = useState<ProductRow | null>(null);
   const [amount, setAmount] = useState('');
+  const [files, setFiles] = useState<string[]>([]);
   const farm = farmId || (farms.length === 1 ? farms[0]!.id : '');
   const create = useAction(
     () => ({
@@ -411,6 +414,7 @@ export function SoilPage() {
         date: day,
         observation: obs.trim(),
         applications: prod && amount ? [{ productId: prod.id, qtyBase: amount }] : [],
+        testResultFileIds: files,
       },
     }),
     {
@@ -418,6 +422,7 @@ export function SoilPage() {
       onSuccess: () => {
         setAdding(false);
         setObs('');
+        setFiles([]);
         setProd(null);
         setAmount('');
       },
@@ -493,6 +498,13 @@ export function SoilPage() {
               )}
             </div>
             <div className="sm:col-span-2">
+              <PhotoPicker
+                purpose="farm-document"
+                documents
+                label="Soil test result (photo or PDF)"
+                value={files}
+                onChange={setFiles}
+              />
               <ErrorNote error={create.error} />
             </div>
             <div className="flex gap-2 sm:col-span-2">
@@ -528,7 +540,10 @@ export function SoilPage() {
               <tr key={r.id}>
                 <Td>{date(r.date)}</Td>
                 <Td>{r.plotCode}</Td>
-                <Td>{r.observation}</Td>
+                <Td>
+                  {r.observation}
+                  <PhotoStrip ids={r.testResultFileIds} label="Test result" />
+                </Td>
                 <Td>
                   {r.applications.length
                     ? r.applications

@@ -27,6 +27,7 @@ import {
   useCrops,
 } from './shared';
 import { TreatmentPanel } from './TreatmentPanel';
+import { PhotoPicker } from '@/components/common/PhotoPicker';
 
 export function CyclesPage() {
   const [status, setStatus] = useState('');
@@ -284,12 +285,14 @@ export function CycleDetailPage() {
       onSuccess: (r) => navigate(`/advisory/consultations/${r.id}`),
     },
   );
+  const [tPhotos, setTPhotos] = useState<string[]>([]);
   const transplant = useAction(
     () => ({
       path: `/crop-cycles/${id}/transplanting`,
       body: {
         date: tDate,
         ...(beds && perBed ? { noOfBeds: Number(beds), populationPerBed: Number(perBed) } : {}),
+        photoFileIds: tPhotos,
       },
     }),
     {
@@ -297,6 +300,7 @@ export function CycleDetailPage() {
       onSuccess: () => {
         setBeds('');
         setPerBed('');
+        setTPhotos([]);
       },
     },
   );
@@ -450,6 +454,12 @@ export function CycleDetailPage() {
             </Button>
           </form>
         )}
+        <PhotoPicker
+          purpose="farm-photo"
+          label="Photos of the transplanting (optional)"
+          value={tPhotos}
+          onChange={setTPhotos}
+        />
         <ErrorNote error={transplant.error} />
       </Panel>
 

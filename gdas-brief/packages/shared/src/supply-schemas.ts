@@ -298,6 +298,7 @@ export const deliverySchema = z
     receivedByName: text(120),
     receivedByPhone: text(40).optional(),
     signatureFileId: idStr.optional(),
+    photoFileIds: z.array(idStr).max(10).default([]),
     notes: text(500).optional(),
     lines: z
       .array(

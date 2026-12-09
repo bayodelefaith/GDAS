@@ -371,6 +371,26 @@ The tests create and drop their own databases; the dev database holds two throwa
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
 
+### 2026-12-03 — Stage 6 of docs/15: field evidence and farm attendance
+
+- **14-A2 photos and signatures.** Shared `PhotoPicker` (camera on phones, several files, thumbnails, remove before
+  saving), `PhotoStrip` and `SignaturePad` in `components/common/PhotoPicker.tsx`. Used for advisory problem photos
+  (symptoms step, shown again on the problem step), the soil test result, transplanting and equipment log photos, the
+  pickup photo, waste photos, delivery photos with the receiver's signature, and trip receipts. New upload purposes:
+  `advisory-photo`, `farm-photo`, `farm-document`, `supply-photo` (any staff), `trip-receipt` (owner or manager) and
+  `signature`. Deliveries keep photos (migration `20261212000000_delivery_photos`).
+- **13 #15 / 14-B3 farm attendance.** `GET` and `PUT /farms/:id/attendance`: the farm's weekly-paid active workers, a
+  Monday-to-Sunday week at a time; days, hours, overtime, absence; never pay. Refused for other workers, confirmed weeks
+  and weeks whose payroll run is approved. Ops/Admin confirm in payroll as before. Farms → Attendance page.
+
+Tests: photo picker (1), delivery photos and signature, `farm-attendance.int.test.ts` (2), attendance page (1).
+
+Assumptions made in Stage 6:
+- Advisory, farm and supply photos are visible to any staff (no money in them); trip receipts only to the uploader and
+  managers, as receipts carry amounts.
+- The signature pad is not covered by an automated test: the test browser has no canvas. **Try it on a phone.**
+- A farm manager cannot change a week once confirmed; they ask the Operations Manager.
+
 ### 2026-12-03 — Stage 5 of docs/15: moving stock between places
 
 - **13 #2 returns.** `POST /requisitions/:id/returns` makes a REQUISITION_RETURN transfer from the farm to the store it

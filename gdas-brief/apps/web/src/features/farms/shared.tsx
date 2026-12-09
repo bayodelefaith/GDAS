@@ -202,6 +202,7 @@ const TABS = [
   { to: '/farms/soil', label: 'Soil' },
   { to: '/farms/seed-lots', label: 'Seed lots' },
   { to: '/farms/equipment', label: 'Equipment' },
+  { to: '/farms/attendance', label: 'Attendance' },
   { to: '/inventory/requisitions', label: 'Requisitions' },
   { to: '/finance/expenses', label: 'Expense reports' },
 ];
