@@ -219,6 +219,10 @@ export const poListQuerySchema = z
     locationId: idStr.optional(),
     /** D41, Admin and Operations Manager: `OWED` is every order not yet fully paid (not billed, unpaid or part paid). */
     payment: z.enum(PO_PAYMENT_FILTERS).optional(),
+    /** Order number or vendor name, any part, any case. */
+    q: z.string().trim().max(60).optional(),
+    /** Groups of statuses for the list's quick filter: still with GDAS, with the vendor, delivered. */
+    stage: z.enum(['NEEDS_ACTION', 'SENT', 'RECEIVED']).optional(),
     page: z.coerce.number().int().min(1).default(1),
     pageSize: z.coerce.number().int().min(1).max(100).default(25),
   })

@@ -77,6 +77,13 @@ export class PurchaseOrdersController {
     return this.orders.list(req.user!, q);
   }
 
+  /** The figures above the list. Admin and Operations Manager only (Approve), money stripped by the field filter. */
+  @Get('summary')
+  @CheckAbility(Action.Approve, Subject.PurchaseOrder)
+  summary() {
+    return this.orders.summary();
+  }
+
   @Post()
   @CheckAbility(Action.Create, Subject.PurchaseOrder)
   create(@Body() body: CreateDto, @Req() req: AuthedRequest) {

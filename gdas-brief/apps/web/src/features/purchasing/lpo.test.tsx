@@ -170,8 +170,9 @@ describe('LPO and payment on a purchase order (D41)', () => {
       'GET /purchase-orders/summary': {},
     });
     renderAt('/purchasing/orders');
-    expect(await screen.findByRole('columnheader', { name: 'Payment' })).toBeInTheDocument();
-    expect(screen.getByText('Unpaid')).toBeInTheDocument();
+    const row = within(await screen.findByRole('row', { name: /PO-/ }));
+    expect(row.getByText('Payment:')).toBeInTheDocument();
+    expect(row.getByText('Unpaid')).toBeInTheDocument();
     expect(screen.getByText('· LPO')).toBeInTheDocument();
   });
 });

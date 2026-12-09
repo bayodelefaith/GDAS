@@ -1,7 +1,20 @@
-import { useRef, useState } from 'react';
+import { useDeferredValue, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
-import { Plus, Trash2, TriangleAlert } from 'lucide-react';
-import { Role, amendPoSchema, createPoSchema } from '@gdas/shared';
+import {
+  ArrowUpRight,
+  Check,
+  Clock,
+  FileText,
+  Plus,
+  Search,
+  Send,
+  SlidersHorizontal,
+  Trash2,
+  TriangleAlert,
+  Users,
+  Wallet,
+} from 'lucide-react';
+import { Role, amendPoSchema, businessDate, createPoSchema } from '@gdas/shared';
 import {
   ConfirmDialog,
   Empty,
@@ -126,37 +139,77 @@ const ORDER_STATUSES = [
   'CANCELLED',
 ];
 
+/** The list's quick filter (templates/purchasing.html): still with GDAS, with the vendor, delivered. */
+const STAGES = [
+  ['', 'All'],
+  ['NEEDS_ACTION', 'Needs action'],
+  ['SENT', 'Sent'],
+  ['RECEIVED', 'Received'],
+] as const;
+const WITH_VENDOR = ['SENT', 'CONFIRMED', 'PARTIALLY_RECEIVED'];
+
+/** Whole days an order with the vendor is past its expected date (0 when it is not late). */
+function daysLate(o: Pick<OrderRow, 'status' | 'expectedDate'>, today = businessDate()): number {
+  if (!o.expectedDate || !WITH_VENDOR.includes(o.status) || o.expectedDate >= today) return 0;
+  return Math.round((Date.parse(today) - Date.parse(o.expectedDate)) / 86_400_000);
+}
+
+interface OrdersSummary {
+  approvalLimit: string;
+  open: { count: number; total?: string };
+  approvedNotSent: number;
+  late: { count: number; oldest: { vendor: string; daysLate: number } | null };
+  payablesDue: { count: number; total?: string; weekEnds: string };
+}
+
 export function OrdersPage() {
   const manager = useIsManager();
   const { can } = useAuth();
   const [params] = useSearchParams();
   const [status, setStatus] = useUrlState('status', params.get('status') ?? '');
+  const [stage, setStage] = useUrlState('stage', '');
   const [vendorId, setVendorId] = useUrlState('vendorId', '');
   const [payment, setPayment] = useUrlState('payment', params.get('payment') ?? '');
   const [page, setPage] = useUrlState('page', 1);
+  const [text, setText] = useState('');
+  const q = useDeferredValue(text.trim());
   const list = useGet<Page<OrderRow>>('/purchase-orders', {
     status,
+    stage,
     vendorId,
+    q: q || undefined,
     ...(manager && payment ? { payment } : {}),
     page,
     pageSize: 25,
   });
+  const summary = useGet<OrdersSummary>('/purchase-orders/summary', undefined, {
+    enabled: manager,
+  });
   const showTotals = list.data?.items.some((o) => o.total !== undefined) ?? false;
-  const showPayment = list.data?.items.some((o) => o.paymentStatus !== undefined) ?? false;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = list.data?.items.find((o) => o.id === selectedId) ?? list.data?.items[0];
+  const extraFilters = [status, vendorId, payment].filter(Boolean).length;
+  const filtered = !!(status || stage || vendorId || payment || q);
+  const limit = summary.data?.approvalLimit;
   return (
     <section>
       <PageHeader
         title={manager ? 'Purchase orders' : 'My order drafts'}
         description={
           manager
-            ? 'Orders to vendors, from draft to delivered.'
+            ? `POs up to ${limit ? naira(limit) : 'the limit'}: Operations Manager or Admin approves and sends. Above that: Admin only. Nothing is sent automatically.`
             : 'Orders you started from the reorder list. An Admin or Operations Manager prices, approves and sends them.'
         }
         actions={
           <>
-            {can('create', 'PurchaseOrder') && (
+            {can('read', 'Vendor') && (
+              <Button variant="outline" asChild>
+                <Link to="/purchasing/vendors">
+                  <Users aria-hidden /> Vendors
+                </Link>
+              </Button>
+            )}
+            {!can('read', 'Vendor') && can('create', 'PurchaseOrder') && (
               <Button variant="outline" asChild>
                 <Link to="/purchasing/reorder">Reorder list</Link>
               </Button>
@@ -164,7 +217,7 @@ export function OrdersPage() {
             {can('read', 'Vendor') && (
               <Button asChild>
                 <Link to="/purchasing/orders/new">
-                  <Plus aria-hidden /> New order
+                  <Plus aria-hidden /> New purchase order
                 </Link>
               </Button>
             )}
@@ -173,139 +226,179 @@ export function OrdersPage() {
       />
       {manager && (
         <OrderTiles
-          onPick={(s) => {
+          s={summary.data?.open ? summary.data : undefined}
+          onPick={(next) => {
             setPage(1);
-            setStatus(s);
+            setStatus(next.status ?? '');
+            setStage(next.stage ?? '');
           }}
         />
       )}
-      <div
-        className={cn(
-          'mb-4 grid gap-3 sm:grid-cols-2',
-          manager ? 'max-w-3xl lg:grid-cols-3' : 'max-w-xl',
-        )}
-      >
-        <Select
-          aria-label="Status"
-          value={status}
-          onChange={(e) => {
-            setPage(1);
-            setStatus(e.target.value);
-          }}
-        >
-          <option value="">All statuses</option>
-          {ORDER_STATUSES.map((s) => (
-            <option key={s} value={s}>
-              {s === 'PENDING_APPROVAL'
-                ? 'Waiting for approval'
-                : s.charAt(0) + s.slice(1).toLowerCase().replace(/_/g, ' ')}
-            </option>
-          ))}
-        </Select>
-        {manager && (
-          <VendorSelect
-            labelText="Vendor"
-            value={vendorId}
-            includeAll="All vendors"
-            onChange={(v) => {
-              setPage(1);
-              setVendorId(v);
-            }}
-          />
-        )}
-        {manager && (
-          <Select
-            aria-label="Payment"
-            value={payment}
-            onChange={(e) => {
-              setPage(1);
-              setPayment(e.target.value);
-            }}
-          >
-            <option value="">Any payment</option>
-            <option value="OWED">Not fully paid</option>
-            <option value="NOT_BILLED">Not billed yet</option>
-            <option value="UNPAID">Billed, unpaid</option>
-            <option value="PART_PAID">Part paid</option>
-            <option value="PAID">Paid</option>
-          </Select>
-        )}
-      </div>
-      {list.isPending && <Loading />}
       <ErrorNote error={list.error} />
-      {list.data && list.data.items.length === 0 && (
-        <Empty
-          title="No orders yet"
-          hint="Start from the reorder list: it suggests what to buy and makes one draft per vendor."
-          action={
-            can('create', 'PurchaseOrder') ? (
-              <Button asChild>
-                <Link to="/purchasing/reorder">Open the reorder list</Link>
-              </Button>
-            ) : undefined
-          }
-        />
-      )}
-      {list.data && list.data.items.length > 0 && (
-        <div className="grid items-start gap-4 xl:grid-cols-12">
-          <div className="min-w-0 xl:col-span-8">
-            <Table>
+      <div className="grid items-start gap-4 xl:grid-cols-12">
+        <section className="nb-card min-w-0 overflow-hidden p-0 xl:col-span-5" aria-label="Orders">
+          <div className="grid gap-3 p-4 pb-2">
+            <label className="flex min-h-11 items-center gap-2.5 rounded-[10px] border border-line bg-surface-2 px-3.5 focus-within:border-brand-bright">
+              <Search className="size-4 shrink-0 text-ink-3" aria-hidden />
+              <span className="sr-only">Search PO number or vendor</span>
+              <input
+                type="search"
+                placeholder="Search PO number or vendor"
+                className="nb-bare min-h-10 min-w-0 flex-1 bg-transparent text-[13.5px] outline-none placeholder:text-ink-3"
+                value={text}
+                onChange={(e) => {
+                  setPage(1);
+                  setText(e.target.value);
+                }}
+              />
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <div role="group" aria-label="Show orders" className="seg">
+                {STAGES.map(([v, name]) => (
+                  <button
+                    key={v}
+                    type="button"
+                    aria-pressed={stage === v}
+                    onClick={() => {
+                      setPage(1);
+                      setStage(v);
+                    }}
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
+              <details className="group ml-auto" open={extraFilters > 0 || undefined}>
+                <summary className="inline-flex min-h-10 cursor-pointer list-none items-center gap-1.5 rounded-[9px] px-2.5 text-[12.5px] font-medium text-ink-2 hover:bg-surface-2">
+                  <SlidersHorizontal className="size-3.5" aria-hidden /> More filters
+                  {extraFilters > 0 && <span className="count-dot">{extraFilters}</span>}
+                </summary>
+                <div className="mt-2 grid gap-2">
+                  <Select
+                    aria-label="Status"
+                    value={status}
+                    onChange={(e) => {
+                      setPage(1);
+                      setStatus(e.target.value);
+                    }}
+                  >
+                    <option value="">All statuses</option>
+                    {ORDER_STATUSES.map((s) => (
+                      <option key={s} value={s}>
+                        {s === 'PENDING_APPROVAL'
+                          ? 'Waiting for approval'
+                          : s.charAt(0) + s.slice(1).toLowerCase().replace(/_/g, ' ')}
+                      </option>
+                    ))}
+                  </Select>
+                  {manager && (
+                    <VendorSelect
+                      labelText="Vendor"
+                      value={vendorId}
+                      includeAll="All vendors"
+                      onChange={(v) => {
+                        setPage(1);
+                        setVendorId(v);
+                      }}
+                    />
+                  )}
+                  {manager && (
+                    <Select
+                      aria-label="Payment"
+                      value={payment}
+                      onChange={(e) => {
+                        setPage(1);
+                        setPayment(e.target.value);
+                      }}
+                    >
+                      <option value="">Any payment</option>
+                      <option value="OWED">Not fully paid</option>
+                      <option value="NOT_BILLED">Not billed yet</option>
+                      <option value="UNPAID">Billed, unpaid</option>
+                      <option value="PART_PAID">Part paid</option>
+                      <option value="PAID">Paid</option>
+                    </Select>
+                  )}
+                </div>
+              </details>
+            </div>
+          </div>
+          {list.isPending && <Loading />}
+          {list.data && list.data.items.length === 0 && (
+            <Empty
+              title={filtered ? 'No orders match' : 'No orders yet'}
+              hint={
+                filtered
+                  ? 'Try another search or filter.'
+                  : 'Start from the reorder list: it suggests what to buy and makes one draft per vendor.'
+              }
+              action={
+                !filtered && can('create', 'PurchaseOrder') ? (
+                  <Button asChild>
+                    <Link to="/purchasing/reorder">Open the reorder list</Link>
+                  </Button>
+                ) : undefined
+              }
+            />
+          )}
+          {list.data && list.data.items.length > 0 && (
+            <Table className="rounded-none border-0 shadow-none">
               <thead>
                 <tr>
-                  <Th>Order</Th>
-                  <Th>Vendor</Th>
-                  <Th>Deliver to</Th>
-                  <Th>Expected</Th>
-                  <Th>Items</Th>
-                  {showTotals && <Th className="text-right">Total</Th>}
+                  <Th>PO</Th>
                   <Th>Status</Th>
-                  {showPayment && <Th>Payment</Th>}
+                  {showTotals && <Th className="text-right">Total</Th>}
                 </tr>
               </thead>
               <tbody>
-                {list.data.items.map((o) => (
-                  <tr
-                    key={o.id}
-                    className={selected?.id === o.id ? 'sel' : undefined}
-                    onClick={() => setSelectedId(o.id)}
-                  >
-                    <Td>
-                      <Link
-                        className={cn(linkClass, 'whitespace-nowrap')}
-                        to={`/purchasing/orders/${o.id}`}
-                      >
-                        {o.displayNumber}
-                      </Link>
-                      {o.splitFlagged && <Badge tone="warn">Split order</Badge>}
-                    </Td>
-                    <Td>{o.vendor.name}</Td>
-                    <Td>{deliverTo(o)}</Td>
-                    <Td className="whitespace-nowrap">{date(o.expectedDate)}</Td>
-                    <Td>{o.lineCount}</Td>
-                    {showTotals && <Td className="text-right tabular-nums">{naira(o.total)}</Td>}
-                    <Td>
-                      <Status value={o.status} />
-                    </Td>
-                    {showPayment && (
-                      <Td className="whitespace-nowrap">
-                        {o.paymentStatus && o.status !== 'CANCELLED' ? (
-                          <Status value={o.paymentStatus} />
-                        ) : (
-                          '—'
-                        )}
-                        {!!o.lpoCount && (
-                          <span className="ml-1.5 text-xs text-muted-foreground">· LPO</span>
-                        )}
+                {list.data.items.map((o) => {
+                  const late = daysLate(o);
+                  return (
+                    <tr
+                      key={o.id}
+                      className={selected?.id === o.id ? 'sel' : undefined}
+                      onClick={() => setSelectedId(o.id)}
+                    >
+                      <Td>
+                        <span className="flex flex-wrap items-center gap-1.5">
+                          <Link
+                            className="whitespace-nowrap font-medium hover:underline"
+                            to={`/purchasing/orders/${o.id}`}
+                          >
+                            {o.displayNumber}
+                          </Link>
+                          {o.splitFlagged && <Badge tone="warn">Split order</Badge>}
+                        </span>
+                        <span className="mt-0.5 block text-xs text-ink-3">
+                          {o.vendor.name} · {date(o.orderDate)}
+                        </span>
                       </Td>
-                    )}
-                  </tr>
-                ))}
+                      <Td>
+                        <Status value={o.status} />
+                        {late > 0 && (
+                          <span className="mt-1 block text-xs text-bad-fg">
+                            {late} {late === 1 ? 'day' : 'days'} late
+                          </span>
+                        )}
+                        {o.paymentStatus &&
+                          !['DRAFT', 'PENDING_APPROVAL', 'CANCELLED'].includes(o.status) && (
+                            <span className="mt-1 flex items-center gap-1.5 text-xs">
+                              <span className="sr-only">Payment: </span>
+                              <Status value={o.paymentStatus} />
+                              {!!o.lpoCount && <span className="text-ink-3">· LPO</span>}
+                            </span>
+                          )}
+                      </Td>
+                      {showTotals && <Td className="text-right tabular-nums">{naira(o.total)}</Td>}
+                    </tr>
+                  );
+                })}
               </tbody>
             </Table>
-          </div>
-          {selected && <OrderSummary o={selected} showTotal={showTotals} />}
-        </div>
-      )}
+          )}
+        </section>
+        {selected && <OrderPane id={selected.id} row={selected} />}
+      </div>
       {list.data && (
         <Pagination page={page} pageSize={25} total={list.data.total} onPage={setPage} />
       )}
@@ -313,7 +406,7 @@ export function OrdersPage() {
   );
 }
 
-const SUMMARY_STEPS = ['Draft', 'Waiting for approval', 'Approved', 'Sent', 'Received'] as const;
+const SUMMARY_STEPS = ['Draft', 'Pending approval', 'Approved', 'Sent', 'Received'] as const;
 const SUMMARY_STEP: Record<string, number> = {
   DRAFT: 0,
   PENDING_APPROVAL: 1,
@@ -325,96 +418,267 @@ const SUMMARY_STEP: Record<string, number> = {
   CLOSED: 5,
 };
 
-/** The order picked in the list (templates/purchasing.html): where it is on its way, and the key facts. */
-function OrderSummary({ o, showTotal }: { o: OrderRow; showTotal: boolean }) {
-  const at = SUMMARY_STEP[o.status] ?? -1;
+/**
+ * The order picked in the list (templates/purchasing.html): where it is on its way, its lines and total, the next step,
+ * and what was sent and done. Deciding, pricing and amending stay on the order screen.
+ */
+function OrderPane({ id, row }: { id: string; row: OrderRow }) {
+  const { me } = useAuth();
+  const manager = useIsManager();
+  const po = useGet<Order>(`/purchase-orders/${id}`);
+  const messages = useGet<{ items: MessageRow[] }>(`/purchase-orders/${id}/messages`, undefined, {
+    enabled: manager,
+  });
+  const o = po.data;
+  const at = SUMMARY_STEP[row.status] ?? -1;
+  const showPrices = (o ?? row).total !== undefined;
+  const overLimit = me?.role === Role.OPS_MANAGER && o?.needsAdmin === true;
+  const canSend = manager && row.status === 'APPROVED' && !overLimit;
   return (
-    <aside
-      className="nb-card p-[18px] xl:sticky xl:top-[76px] xl:col-span-4"
-      aria-label="Selected order"
-    >
-      <div className="card-head">
-        <div className="min-w-0">
-          <h2 className="text-[17px] font-semibold">{o.displayNumber}</h2>
-          <p className="card-sub">
-            {o.vendor.name} to {deliverTo(o)}
-          </p>
+    <div className="grid min-w-0 gap-4 xl:col-span-7">
+      <section className="nb-card p-[18px]" aria-label="Selected order">
+        <div className="flex flex-wrap items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <h2 className="flex flex-wrap items-center gap-2 text-[19px] font-semibold">
+              {row.displayNumber} <Status value={row.status} />
+            </h2>
+            <p className="card-sub">
+              {row.vendor.name} → {deliverTo(row)}
+              {o?.createdByName ? ` · raised by ${o.createdByName}` : ''}
+              {o ? ` · revision ${o.revision}` : ''}
+            </p>
+          </div>
+          <Button variant="outline" size="sm" asChild>
+            <Link to={`/purchasing/orders/${id}`}>
+              Open order <ArrowUpRight aria-hidden />
+            </Link>
+          </Button>
         </div>
-        <Status value={o.status} />
-      </div>
-      {o.status !== 'CANCELLED' && (
-        <ol className="status-line my-4" aria-label="Order progress">
-          {SUMMARY_STEPS.map((s, i) => (
-            <li
-              key={s}
-              className={cn('sl-step', i < at && 'done', i === at && 'now')}
-              aria-current={i === at ? 'step' : undefined}
-            >
-              <span className="sl-dot" aria-hidden="true">
-                {i < at ? '✓' : ''}
-              </span>
-              {s}
-            </li>
-          ))}
-        </ol>
-      )}
-      <dl className="kv">
-        <dt>Ordered</dt>
-        <dd>{date(o.orderDate)}</dd>
-        <dt>Expected</dt>
-        <dd>{o.expectedDate ? date(o.expectedDate) : '—'}</dd>
-        <dt>Lines</dt>
-        <dd>{o.lineCount}</dd>
-        {showTotal && o.total !== undefined && (
+        {row.status !== 'CANCELLED' && (
+          <ol className="status-line my-4" aria-label="Order progress">
+            {SUMMARY_STEPS.map((s, i) => (
+              <li
+                key={s}
+                className={cn('sl-step', i < at && 'done', i === at && 'now')}
+                aria-current={i === at ? 'step' : undefined}
+              >
+                <span className="sl-dot" aria-hidden="true">
+                  {i < at ? '✓' : ''}
+                </span>
+                {s}
+              </li>
+            ))}
+          </ol>
+        )}
+        {row.splitFlagged && (
+          <p className="banner warn mb-3">
+            Flagged as a possible split order: check it was not broken up to stay under the approval
+            limit.
+          </p>
+        )}
+        {po.isPending && <Loading />}
+        <ErrorNote error={po.error} />
+        {o && (
           <>
-            <dt>Total</dt>
-            <dd className="text-lg tabular-nums">{naira(o.total)}</dd>
+            <Table className="rounded-none border-0 shadow-none">
+              <thead>
+                <tr>
+                  <Th>Product</Th>
+                  <Th>Pack</Th>
+                  <Th className="text-right">Qty</Th>
+                  {showPrices && <Th className="text-right">Unit price</Th>}
+                  {showPrices && <Th className="text-right">Total</Th>}
+                </tr>
+              </thead>
+              <tbody>
+                {o.lines.map((l) => (
+                  <tr key={l.id}>
+                    <Td className="font-medium">{l.product.name}</Td>
+                    <Td>{l.pack.name}</Td>
+                    <Td className="text-right tabular-nums">{qty(l.qtyPacks)}</Td>
+                    {showPrices && (
+                      <Td className="text-right tabular-nums">
+                        {l.unitPrice ? naira(l.unitPrice) : 'Not priced'}
+                      </Td>
+                    )}
+                    {showPrices && (
+                      <Td className="text-right tabular-nums">{naira(l.lineTotal)}</Td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+            <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
+              <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-1.5 text-[13px]">
+                <dt className="text-ink-3">Ordered</dt>
+                <dd>{date(o.orderDate)}</dd>
+                <dt className="text-ink-3">Expected</dt>
+                <dd>
+                  {o.expectedDate ? date(o.expectedDate) : '—'}
+                  {daysLate(o) > 0 && (
+                    <span className="text-bad-fg"> · {daysLate(o)} days late</span>
+                  )}
+                </dd>
+                {o.approvedAt && (
+                  <>
+                    <dt className="text-ink-3">Approved</dt>
+                    <dd>{dateTime(o.approvedAt)}</dd>
+                  </>
+                )}
+                {o.sentAt && (
+                  <>
+                    <dt className="text-ink-3">Sent</dt>
+                    <dd>{dateTime(o.sentAt)}</dd>
+                  </>
+                )}
+              </dl>
+              {showPrices && o.total !== undefined && (
+                <div className="text-right">
+                  <p className="text-xs text-ink-3">Total</p>
+                  <p className="text-[26px] font-semibold tabular-nums">{naira(o.total)}</p>
+                  {o.approvalLimit && (
+                    <p
+                      className={cn(
+                        'text-xs font-medium',
+                        o.needsAdmin ? 'text-warn-fg' : 'text-brand-text',
+                      )}
+                    >
+                      {o.needsAdmin ? 'Above' : 'Within'} {naira(o.approvalLimit.amount)} threshold
+                      {o.needsAdmin ? ': Admin approves and sends' : ''}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+            {canSend && (
+              <div className="mt-4 flex justify-end">
+                <Button variant="cta" size="lg" asChild>
+                  <Link to={`/purchasing/orders/${id}/send`}>
+                    <Send aria-hidden /> Send to vendor
+                  </Link>
+                </Button>
+              </div>
+            )}
           </>
         )}
-      </dl>
-      {o.splitFlagged && (
-        <p className="banner warn mt-3">
-          Flagged as a possible split order: check it was not broken up to stay under the approval
-          limit.
-        </p>
+      </section>
+      {manager && o && (
+        <div className="grid gap-4 md:grid-cols-2">
+          <section className="nb-card p-[18px]" aria-label="Message log">
+            <h3 className="card-title">Message log</h3>
+            {(messages.data?.items.length ?? 0) === 0 ? (
+              <p className="mt-2 text-[13px] text-ink-3">
+                Nothing sent yet. Messages appear here with delivery status after someone presses
+                Send.
+              </p>
+            ) : (
+              <ul className="mt-2 grid gap-2.5">
+                {messages.data!.items.map((m) => (
+                  <li key={m.id} className="text-[13px]">
+                    <span className="flex flex-wrap items-center gap-1.5 font-medium">
+                      {m.channel === 'SMS' ? 'SMS' : 'Email'} to {m.toAddress}{' '}
+                      <Status value={m.status} />
+                    </span>
+                    <span className="block text-xs text-ink-3">
+                      {dateTime(m.createdAt)}
+                      {m.lastError ? ` · ${m.lastError}` : ''}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+          <section className="nb-card p-[18px]" aria-label="History">
+            <h3 className="card-title">History</h3>
+            {(o.trail?.length ?? 0) === 0 ? (
+              <p className="mt-2 text-[13px] text-ink-3">Nothing recorded yet.</p>
+            ) : (
+              <ol className="mt-2 grid gap-3">
+                {o.trail!.map((e, i) => (
+                  <li key={i} className="flex items-start gap-3 text-[13px]">
+                    <span className="list-ico brand size-8" aria-hidden>
+                      <Check className="size-3.5" />
+                    </span>
+                    <span>
+                      <span className="block font-medium">
+                        {e.text.charAt(0).toUpperCase() + e.text.slice(1)}
+                      </span>
+                      <span className="block text-xs text-ink-3">
+                        {e.actor} · {dateTime(e.at)}
+                      </span>
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            )}
+            <p className="mt-3 text-xs text-ink-3">Every action is written to the audit log.</p>
+          </section>
+        </div>
       )}
-      <div className="mt-4 flex [&>*]:flex-auto">
-        <Button asChild>
-          <Link to={`/purchasing/orders/${o.id}`}>Open order</Link>
-        </Button>
-      </div>
-    </aside>
+    </div>
   );
 }
 
-const TILE_STATUSES = [
-  ['PENDING_APPROVAL', 'Waiting for approval', 'Someone must approve'],
-  ['APPROVED', 'Approved, not sent', 'Waiting for someone to press Send'],
-  ['SENT', 'Sent to the vendor', 'Waiting for delivery'],
-  ['PARTIALLY_RECEIVED', 'Partly received', 'The rest still to come'],
-] as const;
-
-/** Counts by status for the Admin and Operations Manager; pressing one filters the list. */
-function OrderTiles({ onPick }: { onPick: (status: string) => void }) {
-  const counts = [
-    useGet<Page<OrderRow>>('/purchase-orders', { status: 'PENDING_APPROVAL', pageSize: 1 }),
-    useGet<Page<OrderRow>>('/purchase-orders', { status: 'APPROVED', pageSize: 1 }),
-    useGet<Page<OrderRow>>('/purchase-orders', { status: 'SENT', pageSize: 1 }),
-    useGet<Page<OrderRow>>('/purchase-orders', { status: 'PARTIALLY_RECEIVED', pageSize: 1 }),
-  ];
+/** The four figures above the list for the Admin and Operations Manager; pressing one filters the list. */
+function OrderTiles({
+  s,
+  onPick,
+}: {
+  s: OrdersSummary | undefined;
+  onPick: (f: { status?: string; stage?: string }) => void;
+}) {
   return (
     <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
-      {TILE_STATUSES.map(([s, title, cap], i) => (
-        <button key={s} type="button" className="text-left" onClick={() => onPick(s)}>
-          <Kpi
-            tone={s === 'APPROVED' ? 'brand' : 'white'}
-            label={title}
-            value={counts[i]!.data?.total ?? '…'}
-            caption={cap}
-            className="h-full"
-          />
-        </button>
-      ))}
+      <button type="button" className="text-left" onClick={() => onPick({ stage: 'NEEDS_ACTION' })}>
+        <Kpi
+          icon={FileText}
+          tone="white"
+          label="Open POs"
+          value={s?.open.count ?? '…'}
+          caption={
+            s?.open.total !== undefined ? `${naira(s.open.total)} total` : 'Not yet received'
+          }
+          className="h-full"
+        />
+      </button>
+      <button type="button" className="text-left" onClick={() => onPick({ status: 'APPROVED' })}>
+        <Kpi
+          icon={Send}
+          tone="brand"
+          label="Approved, not sent"
+          value={s?.approvedNotSent ?? '…'}
+          caption="Waiting for someone to press Send"
+          className="h-full"
+        />
+      </button>
+      <button type="button" className="text-left" onClick={() => onPick({ stage: 'SENT' })}>
+        <Kpi
+          icon={Clock}
+          tone="white"
+          label="Late deliveries"
+          value={s?.late.count ?? '…'}
+          caption={
+            s?.late.oldest
+              ? `${s.late.oldest.vendor} · ${s.late.oldest.daysLate} days late`
+              : 'Nothing overdue'
+          }
+          className="h-full"
+        />
+      </button>
+      <Link to="/purchasing/payables" className="text-left">
+        <Kpi
+          icon={Wallet}
+          tone="white"
+          label="Payables due this week"
+          value={s ? (s.payablesDue.total !== undefined ? naira(s.payablesDue.total) : '—') : '…'}
+          caption={
+            s
+              ? `${s.payablesDue.count} vendor ${s.payablesDue.count === 1 ? 'invoice' : 'invoices'}`
+              : undefined
+          }
+          className="h-full"
+        />
+      </Link>
     </div>
   );
 }

@@ -2,6 +2,7 @@ import { Injectable, OnModuleInit } from '@nestjs/common';
 import {
   ErrorCode,
   Role,
+  addBusinessDays,
   businessDate,
   dec,
   formatNaira,
@@ -10,6 +11,7 @@ import {
   poTotals,
   remainingPacks,
   splitFlagged,
+  startOfBusinessWeek,
   toMoneyString,
 } from '@gdas/shared';
 import { AuditService } from '../audit/audit.service';
@@ -71,6 +73,15 @@ const plusDays = (bd: string, days: number): string =>
  * Purchase orders (docs/modules/purchasing §2, docs/05 §13). Attendants draft quantities only; Admin and Ops price,
  * approve and send, within the ₦200,000 threshold (above it, Admin only). Approving never sends.
  */
+/** Statuses behind the list's quick filter and the summary. */
+const STAGES = {
+  NEEDS_ACTION: ['DRAFT', 'PENDING_APPROVAL', 'APPROVED'],
+  SENT: ['SENT', 'CONFIRMED', 'PARTIALLY_RECEIVED'],
+  RECEIVED: ['RECEIVED', 'CLOSED'],
+} as const satisfies Record<string, readonly PoStatusName[]>;
+/** An order is open until it is fully received, closed or cancelled. */
+const OPEN_STATUSES = [...STAGES.NEEDS_ACTION, ...STAGES.SENT] as const;
+
 @Injectable()
 export class PurchaseOrdersService implements OnModuleInit {
   constructor(
@@ -518,6 +529,8 @@ export class PurchaseOrdersService implements OnModuleInit {
       vendorId?: string | undefined;
       locationId?: string | undefined;
       payment?: 'OWED' | 'NOT_BILLED' | 'UNPAID' | 'PART_PAID' | 'PAID' | undefined;
+      q?: string | undefined;
+      stage?: 'NEEDS_ACTION' | 'SENT' | 'RECEIVED' | undefined;
       page: number;
       pageSize: number;
     },
@@ -530,7 +543,20 @@ export class PurchaseOrdersService implements OnModuleInit {
     const where: Prisma.PurchaseOrderWhereInput = {
       ...(isManager(user) ? {} : { createdById: user.id }),
       // Under AND so a status filter narrows the payment filter instead of replacing its "committed orders" condition.
-      ...(q.payment ? { AND: [await this.paymentWhere(q.payment)] } : {}),
+      AND: [
+        ...(q.payment ? [await this.paymentWhere(q.payment)] : []),
+        ...(q.stage ? [{ status: { in: [...STAGES[q.stage]] } }] : []),
+        ...(q.q
+          ? [
+              {
+                OR: [
+                  { number: { contains: q.q, mode: 'insensitive' as const } },
+                  { vendor: { name: { contains: q.q, mode: 'insensitive' as const } } },
+                ],
+              },
+            ]
+          : []),
+      ],
       ...(q.status ? { status: q.status as PoStatusName } : {}),
       ...(q.vendorId ? { vendorId: q.vendorId } : {}),
       ...(q.locationId ? { deliveryLocationId: q.locationId } : {}),
@@ -575,6 +601,66 @@ export class PurchaseOrdersService implements OnModuleInit {
       page: q.page,
       pageSize: q.pageSize,
       total,
+    };
+  }
+
+  /**
+   * The four figures above the order list (templates/purchasing.html), for the Admin and Operations Manager: open
+   * orders and their value, approved orders nobody has sent, deliveries past their expected date, and vendor bills
+   * falling due by the end of this business week (overdue ones included).
+   */
+  async summary() {
+    const today = businessDate();
+    const weekEnd = addBusinessDays(startOfBusinessWeek(today), 6);
+    const open = { status: { in: [...OPEN_STATUSES] } };
+    const withVendor = { status: { in: [...STAGES.SENT] } };
+    const [limit, openAgg, approved, late, bills] = await Promise.all([
+      this.threshold(),
+      this.prisma.purchaseOrder.aggregate({
+        where: open,
+        _count: { _all: true },
+        _sum: { total: true },
+      }),
+      this.prisma.purchaseOrder.count({ where: { status: 'APPROVED' } }),
+      this.prisma.purchaseOrder.findMany({
+        where: { ...withVendor, expectedDate: { lt: bdToDate(today) } },
+        orderBy: { expectedDate: 'asc' },
+        select: { expectedDate: true, vendor: { select: { name: true } } },
+      }),
+      this.prisma.vendorInvoice.findMany({
+        where: {
+          status: { in: ['UNPAID', 'PART_PAID', 'OVERDUE'] },
+          dueDate: { lte: bdToDate(weekEnd) },
+        },
+        select: { amount: true, amountPaid: true, writtenOffAmount: true },
+      }),
+    ]);
+    const oldest = late[0];
+    const daysLate = oldest?.expectedDate
+      ? Math.round((bdToDate(today).getTime() - oldest.expectedDate.getTime()) / 86_400_000)
+      : 0;
+    const due = bills.reduce(
+      (s, b) =>
+        s.plus(
+          dec(b.amount.toString())
+            .minus(b.amountPaid.toString())
+            .minus(b.writtenOffAmount.toString()),
+        ),
+      dec(0),
+    );
+    return {
+      /** Orders up to this amount: Operations Manager or Admin; above it: Admin only (D21). */
+      approvalLimit: toMoneyString(limit),
+      open: {
+        count: openAgg._count._all,
+        total: toMoneyString((openAgg._sum.total ?? 0).toString()),
+      },
+      approvedNotSent: approved,
+      late: {
+        count: late.length,
+        oldest: oldest ? { vendor: oldest.vendor.name, daysLate } : null,
+      },
+      payablesDue: { count: bills.length, total: toMoneyString(due.toString()), weekEnds: weekEnd },
     };
   }
 
