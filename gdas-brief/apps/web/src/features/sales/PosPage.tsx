@@ -82,10 +82,14 @@ export function PosPage() {
   const { shift, isLoading: shiftLoading } = useCurrentShift(locationId);
 
   const [sale, setSale] = useState<Sale | null>(null);
-  // The counter screen's "Close the day" tile opens the till straight on closing the shift (`/sales?close=1`).
+  // The counter screen opens the till straight on closing the shift (`/sales?close=1`) or on the held carts (`?held=1`).
   const [params] = useSearchParams();
   const [mode, setMode] = useState<Mode>(
-    params.get('close') === '1' ? { kind: 'close' } : { kind: 'cart' },
+    params.get('close') === '1'
+      ? { kind: 'close' }
+      : params.get('held') === '1'
+        ? { kind: 'held' }
+        : { kind: 'cart' },
   );
   const [search, setSearch] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);

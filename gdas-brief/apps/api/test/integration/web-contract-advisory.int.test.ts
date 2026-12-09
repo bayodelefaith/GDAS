@@ -754,7 +754,13 @@ describe('advisory screens ↔ API contract', () => {
     const mine = (await attendant.get('/dashboards/me')).body as { sections: { advisory: Body } };
     shape(
       mine.sections.advisory,
-      { followUpsDueThisWeek: 'number', followUpsOverdue: 'number', recentPrescriptions: 'array' },
+      {
+        followUpsDueThisWeek: 'number',
+        followUpsOverdue: 'number',
+        consultations: 'number',
+        ledToSale: 'number',
+        recentPrescriptions: 'array',
+      },
       'advisor card',
     );
     shape(

@@ -51,19 +51,19 @@ const routes = (over: Record<string, unknown> = {}) => ({
 });
 
 describe('the cashier home on the counter tablet', () => {
-  it('asks "What do you need to do?" and offers each action as a big tile with where it goes', async () => {
+  it('offers "Quick actions" (templates/store-home.html), each with where it goes', async () => {
     mockApi(routes());
     renderAt('/counter');
     expect(
-      await screen.findByRole('heading', { level: 2, name: 'What do you need to do?' }),
+      await screen.findByRole('heading', { level: 2, name: 'Quick actions' }),
     ).toBeInTheDocument();
     await screen.findByRole('link', { name: /Close the day/ }); // it appears once the till is known
-    const link = (name: RegExp) => screen.getByRole('link', { name });
+    const link = (name: RegExp) => screen.getAllByRole('link', { name })[0]!;
     expect(link(/New sale/)).toHaveAttribute('href', '/sales');
-    expect(link(/Advise a farmer/)).toHaveAttribute('href', '/advisory/consultations/new');
+    expect(link(/New consultation/)).toHaveAttribute('href', '/advisory/consultations/new');
     expect(link(/Take credit payment/)).toHaveAttribute('href', '/customers');
-    expect(link(/Receive stock/)).toHaveAttribute('href', '/purchasing/receiving');
-    expect(link(/Transfer stock/)).toHaveAttribute('href', '/inventory/transfers/new');
+    expect(link(/Receive goods/)).toHaveAttribute('href', '/purchasing/receiving');
+    expect(link(/Request transfer/)).toHaveAttribute('href', '/inventory/transfers/new');
     expect(link(/Close the day/)).toHaveAttribute('href', '/sales?close=1');
     expect(screen.getByText('Scan or search · cash, transfer, POS or credit')).toBeInTheDocument();
     expect(screen.getByText('Crop, poultry or livestock problem')).toBeInTheDocument();
@@ -81,7 +81,7 @@ describe('the cashier home on the counter tablet', () => {
     expect(await screen.findByText('Nothing expected today')).toBeInTheDocument();
   });
 
-  it('names the other store in "Transfer stock"', async () => {
+  it('names the other store in "Request transfer"', async () => {
     mockApi(routes());
     renderAt('/counter');
     expect(await screen.findByText('Send to or request from Cathedral store')).toBeInTheDocument();
@@ -129,11 +129,11 @@ describe('the cashier home on the counter tablet', () => {
     expect(screen.getByText('No till open', { selector: 'p' })).toBeInTheDocument();
   });
 
-  it('only offers "Advise a farmer" to someone who advises', async () => {
+  it('only offers "New consultation" to someone who advises', async () => {
     mockApi(routes({ ...cashier({ isAdvisor: false }) }));
     renderAt('/counter');
-    await screen.findByRole('link', { name: /New sale/ });
-    expect(screen.queryByRole('link', { name: /Advise a farmer/ })).not.toBeInTheDocument();
+    await screen.findAllByRole('link', { name: /New sale/ });
+    expect(screen.queryByRole('link', { name: /New consultation/ })).not.toBeInTheDocument();
   });
 
   it('shows the store and the till in a strip, inside the app shell with the side navigation', async () => {
