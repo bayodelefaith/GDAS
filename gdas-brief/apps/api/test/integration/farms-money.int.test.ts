@@ -919,6 +919,62 @@ describe('expenses, harvests and farm sales', () => {
     });
   });
 
+  // ================================================================================================ inputs used
+
+  describe('inputs used on the farm (docs/13 #1)', () => {
+    const month = today.slice(0, 7);
+    const akurePnl = async () => {
+      const res = await ops.get(`/finance/pnl/units?month=${month}`);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      const units = (
+        res.body as {
+          units: {
+            name: string;
+            inputsUsed: string;
+            inputsNotLinkedToCycle: string;
+            operatingResult: string;
+          }[];
+        }
+      ).units;
+      return units.find((u) => u.name.toLowerCase().includes('akure'))!;
+    };
+
+    it('charges a treatment, and stock used with no crop cycle, to the farm P&L; the farm manager sees none of it', async () => {
+      const before = await akurePnl();
+      const { cycle } = await growing();
+      // 3 litres sprayed on a crop cycle at ₦10 a litre: ₦30, linked to the cycle.
+      const tr = await akure.post(`/crop-cycles/${cycle}/treatments`, {
+        kind: 'INSECTICIDE',
+        productId: sprayProduct.id,
+        qtyUsedBase: '3',
+        appliedDate: today,
+      });
+      expect(tr.status, JSON.stringify(tr.body)).toBe(201);
+      // 2 litres used with no record of where: ₦20, charged to the farm all the same.
+      await t.prisma.$transaction((tx) =>
+        t.app.get(InventoryService).issue(tx, {
+          type: 'FARM_USE',
+          productId: sprayProduct.id,
+          locationId: akureStore,
+          qty: '2',
+          refType: 'Test',
+          refId: `loose-${tag}`,
+          createdById: adminId,
+        }),
+      );
+      const after = await akurePnl();
+      expect(Number(after.inputsUsed) - Number(before.inputsUsed)).toBe(50);
+      expect(Number(after.inputsNotLinkedToCycle) - Number(before.inputsNotLinkedToCycle)).toBe(20);
+      expect(Number(before.operatingResult) - Number(after.operatingResult)).toBe(50);
+
+      const cons = await admin.get(`/finance/pnl/consolidated?month=${month}`);
+      expect(cons.body.consolidated.reconciliation.ok).toBe(true);
+      expect(Number(cons.body.consolidated.inputsUsed)).toBeGreaterThanOrEqual(50);
+
+      expect((await akure.get(`/finance/pnl/units?month=${month}`)).status).toBe(403);
+    });
+  });
+
   // ================================================================================================ farm sales
 
   describe('farm sales', () => {

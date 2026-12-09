@@ -27,7 +27,12 @@ export interface InvoiceRow {
   dueDate: string;
   daysPastDue: number;
   customer?: { id: string; name: string };
+  /** The unit that earned it; its bad debt lands there if it is written off. */
+  unit?: { name: string };
 }
+
+/** Invoices with money still owing that the Admin may write off. */
+const OWING = ['ISSUED', 'PART_PAID', 'OVERDUE'];
 
 const MONEY = /^\d{1,16}(\.\d{1,2})?$/;
 const cents = (v: string) => Math.round(Number(v) * 100);
@@ -49,8 +54,22 @@ export function InvoiceTable({
   items: InvoiceRow[];
   showCustomer?: boolean;
 }) {
-  const { can } = useAuth();
+  const { can, me } = useAuth();
+  const admin = me?.role === 'ADMIN';
   const [sending, setSending] = useState<InvoiceRow | null>(null);
+  const [writing, setWriting] = useState<InvoiceRow | null>(null);
+  const [why, setWhy] = useState('');
+  const writeOff = useAction<unknown, string>(
+    (id) => ({ path: `/invoices/${id}/write-off`, body: { reason: why.trim() } }),
+    {
+      invalidate: ['/invoices', '/customers', '/receivables', '/finance'],
+      onSuccess: () => {
+        setSent(`Invoice ${writing?.number} was written off.`);
+        setWriting(null);
+        setWhy('');
+      },
+    },
+  );
   const [sent, setSent] = useState<string | null>(null);
   const send = useAction<{ queued: boolean; to?: string }, string>(
     (id) => ({ path: `/invoices/${id}/send`, body: {} }),
@@ -109,6 +128,11 @@ export function InvoiceTable({
                     <DocumentButton kind="INVOICE" entityId={i.id}>
                       PDF
                     </DocumentButton>
+                    {admin && OWING.includes(i.status) && (
+                      <Button variant="ghost" size="sm" onClick={() => setWriting(i)}>
+                        Write off
+                      </Button>
+                    )}
                   </div>
                 </Td>
               )}
@@ -131,6 +155,30 @@ export function InvoiceTable({
         onCancel={() => setSending(null)}
       >
         <ErrorNote error={send.error} />
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={writing !== null}
+        title={`Write off invoice ${writing?.number ?? ''}?`}
+        body={
+          <>
+            <b>{naira(writing?.balance ?? '0')}</b> will be recorded as bad debt
+            {writing?.unit ? <> for {writing.unit.name}</> : null}. The customer will no longer owe
+            it. The sale still counts as revenue; the loss shows as an expense.
+          </>
+        }
+        confirmLabel="Write off"
+        destructive
+        busy={writeOff.isPending}
+        onConfirm={() => writing && why.trim() && writeOff.mutate(writing.id)}
+        onCancel={() => {
+          setWriting(null);
+          setWhy('');
+        }}
+      >
+        <Field label="Why (needed to write it off)" htmlFor="wo-why">
+          <Input id="wo-why" value={why} onChange={(e) => setWhy(e.target.value)} />
+        </Field>
+        <ErrorNote error={writeOff.error} />
       </ConfirmDialog>
     </>
   );

@@ -90,6 +90,17 @@ export const queryExpenseSchema = z
 export const rejectExpenseSchema = z.object({ note: text(500) }).strict();
 export const approveExpenseSchema = z.object({ note: text(500).optional() }).strict();
 
+/** How an expense was paid (docs/13 #11). */
+export const EXPENSE_PAY_METHODS = ['CASH', 'TRANSFER', 'CARD', 'CHEQUE'] as const;
+export const markExpensePaidSchema = z
+  .object({
+    paidAt: dateStr,
+    method: z.enum(EXPENSE_PAY_METHODS),
+    reference: text(80).optional(),
+  })
+  .strict();
+export type MarkExpensePaidInput = z.infer<typeof markExpensePaidSchema>;
+
 export const expenseListQuerySchema = z
   .object({
     status: z.enum(EXPENSE_STATUSES).optional(),
@@ -101,6 +112,8 @@ export const expenseListQuerySchema = z
     to: dateStr.optional(),
     /** `true`: only what I reported. */
     mine: z.enum(['true', 'false']).optional(),
+    /** `true`: marked paid; `false`: approved and not yet marked paid (automatic expenses are left out). */
+    paid: z.enum(['true', 'false']).optional(),
     page,
     pageSize,
   })
