@@ -92,6 +92,57 @@ const withMoney = () =>
     },
   });
 
+describe('supply board (templates/supply.html)', () => {
+  it('shows the week in kilograms and the picked order with its lines, sourcing and next step', async () => {
+    const asked = order({
+      id: 'o2',
+      number: 'SUP-2026-000002',
+      status: 'ORDERED',
+      acceptance: null,
+      lines: order().lines.map((l) => ({
+        ...l,
+        qtyRequestedKg: '450',
+        qtySourcedKg: '320',
+        qtyDispatchedKg: '0',
+        qtyDeliveredKg: null,
+        qtyAcceptedKg: null,
+        qtyRejectedKg: null,
+      })),
+    });
+    mockApi({
+      ...officer,
+      'GET /supply-orders': ({ url }: { url: URL }) =>
+        page(url.searchParams.get('status') === 'ORDERED' ? [asked] : []),
+      'GET /supply-orders/summary': {
+        dueSoon: { count: 5, toOwnStores: 2, toBuyers: 3 },
+        deliveredThisWeek: { kg: '3412.000', orders: 14 },
+        sourcingGap: {
+          kg: '180.000',
+          first: { product: 'Tatashe pepper', kg: '180.000', requiredDate: '2026-12-01' },
+        },
+        waste: { pct: '4.1', lastWeekPct: '5.4' },
+      },
+    });
+    const user = userEvent.setup();
+    renderAt('/supply');
+    expect(await screen.findByText('2 to own stores · 3 to buyers')).toBeInTheDocument();
+    expect(screen.getByText('14 orders')).toBeInTheDocument();
+    expect(screen.getByText('Tatashe pepper, for 1 Dec 2026')).toBeInTheDocument();
+    expect(screen.getByText('▼ 1.3 pts vs last week')).toBeInTheDocument();
+    const pane = within(
+      await screen.findByRole('complementary', { name: 'Selected supply order' }),
+    );
+    expect(pane.getByText('320 / 450 kg')).toBeInTheDocument();
+    expect(pane.getByRole('link', { name: /Record collection/ })).toHaveAttribute(
+      'href',
+      '/supply/orders/o2',
+    );
+    await user.click(pane.getByRole('button', { name: 'Sourcing' }));
+    expect(pane.getByText('Mile 12')).toBeInTheDocument();
+    expect(screen.getByText('320 of 450 kg sourced')).toBeInTheDocument();
+  });
+});
+
 describe('supply order page', () => {
   it('the supply officer sees kilograms and no money panel', async () => {
     mockApi({ ...officer, 'GET /supply-orders/o1': order(), 'GET /supply-sources': page([]) });

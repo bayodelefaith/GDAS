@@ -135,6 +135,12 @@ export class SupplyController {
   create(@Body() b: CreateOrderDto, @Req() req: AuthedRequest) {
     return this.orders.create(b, req.user!);
   }
+  /** The figures above the supply board: quantities only, for everyone who works supply orders. */
+  @Get('supply-orders/summary')
+  @CheckAbility(Action.Read, S)
+  summary() {
+    return this.orders.summary();
+  }
   @Get('supply-orders/available-from-farms')
   @CheckAbility(Action.Read, S)
   available() {
