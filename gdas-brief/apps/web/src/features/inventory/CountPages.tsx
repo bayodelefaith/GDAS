@@ -16,6 +16,7 @@ import { useAuth } from '@/lib/auth';
 import { dateTime, label, naira, qty } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
 import { BatchSelect, LocationSelect, ProductPicker, type ProductRow } from './shared';
+import { useUrlState } from '@/lib/url-state';
 
 interface CountRow {
   id: string;
@@ -56,8 +57,8 @@ const TONE: Record<string, 'neutral' | 'good' | 'warn' | 'bad'> = {
 };
 
 export function CountsPage() {
-  const [status, setStatus] = useState('');
-  const [page, setPage] = useState(1);
+  const [status, setStatus] = useUrlState('status', '');
+  const [page, setPage] = useUrlState('page', 1);
   const list = useGet<Page<CountRow>>('/stock-counts', { status, page, pageSize: 25 });
   return (
     <section>

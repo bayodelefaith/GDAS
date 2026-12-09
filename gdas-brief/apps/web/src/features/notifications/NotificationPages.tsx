@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Bell } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
@@ -9,6 +8,7 @@ import { apiFetch } from '@/lib/api-client';
 import { dateTime } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
 import { cn } from '@/lib/utils';
+import { useUrlState } from '@/lib/url-state';
 
 /** The bell in the header: a link to the inbox with the unread count, refreshed every minute. */
 export function NotificationBell({ className }: { className?: string } = {}) {
@@ -50,8 +50,8 @@ const tone = (s: Notice['severity']) =>
 const SEVERITY_WORD = { INFO: 'Info', WARNING: 'Warning', CRITICAL: 'Urgent' } as const;
 
 export function NotificationsPage() {
-  const [page, setPage] = useState(1);
-  const [unreadOnly, setUnreadOnly] = useState(false);
+  const [page, setPage] = useUrlState('page', 1);
+  const [unreadOnly, setUnreadOnly] = useUrlState('unreadOnly', false);
   const navigate = useNavigate();
   const list = useGet<Page<Notice> & { unread: number }>('/notifications', {
     page,

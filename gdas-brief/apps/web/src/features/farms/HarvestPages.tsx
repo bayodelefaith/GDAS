@@ -14,10 +14,11 @@ import { sentAny } from '@/lib/utils';
 import { ProductPicker, type ProductRow, useLocations } from '../inventory/shared';
 import type { HarvestRow } from './HarvestPanel';
 import { Facts, FarmSelect, Panel, StatusPill } from './shared';
+import { useUrlState } from '@/lib/url-state';
 
 export function HarvestsPage() {
-  const [farmId, setFarmId] = useState('');
-  const [page, setPage] = useState(1);
+  const [farmId, setFarmId] = useUrlState('farmId', '');
+  const [page, setPage] = useUrlState('page', 1);
   const list = useGet<Page<HarvestRow>>('/harvests', { farmId, page, pageSize: 25 });
   return (
     <section>

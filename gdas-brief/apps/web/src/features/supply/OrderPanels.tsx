@@ -267,7 +267,12 @@ export function SourcingPanel({ order }: { order: Order }) {
                     {showMoney && <Td>{s.totalPurchaseCost ? naira(s.totalPurchaseCost) : '—'}</Td>}
                     <Td className="text-right">
                       {early && (
-                        <Button size="sm" variant="ghost" onClick={() => remove.mutate(s.id)}>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={remove.isPending}
+                          onClick={() => remove.mutate(s.id)}
+                        >
                           Remove
                         </Button>
                       )}

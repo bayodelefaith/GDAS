@@ -10,7 +10,14 @@ import {
   User,
 } from 'lucide-react';
 import { FARM_TASK_TYPES } from '@gdas/shared';
-import { Empty, ErrorNote, Loading, PageHeader, Pagination } from '@/components/common/common';
+import {
+  ConfirmButton,
+  Empty,
+  ErrorNote,
+  Loading,
+  PageHeader,
+  Pagination,
+} from '@/components/common/common';
 import { Button } from '@/components/ui/button';
 import { Badge, Field, Select, Table, Td, Th } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
@@ -20,6 +27,7 @@ import { cn } from '@/lib/utils';
 import { type Page, useAction, useGet } from '@/lib/query';
 import { FarmSelect, Panel, StatusPill, useFarms } from './shared';
 import { useWaitingPaths } from '@/offline/outbox';
+import { useUrlState } from '@/lib/url-state';
 
 interface Task {
   id: string;
@@ -38,10 +46,10 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 export function TasksPage() {
   const { farms } = useFarms();
-  const [farmId, setFarmId] = useState('');
-  const [status, setStatus] = useState('OPEN');
-  const [page, setPage] = useState(1);
-  const [view, setView] = useState<'board' | 'list'>('board');
+  const [farmId, setFarmId] = useUrlState('farmId', '');
+  const [status, setStatus] = useUrlState('status', 'OPEN');
+  const [page, setPage] = useUrlState('page', 1);
+  const [view, setView] = useUrlState<'board' | 'list'>('view', 'board');
   const list = useGet<Page<Task>>(
     '/farm-tasks',
     { farmId, status, page, pageSize: 25 },
@@ -303,12 +311,25 @@ export function TasksPage() {
                     t.status === 'OPEN' &&
                     t.sourceType !== 'Treatment' && (
                       <>
-                        <Button size="sm" variant="outline" onClick={() => done.mutate(t.id)}>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={done.isPending}
+                          onClick={() => done.mutate(t.id)}
+                        >
                           Done
                         </Button>{' '}
-                        <Button size="sm" variant="ghost" onClick={() => cancel.mutate(t.id)}>
+                        <ConfirmButton
+                          size="sm"
+                          variant="ghost"
+                          title={`Cancel "${t.title}"?`}
+                          body="The task is closed without being done. It stays on record."
+                          confirmLabel="Cancel task"
+                          destructive
+                          onConfirm={() => cancel.mutateAsync(t.id)}
+                        >
                           Cancel
-                        </Button>
+                        </ConfirmButton>
                       </>
                     )
                   )}

@@ -20,13 +20,14 @@ import { type Consultation, ConsultationForm, type Match } from './ConsultationF
 import { OptionsStep, PrescriptionStep, type Chosen } from './PrescribeSteps';
 import { DemoBadge, linkClass, type Problem, Status, type Symptom } from './shared';
 import { PhotoPicker, PhotoStrip } from '@/components/common/PhotoPicker';
+import { useUrlState } from '@/lib/url-state';
 
 // ------------------------------------------------------------------------------------------------ list
 
 export function ConsultationsPage() {
-  const [status, setStatus] = useState('');
-  const [mine, setMine] = useState(false);
-  const [page, setPage] = useState(1);
+  const [status, setStatus] = useUrlState('status', '');
+  const [mine, setMine] = useUrlState('mine', false);
+  const [page, setPage] = useUrlState('page', 1);
   const list = useGet<Page<Consultation>>('/advisory/consultations', {
     status,
     mine: mine ? 'true' : undefined,

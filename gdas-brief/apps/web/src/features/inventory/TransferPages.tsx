@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { Plus, Trash2 } from 'lucide-react';
 import {
   ConfirmDialog,
@@ -18,6 +18,7 @@ import { useAuth } from '@/lib/auth';
 import { dateTime, label, naira, newIdempotencyKey, qty } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
 import { LocationSelect, ProductPicker, type ProductRow, useLocations } from './shared';
+import { useUrlState } from '@/lib/url-state';
 
 interface TransferRow {
   id: string;
@@ -171,11 +172,10 @@ export const TransferStatus = ({ status }: { status: string }) => (
 );
 
 export function TransfersPage() {
-  const [params] = useSearchParams();
-  const [status, setStatus] = useState('');
+  const [status, setStatus] = useUrlState('status', '');
   // Requests other places have made of mine, not yet sent (docs/13 C2, docs/14 D12).
-  const [incoming, setIncoming] = useState(params.get('incoming') === 'true');
-  const [page, setPage] = useState(1);
+  const [incoming, setIncoming] = useUrlState('incoming', false);
+  const [page, setPage] = useUrlState('page', 1);
   const list = useGet<Page<TransferRow>>('/transfers', {
     status,
     ...(incoming ? { incoming: 'true' } : {}),

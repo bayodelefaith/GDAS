@@ -1,6 +1,7 @@
 import { Fragment, useState } from 'react';
 import { Link } from 'react-router';
 import {
+  ConfirmButton,
   ConfirmDialog,
   Empty,
   ErrorNote,
@@ -17,6 +18,7 @@ import { PlaceSetup } from './PlaceSetup';
 import { UserEditor } from './UserEditor';
 import { date, dateTime, label } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
+import { useUrlState } from '@/lib/url-state';
 
 export const SECTIONS = [
   {
@@ -135,10 +137,10 @@ const STATUS_TONE: Record<string, 'good' | 'warn' | 'bad' | 'neutral'> = {
 
 export function UsersPage() {
   const twoStep = useAuth().me?.twoFactorOn ?? false;
-  const [q, setQ] = useState('');
-  const [role, setRole] = useState('');
-  const [status, setStatus] = useState('');
-  const [page, setPage] = useState(1);
+  const [q, setQ] = useUrlState('q', '');
+  const [role, setRole] = useUrlState('role', '');
+  const [status, setStatus] = useUrlState('status', '');
+  const [page, setPage] = useUrlState('page', 1);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [acting, setActing] = useState<{
@@ -642,9 +644,16 @@ export function DelegationsPage() {
                 </Td>
                 <Td>
                   {!d.revokedAt && (
-                    <Button size="sm" variant="outline" onClick={() => revoke.mutate(d.id)}>
+                    <ConfirmButton
+                      size="sm"
+                      destructive
+                      title="Revoke this delegation?"
+                      body={`${nameOf(d.toUserId)} loses what was delegated to them straight away.`}
+                      confirmLabel="Revoke"
+                      onConfirm={() => revoke.mutateAsync(d.id)}
+                    >
                       Revoke
-                    </Button>
+                    </ConfirmButton>
                   )}
                 </Td>
               </tr>
@@ -907,6 +916,7 @@ export function LocationsPage() {
                       <Button
                         size="sm"
                         variant="outline"
+                        disabled={toggle.isPending}
                         onClick={() => toggle.mutate({ id: l.id, isActive: !l.isActive })}
                       >
                         {l.isActive ? 'Deactivate' : 'Activate'}
@@ -1152,7 +1162,7 @@ interface AuditRow {
 
 export function AuditLogPage() {
   const [f, setF] = useState({ q: '', action: '', entityType: '', from: '', to: '' });
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useUrlState('page', 1);
   const [open, setOpen] = useState<string | null>(null);
   const query = {
     q: f.q,

@@ -414,6 +414,7 @@ export function PosPage() {
                 variant="link"
                 size="sm"
                 className="h-auto p-0"
+                disabled={setCustomer.isPending}
                 onClick={() => setCustomer.mutate({ saleId: sale.id, customerId: null })}
               >
                 Remove customer

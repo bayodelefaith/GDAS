@@ -23,6 +23,7 @@ import { type Page, useAction, useGet } from '@/lib/query';
 import { cn } from '@/lib/utils';
 import { LocationSelect, useLocations } from './shared';
 import { WhereElseButton } from './WhereElse';
+import { useUrlState } from '@/lib/url-state';
 
 interface StockItem {
   productId: string;
@@ -348,7 +349,7 @@ export function StockPage() {
   const { params, set } = useFilters(
     search.get('status') ?? (search.get('lowOnly') === 'true' ? 'ATTENTION' : ''),
   );
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useUrlState('page', 1);
   const [picked, setPicked] = useState<Record<string, StockItem>>({});
   const { locations } = useLocations();
   const categories = useGet<{ items: { id: string; name: string }[] }>('/categories');
@@ -721,8 +722,8 @@ interface Movement {
 export function ProductStockCardPage() {
   const { productId = '' } = useParams();
   const { can } = useAuth();
-  const [page, setPage] = useState(1);
-  const [locationId, setLocationId] = useState('');
+  const [page, setPage] = useUrlState('page', 1);
+  const [locationId, setLocationId] = useUrlState('locationId', '');
   const card = useGet<StockCardData>(`/stock/${productId}/locations`);
   const moves = useGet<Page<Movement>>(`/stock/${productId}/movements`, {
     locationId,
@@ -927,8 +928,8 @@ interface BatchRow {
 }
 
 export function BatchesPage() {
-  const [filter, setFilter] = useState('expiring');
-  const [page, setPage] = useState(1);
+  const [filter, setFilter] = useUrlState('filter', 'expiring');
+  const [page, setPage] = useUrlState('page', 1);
   const q = useGet<Page<BatchRow>>('/batches', {
     expiringWithinDays: filter === 'expiring' ? 90 : undefined,
     expired: filter === 'expired' ? true : undefined,

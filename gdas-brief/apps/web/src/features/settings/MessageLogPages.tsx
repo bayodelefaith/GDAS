@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input';
 import { Status } from '@/features/purchasing/shared';
 import { dateTime, label } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
+import { useUrlState } from '@/lib/url-state';
 
 interface MessageRow {
   id: string;
@@ -80,12 +81,12 @@ function SmsBalanceCard() {
 
 /** Every email and text GDAS has sent or tried to send. Admin only. */
 export function MessageLogPage() {
-  const [channel, setChannel] = useState('');
-  const [status, setStatus] = useState('');
+  const [channel, setChannel] = useUrlState('channel', '');
+  const [status, setStatus] = useUrlState('status', '');
   const [text, setText] = useState('');
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
-  const [page, setPage] = useState(1);
+  const [from, setFrom] = useUrlState('from', '');
+  const [to, setTo] = useUrlState('to', '');
+  const [page, setPage] = useUrlState('page', 1);
   const list = useGet<Page<MessageRow>>('/messages', {
     channel,
     status,

@@ -32,6 +32,7 @@ import {
   useIsManager,
   VendorSelect,
 } from './shared';
+import { useUrlState } from '@/lib/url-state';
 
 interface OrderRow {
   id: string;
@@ -129,10 +130,10 @@ export function OrdersPage() {
   const manager = useIsManager();
   const { can } = useAuth();
   const [params] = useSearchParams();
-  const [status, setStatus] = useState(params.get('status') ?? '');
-  const [vendorId, setVendorId] = useState('');
-  const [payment, setPayment] = useState(params.get('payment') ?? '');
-  const [page, setPage] = useState(1);
+  const [status, setStatus] = useUrlState('status', params.get('status') ?? '');
+  const [vendorId, setVendorId] = useUrlState('vendorId', '');
+  const [payment, setPayment] = useUrlState('payment', params.get('payment') ?? '');
+  const [page, setPage] = useUrlState('page', 1);
   const list = useGet<Page<OrderRow>>('/purchase-orders', {
     status,
     vendorId,

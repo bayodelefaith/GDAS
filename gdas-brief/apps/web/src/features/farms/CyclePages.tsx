@@ -30,12 +30,13 @@ import {
 import { TreatmentPanel } from './TreatmentPanel';
 import { PhotoPicker } from '@/components/common/PhotoPicker';
 import { type PendingFile, pendingFiles } from '@/offline/queue';
+import { useUrlState } from '@/lib/url-state';
 
 export function CyclesPage() {
-  const [status, setStatus] = useState('');
-  const [farmId, setFarmId] = useState('');
-  const [active, setActive] = useState('true');
-  const [page, setPage] = useState(1);
+  const [status, setStatus] = useUrlState('status', '');
+  const [farmId, setFarmId] = useUrlState('farmId', '');
+  const [active, setActive] = useUrlState('active', 'true');
+  const [page, setPage] = useUrlState('page', 1);
   const list = useGet<Page<CycleRow>>('/crop-cycles', {
     status,
     farmId,

@@ -34,6 +34,7 @@ import { Facts, Panel, StatusPill } from '../farms/shared';
 import { DeliveryPanel, MoneyPanel, SourcingPanel, TransportPanel } from './OrderPanels';
 import { type Order, useBuyers, useIsManager } from './shared';
 import { WaitingHere } from '@/offline/FieldUi';
+import { useUrlState } from '@/lib/url-state';
 
 interface OrderRow {
   id: string;
@@ -130,9 +131,9 @@ function OrderPanel({ o }: { o: OrderRow }) {
 }
 
 export function OrdersPage() {
-  const [status, setStatus] = useState('');
-  const [page, setPage] = useState(1);
-  const [view, setView] = useState<'board' | 'list'>('board');
+  const [status, setStatus] = useUrlState('status', '');
+  const [page, setPage] = useUrlState('page', 1);
+  const [view, setView] = useUrlState<'board' | 'list'>('view', 'board');
   const list = useGet<Page<OrderRow>>(
     '/supply-orders',
     { status, page, pageSize: 25 },

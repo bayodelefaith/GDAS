@@ -13,9 +13,10 @@ import {
   SearchX,
 } from 'lucide-react';
 import { ErrorCode } from '@gdas/shared';
-import { Button } from '@/components/ui/button';
+import { Button, type ButtonProps } from '@/components/ui/button';
 import { ApiError, apiFetch, isRefusal, refusalReason } from '@/lib/api-client';
 import { useInlineFields } from '@/lib/form-errors';
+import { setPageTitle } from '@/lib/utils';
 
 export function PageHeader({
   title,
@@ -28,6 +29,10 @@ export function PageHeader({
   actions?: ReactNode;
   back?: { to: string; label: string };
 }) {
+  // Name the browser tab after the page. Runs after the shell has set the section's name, so the page's own name wins.
+  useEffect(() => {
+    setPageTitle(title);
+  });
   return (
     <header className="mb-[18px] flex flex-wrap items-end justify-between gap-4">
       <div>
@@ -519,6 +524,78 @@ export function ConfirmDialog({
         </div>
       )}
     </dialog>
+  );
+}
+
+/**
+ * A button that asks first, then does the action and shows "Working…" until it is done, so it cannot be pressed twice.
+ * For actions that are hard to undo or move money (mark someone as left, retire equipment, approve an advance).
+ * `onConfirm` returns the save's promise (a mutation's `mutateAsync`); the question closes when it succeeds and shows
+ * the reason in place when it is refused.
+ */
+export function ConfirmButton({
+  children,
+  title,
+  body,
+  confirmLabel,
+  destructive,
+  onConfirm,
+  variant = 'outline',
+  size,
+  disabled,
+  className,
+}: {
+  children: ReactNode;
+  title: string;
+  body: ReactNode;
+  confirmLabel: string;
+  destructive?: boolean;
+  onConfirm: () => Promise<unknown>;
+  variant?: ButtonProps['variant'];
+  size?: ButtonProps['size'];
+  disabled?: boolean;
+  className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const close = () => {
+    if (busy) return;
+    setOpen(false);
+    setError(null);
+  };
+  return (
+    <>
+      <Button
+        type="button"
+        variant={variant}
+        size={size}
+        className={className}
+        disabled={disabled || busy}
+        onClick={() => setOpen(true)}
+      >
+        {children}
+      </Button>
+      <ConfirmDialog
+        open={open}
+        title={title}
+        body={body}
+        confirmLabel={confirmLabel}
+        destructive={destructive}
+        busy={busy}
+        onCancel={close}
+        onConfirm={() => {
+          setBusy(true);
+          setError(null);
+          onConfirm()
+            .then(() => setOpen(false))
+            .catch((e: unknown) => setError(e))
+            .finally(() => setBusy(false));
+        }}
+      >
+        {error ? <ErrorNote error={error} /> : null}
+      </ConfirmDialog>
+    </>
   );
 }
 

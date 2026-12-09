@@ -1,3 +1,4 @@
+import { X } from 'lucide-react';
 import { type ReactNode, useEffect, useRef } from 'react';
 
 /** A native dialog with free content: a sheet from the bottom on phones, a centred card from 640 px. */
@@ -37,7 +38,17 @@ export function Sheet({
     >
       {open && (
         <div className="grid gap-4 p-[22px] pb-[calc(22px+env(safe-area-inset-bottom))]">
-          <h2 className="text-lg font-semibold tracking-[-0.01em]">{title}</h2>
+          <div className="-mr-2 -mt-2 flex items-start justify-between gap-3">
+            <h2 className="pt-2 text-lg font-semibold tracking-[-0.01em]">{title}</h2>
+            <button
+              type="button"
+              aria-label="Close"
+              onClick={onClose}
+              className="grid size-11 shrink-0 place-items-center rounded-full text-ink-3 hover:bg-surface-2 hover:text-ink"
+            >
+              <X className="size-5" aria-hidden />
+            </button>
+          </div>
           {children}
         </div>
       )}

@@ -12,6 +12,7 @@ import { Badge, Table, Td, Th } from '@/components/ui/form';
 import { Status } from '@/features/purchasing/shared';
 import { dateTime, label } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
+import { useUrlState } from '@/lib/url-state';
 
 interface Run {
   id: string;
@@ -57,7 +58,7 @@ export function summarise(result: unknown, prefix = ''): string {
 const how = (r: Run) => (r.trigger === 'MANUAL' ? 'Run by hand' : 'Scheduled');
 
 function History({ name }: { name: string }) {
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useUrlState('page', 1);
   const q = useGet<Page<Run>>(`/jobs/${name}/runs`, { page, pageSize: 10 });
   if (q.isPending) return <Loading />;
   if (q.error) return <ErrorNote error={q.error} />;

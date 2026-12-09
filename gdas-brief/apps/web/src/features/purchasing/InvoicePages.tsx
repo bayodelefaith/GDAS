@@ -19,6 +19,7 @@ import { date, dateTime, naira, qty } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
 import { useUploader } from '@/lib/upload';
 import { isAmount, linkClass, type Named, Status, VendorSelect } from './shared';
+import { useUrlState } from '@/lib/url-state';
 
 export interface InvoiceRow {
   id: string;
@@ -75,11 +76,11 @@ const STATUSES = ['UNPAID', 'PART_PAID', 'OVERDUE', 'PAID', 'CANCELLED', 'WRITTE
 
 export function InvoicesPage() {
   const [params] = useSearchParams();
-  const [vendorId, setVendorId] = useState('');
-  const [status, setStatus] = useState('');
-  const [match, setMatch] = useState(params.get('matchStatus') ?? '');
-  const [openOnly, setOpenOnly] = useState(true);
-  const [page, setPage] = useState(1);
+  const [vendorId, setVendorId] = useUrlState('vendorId', '');
+  const [status, setStatus] = useUrlState('status', '');
+  const [match, setMatch] = useUrlState('match', params.get('matchStatus') ?? '');
+  const [openOnly, setOpenOnly] = useUrlState('openOnly', true);
+  const [page, setPage] = useUrlState('page', 1);
   const list = useGet<Page<InvoiceRow>>('/vendor-invoices', {
     vendorId,
     status,

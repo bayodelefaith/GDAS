@@ -20,6 +20,7 @@ import { type Page, useAction, useGet } from '@/lib/query';
 import { sentAny } from '@/lib/utils';
 import type { HarvestRow } from './HarvestPanel';
 import { FarmFilter, FarmSelect, Panel, StatusPill, useFarms } from './shared';
+import { useUrlState } from '@/lib/url-state';
 
 interface FarmSale {
   id: string;
@@ -101,11 +102,11 @@ export function FarmSalesPage() {
   const { farms } = useFarms();
   // The dashboard links here with ?status=RECORDED (sales waiting for a price, docs/14 D5).
   const [params] = useSearchParams();
-  const [status, setStatus] = useState(params.get('status') ?? '');
-  const [page, setPage] = useState(1);
-  const [farmFilter, setFarmFilter] = useState('');
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
+  const [status, setStatus] = useUrlState('status', params.get('status') ?? '');
+  const [page, setPage] = useUrlState('page', 1);
+  const [farmFilter, setFarmFilter] = useUrlState('farmFilter', '');
+  const [from, setFrom] = useUrlState('from', '');
+  const [to, setTo] = useUrlState('to', '');
   const list = useGet<Page<FarmSale>>('/farm-sales', {
     status,
     farmId: farmFilter || undefined,

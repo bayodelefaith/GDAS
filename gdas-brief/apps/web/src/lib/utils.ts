@@ -11,3 +11,8 @@ export function cn(...inputs: ClassValue[]): string {
  */
 export const sentAny = <T extends object>(rows: readonly T[], ...keys: (keyof T)[]): boolean =>
   rows.some((r) => keys.some((k) => r[k] !== undefined));
+
+/** Names the browser tab "<page> · GDAS", so tabs, history and bookmarks say where each one goes. */
+export function setPageTitle(page: string | undefined): void {
+  document.title = page ? `${page} · GDAS` : 'GDAS Operations';
+}

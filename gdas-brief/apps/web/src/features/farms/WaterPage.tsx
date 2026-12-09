@@ -17,6 +17,7 @@ import { useAuth } from '@/lib/auth';
 import { date } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
 import { FarmSelect, Panel, useFarms } from './shared';
+import { useUrlState } from '@/lib/url-state';
 
 type RateUnit = 'L_PER_MIN' | 'L_PER_HOUR' | 'M3_PER_HOUR';
 const UNITS: { value: RateUnit; label: string }[] = [
@@ -84,10 +85,10 @@ export function WaterPage() {
   const { me } = useAuth();
   const overseer = me?.role === 'ADMIN' || me?.role === 'OPS_MANAGER';
   const { farms } = useFarms();
-  const [farmFilter, setFarmFilter] = useState('');
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
-  const [page, setPage] = useState(1);
+  const [farmFilter, setFarmFilter] = useUrlState('farmFilter', '');
+  const [from, setFrom] = useUrlState('from', '');
+  const [to, setTo] = useUrlState('to', '');
+  const [page, setPage] = useUrlState('page', 1);
   const list = useGet<WaterPage>('/water-pumping', {
     page,
     pageSize: 25,

@@ -21,6 +21,7 @@ import { type Page, useAction, useGet } from '@/lib/query';
 import { CustomerPicker } from '@/features/sales/CustomerPicker';
 import { InvoiceTable, RecordPaymentForm, type InvoiceRow } from './ReceivablesPages';
 import { FormErrors } from '@/lib/form-errors';
+import { useUrlState } from '@/lib/url-state';
 
 export interface CustomerRow {
   id: string;
@@ -73,9 +74,9 @@ function useCount(creditStatus?: string) {
 
 export function CustomersPage() {
   const { can } = useAuth();
-  const [q, setQ] = useState('');
-  const [credit, setCredit] = useState('');
-  const [page, setPage] = useState(1);
+  const [q, setQ] = useUrlState('q', '');
+  const [credit, setCredit] = useUrlState('credit', '');
+  const [page, setPage] = useUrlState('page', 1);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const list = useGet<Page<CustomerRow>>('/customers', {
     q: q.trim() || undefined,

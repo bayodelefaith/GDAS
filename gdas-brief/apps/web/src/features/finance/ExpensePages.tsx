@@ -21,6 +21,7 @@ import { ApiError } from '@/lib/api-client';
 import { Facts, Panel } from '../farms/shared';
 import { isFieldRole } from '@/offline/profile';
 import { type PendingFile, pendingFiles } from '@/offline/queue';
+import { useUrlState } from '@/lib/url-state';
 
 const TONE: Record<string, 'neutral' | 'good' | 'warn' | 'bad' | 'info'> = {
   SUBMITTED: 'info',
@@ -129,9 +130,9 @@ export function ExpensesPage() {
   const { me } = useAuth();
   const manager = me?.role === 'ADMIN' || me?.role === 'OPS_MANAGER';
   const [params] = useSearchParams();
-  const [status, setStatus] = useState(params.get('status') ?? '');
-  const [page, setPage] = useState(1);
-  const [paid, setPaid] = useState('');
+  const [status, setStatus] = useUrlState('status', params.get('status') ?? '');
+  const [page, setPage] = useUrlState('page', 1);
+  const [paid, setPaid] = useUrlState('paid', '');
   const list = useGet<Page<ExpenseRow>>('/expenses', {
     status,
     paid: paid || undefined,

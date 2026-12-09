@@ -21,6 +21,7 @@ import {
 } from './shared';
 import { PhotoPicker, PhotoStrip } from '@/components/common/PhotoPicker';
 import { type PendingFile, pendingFiles } from '@/offline/queue';
+import { useUrlState } from '@/lib/url-state';
 
 // ------------------------------------------------------------------------------------------------ plots
 
@@ -165,8 +166,8 @@ interface Nursery {
 
 export function NurseryPage() {
   const { farms } = useFarms();
-  const [page, setPage] = useState(1);
-  const [farmFilter, setFarmFilter] = useState('');
+  const [page, setPage] = useUrlState('page', 1);
+  const [farmFilter, setFarmFilter] = useUrlState('farmFilter', '');
   const list = useGet<Page<Nursery>>('/nursery-batches', {
     ...(farmFilter ? { farmId: farmFilter } : {}),
     page,
@@ -421,8 +422,8 @@ interface SoilRecord {
 
 export function SoilPage() {
   const { farms } = useFarms();
-  const [page, setPage] = useState(1);
-  const [farmFilter, setFarmFilter] = useState('');
+  const [page, setPage] = useUrlState('page', 1);
+  const [farmFilter, setFarmFilter] = useUrlState('farmFilter', '');
   const list = useGet<Page<SoilRecord>>('/soil-records', {
     ...(farmFilter ? { farmId: farmFilter } : {}),
     page,

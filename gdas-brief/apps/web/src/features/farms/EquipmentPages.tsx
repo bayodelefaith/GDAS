@@ -2,7 +2,14 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { Plus } from 'lucide-react';
 import { EQUIPMENT_LOG_KINDS } from '@gdas/shared';
-import { Empty, ErrorNote, Loading, PageHeader, Pagination } from '@/components/common/common';
+import {
+  ConfirmButton,
+  Empty,
+  ErrorNote,
+  Loading,
+  PageHeader,
+  Pagination,
+} from '@/components/common/common';
 import { Button } from '@/components/ui/button';
 import { Badge, Field, Select, Table, Td, Textarea, Th } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
@@ -11,6 +18,7 @@ import { type Page, useAction, useGet } from '@/lib/query';
 import { Facts, FarmFilter, FarmSelect, Panel, StatusPill, useFarms } from './shared';
 import { PhotoPicker, PhotoStrip } from '@/components/common/PhotoPicker';
 import { type PendingFile, pendingFiles } from '@/offline/queue';
+import { useUrlState } from '@/lib/url-state';
 
 interface Equipment {
   id: string;
@@ -38,9 +46,9 @@ interface EquipmentDetail extends Equipment {
 
 export function EquipmentPage() {
   const { farms } = useFarms();
-  const [due, setDue] = useState('');
-  const [page, setPage] = useState(1);
-  const [farmFilter, setFarmFilter] = useState('');
+  const [due, setDue] = useUrlState('due', '');
+  const [page, setPage] = useUrlState('page', 1);
+  const [farmFilter, setFarmFilter] = useUrlState('farmFilter', '');
   const list = useGet<Page<Equipment>>('/equipment', {
     dueForService: due || undefined,
     farmId: farmFilter || undefined,
@@ -257,9 +265,15 @@ export function EquipmentDetailPage() {
           <>
             <StatusPill status={e.status} />
             {e.status !== 'RETIRED' && (
-              <Button variant="outline" onClick={() => retire.mutate()}>
+              <ConfirmButton
+                destructive
+                title={`Retire ${e.name}?`}
+                body="It is marked as retired. Its history stays on record."
+                confirmLabel="Retire"
+                onConfirm={() => retire.mutateAsync()}
+              >
                 Retire
-              </Button>
+              </ConfirmButton>
             )}
           </>
         }

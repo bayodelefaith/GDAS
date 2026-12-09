@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { Plus } from 'lucide-react';
 import { businessDate } from '@gdas/shared';
-import { Empty, ErrorNote, Loading, PageHeader } from '@/components/common/common';
+import { ConfirmButton, Empty, ErrorNote, Loading, PageHeader } from '@/components/common/common';
 import { Button } from '@/components/ui/button';
 import { Badge, Field, Select, Table, Td, Th } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
@@ -369,19 +369,34 @@ export function EmployeeDetailPage() {
         actions={
           <>
             {e.status !== 'ACTIVE' && (
-              <Button variant="outline" onClick={() => setStatus.mutate('ACTIVE')}>
+              <Button
+                variant="outline"
+                disabled={setStatus.isPending}
+                onClick={() => setStatus.mutate('ACTIVE')}
+              >
                 Mark active
               </Button>
             )}
             {e.status === 'ACTIVE' && (
-              <Button variant="outline" onClick={() => setStatus.mutate('ON_LEAVE')}>
+              <Button
+                variant="outline"
+                disabled={setStatus.isPending}
+                onClick={() => setStatus.mutate('ON_LEAVE')}
+              >
                 Put on leave
               </Button>
             )}
             {e.status !== 'EXITED' && (
-              <Button variant="outline" onClick={() => setStatus.mutate('EXITED')}>
+              <ConfirmButton
+                destructive
+                disabled={setStatus.isPending}
+                title={`Mark ${e.fullName} as left?`}
+                body="They will no longer be included in new payroll runs. Their past pay and payslips are kept. You can mark them active again later."
+                confirmLabel="Mark as left"
+                onConfirm={() => setStatus.mutateAsync('EXITED')}
+              >
                 Mark as left
-              </Button>
+              </ConfirmButton>
             )}
           </>
         }
@@ -416,9 +431,16 @@ export function EmployeeDetailPage() {
                   <Td>{c.effectiveTo ? date(c.effectiveTo) : 'Current'}</Td>
                   <Td className="text-right">
                     {!c.effectiveTo && (
-                      <Button variant="ghost" size="sm" onClick={() => endComponent.mutate(c.id)}>
+                      <ConfirmButton
+                        variant="ghost"
+                        size="sm"
+                        title={`End ${c.name} today?`}
+                        body="It stops counting towards pay from today. Runs already worked out are not changed."
+                        confirmLabel="End today"
+                        onConfirm={() => endComponent.mutateAsync(c.id)}
+                      >
                         End today
-                      </Button>
+                      </ConfirmButton>
                     )}
                   </Td>
                 </tr>

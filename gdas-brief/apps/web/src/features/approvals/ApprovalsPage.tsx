@@ -16,6 +16,7 @@ import { useAuth } from '@/lib/auth';
 import { dateTime, label, naira } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
 import { cn } from '@/lib/utils';
+import { useUrlState } from '@/lib/url-state';
 
 const STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED', 'EXPIRED', 'ALL'];
 
@@ -54,9 +55,9 @@ export function ApprovalsPage() {
   const { me, can } = useAuth();
   const [params, setParams] = useSearchParams();
   const status = params.get('status') ?? 'PENDING';
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useUrlState('page', 1);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [kind, setKind] = useState('');
+  const [kind, setKind] = useUrlState('kind', '');
   const canApprove = can('approve', 'Approval');
   const list = useGet<Page<Approval>>('/approvals', {
     status: status === 'ALL' ? undefined : status,

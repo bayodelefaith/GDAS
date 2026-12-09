@@ -12,13 +12,13 @@ import {
   Sun,
   UserRound,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Link, NavLink, Outlet, ScrollRestoration, useLocation, useNavigate } from 'react-router';
 import { useLocations } from '@/features/inventory/shared';
 import { apiFetch } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth';
 import { clock, label } from '@/lib/format';
-import { cn } from '@/lib/utils';
+import { cn, setPageTitle } from '@/lib/utils';
 import { type ThemePreference, useTheme } from '@/lib/theme';
 import { NotificationBell } from '@/features/notifications/NotificationPages';
 import { usePendingApprovals } from './guards';
@@ -58,6 +58,28 @@ function currentItem(items: NavItem[], path: string): NavItem | undefined {
   return items
     .filter((i) => (i.to === '/' ? path === '/' : path === i.to || path.startsWith(`${i.to}/`)))
     .sort((a, b) => b.to.length - a.to.length)[0];
+}
+
+/**
+ * After moving to another page, put keyboard and screen-reader focus on the new page's heading (or the main area), so the
+ * page is announced and Tab starts from the top of it. Focus is left alone when the page has already placed it (a field
+ * with autofocus) or when the person is moving along a tab strip inside the page.
+ */
+function useFocusOnPageChange(pathname: string) {
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    const main = document.getElementById('main');
+    if (!main) return;
+    const active = document.activeElement;
+    if (active && active !== document.body && main.contains(active)) return;
+    const target = main.querySelector<HTMLElement>('h1') ?? main;
+    if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
+    target.focus({ preventScroll: true });
+  }, [pathname]);
 }
 
 /** Business time (Africa/Lagos), refreshed every 30 seconds. */
@@ -189,7 +211,7 @@ function UserMenu() {
             onClick={() => setOpen(false)}
           >
             <UserRound className="size-4" aria-hidden />
-            Profile, password and 2-step verification
+            {me.twoFactorOn ? 'Profile, password and 2-step verification' : 'Profile and password'}
           </Link>
           <div className="menu-sep" />
           <div className="menu-label">Theme</div>
@@ -272,6 +294,11 @@ export function AppLayout() {
     };
   }, [pathname]);
   const here = currentItem(items, pathname);
+  // The section's name until the page sets its own (PageHeader runs after this and names the page itself).
+  useLayoutEffect(() => {
+    setPageTitle(here?.label === 'Dashboard' ? 'Operations overview' : here?.label);
+  }, [pathname, here?.label]);
+  useFocusOnPageChange(pathname);
   const count = pending.data?.count ?? 0;
   const badge = (to: string) =>
     to === '/approvals' && count > 0 ? (
@@ -299,6 +326,18 @@ export function AppLayout() {
 
   return (
     <div className="min-h-dvh">
+      <a
+        href="#main"
+        className="skip-link"
+        onClick={(e) => {
+          e.preventDefault();
+          const main = document.getElementById('main');
+          main?.focus();
+          main?.scrollIntoView();
+        }}
+      >
+        Skip to main content
+      </a>
       <header className="shell-topbar">
         <Link to="/" className="flex items-center gap-2.5 font-semibold" aria-label="GDAS home">
           <span className="shell-logo">
@@ -386,11 +425,16 @@ export function AppLayout() {
           </div>
         )}
 
-        <main className="min-w-0 px-3 pb-28 pt-4 sm:px-4 lg:px-6 lg:pb-12 lg:pt-[22px]">
+        <main
+          id="main"
+          tabIndex={-1}
+          className="min-w-0 px-3 pb-28 pt-4 sm:px-4 lg:px-6 lg:pb-12 lg:pt-[22px]"
+        >
           <Outlet />
         </main>
       </div>
 
+      <ScrollRestoration />
       <ClosedMonthPrompt />
       <GlobalProgress />
       <OfflineBanner />
