@@ -23,11 +23,14 @@ export function PageHeader({
   description,
   actions,
   back,
+  badge,
 }: {
   title: string;
-  description?: string;
+  description?: ReactNode;
   actions?: ReactNode;
   back?: { to: string; label: string };
+  /** A status chip beside the title (templates: "Shift open since 08:02", "In progress"). */
+  badge?: ReactNode;
 }) {
   // Name the browser tab after the page. Runs after the shell has set the section's name, so the page's own name wins.
   useEffect(() => {
@@ -45,8 +48,15 @@ export function PageHeader({
             {back.label}
           </Link>
         )}
-        <h1 className="page-title">{title}</h1>
-        {description && <p className="mt-1 max-w-2xl text-[13px] text-ink-3">{description}</p>}
+        {badge ? (
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="page-title">{title}</h1>
+            {badge}
+          </div>
+        ) : (
+          <h1 className="page-title">{title}</h1>
+        )}
+        {description && <p className="mt-1 max-w-3xl text-[13px] text-ink-3">{description}</p>}
       </div>
       {actions && (
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto [&>*]:flex-auto sm:[&>*]:flex-none">

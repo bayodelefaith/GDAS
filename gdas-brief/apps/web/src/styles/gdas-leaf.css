@@ -1013,6 +1013,100 @@
   .product-tile:active {
     transform: scale(0.98);
   }
+  /* templates/pos.html: five-across product grid, a tinted picture per kind of product, price and stock at the foot. */
+  .products {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(158px, 1fr));
+    gap: 12px;
+  }
+  .product-tile {
+    min-height: 196px;
+  }
+  .product-tile .thumb {
+    height: 82px;
+    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    color: #3a4a33;
+    background: var(--tile-tint, var(--surface-2));
+  }
+  .product-tile .p-foot {
+    margin-top: auto;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+  }
+  .tint-green {
+    --tile-tint: #e8f3dc;
+  }
+  .tint-yellow {
+    --tile-tint: #fbf3cf;
+  }
+  .tint-red {
+    --tile-tint: #fde6e1;
+  }
+  .tint-blue {
+    --tile-tint: #e5eefa;
+  }
+  .tint-brown {
+    --tile-tint: #f3e9dc;
+  }
+  .tint-purple {
+    --tile-tint: #efe6f6;
+  }
+  .tint-grey {
+    --tile-tint: #eceee9;
+  }
+  .dark .product-tile .thumb {
+    color: var(--ink-2);
+  }
+  .dark .tint-green {
+    --tile-tint: rgba(126, 196, 80, 0.16);
+  }
+  .dark .tint-yellow {
+    --tile-tint: rgba(232, 200, 60, 0.16);
+  }
+  .dark .tint-red {
+    --tile-tint: rgba(232, 110, 90, 0.16);
+  }
+  .dark .tint-blue {
+    --tile-tint: rgba(100, 150, 230, 0.16);
+  }
+  .dark .tint-brown {
+    --tile-tint: rgba(190, 140, 90, 0.18);
+  }
+  .dark .tint-purple {
+    --tile-tint: rgba(170, 120, 210, 0.16);
+  }
+  .dark .tint-grey {
+    --tile-tint: rgba(255, 255, 255, 0.08);
+  }
+  @media (max-width: 640px) {
+    .products {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .product-tile {
+      min-height: 0;
+      padding: 9px;
+      border-radius: 14px;
+    }
+    .product-tile .thumb {
+      height: 64px;
+    }
+  }
+  kbd {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+    padding: 1px 5px;
+    border: 1px solid var(--line);
+    border-bottom-width: 2px;
+    border-radius: 5px;
+    background: var(--surface);
+    color: var(--ink-2);
+  }
   .stepper-qty {
     display: inline-flex;
     align-items: center;
