@@ -59,6 +59,7 @@ export async function downloadForField(
       ['/nursery-batches', { page: 1, pageSize: 25 }],
       ['/soil-records', { page: 1, pageSize: 25 }],
       ['/water-pumping', { page: 1, pageSize: 25 }],
+      ['/water-pumping/summary'],
       ['/seed-lots'],
     ]);
     const monday = startOfBusinessWeek(businessDate());

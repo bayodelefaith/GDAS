@@ -8,7 +8,7 @@ import { Badge, Field, Select, Table, Td, Textarea, Th } from '@/components/ui/f
 import { Input } from '@/components/ui/input';
 import { date, label } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
-import { Facts, FarmSelect, Panel, StatusPill, useFarms } from './shared';
+import { Facts, FarmFilter, FarmSelect, Panel, StatusPill, useFarms } from './shared';
 import { PhotoPicker, PhotoStrip } from '@/components/common/PhotoPicker';
 import { type PendingFile, pendingFiles } from '@/offline/queue';
 
@@ -40,8 +40,10 @@ export function EquipmentPage() {
   const { farms } = useFarms();
   const [due, setDue] = useState('');
   const [page, setPage] = useState(1);
+  const [farmFilter, setFarmFilter] = useState('');
   const list = useGet<Page<Equipment>>('/equipment', {
     dueForService: due || undefined,
+    farmId: farmFilter || undefined,
     page,
     pageSize: 25,
   });
@@ -86,6 +88,13 @@ export function EquipmentPage() {
             </Button>
           )
         }
+      />
+      <FarmFilter
+        value={farmFilter}
+        onChange={(v) => {
+          setFarmFilter(v);
+          setPage(1);
+        }}
       />
       {adding && (
         <Panel title="New equipment">
@@ -223,8 +232,7 @@ export function EquipmentDetailPage() {
       invalidate: ['/equipment'],
       onSuccess: clearLog,
       offline: {
-        label: () =>
-          `${q.data?.name ?? 'Equipment'}: ${label(kind).toLowerCase()} on ${date(day)}`,
+        label: () => `${q.data?.name ?? 'Equipment'}: ${label(kind).toLowerCase()} on ${date(day)}`,
         files: () => pendingFiles('photoFileIds', 'farm-photo', logKept),
         onQueued: clearLog,
       },

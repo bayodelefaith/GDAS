@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 import { ErrorNote, Loading, PageHeader } from '@/components/common/common';
-import { ClipboardList, Sprout } from 'lucide-react';
+import { ClipboardList, Droplets, Sprout } from 'lucide-react';
 import { businessDate } from '@gdas/shared';
 import { date, label, qty } from '@/lib/format';
 import { type Page, useGet } from '@/lib/query';
@@ -170,6 +170,98 @@ function DueToday() {
   );
 }
 
+interface WaterSummary {
+  thisMonth: { from: string; litres: string; minutes: number; entries: number };
+  lastMonth: { from: string; litres: string; entries: number };
+  last7Days: { litres: string; entries: number };
+  lastRecorded: string | null;
+  byFarm: { farmId: string; farmName: string; thisMonthLitres: string; lastMonthLitres: string }[];
+}
+const litres = (v: string) =>
+  `${Number(v).toLocaleString('en-NG', { maximumFractionDigits: 0 })} L`;
+const cubic = (v: string) =>
+  `${(Number(v) / 1000).toLocaleString('en-NG', { maximumFractionDigits: 1 })} m³`;
+
+/** D40: water pumped this month, with last month and the last 7 days, and each farm's share for the Admin and Ops. */
+function WaterCard() {
+  const q = useGet<WaterSummary>('/water-pumping/summary');
+  const w = q.data;
+  return (
+    <section className="nb-card mb-4 p-[18px]" aria-labelledby="farm-water">
+      <div className="card-head">
+        <div>
+          <h2 id="farm-water" className="card-title flex items-center gap-2">
+            <Droplets className="size-4 text-brand-text" aria-hidden /> Water pumped
+          </h2>
+          <p className="card-sub">
+            {w?.lastRecorded ? `Last recorded ${date(w.lastRecorded)}` : 'Nothing recorded yet'}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Link
+            to="/reports?key=farm.water"
+            className="inline-flex min-h-10 items-center rounded-[9px] border border-line-2 bg-surface px-3 text-[12.5px] font-medium hover:bg-surface-2"
+          >
+            Water report
+          </Link>
+          <Link
+            to="/farms/water"
+            className="inline-flex min-h-10 items-center rounded-[9px] border border-line-2 bg-surface px-3 text-[12.5px] font-medium hover:bg-surface-2"
+          >
+            Record or see entries
+          </Link>
+        </div>
+      </div>
+      {q.isPending && <Loading />}
+      <ErrorNote error={q.error} />
+      {w && (
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          <dl className="grid grid-cols-3 gap-3">
+            <div className="kpi">
+              <dt className="kpi-label">This month</dt>
+              <dd className="kpi-value my-1.5">{litres(w.thisMonth.litres)}</dd>
+              <dd className="kpi-cap">
+                {cubic(w.thisMonth.litres)} · {w.thisMonth.entries}{' '}
+                {w.thisMonth.entries === 1 ? 'entry' : 'entries'}
+              </dd>
+            </div>
+            <div className="kpi">
+              <dt className="kpi-label">Last 7 days</dt>
+              <dd className="kpi-value my-1.5">{litres(w.last7Days.litres)}</dd>
+              <dd className="kpi-cap">{cubic(w.last7Days.litres)}</dd>
+            </div>
+            <div className="kpi">
+              <dt className="kpi-label">Last month</dt>
+              <dd className="kpi-value my-1.5">{litres(w.lastMonth.litres)}</dd>
+              <dd className="kpi-cap">{cubic(w.lastMonth.litres)}</dd>
+            </div>
+          </dl>
+          {w.byFarm.length > 1 && (
+            <table className="w-full text-sm" aria-label="Water pumped by farm">
+              <thead>
+                <tr className="text-left text-[12px] text-ink-3">
+                  <th className="py-1 font-medium">Farm</th>
+                  <th className="py-1 text-right font-medium">This month</th>
+                  <th className="py-1 text-right font-medium">Last month</th>
+                </tr>
+              </thead>
+              <tbody>
+                {w.byFarm.map((f) => (
+                  <tr key={f.farmId} className="border-t border-line">
+                    <td className="py-1.5">{f.farmName}</td>
+                    <td className="py-1.5 text-right tabular-nums">{litres(f.thisMonthLitres)}</td>
+                    <td className="py-1.5 text-right tabular-nums">{litres(f.lastMonthLitres)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
 /** The farm's day at a glance: what is growing, what is late, what is waiting. Counts and kilograms only. */
 export function FarmsOverviewPage() {
   const q = useGet<{ sections?: { farm?: FarmCard } }>('/dashboards/me', { period: 'month' });
@@ -186,6 +278,7 @@ export function FarmsOverviewPage() {
         <ActiveCycles />
         <DueToday />
       </div>
+      <WaterCard />
       <UnusedInputsCard />
       {f && (
         <div>

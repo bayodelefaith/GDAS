@@ -34,6 +34,7 @@ import {
   harvestDestinationsReport,
   harvestReconciliationReport,
   tasksReport,
+  waterReport,
   treatmentsReport,
   yieldReport,
 } from './farm-reports';
@@ -356,6 +357,15 @@ const CATALOGUE: readonly ReportDef[] = [
     filters: ['period', 'store'],
   },
   {
+    key: 'farm.water',
+    title: 'Water pumped',
+    module: 'Farms',
+    roles: FARMERS,
+    filters: ['period', 'store', 'groupBy'],
+    groups: ['day', 'week', 'month', 'farm'],
+    defaultGroup: 'day',
+  },
+  {
     key: 'farm.cycle-money',
     title: 'Crop cycle cost, income and profit',
     module: 'Farms',
@@ -538,8 +548,11 @@ export class ReportsService {
       case 'farm.harvest-reconciliation':
       case 'farm.germination':
       case 'farm.tasks':
+      case 'farm.water':
       case 'farm.cycle-money': {
         const fs = { from, to, locationIds: scope.locationIds };
+        if (d.key === 'farm.water')
+          return { ...out, ...(await waterReport(this.prisma, fs, group)) };
         if (d.key === 'farm.cycle-money')
           return { ...out, ...(await this.cycleMoney(user, fs, q.limit)) };
         const run = {

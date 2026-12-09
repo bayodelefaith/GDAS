@@ -310,11 +310,17 @@ export class FarmsService {
   // ------------------------------------------------------------------------------------------------ soil
 
   async soilRecords(
-    q: { plotId?: string | undefined; page: number; pageSize: number },
+    q: {
+      farmId?: string | undefined;
+      plotId?: string | undefined;
+      page: number;
+      pageSize: number;
+    },
     user: AuthUser,
   ) {
     const scope = locationScope(user);
     const where: Prisma.SoilRecordWhereInput = {
+      ...(q.farmId ? { farmId: q.farmId } : {}),
       ...(q.plotId ? { plotId: q.plotId } : {}),
       ...(scope ? { farm: { locationId: { in: scope } } } : {}),
     };

@@ -1,7 +1,8 @@
 import { ReportPdfButton } from '@/features/common/DocumentButton';
 import { useState } from 'react';
 import { Download, FileBarChart, Mail } from 'lucide-react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
+import { useFarms } from '@/features/farms/shared';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -59,7 +60,9 @@ const numeric = (t: Column['type']) =>
 export function ReportsPage() {
   const { can } = useAuth();
   const defs = useGet<{ items: Def[] }>('/reports');
-  const [key, setKey] = useState('');
+  // Other pages link straight to a report: /reports?key=farm.water.
+  const [params] = useSearchParams();
+  const [key, setKey] = useState(params.get('key') ?? '');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [locationId, setLocationId] = useState('');
@@ -207,7 +210,12 @@ export function ReportsPage() {
                 </Field>
               </>
             )}
-            {has('store') && (
+            {has('store') && def.module === 'Farms' && (
+              <Field label="Farm" htmlFor="rep-store">
+                <FarmLocationSelect value={locationId} onChange={setLocationId} />
+              </Field>
+            )}
+            {has('store') && def.module !== 'Farms' && (
               <Field label="Store" htmlFor="rep-store">
                 <LocationSelect
                   id="rep-store"
@@ -303,5 +311,25 @@ export function ReportsPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+/** Farm reports filter by farm: the value is the farm's stock location, which is what the report scope uses. */
+function FarmLocationSelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const { farms } = useFarms();
+  return (
+    <Select
+      id="rep-store"
+      aria-label="Farm"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+    >
+      <option value="">{farms.length > 1 ? 'All farms' : 'My farm'}</option>
+      {farms.map((f) => (
+        <option key={f.id} value={f.locationId}>
+          {f.name}
+        </option>
+      ))}
+    </Select>
   );
 }

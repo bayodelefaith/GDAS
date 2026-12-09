@@ -94,7 +94,8 @@ export function TasksPage() {
   );
   const waitingPaths = useWaitingPaths();
   const taskTitle = (id: string) =>
-    [...(open.data?.items ?? []), ...(list.data?.items ?? [])].find((t) => t.id === id)?.title ?? 'a task';
+    [...(open.data?.items ?? []), ...(list.data?.items ?? [])].find((t) => t.id === id)?.title ??
+    'a task';
   const done = useAction<unknown, string>((id) => ({ path: `/farm-tasks/${id}/complete` }), {
     invalidate: ['/farm-'],
     offline: { label: (id) => `Task done: ${taskTitle(id)}` },
@@ -246,22 +247,12 @@ export function TasksPage() {
           <div className="board">
             <BoardColumn title="Late" tasks={late} empty="Nothing is late.">
               {(t) => (
-                <TaskCard
-                  key={t.id}
-                  t={t}
-                  sending={sending(t)}
-                  onDone={() => done.mutate(t.id)}
-                />
+                <TaskCard key={t.id} t={t} sending={sending(t)} onDone={() => done.mutate(t.id)} />
               )}
             </BoardColumn>
             <BoardColumn title="To do" tasks={toDo} empty="Nothing else to do.">
               {(t) => (
-                <TaskCard
-                  key={t.id}
-                  t={t}
-                  sending={sending(t)}
-                  onDone={() => done.mutate(t.id)}
-                />
+                <TaskCard key={t.id} t={t} sending={sending(t)} onDone={() => done.mutate(t.id)} />
               )}
             </BoardColumn>
             <BoardColumn title="Done" tasks={doneList.data?.items ?? []} empty="Nothing done yet.">
@@ -308,15 +299,18 @@ export function TasksPage() {
                 <Td className="whitespace-nowrap text-right">
                   {sending(t) ? (
                     <Badge tone="info">Done · waiting to send</Badge>
-                  ) : t.status === 'OPEN' && t.sourceType !== 'Treatment' && (
-                    <>
-                      <Button size="sm" variant="outline" onClick={() => done.mutate(t.id)}>
-                        Done
-                      </Button>{' '}
-                      <Button size="sm" variant="ghost" onClick={() => cancel.mutate(t.id)}>
-                        Cancel
-                      </Button>
-                    </>
+                  ) : (
+                    t.status === 'OPEN' &&
+                    t.sourceType !== 'Treatment' && (
+                      <>
+                        <Button size="sm" variant="outline" onClick={() => done.mutate(t.id)}>
+                          Done
+                        </Button>{' '}
+                        <Button size="sm" variant="ghost" onClick={() => cancel.mutate(t.id)}>
+                          Cancel
+                        </Button>
+                      </>
+                    )
                   )}
                 </Td>
               </tr>

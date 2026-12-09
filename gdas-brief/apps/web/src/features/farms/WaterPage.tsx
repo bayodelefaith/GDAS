@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { Droplets, Plus } from 'lucide-react';
 import {
   ConfirmDialog,
@@ -52,7 +53,11 @@ interface Totals {
   minutes: number;
   entries: number;
 }
-type WaterPage = Page<WaterRow> & { thisMonth: Totals; lastMonth: Totals };
+type WaterPage = Page<WaterRow> & {
+  thisMonth: Totals;
+  lastMonth: Totals;
+  period: (Omit<Totals, 'from'> & { from: string | null; to: string | null }) | null;
+};
 
 /** Whole litres with thousands separators, for reading only (the server holds the exact figure). */
 const litres = (v: string) =>
@@ -80,11 +85,15 @@ export function WaterPage() {
   const overseer = me?.role === 'ADMIN' || me?.role === 'OPS_MANAGER';
   const { farms } = useFarms();
   const [farmFilter, setFarmFilter] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
   const [page, setPage] = useState(1);
   const list = useGet<WaterPage>('/water-pumping', {
     page,
     pageSize: 25,
     ...(farmFilter ? { farmId: farmFilter } : {}),
+    ...(from ? { from } : {}),
+    ...(to ? { to } : {}),
   });
   const equipment = useGet<
     Page<{ id: string; name: string; farmId: string | null; status: string }>
@@ -182,18 +191,68 @@ export function WaterPage() {
           )
         }
       />
-      {farms.length > 1 && (
-        <div className="mb-4 max-w-xs">
-          <FarmSelect
-            id="water-farm-filter"
-            includeAll="All farms"
-            value={farmFilter}
-            onChange={(v) => {
-              setFarmFilter(v);
+      <div className="mb-4 flex flex-wrap items-end gap-3">
+        {farms.length > 1 && (
+          <Field label="Farm" htmlFor="water-farm-filter" className="w-56">
+            <FarmSelect
+              id="water-farm-filter"
+              includeAll="All farms"
+              value={farmFilter}
+              onChange={(v) => {
+                setFarmFilter(v);
+                setPage(1);
+              }}
+            />
+          </Field>
+        )}
+        <Field label="From" htmlFor="water-from" className="w-44">
+          <Input
+            id="water-from"
+            type="date"
+            value={from}
+            onChange={(e) => {
+              setFrom(e.target.value);
               setPage(1);
             }}
           />
-        </div>
+        </Field>
+        <Field label="To" htmlFor="water-to" className="w-44">
+          <Input
+            id="water-to"
+            type="date"
+            value={to}
+            onChange={(e) => {
+              setTo(e.target.value);
+              setPage(1);
+            }}
+          />
+        </Field>
+        {(from || to || farmFilter) && (
+          <Button
+            variant="ghost"
+            onClick={() => {
+              setFrom('');
+              setTo('');
+              setFarmFilter('');
+              setPage(1);
+            }}
+          >
+            Clear filters
+          </Button>
+        )}
+        {overseer && (
+          <Button variant="outline" asChild>
+            <Link to="/reports?key=farm.water">Water report</Link>
+          </Button>
+        )}
+      </div>
+      {list.data?.period && (
+        <p className="mb-3 text-sm" aria-live="polite">
+          Chosen period: <strong>{litres(list.data.period.litres)}</strong> (
+          {cubic(list.data.period.litres)}) in {list.data.period.entries}{' '}
+          {list.data.period.entries === 1 ? 'entry' : 'entries'}, pumping{' '}
+          {duration(list.data.period.minutes)}.
+        </p>
       )}
       {tm && lm && (
         <div className="mb-5 grid gap-3 sm:grid-cols-2">

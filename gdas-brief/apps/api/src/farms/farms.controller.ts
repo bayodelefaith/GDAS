@@ -46,6 +46,7 @@ import {
   createWaterPumpingSchema,
   voidWaterPumpingSchema,
   waterPumpingListQuerySchema,
+  waterSummaryQuerySchema,
 } from '@gdas/shared';
 import type { AuthedRequest } from '../auth/auth.guard';
 import { CheckAbility } from '../auth/decorators';
@@ -65,6 +66,7 @@ class UpdateFarmDto extends createZodDto(updateFarmSchema) {}
 class WaterListDto extends createZodDto(waterPumpingListQuerySchema) {}
 class CreateWaterDto extends createZodDto(createWaterPumpingSchema) {}
 class VoidWaterDto extends createZodDto(voidWaterPumpingSchema) {}
+class WaterSummaryDto extends createZodDto(waterSummaryQuerySchema) {}
 class PlotListDto extends createZodDto(plotListQuerySchema) {}
 class CreatePlotDto extends createZodDto(createPlotSchema) {}
 class CreateFarmCropDto extends createZodDto(createCropSchema) {}
@@ -379,6 +381,11 @@ export class FarmsController {
   @CheckAbility(Action.Read, F)
   waterList(@Query() q: WaterListDto, @Req() req: AuthedRequest) {
     return this.water.list(q, req.user!);
+  }
+  @Get('water-pumping/summary')
+  @CheckAbility(Action.Read, F)
+  waterSummary(@Query() q: WaterSummaryDto, @Req() req: AuthedRequest) {
+    return this.water.summary(q, req.user!);
   }
   @OfflineCapable()
   @Post('water-pumping')

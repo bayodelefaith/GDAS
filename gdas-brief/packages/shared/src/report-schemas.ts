@@ -29,6 +29,7 @@ export const REPORT_KEYS = [
   'farm.harvest-reconciliation',
   'farm.germination',
   'farm.tasks',
+  'farm.water',
   'farm.cycle-money',
   'supply.weekly-tracker',
   'supply.waste',
@@ -58,6 +59,8 @@ export const REPORT_GROUPS = [
   'method',
   'category',
   'product',
+  'month',
+  'farm',
 ] as const;
 
 /** Filters shared by every report; each report uses the ones that make sense for it and ignores the rest. */

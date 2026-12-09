@@ -19,7 +19,7 @@ import { date, label, naira, qty } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
 import { sentAny } from '@/lib/utils';
 import type { HarvestRow } from './HarvestPanel';
-import { FarmSelect, Panel, StatusPill, useFarms } from './shared';
+import { FarmFilter, FarmSelect, Panel, StatusPill, useFarms } from './shared';
 
 interface FarmSale {
   id: string;
@@ -103,7 +103,17 @@ export function FarmSalesPage() {
   const [params] = useSearchParams();
   const [status, setStatus] = useState(params.get('status') ?? '');
   const [page, setPage] = useState(1);
-  const list = useGet<Page<FarmSale>>('/farm-sales', { status, page, pageSize: 25 });
+  const [farmFilter, setFarmFilter] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const list = useGet<Page<FarmSale>>('/farm-sales', {
+    status,
+    farmId: farmFilter || undefined,
+    from: from || undefined,
+    to: to || undefined,
+    page,
+    pageSize: 25,
+  });
   // Prices come from the API only for roles that may see them: follow what arrived, not the role.
   const showMoney = sentAny(list.data?.items ?? [], 'unitPrice', 'total', 'net');
   const [adding, setAdding] = useState(false);
@@ -296,21 +306,52 @@ export function FarmSalesPage() {
           </form>
         </Panel>
       )}
-      <div className="mb-4 max-w-xs">
-        <Select
-          aria-label="Status"
-          value={status}
-          onChange={(e) => {
-            setPage(1);
-            setStatus(e.target.value);
-          }}
-        >
-          <option value="">All sales</option>
-          <option value="RECORDED">Waiting for a price</option>
-          <option value="PRICED">Priced</option>
-          <option value="CANCELLED">Cancelled</option>
-        </Select>
-      </div>
+      <FarmFilter
+        value={farmFilter}
+        onChange={(v) => {
+          setPage(1);
+          setFarmFilter(v);
+        }}
+      >
+        <Field label="Status" htmlFor="fs-status" className="w-56">
+          <Select
+            id="fs-status"
+            aria-label="Status"
+            value={status}
+            onChange={(e) => {
+              setPage(1);
+              setStatus(e.target.value);
+            }}
+          >
+            <option value="">All sales</option>
+            <option value="RECORDED">Waiting for a price</option>
+            <option value="PRICED">Priced</option>
+            <option value="CANCELLED">Cancelled</option>
+          </Select>
+        </Field>
+        <Field label="From" htmlFor="fs-from" className="w-44">
+          <Input
+            id="fs-from"
+            type="date"
+            value={from}
+            onChange={(e) => {
+              setPage(1);
+              setFrom(e.target.value);
+            }}
+          />
+        </Field>
+        <Field label="To" htmlFor="fs-to" className="w-44">
+          <Input
+            id="fs-to"
+            type="date"
+            value={to}
+            onChange={(e) => {
+              setPage(1);
+              setTo(e.target.value);
+            }}
+          />
+        </Field>
+      </FarmFilter>
       {list.isPending && <Loading />}
       <ErrorNote error={list.error} />
       {list.data?.items.length === 0 && <Empty title="No farm sales" />}

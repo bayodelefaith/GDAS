@@ -114,3 +114,105 @@ describe('water pumped on the farm (D40)', () => {
     );
   });
 });
+
+describe('water on the farm overview and the filters (D40)', () => {
+  const summary = (byFarm: object[]) => ({
+    thisMonth: { from: '2026-12-01', litres: '18000.000', minutes: 540, entries: 6 },
+    lastMonth: { from: '2026-11-01', litres: '42000.000', entries: 9 },
+    last7Days: { from: '2026-12-03', litres: '7500.000', entries: 3 },
+    lastRecorded: '2026-12-08',
+    byFarm,
+  });
+  const overview = {
+    'GET /dashboards/me': { sections: {} },
+    'GET /crop-cycles': { items: [], page: 1, pageSize: 8, total: 0 },
+    'GET /farm-tasks': { items: [], page: 1, pageSize: 50, total: 0 },
+    'GET /farms/unused-inputs': { items: [] },
+    'GET /unused-inputs': { items: [] },
+  };
+
+  it('the farm manager sees this month, the last 7 days and last month on the overview', async () => {
+    mockApi({
+      ...farmer,
+      ...overview,
+      'GET /farms': farms,
+      'GET /water-pumping/summary': summary([
+        {
+          farmId: 'f1',
+          farmName: 'Akure farm',
+          thisMonthLitres: '18000.000',
+          lastMonthLitres: '42000.000',
+        },
+      ]),
+    });
+    renderAt('/farms');
+    const card = await screen.findByRole('region', { name: 'Water pumped' });
+    expect(await within(card).findByText('18,000 L')).toBeInTheDocument();
+    expect(within(card).getByText('7,500 L')).toBeInTheDocument();
+    expect(within(card).getByText('42,000 L')).toBeInTheDocument();
+    expect(within(card).queryByRole('table')).not.toBeInTheDocument(); // one farm: no split
+    expect(within(card).getByRole('link', { name: 'Water report' })).toHaveAttribute(
+      'href',
+      '/reports?key=farm.water',
+    );
+  });
+
+  it('the Admin sees each farm on the overview', async () => {
+    mockApi({
+      'GET /auth/me': meOf('ADMIN'),
+      'GET /approvals/pending-count': { count: 0 },
+      ...overview,
+      'GET /farms': {
+        items: [...farms.items, { id: 'f2', name: 'Ibadan farm', locationId: 'loc-ibd' }],
+      },
+      'GET /water-pumping/summary': summary([
+        {
+          farmId: 'f1',
+          farmName: 'Akure farm',
+          thisMonthLitres: '18000.000',
+          lastMonthLitres: '42000.000',
+        },
+        {
+          farmId: 'f2',
+          farmName: 'Ibadan farm',
+          thisMonthLitres: '0.000',
+          lastMonthLitres: '1000.000',
+        },
+      ]),
+    });
+    renderAt('/farms');
+    const table = await screen.findByRole('table', { name: 'Water pumped by farm' });
+    expect(within(table).getByText('Ibadan farm')).toBeInTheDocument();
+    expect(within(table).getByText('1,000 L')).toBeInTheDocument();
+  });
+
+  it('filters the entries by date and shows the total for the period', async () => {
+    const user = userEvent.setup();
+    const asked: string[] = [];
+    mockApi({
+      ...farmer,
+      'GET /farms': farms,
+      'GET /equipment': { items: [], page: 1, pageSize: 25, total: 0 },
+      'GET /water-pumping': ({ url }: { url: URL }) => (
+        asked.push(url.search),
+        {
+          ...list([row()]),
+          period: url.searchParams.get('from')
+            ? {
+                from: url.searchParams.get('from'),
+                to: null,
+                litres: '3000.000',
+                minutes: 90,
+                entries: 1,
+              }
+            : null,
+        }
+      ),
+    });
+    renderAt('/farms/water');
+    await screen.findByText(/42,000/);
+    await user.type(screen.getByLabelText('From'), '2026-12-01');
+    expect(await screen.findByText(/Chosen period/)).toBeInTheDocument();
+    expect(asked.some((q) => q.includes('from=2026-12-01'))).toBe(true);
+  });
+});

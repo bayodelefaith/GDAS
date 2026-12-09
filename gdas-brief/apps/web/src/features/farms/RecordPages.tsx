@@ -9,7 +9,16 @@ import { useAuth } from '@/lib/auth';
 import { date, label, qty } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
 import { ProductPicker, type ProductRow } from '../inventory/shared';
-import { FarmSelect, Panel, PlotSelect, StatusPill, CropPicker, useFarms, usePlots } from './shared';
+import {
+  CropPicker,
+  FarmFilter,
+  FarmSelect,
+  Panel,
+  PlotSelect,
+  StatusPill,
+  useFarms,
+  usePlots,
+} from './shared';
 import { PhotoPicker, PhotoStrip } from '@/components/common/PhotoPicker';
 import { type PendingFile, pendingFiles } from '@/offline/queue';
 
@@ -157,7 +166,12 @@ interface Nursery {
 export function NurseryPage() {
   const { farms } = useFarms();
   const [page, setPage] = useState(1);
-  const list = useGet<Page<Nursery>>('/nursery-batches', { page, pageSize: 25 });
+  const [farmFilter, setFarmFilter] = useState('');
+  const list = useGet<Page<Nursery>>('/nursery-batches', {
+    ...(farmFilter ? { farmId: farmFilter } : {}),
+    page,
+    pageSize: 25,
+  });
   const [adding, setAdding] = useState(false);
   const [farmId, setFarmId] = useState('');
   const [cropId, setCropId] = useState('');
@@ -227,6 +241,13 @@ export function NurseryPage() {
             </Button>
           )
         }
+      />
+      <FarmFilter
+        value={farmFilter}
+        onChange={(v) => {
+          setFarmFilter(v);
+          setPage(1);
+        }}
       />
       {adding && (
         <Panel title="New sowing">
@@ -401,7 +422,12 @@ interface SoilRecord {
 export function SoilPage() {
   const { farms } = useFarms();
   const [page, setPage] = useState(1);
-  const list = useGet<Page<SoilRecord>>('/soil-records', { page, pageSize: 25 });
+  const [farmFilter, setFarmFilter] = useState('');
+  const list = useGet<Page<SoilRecord>>('/soil-records', {
+    ...(farmFilter ? { farmId: farmFilter } : {}),
+    page,
+    pageSize: 25,
+  });
   const [adding, setAdding] = useState(false);
   const [farmId, setFarmId] = useState('');
   const [plotId, setPlotId] = useState('');
@@ -453,6 +479,13 @@ export function SoilPage() {
             </Button>
           )
         }
+      />
+      <FarmFilter
+        value={farmFilter}
+        onChange={(v) => {
+          setFarmFilter(v);
+          setPage(1);
+        }}
       />
       {adding && (
         <Panel title="New soil record">

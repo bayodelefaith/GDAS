@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/lib/auth';
 import { NavLink, Outlet } from 'react-router';
-import { Select } from '@/components/ui/form';
+import { Field, Select } from '@/components/ui/form';
 import { Badge } from '@/components/ui/form';
 import { type Page, useAction, useGet } from '@/lib/query';
 import { label } from '@/lib/format';
@@ -191,6 +191,33 @@ export function FarmSelect({
         </option>
       ))}
     </Select>
+  );
+}
+
+/** A "which farm" filter for lists, shown only to someone who sees more than one farm (the Admin and Operations Manager). */
+export function FarmFilter({
+  value,
+  onChange,
+  id = 'farm-filter',
+  children,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  id?: string;
+  /** Other filters to show on the same row. */
+  children?: ReactNode;
+}) {
+  const { farms } = useFarms();
+  if (farms.length < 2 && !children) return null;
+  return (
+    <div className="mb-4 flex flex-wrap items-end gap-3">
+      {farms.length > 1 && (
+        <Field label="Farm" htmlFor={id} className="w-56">
+          <FarmSelect id={id} value={value} onChange={onChange} includeAll="Every farm" />
+        </Field>
+      )}
+      {children}
+    </div>
   );
 }
 

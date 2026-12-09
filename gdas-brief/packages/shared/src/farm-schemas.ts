@@ -160,7 +160,9 @@ export const createSoilRecordSchema = z
       .default([]),
   })
   .strict();
-export const soilListQuerySchema = z.object({ plotId: idStr.optional(), page, pageSize }).strict();
+export const soilListQuerySchema = z
+  .object({ farmId: idStr.optional(), plotId: idStr.optional(), page, pageSize })
+  .strict();
 
 export const createNurseryBatchSchema = z
   .object({
@@ -480,6 +482,13 @@ export const createWaterPumpingSchema = z
   })
   .strict();
 export const waterPumpingListQuerySchema = z
-  .object({ farmId: idStr.optional(), page, pageSize })
+  .object({
+    farmId: idStr.optional(),
+    from: dateStr.optional(),
+    to: dateStr.optional(),
+    page,
+    pageSize,
+  })
   .strict();
+export const waterSummaryQuerySchema = z.object({ farmId: idStr.optional() }).strict();
 export const voidWaterPumpingSchema = z.object({ reason: text(500) }).strict();

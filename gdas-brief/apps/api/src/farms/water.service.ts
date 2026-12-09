@@ -72,15 +72,42 @@ export class WaterService {
     };
   }
 
-  async list(q: { farmId?: string | undefined; page: number; pageSize: number }, user: AuthUser) {
+  private scopeWhere(user: AuthUser, farmId?: string): Prisma.WaterPumpingWhereInput {
     const scope = locationScope(user);
-    const where: Prisma.WaterPumpingWhereInput = {
-      ...(q.farmId ? { farmId: q.farmId } : {}),
+    return {
+      ...(farmId ? { farmId } : {}),
       ...(scope ? { farm: { locationId: { in: scope } } } : {}),
+    };
+  }
+
+  /** The entries, newest first, with this month's and last month's totals; `from`/`to` narrow the list and add their total. */
+  async list(
+    q: {
+      farmId?: string | undefined;
+      from?: string | undefined;
+      to?: string | undefined;
+      page: number;
+      pageSize: number;
+    },
+    user: AuthUser,
+  ) {
+    if (q.from && q.to && q.from > q.to)
+      throw new AppError(ErrorCode.VALIDATION_FAILED, 'The start date is after the end date.');
+    const base = this.scopeWhere(user, q.farmId);
+    const where: Prisma.WaterPumpingWhereInput = {
+      ...base,
+      ...(q.from || q.to
+        ? {
+            date: {
+              ...(q.from ? { gte: bdToDate(q.from) } : {}),
+              ...(q.to ? { lte: bdToDate(q.to) } : {}),
+            },
+          }
+        : {}),
     };
     const today = businessDate();
     const thisMonth = monthStart(today);
-    const [total, rows, month, lastMonth] = await Promise.all([
+    const [total, rows, month, lastMonth, period] = await Promise.all([
       this.prisma.waterPumping.count({ where }),
       this.prisma.waterPumping.findMany({
         where,
@@ -89,8 +116,9 @@ export class WaterService {
         take: q.pageSize,
         include: INCLUDE,
       }),
-      this.totals(where, thisMonth),
-      this.totals(where, previousMonthStart(today), thisMonth),
+      this.totals(base, thisMonth),
+      this.totals(base, previousMonthStart(today), thisMonth),
+      q.from || q.to ? this.rangeTotals(where) : Promise.resolve(null),
     ]);
     return {
       items: rows.map((r) => this.view(r)),
@@ -99,6 +127,85 @@ export class WaterService {
       total,
       thisMonth: { from: thisMonth, ...month },
       lastMonth: { from: previousMonthStart(today), ...lastMonth },
+      /** Only when a date range is chosen: the total for it. */
+      period: period ? { from: q.from ?? null, to: q.to ?? null, ...period } : null,
+    };
+  }
+
+  private async rangeTotals(where: Prisma.WaterPumpingWhereInput) {
+    const agg = await this.prisma.waterPumping.aggregate({
+      where: { ...where, voidedAt: null },
+      _sum: { volumeLitres: true, minutes: true },
+      _count: true,
+    });
+    return {
+      litres: toQtyString((agg._sum.volumeLitres ?? 0).toString()),
+      minutes: agg._sum.minutes ?? 0,
+      entries: agg._count,
+    };
+  }
+
+  /**
+   * For the farm overview: this month, last month and the last 7 days, and each farm's share this month and last. A farm
+   * manager sees their own farm; the Admin and Operations Manager see every farm.
+   */
+  async summary(q: { farmId?: string | undefined }, user: AuthUser) {
+    const base = this.scopeWhere(user, q.farmId);
+    const today = businessDate();
+    const thisMonth = monthStart(today);
+    const lastMonth = previousMonthStart(today);
+    const weekAgo = new Date(Date.parse(`${today}T00:00:00Z`) - 6 * 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+    const scope = locationScope(user);
+    const [month, prev, week, farms, perFarm, lastEntry] = await Promise.all([
+      this.totals(base, thisMonth),
+      this.totals(base, lastMonth, thisMonth),
+      this.totals(base, weekAgo),
+      this.prisma.farm.findMany({
+        where: {
+          isActive: true,
+          ...(q.farmId ? { id: q.farmId } : {}),
+          ...(scope ? { locationId: { in: scope } } : {}),
+        },
+        select: { id: true, name: true },
+        orderBy: { name: 'asc' },
+      }),
+      this.prisma.waterPumping.groupBy({
+        by: ['farmId'],
+        where: {
+          ...base,
+          voidedAt: null,
+          date: { gte: bdToDate(lastMonth), lt: bdToDate(thisMonth) },
+        },
+        _sum: { volumeLitres: true },
+        orderBy: { farmId: 'asc' },
+      }),
+      this.prisma.waterPumping.findFirst({
+        where: { ...base, voidedAt: null },
+        orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
+        select: { date: true },
+      }),
+    ]);
+    const thisMonthByFarm = await this.prisma.waterPumping.groupBy({
+      by: ['farmId'],
+      where: { ...base, voidedAt: null, date: { gte: bdToDate(thisMonth) } },
+      _sum: { volumeLitres: true },
+      orderBy: { farmId: 'asc' },
+    });
+    const sum = (rows: typeof thisMonthByFarm, id: string) =>
+      toQtyString((rows.find((r) => r.farmId === id)?._sum.volumeLitres ?? 0).toString());
+    return {
+      thisMonth: { from: thisMonth, ...month },
+      lastMonth: { from: lastMonth, ...prev },
+      last7Days: { from: weekAgo, ...week },
+      lastRecorded: lastEntry ? dateToBd(lastEntry.date) : null,
+      byFarm: farms.map((f) => ({
+        farmId: f.id,
+        farmName: f.name,
+        thisMonthLitres: sum(thisMonthByFarm, f.id),
+        lastMonthLitres: sum(perFarm, f.id),
+      })),
     };
   }
 
