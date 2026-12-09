@@ -1062,6 +1062,23 @@
   .dark .product-tile .thumb {
     color: var(--ink-2);
   }
+  /* A list icon in a kind's tint (approvals). */
+  .list-ico[class*='tint-'] {
+    background: var(--tile-tint);
+  }
+  /* The large figure in a detail pane (approvals: "Amount ₦642,000.00"). */
+  .amount-box {
+    border-radius: 14px;
+    background: var(--surface-2);
+    padding: 14px;
+  }
+  .amount-box .v {
+    margin-top: 2px;
+    font-size: 28px;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    font-variant-numeric: tabular-nums;
+  }
   .dark .tint-green {
     --tile-tint: rgba(126, 196, 80, 0.16);
   }

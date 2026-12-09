@@ -26,6 +26,30 @@ export function clock(v: string | Date | null | undefined): string {
   return dateTime(v).split(', ')[1] ?? '—';
 }
 
+/** `40 min ago`, `2 h ago`, `3 d ago`; the date once it is more than a week old. */
+export function ago(v: string | Date | null | undefined, now: Date = new Date()): string {
+  if (!v) return '—';
+  const d = typeof v === 'string' ? new Date(v) : v;
+  const mins = Math.floor((now.getTime() - d.getTime()) / 60_000);
+  if (Number.isNaN(mins)) return '—';
+  if (mins < 1) return 'just now';
+  if (mins < 60) return `${mins} min ago`;
+  if (mins < 24 * 60) return `${Math.floor(mins / 60)} h ago`;
+  if (mins < 7 * 24 * 60) return `${Math.floor(mins / (24 * 60))} d ago`;
+  return date(d);
+}
+
+/** Up to two initials for an avatar: "Tunde Bakare" -> "TB". Words in brackets are left out: "Tunde (Oda)" -> "T". */
+export function initials(name: string): string {
+  return name
+    .replace(/\(.*?\)/g, ' ')
+    .split(/\s+/)
+    .filter((w) => /^\p{L}/u.test(w))
+    .slice(0, 2)
+    .map((w) => w[0]!.toUpperCase())
+    .join('');
+}
+
 /** Turns SCREAMING_SNAKE enum values into "Sentence case" labels. */
 /** Short codes that stay in capitals when a code is turned into words (PO_SEND_NOTICE -> PO send notice). */
 const ACRONYMS = new Set([

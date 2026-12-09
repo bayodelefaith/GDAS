@@ -95,9 +95,10 @@ describe('approvals inbox', () => {
     renderAt('/approvals');
     const items = within(await screen.findByRole('region', { name: 'Approval items' }));
     expect(items.getByText(/Transfer TRF-2026-000001/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Note (required to reject)'), 'Go ahead');
     await user.click(screen.getByRole('button', { name: 'Approve' }));
     const dialog = await screen.findByRole('dialog', { name: 'Approve this request?' });
-    await user.type(within(dialog).getByLabelText('Note (optional)'), 'Go ahead');
+    expect(within(dialog).getByText('Go ahead')).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Approve' }));
     await waitFor(() =>
       expect(calls.find((c) => c.path === '/approvals/a1/approve')?.body).toEqual({
@@ -124,7 +125,30 @@ describe('approvals inbox', () => {
     const mine = items.getByText('My own adjustment').closest('li')!;
     expect(within(mine).queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
     const big = items.getByText('Restricted product sale').closest('li')!;
-    expect(within(big).getByText('Only an Admin can decide this one.')).toBeInTheDocument();
+    expect(big).toHaveTextContent('Decided by Admin');
+    expect(mine).toHaveTextContent('Decided by Ops or Admin');
+  });
+
+  it('has a tab per kind of request with its count, and filters by kind on the server', async () => {
+    const calls = mockApi({
+      'GET /auth/me': meOf('ADMIN'),
+      'GET /approvals': {
+        ...page([item({ type: 'PO', entityType: 'PurchaseOrder', amount: '642000.00' })]),
+        byType: { PO: 2, TRANSFER: 1 },
+        thresholds: { po: '200000.00', expense: '50000.00' },
+      },
+      'GET /approvals/pending-count': { count: 3 },
+    });
+    const user = userEvent.setup();
+    renderAt('/approvals');
+    const tabs = within(await screen.findByRole('navigation', { name: 'Kind of request' }));
+    expect(await tabs.findByRole('button', { name: 'All 3' })).toBeInTheDocument();
+    await user.click(tabs.getByRole('button', { name: 'Purchase orders 2' }));
+    await waitFor(() =>
+      expect(calls.some((c) => c.path === '/approvals' && c.search.includes('type=PO'))).toBe(true),
+    );
+    const pane = within(screen.getByRole('complementary', { name: 'Selected request' }));
+    expect(pane.getByText('₦642,000.00')).toBeInTheDocument();
   });
 
   it('requires a reason to reject (server message is shown)', async () => {

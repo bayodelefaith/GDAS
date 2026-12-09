@@ -37,7 +37,14 @@ export function mockApi(given: Routes) {
     'GET /locations': { items: [] },
     ...given,
   };
-  const calls: { method: string; path: string; body: unknown; headers: Record<string, string> }[] =
+  const calls: {
+    method: string;
+    path: string;
+    /** The query string, `?status=PENDING&type=PO`. */
+    search: string;
+    body: unknown;
+    headers: Record<string, string>;
+  }[] =
     [];
   vi.stubGlobal(
     'fetch',
@@ -49,6 +56,7 @@ export function mockApi(given: Routes) {
       calls.push({
         method,
         path,
+        search: url.search,
         body,
         headers: Object.fromEntries(
           Object.entries((init?.headers ?? {}) as Record<string, string>),

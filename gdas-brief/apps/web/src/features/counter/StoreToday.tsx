@@ -4,7 +4,7 @@ import { FileText, Receipt, Stethoscope, Truck, Wallet } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { Table, Td, Th } from '@/components/ui/form';
 import { Kpi, NbBadge } from '@/components/ui/nb';
-import { date, label, naira, qty } from '@/lib/format';
+import { date, initials, label, naira, qty } from '@/lib/format';
 import { useGet } from '@/lib/query';
 import { cn } from '@/lib/utils';
 
@@ -363,11 +363,3 @@ export function StoreToday({
   );
 }
 
-function initials(name: string): string {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]!.toUpperCase())
-    .join('');
-}
