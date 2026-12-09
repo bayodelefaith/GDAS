@@ -20,6 +20,7 @@ import { PdfService } from '../pdf/pdf.service';
 import { SequencesService } from '../settings/sequences.service';
 import { SettingsService } from '../settings/settings.service';
 import { SupplyOrdersService } from './supply-orders.service';
+import { ClosedPeriodService } from '../finance/closed-period.service';
 
 type Tx = Prisma.TransactionClient;
 
@@ -43,6 +44,7 @@ export class SupplyFinanceService {
     private readonly notifications: NotificationsService,
     private readonly pdf: PdfService,
     private readonly settings: SettingsService,
+    private readonly closed: ClosedPeriodService,
   ) {}
 
   // ------------------------------------------------------------------------------------------------ invoice
@@ -77,6 +79,7 @@ export class SupplyFinanceService {
       if (accepted.some((l) => !l.pricePerKg || !l.lineTotal))
         throw new AppError(ErrorCode.VALIDATION_FAILED, 'Enter the supply prices first.');
       const amount = accepted.reduce((a, l) => a.plus(l.lineTotal!.toString()), dec(0));
+      await this.closed.assertOpen(businessDate(), user, { what: 'Supply invoice' }, tx);
       const unit = await tx.unit.findFirstOrThrow({ where: { type: 'SUPPLY' } });
       const inv = await this.receivables.issueInvoice(tx, {
         source: 'SUPPLY',

@@ -25,6 +25,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ReceivablesService } from '../receivables/receivables.service';
 import { SequencesService } from '../settings/sequences.service';
 import { SettingsService } from '../settings/settings.service';
+import { ClosedPeriodService } from '../finance/closed-period.service';
 
 type Tx = Prisma.TransactionClient;
 
@@ -59,6 +60,7 @@ export class ReturnsService implements OnModuleInit {
     private readonly inventory: InventoryService,
     private readonly approvals: ApprovalsService,
     private readonly receivables: ReceivablesService,
+    private readonly closed: ClosedPeriodService,
   ) {}
 
   onModuleInit(): void {
@@ -444,8 +446,9 @@ export class ReturnsService implements OnModuleInit {
       shiftId = shift?.id ?? null;
     }
 
-    const number = await this.sequences.next(tx, 'saleReturn');
     const today = businessDate();
+    await this.closed.assertOpen(today, user, { what: 'Return' }, tx);
+    const number = await this.sequences.next(tx, 'saleReturn');
     const reasonText = `Return ${number}`;
 
     for (const [i, p] of priced.entries()) {

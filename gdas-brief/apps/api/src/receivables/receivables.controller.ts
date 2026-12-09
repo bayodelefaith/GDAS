@@ -59,8 +59,8 @@ export class ReceivablesController {
 
   @Post('invoices/:id/cancel')
   @CheckAbility(Action.Update, Subject.Invoice)
-  cancel(@Param('id') id: string, @Body() body: CancelDto) {
-    return this.receivables.cancelInvoice(id, body.reason);
+  cancel(@Param('id') id: string, @Body() body: CancelDto, @Req() req: AuthedRequest) {
+    return this.receivables.cancelInvoice(id, body.reason, req.user!);
   }
 
   /** Write-offs are ADMIN only (docs/03 §2). */

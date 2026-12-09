@@ -43,6 +43,18 @@ export interface RequestOptions {
   idempotencyKey?: string;
   /** `text` for endpoints that return HTML (till-roll receipts), `blob` for file downloads (Excel exports). */
   parse?: 'json' | 'text' | 'blob';
+  /** The Admin's reason for changing something dated in a closed month (docs/13 #13). Usually filled in by the prompt. */
+  closedMonthReason?: string;
+}
+
+/**
+ * Asks the Admin why they are changing something in a closed month; resolves to the reason, or null if they cancel.
+ * Registered once by the app shell (ClosedMonthPrompt), so every form gets the prompt without code of its own.
+ */
+type ClosedMonthAsk = (info: { month: string; message: string }) => Promise<string | null>;
+let askClosedMonthReason: ClosedMonthAsk | null = null;
+export function setClosedMonthPrompt(ask: ClosedMonthAsk | null): void {
+  askClosedMonthReason = ask;
 }
 
 function buildUrl(path: string, query?: RequestOptions['query']): string {
@@ -97,6 +109,9 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
     if (options.body !== undefined) headers['Content-Type'] = 'application/json';
     if (csrfToken) headers[CSRF_HEADER] = csrfToken;
     if (options.idempotencyKey) headers['Idempotency-Key'] = options.idempotencyKey;
+    // URL-encoded, because a header can only carry plain ASCII.
+    if (options.closedMonthReason)
+      headers['X-Closed-Month-Reason'] = encodeURIComponent(options.closedMonthReason);
     return fetch(buildUrl(path, options.query), {
       method,
       headers,
@@ -118,7 +133,22 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
     }
   }
 
-  if (!res.ok) throw await toApiError(res);
+  if (!res.ok) {
+    const error = await toApiError(res);
+    // A closed month the Admin may still change: ask why, then send the same request again with the reason.
+    const month = error.details?.closedMonth;
+    if (
+      unsafe &&
+      typeof month === 'string' &&
+      error.details?.canOverride === true &&
+      !options.closedMonthReason &&
+      askClosedMonthReason
+    ) {
+      const reason = await askClosedMonthReason({ month, message: error.message });
+      if (reason) return apiFetch<T>(path, { ...options, closedMonthReason: reason });
+    }
+    throw error;
+  }
   if (res.status === 204) return undefined as T;
   if (options.parse === 'text') return (await res.text()) as T;
   if (options.parse === 'blob') return (await res.blob()) as T;

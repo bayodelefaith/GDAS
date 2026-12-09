@@ -24,6 +24,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { SequencesService } from '../settings/sequences.service';
 import { SettingsService } from '../settings/settings.service';
 import { canDo, receiptStatus, refusal, type PoStatusName } from './po-state';
+import { ClosedPeriodService } from '../finance/closed-period.service';
 
 type Tx = Prisma.TransactionClient;
 type Db = Tx | PrismaService;
@@ -79,6 +80,7 @@ export class GoodsReceiptsService {
     private readonly settings: SettingsService,
     private readonly files: FilesService,
     private readonly piggery: PiggeryIssuesService,
+    private readonly closed: ClosedPeriodService,
   ) {}
 
   // ------------------------------------------------------------------------------------------------ access
@@ -847,6 +849,14 @@ export class GoodsReceiptsService {
         throw new AppError(
           ErrorCode.INVALID_STATE,
           'The cost of this note has already been confirmed.',
+        );
+      // The cost correction belongs to the month the goods were received in.
+      if (grn.businessDate)
+        await this.closed.assertOpen(
+          dateToBd(grn.businessDate),
+          user,
+          { what: 'Receipt cost' },
+          tx,
         );
       const locationId = grn.toPiggery
         ? (await tx.location.findUniqueOrThrow({ where: { code: 'LOC-PIG-RECV' } })).id
