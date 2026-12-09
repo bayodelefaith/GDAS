@@ -75,6 +75,8 @@ export const SETTINGS: ReadonlyArray<readonly [string, unknown]> = [
     'Do not sell or slaughter treated animals, or sell their milk or eggs, before the withdrawal date shown.',
   ],
   ['supply.wasteAlertPct', '0.1000'],
+  // TODO(GDAS): days a farm sale may wait for a price before Admin and Ops are reminded (docs/13 #5).
+  ['farms.unpricedSaleAlertDays', 2],
   ['finance.expenseApprovalThreshold', '100000.00'],
   // TODO(GDAS): Q31 how big a move in someone's net pay should the Admin be asked to look at on a payroll run? Default: 10%.
   ['payroll.reviewPayChangePct', '0.1000'],

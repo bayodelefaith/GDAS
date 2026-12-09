@@ -1913,6 +1913,10 @@ model FarmSale {
   net               Decimal?       @db.Decimal(18, 2)
   pricedById        String?
   pricedAt          DateTime?
+  /// Paid by the buyer at the sale (docs/13 #6). The rest of the total, if any, is the invoice's.
+  amountPaid        Decimal?       @db.Decimal(18, 2)
+  /// CASH, TRANSFER or CARD, when something was paid at the sale.
+  paymentMethod     String?
   invoiceId         String?
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
@@ -3450,6 +3454,8 @@ enum PigSaleStatus {
   UNPAID
   PART_PAID
   PAID
+  /// Voided by the Admin (docs/13 #16): counts nowhere.
+  VOIDED
 }
 
 enum PayFrequency {
@@ -3570,6 +3576,9 @@ model PigSale {
   invoiceId     String?
   notes         String?
   recordedById  String
+  voidedAt      DateTime?
+  voidedById    String?
+  voidReason    String?
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 

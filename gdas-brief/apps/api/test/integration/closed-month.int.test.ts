@@ -63,6 +63,7 @@ describe('a closed month stops every money document', () => {
         date: `${PAST}-15`,
         qtySold: '10',
         buyerName: 'Chief Bola',
+        reason: 'Sold before the harvest was recorded',
       });
       expect(sale.status, JSON.stringify(sale.body)).toBe(201);
       pricedLater = sale.body.id as string;
@@ -93,6 +94,7 @@ describe('a closed month stops every money document', () => {
         date: `${PAST}-20`,
         qtySold: '5',
         buyerName: 'Iya Sade',
+        reason: 'Sold before the harvest was recorded',
       });
       expectClosed(res, PAST, false);
       expect(res.body.error.message).toBe(

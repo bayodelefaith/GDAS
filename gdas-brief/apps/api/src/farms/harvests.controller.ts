@@ -44,6 +44,9 @@ const F = Subject.Farm;
   agentFee: 'FARM_MONEY',
   logisticsCost: 'FARM_MONEY',
   net: 'FARM_MONEY',
+  amountPaid: 'FARM_MONEY',
+  paymentMethod: 'FARM_MONEY',
+  invoiceBalance: 'FARM_MONEY',
   cost: 'FARM_MONEY',
   income: 'FARM_MONEY',
   result: 'FARM_MONEY',
@@ -99,8 +102,24 @@ export class HarvestsController {
   }
   @Post('farm-sales')
   @CheckAbility(Action.Create, F)
-  createSale(@Body() b: CreateSaleDto, @Req() req: AuthedRequest) {
-    return this.sales.create(b, req.user!);
+  async createSale(@Body() b: CreateSaleDto, @Req() req: AuthedRequest) {
+    if (!b.harvestId) return this.sales.create(b, req.user!);
+    // From a harvest: a direct-sale share-out, checked against what the harvest has left (docs/13 #7).
+    const h = await this.harvests.allocate(
+      b.harvestId,
+      {
+        destination: 'DIRECT_SALE',
+        qty: b.qtySold,
+        date: b.date,
+        ...(b.customerId ? { customerId: b.customerId } : {}),
+        ...(b.buyerName ? { buyerName: b.buyerName } : {}),
+        ...(b.marketDestination ? { marketDestination: b.marketDestination } : {}),
+        ...(b.agentName ? { agentName: b.agentName } : {}),
+      },
+      req.user!,
+    );
+    const made = [...h.allocations].reverse().find((a) => a.destination === 'DIRECT_SALE');
+    return this.sales.get(made!.farmSaleId!, req.user!);
   }
   @Get('farm-sales/:id')
   @CheckAbility(Action.Read, F)

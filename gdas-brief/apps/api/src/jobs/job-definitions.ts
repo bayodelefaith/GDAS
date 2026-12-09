@@ -108,6 +108,16 @@ export const JOB_DEFINITIONS: readonly JobDefinition[] = [
     recordSuccess: true,
   },
   {
+    name: 'farms-unpriced-sales',
+    label: 'Farm sales waiting for a price',
+    description:
+      'Tells the Admin and Operations Manager how many farm sales have waited for a price longer than the setting farms.unpricedSaleAlertDays, and the oldest. Once a day per person.',
+    pattern: '15 7 * * *',
+    when: 'Every morning at 07:15',
+    runNow: true,
+    recordSuccess: true,
+  },
+  {
     name: 'supply-digest',
     label: 'Supply orders to deal with',
     description:

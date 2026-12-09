@@ -1,4 +1,10 @@
-import { allocationCheck, dec, nextServiceDue, progressPct } from '@gdas/shared';
+import {
+  allocationCheck,
+  dec,
+  formatBusinessDate,
+  nextServiceDue,
+  progressPct,
+} from '@gdas/shared';
 import { bdToDate, dateToBd } from '../common/business-date';
 import type { PrismaService } from '../prisma/prisma.service';
 
@@ -138,6 +144,22 @@ export async function farmCard(
     '/farms/harvests',
     'info',
   );
+  if (opts.managers) {
+    // Sales nobody has priced never become revenue (docs/13 #5): say how many, and how old the oldest is.
+    const unpriced = await prisma.farmSale.aggregate({
+      where: { status: 'RECORDED' },
+      _count: true,
+      _min: { date: true },
+    });
+    if (unpriced._count > 0 && unpriced._min.date)
+      add(
+        'farmSalesUnpriced',
+        `Farm sales waiting for a price (oldest ${formatBusinessDate(dateToBd(unpriced._min.date))})`,
+        unpriced._count,
+        '/farms/sales?status=RECORDED',
+        'warning',
+      );
+  }
   if (opts.managers)
     add(
       'expenseReports',

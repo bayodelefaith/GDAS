@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AdvisoryModule } from '../advisory/advisory.module';
+import { ReceivablesModule } from '../receivables/receivables.module';
 import { CyclesService } from './cycles.service';
 import { EquipmentService } from './equipment.service';
 import { FarmDigestService } from './farm-digest.service';
@@ -13,7 +14,7 @@ import { TasksService } from './tasks.service';
 import { TreatmentsService } from './treatments.service';
 
 @Module({
-  imports: [AdvisoryModule],
+  imports: [AdvisoryModule, ReceivablesModule],
   controllers: [FarmsController, HarvestsController],
   providers: [
     FarmsService,
