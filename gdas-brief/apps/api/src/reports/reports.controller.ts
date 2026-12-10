@@ -22,6 +22,13 @@ export class ReportsController {
     return this.reports.catalogue(req.user!);
   }
 
+  /** Beside the catalogue: your recent exports, and (Admin) when the weekly summary goes out next. */
+  @Get('home')
+  @CheckAbility(Action.Read, Subject.Report)
+  home(@Req() req: AuthedRequest) {
+    return this.reports.home(req.user!);
+  }
+
   @Get(':key')
   @CheckAbility(Action.Read, Subject.Report)
   run(@Param('key') key: string, @Query() q: ReportQueryDto, @Req() req: AuthedRequest) {

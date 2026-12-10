@@ -596,6 +596,28 @@ describe('reports and dashboards', () => {
       );
       expect((await att.get('/reports/sales.daily/export.xlsx')).status).toBe(200);
     });
+
+    it('lists your own recent exports, and tells only the Admin when the weekly summary goes out', async () => {
+      await att.get('/reports/sales.top-products/export.xlsx');
+      const mine = await att.get('/reports/home');
+      expect(mine.status).toBe(200);
+      expect(mine.body.recentExports[0]).toMatchObject({
+        key: 'sales.top-products',
+        title: expect.any(String),
+        format: 'Excel',
+      });
+      expect(mine.body.recentExports.length).toBeLessThanOrEqual(5);
+      // the attendant's exports are not the Admin's, and only the Admin hears about the weekly summary
+      expect(mine.body.weeklySummary).toBeNull();
+      const adm = (await admin.get('/reports/home')).body;
+      expect(adm.recentExports.some((e: { key: string }) => e.key === 'sales.top-products')).toBe(
+        false,
+      );
+      expect(adm.weeklySummary).toMatchObject({ when: 'Every Saturday at 18:00', at: '18:00' });
+      expect(new Date(`${adm.weeklySummary.next}T00:00:00Z`).getUTCDay()).toBe(6);
+      expect(adm.weeklySummary.next >= businessDate()).toBe(true);
+      expect((await (await t.client()).get('/reports/home')).status).toBe(401);
+    });
   });
 
   // ------------------------------------------------------------------------------------------------------------
