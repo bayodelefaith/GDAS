@@ -33,6 +33,7 @@ import { apiFetch } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth';
 import { date, dateTime, label, naira, qty } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
+import { saveCsv } from '@/lib/csv';
 import { cn } from '@/lib/utils';
 import { LocationSelect, useLocations } from './shared';
 import { WhereElseButton } from './WhereElse';
@@ -890,30 +891,21 @@ function downloadCsv(items: StockItem[], withCost: boolean) {
     'Nearest expiry',
   ];
   if (withCost) head.push('Average cost', 'Value');
-  const esc = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
-  const lines = [head.join(',')].concat(
-    items.map((i) =>
-      [
-        i.name,
-        i.sku,
-        i.category,
-        i.locationName,
-        i.qtyOnHand,
-        i.baseUom.toLowerCase(),
-        i.minLevel ?? '',
-        i.nearestExpiry ? String(i.nearestExpiry).slice(0, 10) : '',
-        ...(withCost ? [i.avgCost ?? '', i.stockValue ?? ''] : []),
-      ]
-        .map((v) => esc(String(v)))
-        .join(','),
-    ),
+  saveCsv(
+    'stock-on-hand.csv',
+    head,
+    items.map((i) => [
+      i.name,
+      i.sku,
+      i.category,
+      i.locationName,
+      i.qtyOnHand,
+      i.baseUom.toLowerCase(),
+      i.minLevel ?? null,
+      i.nearestExpiry ? String(i.nearestExpiry).slice(0, 10) : null,
+      ...(withCost ? [i.avgCost ?? null, i.stockValue ?? null] : []),
+    ]),
   );
-  const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = 'stock-on-hand.csv';
-  a.click();
-  URL.revokeObjectURL(url);
 }
 
 /** Filter choices are kept while you stay on the page. */

@@ -1,7 +1,10 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { saveCsv } from '@/lib/csv';
 import { meOf, mockApi, renderAt } from '@/test/mockApi';
+
+vi.mock('@/lib/csv', () => ({ saveCsv: vi.fn() }));
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -390,5 +393,45 @@ describe('selecting rows and the bulk bar', () => {
         { locationId: 'loc-oda', minLevel: '36', reorderQty: '48', coverDays: 14 }, // changed, the rest kept
       ],
     });
+  });
+});
+
+describe('Export', () => {
+  it('saves the rows on screen, without cost columns for a role the server sent no cost', async () => {
+    const user = userEvent.setup();
+    mockApi({ ...attendant, 'GET /stock': listed([row()]) });
+    renderAt('/inventory');
+    await screen.findByRole('table');
+    await user.click(screen.getByRole('button', { name: 'Export' }));
+    expect(saveCsv).toHaveBeenCalledWith(
+      'stock-on-hand.csv',
+      ['Product', 'SKU', 'Category', 'Location', 'On hand', 'Unit', 'Reorder at', 'Nearest expiry'],
+      [
+        [
+          'Glyphosate 41% SL, 1 L',
+          'AGC-GLY-1L',
+          'Agrochemicals',
+          'Oda store',
+          '4',
+          'bottle',
+          '24',
+          null,
+        ],
+      ],
+    );
+  });
+
+  it('adds average cost and value when the server sent them', async () => {
+    const user = userEvent.setup();
+    mockApi({
+      ...ops,
+      'GET /stock': listed([row({ avgCost: '4100.0000', stockValue: '16400.00' })]),
+    });
+    renderAt('/inventory');
+    await screen.findByRole('table');
+    await user.click(screen.getByRole('button', { name: 'Export' }));
+    const [, head, body] = vi.mocked(saveCsv).mock.calls.at(-1)!;
+    expect(head.slice(-2)).toEqual(['Average cost', 'Value']);
+    expect(body[0]?.slice(-2)).toEqual(['4100.0000', '16400.00']);
   });
 });
