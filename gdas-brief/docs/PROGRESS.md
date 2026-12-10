@@ -23,7 +23,9 @@ exception at the owner's request. If GDAS finds problems in an earlier phase, fi
 **The API integration suite has not been run since the D40/D41 changes** (no Docker on this machine): run `pnpm test:int`
 before relying on them. CI has never run (see "Not yet verified").
 **Branch:** the work is on `feat/stage-7`, pushed to GitHub, not yet merged to `main`.
-**Azure test site:** blocked since 2026-11-30 (the Azure for Students subscription is disabled); nothing since then is deployed.
+**Azure test site:** the subscription is enabled again; `feat/stage-7` at `b77232e` was deployed by hand on 2026-12-10 with
+`deploy/azure/deploy.sh build`, `migrate`, `apps` (sign-in details: `deploy.sh info`). The migrate job now gets 4 GB: with 2 GB
+Node ran out of memory compiling the demo seed. The GitHub deploy on pushes to `main` is still off (`AZURE_CLIENT_ID` not set).
 **Running it** (Windows, no Docker): double-click `start-gdas.bat` (stop with `stop-gdas.bat`). The app is at
 http://localhost:5173 and emails land in Mailpit at http://localhost:8025. Demo accounts (all with the password
 `Demo-Pass-2026!`): `admin@demo.gdas.test`, `ops@demo.gdas.test` (no code needed while two-step is off, D38),
