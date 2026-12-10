@@ -426,6 +426,48 @@ export class AuthService {
       await this.completeStep(sessionId, session, 'PASSWORD_CHANGE', user, client);
   }
 
+  // ---------------------------------------------------------------- browsers and devices
+
+  /** Where the person is signed in now: browser, device, place (IP) and last use. */
+  async sessionsOf(userId: string, currentId: string) {
+    const rows = await this.sessions.listForUser(userId);
+    return rows.map((r) => ({
+      ref: r.ref,
+      current: r.id === currentId,
+      device: describeAgent(r.userAgent),
+      ip: r.ip ?? null,
+      signedInAt: new Date(r.createdAt).toISOString(),
+      lastSeenAt: new Date(r.lastSeenAt).toISOString(),
+    }));
+  }
+
+  /** Signs out one of the person's own other sessions. The current one is left alone: that is what Sign out is for. */
+  async signOutSession(userId: string, currentId: string, ref: string): Promise<void> {
+    const target = (await this.sessions.listForUser(userId)).find((r) => r.ref === ref);
+    if (!target || target.id === currentId)
+      throw new AppError(ErrorCode.NOT_FOUND, 'That session is not signed in any more.');
+    await this.sessions.destroy(target.id, userId);
+    await this.audit.record({
+      action: 'SESSION_SIGNED_OUT',
+      entityType: 'User',
+      entityId: userId,
+      after: { device: describeAgent(target.userAgent), ip: target.ip ?? null },
+    });
+  }
+
+  /** Ends every session of the person except this one. */
+  async signOutOthers(userId: string, currentId: string): Promise<{ signedOut: number }> {
+    const others = (await this.sessions.listForUser(userId)).filter((r) => r.id !== currentId);
+    await this.sessions.destroyAllForUser(userId, currentId);
+    await this.audit.record({
+      action: 'SESSIONS_SIGNED_OUT',
+      entityType: 'User',
+      entityId: userId,
+      after: { signedOut: others.length },
+    });
+    return { signedOut: others.length };
+  }
+
   private async setPassword(user: User, next: string): Promise<void> {
     const problems = passwordProblems(next, user);
     if (problems.length)
@@ -621,4 +663,37 @@ export class AuthService {
       },
     });
   }
+}
+
+/** "Chrome · Windows", "Safari · iPhone": a plain name for a browser's user agent. */
+export function describeAgent(ua: string | undefined): string {
+  if (!ua) return 'Unknown browser';
+  const browser = /Edg\//.test(ua)
+    ? 'Edge'
+    : /OPR\/|Opera/.test(ua)
+      ? 'Opera'
+      : /Firefox\//.test(ua)
+        ? 'Firefox'
+        : /Chrome\//.test(ua)
+          ? 'Chrome'
+          : /Safari\//.test(ua)
+            ? 'Safari'
+            : null;
+  const device = /iPhone/.test(ua)
+    ? 'iPhone'
+    : /iPad/.test(ua)
+      ? 'iPad'
+      : /Android/.test(ua)
+        ? /Mobile/.test(ua)
+          ? 'Android phone'
+          : 'Android tablet'
+        : /Windows/.test(ua)
+          ? 'Windows'
+          : /Mac OS X|Macintosh/.test(ua)
+            ? 'Mac'
+            : /Linux/.test(ua)
+              ? 'Linux'
+              : null;
+  if (!browser && !device) return 'Other client';
+  return [browser ?? 'Browser', device].filter(Boolean).join(' · ');
 }

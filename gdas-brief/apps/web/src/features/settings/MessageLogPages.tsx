@@ -105,7 +105,7 @@ export function MessageLogPage() {
       <PageHeader
         title="Message log"
         description="Every email and text message, whether it arrived, and a way to send it again."
-        back={{ to: '/settings', label: 'Settings' }}
+        back={{ to: '/settings/overview', label: 'Settings' }}
       />
       <SmsBalanceCard />
       <div className="mb-4 grid gap-3 sm:grid-cols-5">

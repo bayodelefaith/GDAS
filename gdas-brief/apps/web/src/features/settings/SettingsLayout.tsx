@@ -54,7 +54,7 @@ export function SettingsLayout() {
           <UserRound className="size-4 shrink-0" aria-hidden />
           Account and security
         </NavLink>
-        <NavLink to="/settings" end className={item}>
+        <NavLink to="/settings/overview" className={item}>
           <LayoutGrid className="size-4 shrink-0" aria-hidden />
           Overview
         </NavLink>

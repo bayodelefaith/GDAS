@@ -120,7 +120,7 @@ export function JobsPage() {
       <PageHeader
         title="Background jobs"
         description="The things GDAS does by itself on a timetable: checking stock, raising alerts, watching what is due."
-        back={{ to: '/settings', label: 'Settings' }}
+        back={{ to: '/settings/overview', label: 'Settings' }}
       />
       {jobs.isPending && <Loading />}
       <ErrorNote error={jobs.error} />

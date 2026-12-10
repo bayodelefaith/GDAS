@@ -273,6 +273,52 @@ describe('auth (real HTTP, Postgres, Redis)', () => {
     expect((await client.get('/auth/me')).status).toBe(401);
   });
 
+  it('lists your own signed-in devices, signs one out, and signs out all the others', async () => {
+    const u = await t.createUser({ role: Role.STORE_ATTENDANT, locationCodes: ['LOC-CAT'] });
+    const here = await t.loginAs(u.email);
+    const tablet = await t.loginAs(u.email);
+    const phone = await t.loginAs(u.email);
+    const other = await t.createUser({ role: Role.STORE_ATTENDANT, locationCodes: ['LOC-CAT'] });
+    const stranger = await t.loginAs(other.email);
+
+    const list = await here.client.get('/auth/sessions');
+    expect(list.status).toBe(200);
+    expect(list.body.items).toHaveLength(3);
+    expect(list.body.items.filter((s: { current: boolean }) => s.current)).toHaveLength(1);
+    // the session id is the sign-in secret: only a one-way name for it is shown
+    const raw = JSON.stringify(list.body);
+    for (const c of [here, tablet, phone]) expect(raw).not.toContain(c.sid!);
+    const ref = (list.body.items as { ref: string; current: boolean }[]).find(
+      (s) => !s.current,
+    )!.ref;
+    expect(ref).toMatch(/^[a-f0-9]{16}$/);
+
+    // nobody can sign out someone else's session, and a made-up name is simply not found
+    expect((await stranger.client.post(`/auth/sessions/${ref}/sign-out`)).status).toBe(404);
+    expect((await here.client.post('/auth/sessions/not-a-ref/sign-out')).status).toBe(404);
+
+    expect((await here.client.post(`/auth/sessions/${ref}/sign-out`)).status).toBe(200);
+    const left = (await here.client.get('/auth/sessions')).body.items;
+    expect(left).toHaveLength(2);
+    expect(left.some((s: { ref: string }) => s.ref === ref)).toBe(false);
+
+    const out = await here.client.post('/auth/sessions/sign-out-others');
+    expect(out.body).toEqual({ signedOut: 1 });
+    expect((await tablet.client.get('/auth/me')).status).toBe(401);
+    expect((await phone.client.get('/auth/me')).status).toBe(401);
+    expect((await here.client.get('/auth/me')).status).toBe(200);
+    // the other person is untouched
+    expect((await stranger.client.get('/auth/me')).status).toBe(200);
+    const audit = await t.prisma.auditLog.findMany({
+      where: { entityId: u.id, action: { in: ['SESSION_SIGNED_OUT', 'SESSIONS_SIGNED_OUT'] } },
+    });
+    expect(audit.map((a) => a.action).sort()).toEqual([
+      'SESSIONS_SIGNED_OUT',
+      'SESSION_SIGNED_OUT',
+    ]);
+    expect((await (await t.client()).get('/auth/sessions')).status).toBe(401);
+  });
+
   it('rate limits login to 10 per minute per IP', async () => {
     const anon = await t.client(undefined, '203.0.113.9');
     const codes: number[] = [];

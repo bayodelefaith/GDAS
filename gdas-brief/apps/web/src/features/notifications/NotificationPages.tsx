@@ -148,11 +148,6 @@ interface Pref {
 
 /** Choose how each kind of alert reaches you. Some cannot be switched off for your role. */
 export function NotificationPreferencesPage() {
-  const q = useGet<{ items: Pref[] }>('/notifications/preferences');
-  const save = useAction<unknown, { type: string; email?: boolean; inApp?: boolean }>(
-    (v) => ({ path: '/notifications/preferences', method: 'PUT', body: v }),
-    { invalidate: ['/notifications/preferences'] },
-  );
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader
@@ -160,6 +155,20 @@ export function NotificationPreferencesPage() {
         back={{ to: '/notifications', label: 'Notifications' }}
         description="Choose how you hear about each thing. In the app is always the quickest."
       />
+      <NotificationPreferencesList />
+    </div>
+  );
+}
+
+/** The list of alert kinds with their channels: on its own page and in Account and security. */
+export function NotificationPreferencesList() {
+  const q = useGet<{ items: Pref[] }>('/notifications/preferences');
+  const save = useAction<unknown, { type: string; email?: boolean; inApp?: boolean }>(
+    (v) => ({ path: '/notifications/preferences', method: 'PUT', body: v }),
+    { invalidate: ['/notifications/preferences'] },
+  );
+  return (
+    <>
       <ErrorNote error={q.error ?? save.error} />
       {q.isLoading ? (
         <Loading />
@@ -208,6 +217,6 @@ export function NotificationPreferencesPage() {
           ))}
         </ul>
       )}
-    </div>
+    </>
   );
 }

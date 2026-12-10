@@ -1,4 +1,4 @@
-import { createBrowserRouter, createMemoryRouter, type RouteObject } from 'react-router';
+import { createBrowserRouter, createMemoryRouter, Navigate, type RouteObject } from 'react-router';
 import {
   AdjustmentDetailPage,
   AdjustmentsPage,
@@ -443,7 +443,9 @@ export const routes: RouteObject[] = [
               {
                 element: <SettingsLayout />,
                 children: [
-                  { path: 'settings', element: <SettingsHubPage /> },
+                  // Settings opens on your own account, as in templates/settings.html; the list of areas is the overview.
+                  { path: 'settings', element: <Navigate to="/settings/account" replace /> },
+                  { path: 'settings/overview', element: <SettingsHubPage /> },
                   { path: 'settings/account', element: <ProfilePage /> },
                   { path: 'settings/users', element: <UsersPage /> },
                   { path: 'settings/users/:id/history', element: <LoginHistoryPage /> },

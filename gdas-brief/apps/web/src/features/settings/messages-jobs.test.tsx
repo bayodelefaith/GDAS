@@ -352,9 +352,17 @@ describe('background jobs', () => {
 });
 
 describe('the settings hub', () => {
+  it('opens Settings on your own account and security', async () => {
+    mockApi({ ...admin, 'GET /auth/sessions': { items: [] } });
+    renderAt('/settings');
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Account and security' }),
+    ).toBeInTheDocument();
+  });
+
   it('links to the message log and the background jobs', async () => {
     mockApi({ ...admin });
-    renderAt('/settings');
+    renderAt('/settings/overview');
     const hub = within(await screen.findByRole('list', { name: 'Settings areas' }));
     expect(hub.getByRole('link', { name: /Message log/ })).toHaveAttribute(
       'href',

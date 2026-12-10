@@ -609,7 +609,7 @@ export function BackupsPage() {
       <PageHeader
         title="Backups and reset"
         description="Restore points of all the data, and starting a place or everything again."
-        back={{ to: '/settings', label: 'Settings' }}
+        back={{ to: '/settings/overview', label: 'Settings' }}
       />
       {waiting?.status === 'SCHEDULED' && <Waiting op={waiting} />}
       {waiting?.status === 'RUNNING' && (

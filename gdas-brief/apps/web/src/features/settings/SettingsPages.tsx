@@ -170,7 +170,7 @@ export function UsersPage() {
     <section>
       <PageHeader
         title="Users"
-        back={{ to: '/settings', label: 'Settings' }}
+        back={{ to: '/settings/overview', label: 'Settings' }}
         actions={<Button onClick={() => setAdding(true)}>Add a user</Button>}
       />
       {link && (
@@ -542,7 +542,7 @@ export function DelegationsPage() {
       <PageHeader
         title="Delegations"
         description="While you are away, a named person can approve what only you could. Every approval they make is recorded as made on your behalf."
-        back={{ to: '/settings', label: 'Settings' }}
+        back={{ to: '/settings/overview', label: 'Settings' }}
       />
       <Card className="mb-6">
         <CardContent className="grid gap-3 p-5 sm:grid-cols-2">
@@ -723,7 +723,7 @@ export function SystemSettingsPage() {
       <PageHeader
         title="Business settings"
         description="Thresholds, limits and schedules. A new value applies from the date you choose; earlier documents keep the value that applied then."
-        back={{ to: '/settings', label: 'Settings' }}
+        back={{ to: '/settings/overview', label: 'Settings' }}
       />
       <div className="mb-4 max-w-sm">
         <Field label="Find a setting" htmlFor="s-filter">
@@ -882,7 +882,7 @@ export function LocationsPage() {
       <PageHeader
         title="Locations and units"
         description="A unit is a business line, such as a store or a farm. A location is a place that holds stock."
-        back={{ to: '/settings', label: 'Settings' }}
+        back={{ to: '/settings/overview', label: 'Settings' }}
       />
       {locs.isPending && <Loading />}
       {locs.data && (
@@ -1075,7 +1075,7 @@ export function SequencesPage() {
       <PageHeader
         title="Document numbers"
         description="The next number only ever goes up, so no two documents can share a number."
-        back={{ to: '/settings', label: 'Settings' }}
+        back={{ to: '/settings/overview', label: 'Settings' }}
       />
       {list.isPending && <Loading />}
       {list.data && (
@@ -1207,7 +1207,7 @@ export function AuditLogPage() {
       <PageHeader
         title="Audit log"
         description="Every sensitive action, who did it and when. Entries cannot be changed or deleted. Exporting is itself recorded."
-        back={{ to: '/settings', label: 'Settings' }}
+        back={{ to: '/settings/overview', label: 'Settings' }}
         actions={
           <Button variant="outline" onClick={() => void exportXlsx()} disabled={busy}>
             {busy ? 'Preparing…' : 'Export to Excel'}

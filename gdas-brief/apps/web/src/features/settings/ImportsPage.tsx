@@ -121,7 +121,7 @@ export function ImportsPage({ scope = 'all' }: { scope?: 'all' | 'knowledge-base
       <PageHeader
         title="Imports"
         description="Load data from a spreadsheet. Download the template, fill it in, and upload it. You see a preview before anything is saved."
-        {...(scope === 'all' ? { back: { to: '/settings', label: 'Settings' } } : {})}
+        {...(scope === 'all' ? { back: { to: '/settings/overview', label: 'Settings' } } : {})}
       />
       {types.isPending && <Loading />}
       <ErrorNote error={types.error} />
