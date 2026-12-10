@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { type BusinessDate, addBusinessDays, businessDate, dec, toMoneyString } from '@gdas/shared';
-import { bdToDate } from '../common/business-date';
+import { bdToDate, dateToBd } from '../common/business-date';
 import { FinanceFiguresService, comparisonRange } from '../finance/finance-figures.service';
 import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -225,6 +225,7 @@ export class SummaryBuilderService {
       consultations,
       prescriptions,
       orders,
+      unpriced,
     ] = await Promise.all([
       this.prisma.purchaseOrder.count({
         where: { sentAt: { gte: range.gte, lt: bdToDate(addBusinessDays(to, 1)) } },
@@ -262,6 +263,12 @@ export class SummaryBuilderService {
         where: { createdAt: { gte: range.gte, lt: bdToDate(addBusinessDays(to, 1)) } },
       }),
       orderProfitReport(this.prisma, { from, to, money: true }),
+      // Farm sales still waiting for a price, whenever they were made (docs/13 #5).
+      this.prisma.farmSale.findMany({
+        where: { status: 'RECORDED' },
+        orderBy: { date: 'asc' },
+        select: { number: true, date: true, qtySold: true, farm: { select: { name: true } } },
+      }),
     ]);
 
     const net = byStore.totals
@@ -303,6 +310,25 @@ export class SummaryBuilderService {
           ],
           rows: harvests.map((h) => ({ crop: h.crop, kg: dec(h.kg).toFixed(3) })),
           note: `${treatments} treatments done. ${overdueTasks} farm tasks are overdue.`,
+        },
+        {
+          title: 'Farm sales waiting for a price',
+          columns: [
+            text('number', 'Sale'),
+            text('farm', 'Farm'),
+            { key: 'date', label: 'Day', type: 'date' },
+            { key: 'kg', label: 'Kilograms', type: 'qty' },
+          ],
+          rows: unpriced.map((s) => ({
+            number: s.number,
+            farm: s.farm.name,
+            date: dateToBd(s.date),
+            kg: s.qtySold.toFixed(3),
+          })),
+          note:
+            unpriced.length === 0
+              ? 'Every farm sale has a price.'
+              : 'A sale counts as revenue only once the Admin or Operations Manager prices it.',
         },
         ...recv,
         {

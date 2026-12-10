@@ -77,6 +77,8 @@ export interface Order {
     receivedByPhone: string | null;
     deliveredAt: string;
     notes: string | null;
+    signatureFileId?: string | null;
+    photoFileIds?: string[];
   } | null;
   purchaseCost?: string;
   result?: OrderResult;

@@ -78,7 +78,7 @@ Write-Host "  App:      $WebUrl"
 Write-Host '  Emails:   http://localhost:8025   (Mailpit: every email the app sends lands here)'
 Write-Host ''
 Write-Host 'Demo accounts (password for all: Demo-Pass-2026!):'
-Write-Host '  admin@demo.gdas.test, ops@demo.gdas.test            need a code: run  pnpm --filter @gdas/api demo:code'
+Write-Host '  admin@demo.gdas.test, ops@demo.gdas.test            no code needed while two-step is off (D38)'
 Write-Host '  attendant.cathedral@demo.gdas.test, attendant.oda@demo.gdas.test   (till PIN 1234)'
 Write-Host '  farm.akure@demo.gdas.test, supply@demo.gdas.test'
 Write-Host ''

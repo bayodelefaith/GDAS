@@ -1,6 +1,6 @@
-import { Link, useSearchParams } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Package, Users } from 'lucide-react';
-import { Empty, ErrorNote, Loading, PageHeader } from '@/components/common/common';
+import { ErrorNote, Loading, NoResults, PageHeader } from '@/components/common/common';
 import { Badge } from '@/components/ui/form';
 import { useAuth } from '@/lib/auth';
 import { label, naira, qty } from '@/lib/format';
@@ -30,6 +30,8 @@ export function SearchPage() {
   const [params] = useSearchParams();
   const term = (params.get('q') ?? '').trim();
   const { can } = useAuth();
+  const navigate = useNavigate();
+  const searchFor = (s: string) => navigate(`/search?q=${encodeURIComponent(s)}`);
   const canProducts = can('read', 'Product');
   const canCustomers = can('read', 'Customer');
   const products = useGet<{ items: ProductHit[] }>(
@@ -51,13 +53,20 @@ export function SearchPage() {
       {term.length >= 2 && (
         <div className="grid items-start gap-4 lg:grid-cols-2">
           {canProducts && (
-            <section className="nb-card p-[18px]" aria-labelledby="search-products">
+            <section className="leaf-card p-[18px]" aria-labelledby="search-products">
               <h2 id="search-products" className="card-title mb-2 flex items-center gap-2">
                 <Package className="size-4 text-ink-3" aria-hidden /> Products
               </h2>
               {products.isLoading && <Loading />}
               <ErrorNote error={products.error} />
-              {products.data?.items.length === 0 && <Empty title="No products match" />}
+              {products.data?.items.length === 0 && (
+                <NoResults
+                  term={term}
+                  what="products"
+                  suggestFrom="products"
+                  onSuggest={searchFor}
+                />
+              )}
               <ul className="grid">
                 {products.data?.items.map((p) => (
                   <li key={p.id} className="list-row">
@@ -86,13 +95,20 @@ export function SearchPage() {
             </section>
           )}
           {canCustomers && (
-            <section className="nb-card p-[18px]" aria-labelledby="search-customers">
+            <section className="leaf-card p-[18px]" aria-labelledby="search-customers">
               <h2 id="search-customers" className="card-title mb-2 flex items-center gap-2">
                 <Users className="size-4 text-ink-3" aria-hidden /> Customers
               </h2>
               {customers.isLoading && <Loading />}
               <ErrorNote error={customers.error} />
-              {customers.data?.items.length === 0 && <Empty title="No customers match" />}
+              {customers.data?.items.length === 0 && (
+                <NoResults
+                  term={term}
+                  what="customers"
+                  suggestFrom="customers"
+                  onSuggest={searchFor}
+                />
+              )}
               <ul className="grid">
                 {customers.data?.items.map((c) => (
                   <li key={c.id} className="list-row">

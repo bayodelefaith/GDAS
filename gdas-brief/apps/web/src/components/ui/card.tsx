@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils';
 /** A surface: white, hairline border, 18px corners (Leaf `.card`). */
 const Card = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
   ({ className, ...props }, ref) => (
-    <div ref={ref} className={cn('nb-card', className)} {...props} />
+    <div ref={ref} className={cn('leaf-card', className)} {...props} />
   ),
 );
 Card.displayName = 'Card';

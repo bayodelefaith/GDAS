@@ -18,6 +18,7 @@ import { date, dateTime, qty } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
 import { WarningList } from './PrescribeSteps';
 import { DemoBadge, linkClass, Status, type Warning } from './shared';
+import { useUrlState } from '@/lib/url-state';
 
 interface RxLine {
   id: string;
@@ -69,8 +70,8 @@ const PURCHASE_WORDS = {
 // ------------------------------------------------------------------------------------------------ list
 
 export function PrescriptionsPage() {
-  const [status, setStatus] = useState('');
-  const [page, setPage] = useState(1);
+  const [status, setStatus] = useUrlState('status', '');
+  const [page, setPage] = useUrlState('page', 1);
   const list = useGet<Page<Rx>>('/advisory/prescriptions', { status, page, pageSize: 25 });
   return (
     <section>

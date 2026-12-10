@@ -1,15 +1,16 @@
 import { useState } from 'react';
 import { Building2, CalendarDays, TrendingUp, Wallet } from 'lucide-react';
 import { dec } from '@gdas/shared';
-import { Kpi } from '@/components/ui/nb';
-import { Empty, ErrorNote, Loading, PageHeader } from '@/components/common/common';
+import { Kpi } from '@/components/ui/leaf';
+import { ConfirmDialog, Empty, ErrorNote, Loading, PageHeader } from '@/components/common/common';
 import { Button } from '@/components/ui/button';
 import { Badge, Field, Select, Table, Td, Th } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { date, naira } from '@/lib/format';
 import { useAction, useGet } from '@/lib/query';
 import { Panel } from '../farms/shared';
-import { MonthField, currentMonth, useIsAdmin } from './shared';
+import { ReportPdfButton } from '../common/DocumentButton';
+import { MonthField, currentMonth, monthRange, useIsAdmin } from './shared';
 
 // ------------------------------------------------------------------------------------------------ revenue
 
@@ -31,7 +32,7 @@ function WeekBars({ weeks }: { weeks: { start: string; end: string; total: strin
   const max = Math.max(...totals, 0);
   if (max <= 0) return null;
   return (
-    <section className="nb-card mb-4 p-[18px]" aria-label="Revenue by week, as bars">
+    <section className="leaf-card mb-4 p-[18px]" aria-label="Revenue by week, as bars">
       <div className="card-head">
         <div>
           <h2 className="card-title">Revenue by week</h2>
@@ -67,7 +68,12 @@ export function RevenuePage() {
       <PageHeader
         title="Revenue"
         description="What each unit sold, week by week. Sales to our own stores are not revenue. Cash collected is shown separately."
-        actions={<MonthField value={month} onChange={setMonth} />}
+        actions={
+          <div className="flex flex-wrap items-end gap-3">
+            <MonthField value={month} onChange={setMonth} />
+            <ReportPdfButton reportKey="finance.revenue" query={monthRange(month)} disabled={!v} />
+          </div>
+        }
       />
       {q.isPending && <Loading />}
       <ErrorNote error={q.error} />
@@ -173,6 +179,12 @@ interface UnitPnlRow {
   grossMarginPct: string | null;
   expensesTotal: string;
   payrollCost: string;
+  /** Farms: inputs used on the farm at cost (docs/13 #1); zero elsewhere. */
+  inputsUsed?: string;
+  inputsNotLinkedToCycle?: string;
+  /** D32: re-valuation at cycle close; the farm recovers it, the receiver bears it. */
+  trueUpRecovered?: string;
+  trueUpCost?: string;
   internalTransfersOutAtCost: string;
   operatingResult: string;
   revenueChangePct?: string | null;
@@ -191,6 +203,7 @@ interface Consolidated {
     grossProfit: string;
     expensesTotal: string;
     payrollCost: string;
+    inputsUsed?: string;
     internalTransfersOutAtCost: string;
     operatingResult: string;
     reconciliation: {
@@ -213,11 +226,15 @@ export function PnlPage() {
   const q = useGet<PnlView>('/finance/pnl/units', { month, compare: compare || undefined });
   const c = useGet<Consolidated>('/finance/pnl/consolidated', { month }, { enabled: admin });
   const total = c.data?.consolidated;
+  // Shown only in a month with a cycle-close true-up (D32).
+  const trueUps = (q.data?.units ?? []).some(
+    (u) => !dec(u.trueUpRecovered ?? '0').isZero() || !dec(u.trueUpCost ?? '0').isZero(),
+  );
   return (
     <section>
       <PageHeader
         title="Profit and loss"
-        description="Each unit's result for the month: revenue, less cost of sales, expenses and payroll. Stock a farm or supply moves to another unit is valued at cost and is not revenue."
+        description="Each unit's result for the month: revenue, less cost of sales, expenses, payroll and, for a farm, the inputs it used. Stock a farm or supply moves to another unit is valued at cost and is not revenue."
         actions={
           <>
             <MonthField value={month} onChange={setMonth} />
@@ -228,6 +245,22 @@ export function PnlPage() {
                 <option value="lastYear">Same month last year</option>
               </Select>
             </Field>
+            <ReportPdfButton
+              reportKey="finance.unit-pnl"
+              query={monthRange(month)}
+              disabled={!q.data}
+            >
+              Download PDF
+            </ReportPdfButton>
+            {admin && (
+              <ReportPdfButton
+                reportKey="finance.consolidated-pnl"
+                query={monthRange(month)}
+                disabled={!total}
+              >
+                All units PDF
+              </ReportPdfButton>
+            )}
           </>
         }
       />
@@ -243,7 +276,9 @@ export function PnlPage() {
               <Th className="text-right">Gross profit</Th>
               <Th className="text-right">Expenses</Th>
               <Th className="text-right">Payroll</Th>
+              <Th className="text-right">Inputs used</Th>
               <Th className="text-right">Moved out at cost</Th>
+              {trueUps && <Th className="text-right">Cycle-close true-up</Th>}
               <Th className="text-right">Result</Th>
               {q.data.comparison && <Th className="text-right">Result change</Th>}
             </tr>
@@ -262,7 +297,24 @@ export function PnlPage() {
                 </Td>
                 <Td className="text-right tabular-nums">{naira(u.expensesTotal)}</Td>
                 <Td className="text-right tabular-nums">{naira(u.payrollCost)}</Td>
+                <Td className="text-right tabular-nums">
+                  {naira(u.inputsUsed ?? '0')}
+                  {u.inputsNotLinkedToCycle && dec(u.inputsNotLinkedToCycle).gt(0) && (
+                    <span className="block text-xs text-muted-foreground">
+                      {naira(u.inputsNotLinkedToCycle)} not linked to a crop cycle
+                    </span>
+                  )}
+                </Td>
                 <Td className="text-right tabular-nums">{naira(u.internalTransfersOutAtCost)}</Td>
+                {trueUps && (
+                  <Td className="text-right tabular-nums">
+                    {!dec(u.trueUpRecovered ?? '0').isZero()
+                      ? `${naira(u.trueUpRecovered!)} recovered`
+                      : dec(u.trueUpCost ?? '0').isZero()
+                        ? '—'
+                        : `${naira(u.trueUpCost!)} cost`}
+                  </Td>
+                )}
                 <Td className="text-right font-medium tabular-nums">{naira(u.operatingResult)}</Td>
                 {q.data.comparison && (
                   <Td className="text-right tabular-nums">{pct(u.resultChangePct)}</Td>
@@ -280,6 +332,7 @@ export function PnlPage() {
             <Row k="Gross profit" v={total.grossProfit} />
             <Row k="Expenses" v={total.expensesTotal} />
             <Row k="Payroll" v={total.payrollCost} />
+            <Row k="Farm inputs used" v={total.inputsUsed ?? '0'} />
             <Row k="Result" v={total.operatingResult} strong />
           </dl>
           <p className="mt-3 text-sm">
@@ -399,6 +452,8 @@ export function MonthClosePage() {
   const [month, setMonth] = useState(currentMonth());
   const [reason, setReason] = useState('');
   const list = useGet<ClosedMonth[]>('/finance/closed-months');
+  const [ask, setAsk] = useState<{ kind: 'close' | 'reopen'; month: string } | null>(null);
+  const done = { onSettled: () => setAsk(null) };
   const close = useAction(() => ({ path: '/finance/closed-months', body: { month } }), {
     invalidate: ['/finance/closed-months'],
   });
@@ -417,7 +472,7 @@ export function MonthClosePage() {
           className="flex flex-wrap items-end gap-3"
           onSubmit={(e) => {
             e.preventDefault();
-            close.mutate();
+            setAsk({ kind: 'close', month });
           }}
         >
           <MonthField value={month} onChange={setMonth} id="close-month" />
@@ -427,6 +482,30 @@ export function MonthClosePage() {
         </form>
         <ErrorNote error={close.error} />
       </Panel>
+      <ConfirmDialog
+        open={ask?.kind === 'close'}
+        title={`Close ${ask?.month ?? month}?`}
+        body="Nothing dated in this month can be added or changed until it is reopened, with a reason. Make sure the month-end figures are final first."
+        confirmLabel={`Close ${ask?.month ?? month}`}
+        busy={close.isPending}
+        onCancel={() => setAsk(null)}
+        onConfirm={() => close.mutate(undefined, done)}
+      />
+      <ConfirmDialog
+        open={ask?.kind === 'reopen'}
+        title={`Reopen ${ask?.month ?? ''}?`}
+        body={
+          <>
+            Figures dated in this month can change again, including ones already sent in the
+            month-end pack. Reason: <b>{reason.trim()}</b>
+          </>
+        }
+        confirmLabel="Reopen"
+        destructive
+        busy={reopen.isPending}
+        onCancel={() => setAsk(null)}
+        onConfirm={() => ask && reopen.mutate(ask.month, done)}
+      />
       {list.isPending && <Loading />}
       <ErrorNote error={list.error} />
       {list.data && list.data.length === 0 && <Empty title="No month has been closed yet" />}
@@ -468,7 +547,7 @@ export function MonthClosePage() {
                         variant="outline"
                         size="sm"
                         disabled={reason.trim().length < 5 || reopen.isPending}
-                        onClick={() => reopen.mutate(m.month)}
+                        onClick={() => setAsk({ kind: 'reopen', month: m.month })}
                       >
                         Reopen
                       </Button>

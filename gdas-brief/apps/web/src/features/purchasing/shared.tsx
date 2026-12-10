@@ -3,6 +3,7 @@ import { NavLink, Outlet } from 'react-router';
 import { Search } from 'lucide-react';
 import { Role } from '@gdas/shared';
 import { PageHeader } from '@/components/common/common';
+import { ScanButton } from '@/components/common/ScanSheet';
 import { Badge, Select } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/lib/auth';
@@ -49,6 +50,7 @@ const TONES: Record<string, Tone> = {
   UNPAID: 'warn',
   PART_PAID: 'warn',
   PAID: 'good',
+  NOT_BILLED: 'neutral',
   OVERDUE: 'bad',
   WRITTEN_OFF: 'neutral',
   // three-way match
@@ -72,6 +74,7 @@ const WORDS: Record<string, string> = {
   MATCHED: 'Matches',
   PENDING_APPROVAL: 'Waiting for approval',
   WRITTEN_OFF: 'Written off',
+  NOT_BILLED: 'Not billed yet',
 };
 
 /** Status is shown as a word, never colour alone (docs/07 §1). */
@@ -148,20 +151,25 @@ export function PurchasableItemPicker({ onPick }: { onPick: (item: PurchasableIt
   );
   return (
     <div className="relative">
-      <Search
-        className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground"
-        aria-hidden
-      />
-      <Input
-        aria-label="Find an item to order"
-        className="pl-9"
-        placeholder="Search by name, SKU or barcode"
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-      />
+      <div className="flex gap-2">
+        <div className="relative flex-1">
+          <Search
+            className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground"
+            aria-hidden
+          />
+          <Input
+            aria-label="Find an item to order"
+            className="pl-9"
+            placeholder="Search by name, SKU or barcode"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+          />
+        </div>
+        <ScanButton onCode={setText} />
+      </div>
       {text.trim().length >= 2 && (
         <ul
-          className="absolute z-20 mt-1 max-h-64 w-full overflow-auto nb-card"
+          className="absolute z-20 mt-1 max-h-64 w-full overflow-auto leaf-card"
           aria-label="Matching items"
         >
           {q.isPending && <li className="px-3 py-2 text-sm text-muted-foreground">Searching…</li>}
@@ -208,7 +216,7 @@ const TABS: {
   managers?: boolean;
   ability?: [string, string];
 }[] = [
-  { to: '/purchasing', label: 'Overview', end: true },
+  { to: '/purchasing', label: 'Overview', end: true, ability: ['read', 'PurchaseOrder'] },
   { to: '/purchasing/orders', label: 'Orders', ability: ['read', 'PurchaseOrder'] },
   { to: '/purchasing/reorder', label: 'Reorder list', ability: ['create', 'PurchaseOrder'] },
   { to: '/purchasing/receiving', label: 'Receiving', ability: ['read', 'GoodsReceipt'] },

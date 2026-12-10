@@ -242,3 +242,66 @@ export function nextOccurrence(
     .slice(0, 10);
   return recurrence.until && next > recurrence.until ? null : next;
 }
+
+// ------------------------------------------------------------------------------------------------ true-up at cycle close (D32)
+
+export interface TrueUpLine {
+  allocationId: string;
+  qty: string;
+  /** What it was valued at so far, per kg; `0.0000` when no cost was known then. */
+  valuedAt: string;
+  /** Final value less what it was valued at, to the kobo. Positive: the receiver bears more cost; negative: less. */
+  amount: string;
+}
+
+/**
+ * D32 (docs/13 #9): when a crop cycle closes, its final cost per kg (total cost over everything marketable harvested) is
+ * applied to every earlier share-out to a store or supply. Each line's difference, final value less the value it went at,
+ * is posted between the farm and the receiving unit. Lines with no difference are left out.
+ */
+export function cycleTrueUp(
+  cycleCost: DecimalInput,
+  marketableHarvested: DecimalInput,
+  allocations: readonly {
+    allocationId: string;
+    qty: DecimalInput;
+    valuedAt: DecimalInput | null;
+  }[],
+): { finalUnitCost: string | null; lines: TrueUpLine[]; total: string } {
+  const qtyAll = dec(marketableHarvested);
+  if (qtyAll.lte(0)) return { finalUnitCost: null, lines: [], total: '0.00' };
+  const final = round4(dec(cycleCost).div(qtyAll));
+  const lines: TrueUpLine[] = [];
+  for (const a of allocations) {
+    const qty = round3(a.qty);
+    const was = round4(a.valuedAt ?? 0);
+    const amount = round2(qty.times(final)).minus(round2(qty.times(was)));
+    if (amount.isZero()) continue;
+    lines.push({
+      allocationId: a.allocationId,
+      qty: qty.toString(),
+      valuedAt: was.toFixed(4),
+      amount: amount.toFixed(2),
+    });
+  }
+  const total = lines.reduce((s, l) => s.plus(l.amount), dec(0));
+  return { finalUnitCost: final.toFixed(4), lines, total: round2(total).toFixed(2) };
+}
+
+// ------------------------------------------------------------------------------------------------ water (D40)
+
+/** How a pump's rate is written on its plate or measured on the farm. */
+export const PUMP_RATE_UNITS = ['L_PER_MIN', 'L_PER_HOUR', 'M3_PER_HOUR'] as const;
+export type PumpRateUnit = (typeof PUMP_RATE_UNITS)[number];
+const LITRES_PER_HOUR: Record<PumpRateUnit, number> = {
+  L_PER_MIN: 60,
+  L_PER_HOUR: 1,
+  M3_PER_HOUR: 1000,
+};
+
+/** Litres pumped: the pump's rate for the time it ran, to three decimals. 2,000 L/h for 1 h 30 min is 3,000 L. */
+export const waterPumpedLitres = (
+  rate: DecimalInput,
+  unit: PumpRateUnit,
+  minutes: number,
+): MoneyDecimal => round3(dec(rate).times(LITRES_PER_HOUR[unit]).times(minutes).div(60));

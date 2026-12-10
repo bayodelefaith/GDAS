@@ -15,6 +15,7 @@ import {
   type Named,
   useIsEditor,
 } from './shared';
+import { useUrlState } from '@/lib/url-state';
 
 /** A one-line "name and Add" form, used for stages, classes and the like. */
 function AddOne({
@@ -157,6 +158,7 @@ export function CropsAnimalsPage() {
                       <Button
                         variant="ghost"
                         size="sm"
+                        disabled={toggleCrop.isPending}
                         onClick={() => toggleCrop.mutate({ id: c.id, isActive: !c.isActive })}
                       >
                         {c.isActive ? 'Switch off' : 'Switch on'}
@@ -178,7 +180,8 @@ export function CropsAnimalsPage() {
                         <button
                           type="button"
                           aria-label={`Remove ${s.name}`}
-                          className="text-muted-foreground hover:text-destructive"
+                          className="relative -my-1 grid size-7 place-items-center rounded-full text-muted-foreground after:absolute after:-inset-2 after:content-[''] hover:bg-surface-2 hover:text-destructive disabled:opacity-45"
+                          disabled={dropStage.isPending}
                           onClick={() => dropStage.mutate(s.id)}
                         >
                           <X className="size-3.5" aria-hidden />
@@ -233,6 +236,7 @@ export function CropsAnimalsPage() {
                         <Button
                           variant="ghost"
                           size="sm"
+                          disabled={toggleSpecies.isPending}
                           onClick={() => toggleSpecies.mutate({ id: s.id, isActive: !s.isActive })}
                         >
                           {s.isActive ? 'Switch off' : 'Switch on'}
@@ -261,7 +265,8 @@ export function CropsAnimalsPage() {
                           <button
                             type="button"
                             aria-label={`Remove ${k.name}`}
-                            className="text-muted-foreground hover:text-destructive"
+                            className="relative -my-1 grid size-7 place-items-center rounded-full text-muted-foreground after:absolute after:-inset-2 after:content-[''] hover:bg-surface-2 hover:text-destructive disabled:opacity-45"
+                            disabled={dropClass.isPending}
                             onClick={() => dropClass.mutate(k.id)}
                           >
                             <X className="size-3.5" aria-hidden />
@@ -329,9 +334,9 @@ export function CropsAnimalsPage() {
 
 export function SymptomsPage() {
   const editor = useIsEditor();
-  const [q, setQ] = useState('');
+  const [q, setQ] = useUrlState('q', '');
   const [subject, setSubject] = useState('');
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useUrlState('page', 1);
   const [text, setText] = useState('');
   const [newSubject, setNewSubject] = useState<Subject>('CROP');
   const list = useGet<Page<Symptom>>('/advisory/symptoms', {
@@ -453,6 +458,7 @@ export function SymptomsPage() {
                       <Button
                         variant="ghost"
                         size="sm"
+                        disabled={toggle.isPending}
                         onClick={() => toggle.mutate({ id: s.id, isActive: !s.isActive })}
                       >
                         {s.isActive ? 'Switch off' : 'Switch on'}
@@ -492,8 +498,8 @@ interface MixPair {
 
 export function IngredientsPage() {
   const editor = useIsEditor();
-  const [q, setQ] = useState('');
-  const [page, setPage] = useState(1);
+  const [q, setQ] = useUrlState('q', '');
+  const [page, setPage] = useUrlState('page', 1);
   const list = useGet<Page<Ingredient>>('/advisory/ingredients', { q, page, pageSize: 25 });
   const all = useGet<Page<Ingredient>>(
     '/advisory/ingredients',
@@ -696,7 +702,12 @@ export function IngredientsPage() {
               {p.note && <span className="text-muted-foreground"> · {p.note}</span>}
             </span>
             {editor && (
-              <Button variant="ghost" size="sm" onClick={() => dropPair.mutate(p.id)}>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={dropPair.isPending}
+                onClick={() => dropPair.mutate(p.id)}
+              >
                 Remove
               </Button>
             )}

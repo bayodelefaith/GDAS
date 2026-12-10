@@ -4,7 +4,10 @@ import {
   type CreateFarmSaleInput,
   type PriceFarmSaleInput,
   businessDate,
+  dec,
   farmSaleTotals,
+  round2,
+  toMoneyString,
 } from '@gdas/shared';
 import { AuditService } from '../audit/audit.service';
 import { locationScope } from '../authz/abilities';
@@ -13,8 +16,10 @@ import { bdToDate, dateToBd } from '../common/business-date';
 import type { AuthUser } from '../common/request-context';
 import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { ReceivablesService } from '../receivables/receivables.service';
 import { SequencesService } from '../settings/sequences.service';
 import { assertFarmAccess, requireOverseer } from './farm-access';
+import { ClosedPeriodService } from '../finance/closed-period.service';
 
 type Db = Prisma.TransactionClient | PrismaService;
 
@@ -23,6 +28,12 @@ const INCLUDE = {
   customer: { select: { id: true, name: true } },
 } satisfies Prisma.FarmSaleInclude;
 type Row = Prisma.FarmSaleGetPayload<{ include: typeof INCLUDE }>;
+type InvoiceBrief = {
+  number: string;
+  status: string;
+  amount: Prisma.Decimal;
+  amountPaid: Prisma.Decimal;
+};
 
 export interface SaleDetails {
   farmId: string;
@@ -48,12 +59,31 @@ export class FarmSalesService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly sequences: SequencesService,
+    private readonly closed: ClosedPeriodService,
+    private readonly receivables: ReceivablesService,
   ) {}
 
-  private view(s: Row) {
+  /** The invoices raised for these sales (docs/13 #6): number, status and what is still owed. */
+  private async invoicesFor(ids: string[], db: Db = this.prisma) {
+    const rows = ids.length
+      ? await db.invoice.findMany({
+          where: { farmSaleId: { in: ids } },
+          select: { farmSaleId: true, number: true, status: true, amount: true, amountPaid: true },
+        })
+      : [];
+    return new Map(rows.map((i) => [i.farmSaleId!, i]));
+  }
+
+  private view(s: Row, invoices?: Map<string, InvoiceBrief>) {
     const { farm, customer, date, pricedAt, ...rest } = s;
+    const inv = invoices?.get(s.id);
     return {
       ...rest,
+      invoiceNumber: inv?.number ?? null,
+      invoiceStatus: inv?.status ?? null,
+      invoiceBalance: inv
+        ? toMoneyString(dec(inv.amount.toString()).minus(inv.amountPaid.toString()))
+        : null,
       date: dateToBd(date),
       pricedAt: pricedAt ? pricedAt.toISOString() : null,
       farmName: farm.name,
@@ -103,17 +133,24 @@ export class FarmSalesService {
         take: q.pageSize,
       }),
     ]);
-    return { items: rows.map((r) => this.view(r)), page: q.page, pageSize: q.pageSize, total };
+    const invoices = await this.invoicesFor(rows.map((r) => r.id));
+    return {
+      items: rows.map((r) => this.view(r, invoices)),
+      page: q.page,
+      pageSize: q.pageSize,
+      total,
+    };
   }
 
   async get(id: string, user: AuthUser) {
-    return this.view(await this.load(id, user));
+    return this.view(await this.load(id, user), await this.invoicesFor([id]));
   }
 
   /** Writes the sale inside the caller's transaction. Used by a farm manager's record and by a direct-sale allocation. */
   async record(tx: Prisma.TransactionClient, d: SaleDetails, user: AuthUser): Promise<Row> {
     if (d.date > businessDate())
       throw new AppError(ErrorCode.VALIDATION_FAILED, 'A sale cannot be dated in the future.');
+    await this.closed.assertOpen(d.date, user, { what: 'Farm sale' }, tx);
     if (d.customerId) {
       const c = await tx.customer.findUnique({ where: { id: d.customerId } });
       if (!c?.isActive) throw new AppError(ErrorCode.NOT_FOUND, 'Customer not found.');
@@ -143,15 +180,36 @@ export class FarmSalesService {
     });
   }
 
+  /**
+   * A sale not tied to a harvest (docs/13 #7): nothing checks it against what was produced, so only the Admin or
+   * Operations Manager may record one, and they must say why. A sale from a harvest goes through the harvest's
+   * share-out instead (the controller sends it there).
+   */
   async create(input: CreateFarmSaleInput, user: AuthUser) {
     const farm = await this.prisma.farm.findUnique({ where: { id: input.farmId } });
     if (!farm?.isActive) throw new AppError(ErrorCode.NOT_FOUND, 'Farm not found.');
     assertFarmAccess(user, farm);
+    if (user.role !== 'ADMIN' && user.role !== 'OPS_MANAGER')
+      throw new AppError(
+        ErrorCode.VALIDATION_FAILED,
+        'Choose the harvest this produce came from, so the sale is checked against what is left.',
+      );
+    if (!input.reason || input.reason.trim().length < 5)
+      throw new AppError(
+        ErrorCode.VALIDATION_FAILED,
+        'Say why this sale is not from a recorded harvest.',
+      );
     return this.prisma.$transaction(async (tx) => {
       const row = await this.record(tx, { ...input, qtySold: input.qtySold }, user);
       const view = this.view(row);
       await this.audit.record(
-        { action: 'FARM_SALE_RECORDED', entityType: 'FarmSale', entityId: row.id, after: view },
+        {
+          action: 'FARM_SALE_RECORDED',
+          entityType: 'FarmSale',
+          entityId: row.id,
+          after: { ...view, withoutHarvest: true },
+          reason: input.reason,
+        },
         tx,
       );
       return view;
@@ -175,7 +233,36 @@ export class FarmSalesService {
       input.agentFee ?? 0,
       input.logisticsCost ?? 0,
     );
+    // What the buyer paid at the sale; the rest is owed on an invoice (docs/13 #6).
+    const total = dec(totals.total);
+    const paid = round2(dec(input.amountPaid ?? totals.total));
+    if (paid.gt(total))
+      throw new AppError(
+        ErrorCode.VALIDATION_FAILED,
+        'The amount paid cannot be more than the total of the sale.',
+      );
+    const credit = total.minus(paid);
     return this.prisma.$transaction(async (tx) => {
+      if (credit.gt(0)) {
+        if (!before.customerId)
+          throw new AppError(
+            ErrorCode.VALIDATION_FAILED,
+            'Selling on credit needs a registered customer. Record the full payment, or record the sale against a customer.',
+          );
+        const c = await tx.customer.findUniqueOrThrow({ where: { id: before.customerId } });
+        if (c.creditStatus !== 'APPROVED')
+          throw new AppError(
+            ErrorCode.FORBIDDEN,
+            `${c.name} is not approved for credit. Record the full payment, or ask the Admin to approve credit.`,
+          );
+        const owing = await this.receivables.outstanding(c.id, tx);
+        if (owing.plus(credit).gt(dec(c.creditLimit.toString())))
+          throw new AppError(
+            ErrorCode.CREDIT_LIMIT_EXCEEDED,
+            `That would take ${c.name} over their credit limit.`,
+          );
+      }
+      await this.closed.assertOpen(dateToBd(before.date), user, { what: 'Farm sale price' }, tx);
       const claimed = await tx.farmSale.updateMany({
         where: { id, status: before.status, invoiceId: null },
         data: {
@@ -185,6 +272,8 @@ export class FarmSalesService {
           agentFee: input.agentFee ?? null,
           logisticsCost: input.logisticsCost ?? null,
           net: totals.net,
+          amountPaid: toMoneyString(paid),
+          paymentMethod: paid.gt(0) ? (input.paymentMethod ?? null) : null,
           pricedById: user.id,
           pricedAt: new Date(),
         },
@@ -194,6 +283,20 @@ export class FarmSalesService {
           ErrorCode.INVALID_STATE,
           'This sale was just changed. Reload it and try again.',
         );
+      if (credit.gt(0)) {
+        const farm = await tx.farm.findUniqueOrThrow({ where: { id: before.farmId } });
+        const inv = await this.receivables.issueInvoice(tx, {
+          source: 'FARM_SALE',
+          customerId: before.customerId!,
+          unitId: farm.unitId,
+          locationId: farm.locationId,
+          farmSaleId: id,
+          amount: toMoneyString(credit),
+          issueDate: dateToBd(before.date),
+          createdById: user.id,
+        });
+        await tx.farmSale.update({ where: { id }, data: { invoiceId: inv.id } });
+      }
       const row = await tx.farmSale.findUniqueOrThrow({ where: { id }, include: INCLUDE });
       await this.audit.record(
         {
@@ -205,7 +308,7 @@ export class FarmSalesService {
         },
         tx,
       );
-      return this.view(row);
+      return this.view(row, await this.invoicesFor([id], tx));
     });
   }
 
@@ -222,6 +325,7 @@ export class FarmSalesService {
     if (before.invoiceId)
       throw new AppError(ErrorCode.INVALID_STATE, 'An invoice was raised for this sale.');
     return this.prisma.$transaction(async (tx) => {
+      await this.closed.assertOpen(dateToBd(before.date), user, { what: 'Farm sale cancel' }, tx);
       const claimed = await tx.farmSale.updateMany({
         where: { id, status: before.status },
         data: { status: 'CANCELLED' },

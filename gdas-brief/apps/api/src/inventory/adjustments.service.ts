@@ -1,5 +1,5 @@
 import { Injectable, type OnModuleInit } from '@nestjs/common';
-import { ErrorCode, businessDate, round2, round3 } from '@gdas/shared';
+import { ErrorCode, businessDate, dec, formatNaira, round2, round3 } from '@gdas/shared';
 import { subject } from '@casl/ability';
 import { AuditService } from '../audit/audit.service';
 import { ApprovalsService } from '../approvals/approvals.service';
@@ -8,6 +8,11 @@ import { locationScope } from '../authz/abilities';
 import { AppError } from '../common/app-error';
 import type { AuthUser } from '../common/request-context';
 import { FilesService } from '../files/files.service';
+import {
+  AUTO_CATEGORY,
+  type AutoCategory,
+  AutoExpensesService,
+} from '../finance/auto-expenses.service';
 import { type ApprovalRequest, type MovementType, Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SequencesService } from '../settings/sequences.service';
@@ -23,6 +28,14 @@ const OUT_TYPE: Record<Kind, MovementType> = {
   WASTE: 'WASTE',
   EXPIRY_WRITE_OFF: 'EXPIRY_WRITE_OFF',
   DAMAGE_WRITE_OFF: 'DAMAGE_WRITE_OFF',
+};
+
+/** The expense category a loss of each kind is booked under. */
+const LOSS_CATEGORY: Record<Kind, AutoCategory> = {
+  ADJUSTMENT: AUTO_CATEGORY.ADJUSTMENT,
+  WASTE: AUTO_CATEGORY.WASTE,
+  EXPIRY_WRITE_OFF: AUTO_CATEGORY.EXPIRY,
+  DAMAGE_WRITE_OFF: AUTO_CATEGORY.DAMAGE,
 };
 
 interface LineIn {
@@ -42,6 +55,7 @@ export class AdjustmentsService implements OnModuleInit {
     private readonly inventory: InventoryService,
     private readonly sequences: SequencesService,
     private readonly files: FilesService,
+    private readonly autoExpenses: AutoExpensesService,
   ) {}
 
   onModuleInit(): void {
@@ -235,7 +249,7 @@ export class AdjustmentsService implements OnModuleInit {
         entityType: 'StockAdjustment',
         entityId: id,
         amount: round2(value.toString()).toFixed(2),
-        summary: `${a.number} (${a.kind.toLowerCase().replace(/_/g, ' ')}): ${a.lines.length} item(s), ₦${round2(value.toString()).toFixed(2)}. ${a.reason}`,
+        summary: `${a.number} (${a.kind.toLowerCase().replace(/_/g, ' ')}): ${a.lines.length} ${a.lines.length === 1 ? 'item' : 'items'}, ${formatNaira(value.toString())}. ${a.reason}`,
         payload: { kind: a.kind },
       },
       user,
@@ -253,8 +267,60 @@ export class AdjustmentsService implements OnModuleInit {
     );
   }
 
-  private async post(tx: Tx, req: ApprovalRequest, by: string) {
-    const a = await this.load(tx, req.entityId);
+  private post(tx: Tx, req: ApprovalRequest, by: string) {
+    return this.apply(tx, req.entityId, by);
+  }
+
+  /**
+   * An adjustment the Admin makes and approves in one step, used when a whole place is reset to zero stock. It goes
+   * through the same posting as an approved adjustment, so the movements, the loss and the audit are the same.
+   */
+  async createApproved(
+    tx: Tx,
+    input: { locationId: string; reason: string; lines: LineIn[]; by: string },
+  ): Promise<{ id: string; number: string }> {
+    const number = await this.sequences.next(tx, 'adjustment');
+    const a = await tx.stockAdjustment.create({
+      data: {
+        number,
+        locationId: input.locationId,
+        kind: 'ADJUSTMENT',
+        reason: input.reason,
+        status: 'PENDING_APPROVAL',
+        requestedById: input.by,
+        photoFileIds: [],
+        lines: {
+          create: input.lines.map((l) => ({
+            productId: l.productId,
+            batchId: l.batchId ?? null,
+            qtyChange: l.qtyChange,
+            note: l.note ?? null,
+          })),
+        },
+      },
+    });
+    await this.audit.record(
+      {
+        action: 'STOCK_ADJUSTMENT_CREATED',
+        entityType: 'StockAdjustment',
+        entityId: a.id,
+        actorId: input.by,
+        after: {
+          number,
+          kind: 'ADJUSTMENT',
+          locationId: input.locationId,
+          lines: input.lines.length,
+        },
+        reason: input.reason,
+      },
+      tx,
+    );
+    await this.apply(tx, a.id, input.by);
+    return { id: a.id, number };
+  }
+
+  private async apply(tx: Tx, id: string, by: string) {
+    const a = await this.load(tx, id);
     if (a.status !== 'PENDING_APPROVAL') return;
     await this.validateLines(
       tx,
@@ -270,6 +336,7 @@ export class AdjustmentsService implements OnModuleInit {
       tx,
       a.lines.map((l) => ({ productId: l.productId, locationId: a.locationId })),
     );
+    let lost = dec(0);
     for (const l of a.lines) {
       const common = {
         productId: l.productId,
@@ -287,13 +354,33 @@ export class AdjustmentsService implements OnModuleInit {
           type: 'ADJUSTMENT_IN',
           qty: l.qtyChange.toFixed(3),
         });
-      else
-        await this.inventory.issue(tx, {
+      else {
+        const moves = await this.inventory.issue(tx, {
           ...common,
           type: OUT_TYPE[a.kind as Kind],
           qty: l.qtyChange.abs().toFixed(3),
         });
+        for (const mv of moves) lost = lost.plus(mv.totalCost.toString());
+      }
     }
+    // What left the shelf is a loss in the location's unit, booked once, at the movements' cost (docs/13 #3).
+    // Stock found (adjustment in) is not booked yet: decision D-4 in docs/13.
+    const place = await tx.location.findUniqueOrThrow({
+      where: { id: a.locationId },
+      select: { unitId: true, name: true },
+    });
+    await this.autoExpenses.record(tx, {
+      unitId: place.unitId,
+      locationId: a.locationId,
+      date: businessDate(),
+      category: LOSS_CATEGORY[a.kind as Kind],
+      description: `${a.number} at ${place.name}: ${a.reason}`,
+      amount: lost,
+      source: 'AUTO_STOCK',
+      refType: 'StockAdjustment',
+      refId: a.id,
+      actorId: by,
+    });
     await tx.stockAdjustment.update({
       where: { id: a.id },
       data: {

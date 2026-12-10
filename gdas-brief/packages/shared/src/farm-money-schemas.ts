@@ -90,6 +90,17 @@ export const queryExpenseSchema = z
 export const rejectExpenseSchema = z.object({ note: text(500) }).strict();
 export const approveExpenseSchema = z.object({ note: text(500).optional() }).strict();
 
+/** How an expense was paid (docs/13 #11). */
+export const EXPENSE_PAY_METHODS = ['CASH', 'TRANSFER', 'CARD', 'CHEQUE'] as const;
+export const markExpensePaidSchema = z
+  .object({
+    paidAt: dateStr,
+    method: z.enum(EXPENSE_PAY_METHODS),
+    reference: text(80).optional(),
+  })
+  .strict();
+export type MarkExpensePaidInput = z.infer<typeof markExpensePaidSchema>;
+
 export const expenseListQuerySchema = z
   .object({
     status: z.enum(EXPENSE_STATUSES).optional(),
@@ -101,6 +112,8 @@ export const expenseListQuerySchema = z
     to: dateStr.optional(),
     /** `true`: only what I reported. */
     mine: z.enum(['true', 'false']).optional(),
+    /** `true`: marked paid; `false`: approved and not yet marked paid (automatic expenses are left out). */
+    paid: z.enum(['true', 'false']).optional(),
     page,
     pageSize,
   })
@@ -161,6 +174,8 @@ export const allocateHarvestSchema = z
   .object({
     destination: z.enum(HARVEST_DESTINATIONS),
     qty,
+    /** The day it was shared out; today when left out. Never before the harvest. */
+    date: dateStr.optional(),
     locationId: idStr.optional(),
     productId: idStr.optional(),
     ...buyer,
@@ -197,6 +212,12 @@ export const createFarmSaleSchema = z
   .object({
     farmId: idStr,
     date: dateStr,
+    /**
+     * The harvest it came from (docs/13 #7). The sale is then a share-out of that harvest, checked against what is left.
+     * Without one, only the Admin or Operations Manager may record it, with a reason.
+     */
+    harvestId: idStr.optional(),
+    reason: text(300).optional(),
     cropId: idStr.optional(),
     productId: idStr.optional(),
     qtySold: qty,
@@ -209,11 +230,18 @@ export const createFarmSaleSchema = z
   });
 
 /** Admin and Operations Manager: what it sold for. Total and net are worked out, never typed. */
+export const FARM_SALE_PAY_METHODS = ['CASH', 'TRANSFER', 'CARD'] as const;
 export const priceFarmSaleSchema = z
   .object({
     unitPrice: moneyOrZero,
     agentFee: moneyOrZero.optional(),
     logisticsCost: moneyOrZero.optional(),
+    /**
+     * What the buyer paid at the sale (docs/13 #6); the whole total when left out. Anything unpaid is raised as an
+     * invoice, which needs a registered customer approved for credit.
+     */
+    amountPaid: moneyOrZero.optional(),
+    paymentMethod: z.enum(FARM_SALE_PAY_METHODS).optional(),
   })
   .strict();
 export const cancelFarmSaleSchema = z.object({ reason: text(300) }).strict();
@@ -236,3 +264,17 @@ export type CreateHarvestInput = z.infer<typeof createHarvestSchema>;
 export type AllocateHarvestInput = z.infer<typeof allocateHarvestSchema>;
 export type CreateFarmSaleInput = z.infer<typeof createFarmSaleSchema>;
 export type PriceFarmSaleInput = z.infer<typeof priceFarmSaleSchema>;
+
+/**
+ * D31: a store asks a farm for produce harvested and not yet shared out. The Admin approves; it then becomes a share-out
+ * of the harvest to that store, as the produce item the store sells.
+ */
+export const produceRequestSchema = z
+  .object({
+    locationId: idStr,
+    productId: idStr,
+    qty,
+    note: text(300).optional(),
+  })
+  .strict();
+export type ProduceRequestInput = z.infer<typeof produceRequestSchema>;

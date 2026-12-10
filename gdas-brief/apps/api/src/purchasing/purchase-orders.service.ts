@@ -2,13 +2,16 @@ import { Injectable, OnModuleInit } from '@nestjs/common';
 import {
   ErrorCode,
   Role,
+  addBusinessDays,
   businessDate,
   dec,
   formatNaira,
   lineTotal,
+  poPayment,
   poTotals,
   remainingPacks,
   splitFlagged,
+  startOfBusinessWeek,
   toMoneyString,
 } from '@gdas/shared';
 import { AuditService } from '../audit/audit.service';
@@ -20,6 +23,7 @@ import { AppError } from '../common/app-error';
 import { bdToDate, dateToBd } from '../common/business-date';
 import type { AuthUser } from '../common/request-context';
 import { Prisma } from '../generated/prisma/client';
+import { FilesService } from '../files/files.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { SequencesService } from '../settings/sequences.service';
@@ -69,6 +73,15 @@ const plusDays = (bd: string, days: number): string =>
  * Purchase orders (docs/modules/purchasing §2, docs/05 §13). Attendants draft quantities only; Admin and Ops price,
  * approve and send, within the ₦200,000 threshold (above it, Admin only). Approving never sends.
  */
+/** Statuses behind the list's quick filter and the summary. */
+const STAGES = {
+  NEEDS_ACTION: ['DRAFT', 'PENDING_APPROVAL', 'APPROVED'],
+  SENT: ['SENT', 'CONFIRMED', 'PARTIALLY_RECEIVED'],
+  RECEIVED: ['RECEIVED', 'CLOSED'],
+} as const satisfies Record<string, readonly PoStatusName[]>;
+/** An order is open until it is fully received, closed or cancelled. */
+const OPEN_STATUSES = [...STAGES.NEEDS_ACTION, ...STAGES.SENT] as const;
+
 @Injectable()
 export class PurchaseOrdersService implements OnModuleInit {
   constructor(
@@ -79,6 +92,7 @@ export class PurchaseOrdersService implements OnModuleInit {
     private readonly approvals: ApprovalsService,
     private readonly abilities: AbilityService,
     private readonly notifications: NotificationsService,
+    private readonly files: FilesService,
   ) {}
 
   onModuleInit(): void {
@@ -190,6 +204,7 @@ export class PurchaseOrdersService implements OnModuleInit {
           select: { id: true },
         })
       : null;
+    const money = manager ? await this.paymentAndLpos(po) : null;
     return {
       id: po.id,
       number: po.number,
@@ -250,9 +265,120 @@ export class PurchaseOrdersService implements OnModuleInit {
             approvalLimit: extras!.approvalLimit,
             trail: extras!.trail,
             sendTo: extras!.sendTo,
+            lpos: money!.lpos,
+            payment: money!.payment,
           }
         : {}),
     };
+  }
+
+  /**
+   * D41, Admin and Operations Manager only: the signed LPOs kept on the order, and how far it has been paid, from the vendor's
+   * bills entered against it.
+   */
+  private async paymentAndLpos(po: PoFull) {
+    const [files, links] = await Promise.all([
+      this.prisma.fileObject.findMany({
+        where: { entityType: 'PurchaseOrder', entityId: po.id, purpose: 'lpo' },
+        orderBy: { createdAt: 'asc' },
+      }),
+      this.prisma.vendorInvoicePo.findMany({
+        where: { poId: po.id },
+        include: {
+          invoice: {
+            include: { _count: { select: { pos: true } } },
+          },
+        },
+      }),
+    ]);
+    const uploaders = await this.prisma.user.findMany({
+      where: { id: { in: files.map((f) => f.uploadedById).filter((x): x is string => !!x) } },
+      select: { id: true, name: true },
+    });
+    const bills = links.map((l) => l.invoice);
+    return {
+      lpos: files.map((f) => ({
+        id: f.id,
+        name: f.originalName,
+        mimeType: f.mimeType,
+        uploadedAt: f.createdAt,
+        uploadedByName: uploaders.find((u) => u.id === f.uploadedById)?.name ?? null,
+      })),
+      payment: {
+        ...poPayment(
+          po.total.toString(),
+          bills.map((b) => ({
+            amount: b.amount.toString(),
+            amountPaid: b.amountPaid.toString(),
+            writtenOffAmount: b.writtenOffAmount.toString(),
+            cancelled: b.status === 'CANCELLED',
+          })),
+        ),
+        bills: bills
+          .sort((a, b) => a.invoiceDate.getTime() - b.invoiceDate.getTime())
+          .map((b) => ({
+            id: b.id,
+            invoiceNo: b.invoiceNo,
+            invoiceDate: dateToBd(b.invoiceDate),
+            dueDate: dateToBd(b.dueDate),
+            amount: toMoneyString(b.amount.toString()),
+            amountPaid: toMoneyString(b.amountPaid.toString()),
+            status: b.status,
+            /** The bill also covers other orders, so its amounts are not this order's alone. */
+            sharedWithOtherOrders: b._count.pos > 1,
+          })),
+      },
+    };
+  }
+
+  // ------------------------------------------------------------------------------------------------ LPO (D41)
+
+  /** Keeps a signed LPO (uploaded first through /files, purpose `lpo`) on the order. Admin and Operations Manager. */
+  async attachLpo(user: AuthUser, id: string, fileId: string) {
+    const po = await this.load(user, id);
+    if (po.status === 'CANCELLED')
+      throw new AppError(ErrorCode.INVALID_STATE, 'This order is cancelled.');
+    const file = await this.prisma.fileObject.findUnique({ where: { id: fileId } });
+    if (!file || file.purpose !== 'lpo')
+      throw new AppError(ErrorCode.VALIDATION_FAILED, 'Upload the LPO as an LPO file first.');
+    await this.prisma.$transaction(async (tx) => {
+      await this.files.attach([fileId], 'PurchaseOrder', id, user, tx);
+      await this.audit.record(
+        {
+          action: 'PO_LPO_ATTACHED',
+          entityType: 'PurchaseOrder',
+          entityId: id,
+          after: { fileId, name: file.originalName },
+        },
+        tx,
+      );
+    });
+    return this.get(user, id);
+  }
+
+  /** Takes a wrongly uploaded LPO off the order. The file is kept (unattached) and the removal is in the audit log. */
+  async removeLpo(user: AuthUser, id: string, fileId: string) {
+    await this.load(user, id);
+    const file = await this.prisma.fileObject.findFirst({
+      where: { id: fileId, entityType: 'PurchaseOrder', entityId: id, purpose: 'lpo' },
+    });
+    if (!file) throw new AppError(ErrorCode.NOT_FOUND, 'That LPO is not on this order.');
+    await this.prisma.$transaction(async (tx) => {
+      await tx.fileObject.update({
+        where: { id: fileId },
+        data: { entityType: null, entityId: null },
+      });
+      await this.audit.record(
+        {
+          action: 'PO_LPO_REMOVED',
+          entityType: 'PurchaseOrder',
+          entityId: id,
+          before: { fileId, name: file.originalName },
+        },
+        tx,
+      );
+    });
+    return this.get(user, id);
   }
 
   /** Vendor's current price for each (product, pack), from the price list. Missing means the vendor does not list it. */
@@ -402,12 +528,35 @@ export class PurchaseOrdersService implements OnModuleInit {
       status?: string | undefined;
       vendorId?: string | undefined;
       locationId?: string | undefined;
+      payment?: 'OWED' | 'NOT_BILLED' | 'UNPAID' | 'PART_PAID' | 'PAID' | undefined;
+      q?: string | undefined;
+      stage?: 'NEEDS_ACTION' | 'SENT' | 'RECEIVED' | undefined;
       page: number;
       pageSize: number;
     },
   ) {
+    if (q.payment && !isManager(user))
+      throw new AppError(
+        ErrorCode.FORBIDDEN,
+        'Only the Admin or Operations Manager can filter orders by payment.',
+      );
     const where: Prisma.PurchaseOrderWhereInput = {
       ...(isManager(user) ? {} : { createdById: user.id }),
+      // Under AND so a status filter narrows the payment filter instead of replacing its "committed orders" condition.
+      AND: [
+        ...(q.payment ? [await this.paymentWhere(q.payment)] : []),
+        ...(q.stage ? [{ status: { in: [...STAGES[q.stage]] } }] : []),
+        ...(q.q
+          ? [
+              {
+                OR: [
+                  { number: { contains: q.q, mode: 'insensitive' as const } },
+                  { vendor: { name: { contains: q.q, mode: 'insensitive' as const } } },
+                ],
+              },
+            ]
+          : []),
+      ],
       ...(q.status ? { status: q.status as PoStatusName } : {}),
       ...(q.vendorId ? { vendorId: q.vendorId } : {}),
       ...(q.locationId ? { deliveryLocationId: q.locationId } : {}),
@@ -426,8 +575,15 @@ export class PurchaseOrdersService implements OnModuleInit {
         },
       }),
     ]);
+    const extra = isManager(user) ? await this.listMoney(rows.map((r) => r.id)) : null;
     return {
       items: rows.map((po) => ({
+        ...(extra
+          ? {
+              paymentStatus: poPayment(po.total.toString(), extra.bills.get(po.id) ?? []).status,
+              lpoCount: extra.lpos.get(po.id) ?? 0,
+            }
+          : {}),
         id: po.id,
         number: po.number,
         displayNumber: poDisplayNumber(po.number, po.revision),
@@ -445,6 +601,149 @@ export class PurchaseOrdersService implements OnModuleInit {
       page: q.page,
       pageSize: q.pageSize,
       total,
+    };
+  }
+
+  /**
+   * The four figures above the order list (templates/purchasing.html), for the Admin and Operations Manager: open
+   * orders and their value, approved orders nobody has sent, deliveries past their expected date, and vendor bills
+   * falling due by the end of this business week (overdue ones included).
+   */
+  async summary() {
+    const today = businessDate();
+    const weekEnd = addBusinessDays(startOfBusinessWeek(today), 6);
+    const open = { status: { in: [...OPEN_STATUSES] } };
+    const withVendor = { status: { in: [...STAGES.SENT] } };
+    const [limit, openAgg, approved, late, bills] = await Promise.all([
+      this.threshold(),
+      this.prisma.purchaseOrder.aggregate({
+        where: open,
+        _count: { _all: true },
+        _sum: { total: true },
+      }),
+      this.prisma.purchaseOrder.count({ where: { status: 'APPROVED' } }),
+      this.prisma.purchaseOrder.findMany({
+        where: { ...withVendor, expectedDate: { lt: bdToDate(today) } },
+        orderBy: { expectedDate: 'asc' },
+        select: { expectedDate: true, vendor: { select: { name: true } } },
+      }),
+      this.prisma.vendorInvoice.findMany({
+        where: {
+          status: { in: ['UNPAID', 'PART_PAID', 'OVERDUE'] },
+          dueDate: { lte: bdToDate(weekEnd) },
+        },
+        select: { amount: true, amountPaid: true, writtenOffAmount: true },
+      }),
+    ]);
+    const oldest = late[0];
+    const daysLate = oldest?.expectedDate
+      ? Math.round((bdToDate(today).getTime() - oldest.expectedDate.getTime()) / 86_400_000)
+      : 0;
+    const due = bills.reduce(
+      (s, b) =>
+        s.plus(
+          dec(b.amount.toString())
+            .minus(b.amountPaid.toString())
+            .minus(b.writtenOffAmount.toString()),
+        ),
+      dec(0),
+    );
+    return {
+      /** Orders up to this amount: Operations Manager or Admin; above it: Admin only (D21). */
+      approvalLimit: toMoneyString(limit),
+      open: {
+        count: openAgg._count._all,
+        total: toMoneyString((openAgg._sum.total ?? 0).toString()),
+      },
+      approvedNotSent: approved,
+      late: {
+        count: late.length,
+        oldest: oldest ? { vendor: oldest.vendor.name, daysLate } : null,
+      },
+      payablesDue: { count: bills.length, total: toMoneyString(due.toString()), weekEnds: weekEnd },
+    };
+  }
+
+  /**
+   * D41: the orders in a payment state. Only orders committed to the vendor (approved onwards, not cancelled) have one. The
+   * state is worked out from the bills on each order exactly as on the order screen (`poPayment`).
+   */
+  private async paymentWhere(
+    filter: 'OWED' | 'NOT_BILLED' | 'UNPAID' | 'PART_PAID' | 'PAID',
+  ): Promise<Prisma.PurchaseOrderWhereInput> {
+    const committed: Prisma.PurchaseOrderWhereInput = {
+      status: { in: ['APPROVED', 'SENT', 'CONFIRMED', 'PARTIALLY_RECEIVED', 'RECEIVED', 'CLOSED'] },
+    };
+    const rows = await this.prisma.$queryRaw<
+      { poId: string; total: string; billed: string; paid: string; writtenOff: string }[]
+    >`
+      SELECT po.id AS "poId", po.total::text AS total,
+             SUM(vi.amount)::text AS billed, SUM(vi."amountPaid")::text AS paid,
+             SUM(vi."writtenOffAmount")::text AS "writtenOff"
+      FROM purchase_orders po
+      JOIN vendor_invoice_pos vip ON vip."poId" = po.id
+      JOIN vendor_invoices vi ON vi.id = vip."invoiceId" AND vi.status <> 'CANCELLED'
+      GROUP BY po.id, po.total`;
+    const status = new Map(
+      rows.map((r) => [
+        r.poId,
+        poPayment(r.total, [
+          {
+            amount: r.billed,
+            amountPaid: r.paid,
+            writtenOffAmount: r.writtenOff,
+            cancelled: false,
+          },
+        ]).status,
+      ]),
+    );
+    const billed = [...status.keys()];
+    const having = (wanted: string[]) =>
+      [...status.entries()].filter(([, v]) => wanted.includes(v)).map(([k]) => k);
+    switch (filter) {
+      case 'NOT_BILLED':
+        return { ...committed, id: { notIn: billed } };
+      case 'OWED':
+        return {
+          ...committed,
+          OR: [{ id: { notIn: billed } }, { id: { in: having(['UNPAID', 'PART_PAID']) } }],
+        };
+      default:
+        return { ...committed, id: { in: having([filter]) } };
+    }
+  }
+
+  /** For the order list (managers): each order's bills and how many LPOs it has, in two queries. */
+  private async listMoney(ids: string[]) {
+    const [links, files] = await Promise.all([
+      this.prisma.vendorInvoicePo.findMany({
+        where: { poId: { in: ids } },
+        include: {
+          invoice: {
+            select: { amount: true, amountPaid: true, writtenOffAmount: true, status: true },
+          },
+        },
+      }),
+      this.prisma.fileObject.groupBy({
+        by: ['entityId'],
+        where: { entityType: 'PurchaseOrder', entityId: { in: ids }, purpose: 'lpo' },
+        _count: true,
+      }),
+    ]);
+    const bills = new Map<string, Parameters<typeof poPayment>[1][number][]>();
+    for (const l of links) {
+      const list = bills.get(l.poId) ?? [];
+      list.push({
+        amount: l.invoice.amount.toString(),
+        amountPaid: l.invoice.amountPaid.toString(),
+        writtenOffAmount: l.invoice.writtenOffAmount.toString(),
+        cancelled: l.invoice.status === 'CANCELLED',
+      });
+      bills.set(l.poId, list);
+    }
+    return {
+      bills,
+      lpos: new Map(files.map((f) => [f.entityId!, f._count])),
     };
   }
 
@@ -472,11 +771,25 @@ export class PurchaseOrdersService implements OnModuleInit {
       expectedDate?: string | undefined;
       notes?: string | undefined;
       lines: LineInput[];
+      lpoFileIds?: string[] | undefined;
     },
   ) {
     const manager = isManager(user);
     if (!manager && input.lines.some((l) => l.unitPrice !== undefined))
       throw new AppError(ErrorCode.FORBIDDEN, 'Only an Admin or Operations Manager sets prices.');
+    const lpoIds = [...new Set(input.lpoFileIds ?? [])];
+    if (lpoIds.length) {
+      if (!manager)
+        throw new AppError(
+          ErrorCode.FORBIDDEN,
+          'Only an Admin or Operations Manager keeps an LPO on an order.',
+        );
+      const n = await this.prisma.fileObject.count({
+        where: { id: { in: lpoIds }, purpose: 'lpo' },
+      });
+      if (n !== lpoIds.length)
+        throw new AppError(ErrorCode.VALIDATION_FAILED, 'Upload the LPO as an LPO file first.');
+    }
     const vendor = await this.prisma.vendor.findUnique({ where: { id: input.vendorId } });
     if (!vendor) throw new AppError(ErrorCode.NOT_FOUND, 'Vendor not found.');
     if (!vendor.isActive)
@@ -531,6 +844,18 @@ export class PurchaseOrdersService implements OnModuleInit {
         },
         tx,
       );
+      if (lpoIds.length) {
+        await this.files.attach(lpoIds, 'PurchaseOrder', po.id, user, tx);
+        await this.audit.record(
+          {
+            action: 'PO_LPO_ATTACHED',
+            entityType: 'PurchaseOrder',
+            entityId: po.id,
+            after: { fileIds: lpoIds },
+          },
+          tx,
+        );
+      }
       return po.id;
     });
     return this.get(user, id);

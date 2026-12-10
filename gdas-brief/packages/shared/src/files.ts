@@ -38,6 +38,32 @@ export const FILE_PURPOSES = {
     image: false,
     access: 'OWNER_OR_MANAGER',
   },
+  /** D41: the signed LPO (local purchase order) GDAS gave a vendor, kept on the order. Carries prices, so Admin and Ops only. */
+  lpo: {
+    mimeTypes: [...IMAGES, ...PDF],
+    maxBytes: 15 * MB,
+    image: false,
+    access: 'OWNER_OR_MANAGER',
+  },
+  // docs/14 A2: photos and files on advisory, farm and supply records. Quantities and activities, so any staff may see them,
+  // except trip receipts, which carry money.
+  'advisory-photo': { mimeTypes: IMAGES, maxBytes: 15 * MB, image: true, access: 'ANY' },
+  'farm-photo': { mimeTypes: IMAGES, maxBytes: 15 * MB, image: true, access: 'ANY' },
+  'farm-document': {
+    mimeTypes: [...IMAGES, ...PDF],
+    maxBytes: 15 * MB,
+    image: false,
+    access: 'ANY',
+  },
+  'supply-photo': { mimeTypes: IMAGES, maxBytes: 15 * MB, image: true, access: 'ANY' },
+  'trip-receipt': {
+    mimeTypes: [...IMAGES, ...PDF],
+    maxBytes: 15 * MB,
+    image: false,
+    access: 'OWNER_OR_MANAGER',
+  },
+  /** A receiver's signature drawn on the delivery form; kept as drawn (not resized). */
+  signature: { mimeTypes: ['image/png'], maxBytes: 2 * MB, image: false, access: 'ANY' },
   'import-file': { mimeTypes: SHEETS, maxBytes: 10 * MB, image: false, access: 'OWNER_OR_MANAGER' },
   payslip: { mimeTypes: PDF, maxBytes: 5 * MB, image: false, access: 'ADMIN_ONLY' },
   // Receipts, invoices and statements rendered by the worker. Downloaded only through POST/GET /documents, which checks

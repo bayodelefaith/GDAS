@@ -15,6 +15,7 @@ import { DocumentButton } from '@/features/common/DocumentButton';
 import { useAuth } from '@/lib/auth';
 import { date, label, naira, newIdempotencyKey } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
+import { useUrlState } from '@/lib/url-state';
 
 export interface InvoiceRow {
   id: string;
@@ -27,7 +28,12 @@ export interface InvoiceRow {
   dueDate: string;
   daysPastDue: number;
   customer?: { id: string; name: string };
+  /** The unit that earned it; its bad debt lands there if it is written off. */
+  unit?: { name: string };
 }
+
+/** Invoices with money still owing that the Admin may write off. */
+const OWING = ['ISSUED', 'PART_PAID', 'OVERDUE'];
 
 const MONEY = /^\d{1,16}(\.\d{1,2})?$/;
 const cents = (v: string) => Math.round(Number(v) * 100);
@@ -49,8 +55,22 @@ export function InvoiceTable({
   items: InvoiceRow[];
   showCustomer?: boolean;
 }) {
-  const { can } = useAuth();
+  const { can, me } = useAuth();
+  const admin = me?.role === 'ADMIN';
   const [sending, setSending] = useState<InvoiceRow | null>(null);
+  const [writing, setWriting] = useState<InvoiceRow | null>(null);
+  const [why, setWhy] = useState('');
+  const writeOff = useAction<unknown, string>(
+    (id) => ({ path: `/invoices/${id}/write-off`, body: { reason: why.trim() } }),
+    {
+      invalidate: ['/invoices', '/customers', '/receivables', '/finance'],
+      onSuccess: () => {
+        setSent(`Invoice ${writing?.number} was written off.`);
+        setWriting(null);
+        setWhy('');
+      },
+    },
+  );
   const [sent, setSent] = useState<string | null>(null);
   const send = useAction<{ queued: boolean; to?: string }, string>(
     (id) => ({ path: `/invoices/${id}/send`, body: {} }),
@@ -109,6 +129,11 @@ export function InvoiceTable({
                     <DocumentButton kind="INVOICE" entityId={i.id}>
                       PDF
                     </DocumentButton>
+                    {admin && OWING.includes(i.status) && (
+                      <Button variant="ghost" size="sm" onClick={() => setWriting(i)}>
+                        Write off
+                      </Button>
+                    )}
                   </div>
                 </Td>
               )}
@@ -132,6 +157,30 @@ export function InvoiceTable({
       >
         <ErrorNote error={send.error} />
       </ConfirmDialog>
+      <ConfirmDialog
+        open={writing !== null}
+        title={`Write off invoice ${writing?.number ?? ''}?`}
+        body={
+          <>
+            <b>{naira(writing?.balance ?? '0')}</b> will be recorded as bad debt
+            {writing?.unit ? <> for {writing.unit.name}</> : null}. The customer will no longer owe
+            it. The sale still counts as revenue; the loss shows as an expense.
+          </>
+        }
+        confirmLabel="Write off"
+        destructive
+        busy={writeOff.isPending}
+        onConfirm={() => writing && why.trim() && writeOff.mutate(writing.id)}
+        onCancel={() => {
+          setWriting(null);
+          setWhy('');
+        }}
+      >
+        <Field label="Why (needed to write it off)" htmlFor="wo-why">
+          <Input id="wo-why" value={why} onChange={(e) => setWhy(e.target.value)} />
+        </Field>
+        <ErrorNote error={writeOff.error} />
+      </ConfirmDialog>
     </>
   );
 }
@@ -154,6 +203,7 @@ export function RecordPaymentForm({
   const [alloc, setAlloc] = useState<Record<string, string>>({});
   const key = useRef(newIdempotencyKey());
   const [done, setDone] = useState<{ id: string; number: string } | null>(null);
+  const [asking, setAsking] = useState(false);
 
   const picked = invoices.filter((i) => alloc[i.id] && Number(alloc[i.id]) > 0);
   const allocated = picked.reduce((s, i) => s + cents(alloc[i.id]!), 0);
@@ -217,7 +267,7 @@ export function RecordPaymentForm({
       className="grid max-w-lg gap-3"
       onSubmit={(e) => {
         e.preventDefault();
-        if (valid) pay.mutate();
+        if (valid) setAsking(true);
       }}
     >
       <h2 className="font-semibold">Record a payment</h2>
@@ -289,6 +339,24 @@ export function RecordPaymentForm({
           Cancel
         </Button>
       </div>
+      <ConfirmDialog
+        open={asking}
+        title="Record this payment?"
+        body={
+          <>
+            <b>{naira(amount)}</b> received by {label(method).toLowerCase()}
+            {reference.trim() ? <> (reference {reference.trim()})</> : null}.{' '}
+            {choose && picked.length > 0
+              ? `It pays ${picked.length} chosen ${picked.length === 1 ? 'invoice' : 'invoices'}.`
+              : 'It pays the oldest invoices first.'}{' '}
+            A receipt number is given and the customer's balance falls at once.
+          </>
+        }
+        confirmLabel="Record payment"
+        busy={pay.isPending}
+        onCancel={() => setAsking(false)}
+        onConfirm={() => pay.mutate(undefined, { onSettled: () => setAsking(false) })}
+      />
     </form>
   );
 }
@@ -316,8 +384,8 @@ const BUCKETS: [keyof AgingTotals, string][] = [
 
 /** Who owes the business money, by how late. */
 export function ReceivablesPage() {
-  const [status, setStatus] = useState('');
-  const [page, setPage] = useState(1);
+  const [status, setStatus] = useUrlState('status', '');
+  const [page, setPage] = useUrlState('page', 1);
   const aging = useGet<AgingReport>('/receivables/aging');
   const invoices = useGet<Page<InvoiceRow>>('/invoices', {
     page,

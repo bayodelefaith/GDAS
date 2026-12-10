@@ -324,8 +324,31 @@ describe('supply trips, delivery and costing', () => {
           .status,
       ).toBe(400);
       expect((await deliver(a, '98', '3', { receivedByName: undefined })).status).toBe(400);
-      const ok = await deliver(a, '98', '3');
+      // A photo taken at delivery and the receiver's signature are kept with it (docs/14 A2).
+      const file = (purpose: string, mimeType: string) =>
+        t.prisma.fileObject.create({
+          data: {
+            key: `supply/${purpose}-${Math.random().toString(36).slice(2)}`,
+            bucket: 'b',
+            mimeType,
+            sizeBytes: 10,
+            originalName: `${purpose}.png`,
+            uploadedById: opsId,
+            purpose,
+          },
+        });
+      const photo = await file('supply-photo', 'image/jpeg');
+      const sign = await file('signature', 'image/png');
+      expect((await deliver(a, '98', '3', { photoFileIds: ['missing'] })).status).toBe(400);
+      const ok = await deliver(a, '98', '3', {
+        photoFileIds: [photo.id],
+        signatureFileId: sign.id,
+      });
       expect(ok.status, JSON.stringify(ok.body)).toBe(201);
+      expect(ok.body.acceptance).toMatchObject({
+        photoFileIds: [photo.id],
+        signatureFileId: sign.id,
+      });
       expect(ok.body).toMatchObject({ status: 'DELIVERED' });
       expect(body(ok).lines[0]).toMatchObject({ qtyAcceptedKg: '95' });
       expect(

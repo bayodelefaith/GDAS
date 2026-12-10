@@ -28,6 +28,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ReceivablesService } from '../receivables/receivables.service';
 import { SequencesService } from '../settings/sequences.service';
 import { SettingsService } from '../settings/settings.service';
+import { ClosedPeriodService } from '../finance/closed-period.service';
 
 type Tx = Prisma.TransactionClient;
 type Db = PrismaService | Tx;
@@ -83,6 +84,7 @@ export class SalesService {
     private readonly approvals: ApprovalsService,
     private readonly receivables: ReceivablesService,
     private readonly messages: CustomerMessagesService,
+    private readonly closed: ClosedPeriodService,
   ) {}
 
   // ------------------------------------------------------------------ access and loading
@@ -857,6 +859,7 @@ export class SalesService {
           if (shift.status !== 'OPEN') {
             throw new AppError(ErrorCode.INVALID_STATE, 'The shift for this sale is closed.');
           }
+          await this.closed.assertOpen(dateToBd(shift.businessDate), user, { what: 'Sale' }, tx);
           if (sale.lines.length === 0)
             throw new AppError(ErrorCode.VALIDATION_FAILED, 'The cart is empty.');
           if (sale.total.lte(0)) {

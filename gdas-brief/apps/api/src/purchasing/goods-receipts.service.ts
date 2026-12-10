@@ -24,6 +24,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { SequencesService } from '../settings/sequences.service';
 import { SettingsService } from '../settings/settings.service';
 import { canDo, receiptStatus, refusal, type PoStatusName } from './po-state';
+import { AUTO_CATEGORY, AutoExpensesService } from '../finance/auto-expenses.service';
+import { ClosedPeriodService } from '../finance/closed-period.service';
 
 type Tx = Prisma.TransactionClient;
 type Db = Tx | PrismaService;
@@ -79,6 +81,8 @@ export class GoodsReceiptsService {
     private readonly settings: SettingsService,
     private readonly files: FilesService,
     private readonly piggery: PiggeryIssuesService,
+    private readonly closed: ClosedPeriodService,
+    private readonly autoExpenses: AutoExpensesService,
   ) {}
 
   // ------------------------------------------------------------------------------------------------ access
@@ -848,10 +852,19 @@ export class GoodsReceiptsService {
           ErrorCode.INVALID_STATE,
           'The cost of this note has already been confirmed.',
         );
+      // The cost correction belongs to the month the goods were received in.
+      if (grn.businessDate)
+        await this.closed.assertOpen(
+          dateToBd(grn.businessDate),
+          user,
+          { what: 'Receipt cost' },
+          tx,
+        );
       const locationId = grn.toPiggery
         ? (await tx.location.findUniqueOrThrow({ where: { code: 'LOC-PIG-RECV' } })).id
         : grn.locationId!;
 
+      let unabsorbed = dec(0);
       for (const given of input.lines) {
         const line = grn.lines.find((l) => l.id === given.lineId);
         if (!line)
@@ -881,6 +894,7 @@ export class GoodsReceiptsService {
         const stillHere = onHand.gt(0) ? (onHand.lt(received) ? onHand : received) : dec(0);
         const onHandAmount = delta.times(stillHere).toDecimalPlaces(2);
         const variance = delta.times(received).toDecimalPlaces(2).minus(onHandAmount);
+        unabsorbed = unabsorbed.plus(variance);
 
         const adjusted = costAdjustedAverage({
           qtyOnHand: onHand,
@@ -912,6 +926,25 @@ export class GoodsReceiptsService {
           data: { unitCostPerBase: newCost.toString() },
         });
       }
+      // The part of a price difference that falls on goods still on the shelf goes into their average cost; the part on
+      // goods already sold or moved can no longer, so it is booked as an expense once, in the receiving place's unit and
+      // the month of the receipt (docs/13 #8). A saving (paying less) is not booked yet: decision D-4 in docs/13.
+      const place = await tx.location.findUniqueOrThrow({
+        where: { id: locationId },
+        select: { unitId: true, name: true },
+      });
+      await this.autoExpenses.record(tx, {
+        unitId: place.unitId,
+        locationId,
+        date: grn.businessDate ? dateToBd(grn.businessDate) : businessDate(),
+        category: AUTO_CATEGORY.PRICE_VARIANCE,
+        description: `${grn.number ?? 'Goods receipt'} at ${place.name}: paid more than the order price on goods already gone`,
+        amount: unabsorbed,
+        source: 'AUTO_STOCK',
+        refType: 'GoodsReceipt',
+        refId: grn.id,
+        actorId: user.id,
+      });
       await tx.goodsReceipt.update({
         where: { id },
         data: {

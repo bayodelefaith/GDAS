@@ -54,14 +54,16 @@ export class PiggeryService {
       : null;
     const paid = dec(s.amountPaid.toString()).plus(inv ? inv.amountPaid.toString() : 0);
     const owed = dec(s.amount.toString()).minus(paid);
-    const status = owed.lte(0) ? 'PAID' : paid.gt(0) ? 'PART_PAID' : 'UNPAID';
+    // A voided sale owes nothing and counts nowhere (docs/13 #16).
+    const voided = s.status === 'VOIDED';
+    const status = voided ? 'VOIDED' : owed.lte(0) ? 'PAID' : paid.gt(0) ? 'PART_PAID' : 'UNPAID';
     const { customer, ...rest } = s;
     return {
       ...rest,
       date: dateToBd(s.date),
       customerName: customer?.name ?? null,
       amountPaidTotal: toMoneyString(paid),
-      balance: toMoneyString(owed.lt(0) ? dec(0) : owed),
+      balance: toMoneyString(voided || owed.lt(0) ? dec(0) : owed),
       status,
       invoice: inv
         ? { number: inv.number, status: inv.status, dueDate: dateToBd(inv.dueDate) }
@@ -187,6 +189,60 @@ export class PiggeryService {
     return this.view(r);
   }
 
+  /**
+   * The Admin voids a wrong pig sale (docs/13 #16), with a reason, as long as nothing has been paid on its invoice and its
+   * month is open (or the Admin gives a reason for the closed month). Its invoice is cancelled with it. A voided sale
+   * counts nowhere: not in revenue, cash or the piggery summary. Audited.
+   */
+  async voidSale(id: string, reason: string, user: AuthUser) {
+    if (user.role !== 'ADMIN')
+      throw new AppError(ErrorCode.FORBIDDEN, 'Only the Admin can void a pig sale.');
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "pig_sales" WHERE "id" = ${id} FOR UPDATE`;
+      const sale = await tx.pigSale.findUnique({ where: { id } });
+      if (!sale) throw new AppError(ErrorCode.NOT_FOUND, 'Pig sale not found.');
+      if (sale.status === 'VOIDED')
+        throw new AppError(ErrorCode.INVALID_STATE, 'This pig sale is already voided.');
+      await this.closed.assertOpen(dateToBd(sale.date), user, { what: 'Pig sale void' }, tx);
+      if (sale.invoiceId) {
+        await tx.$queryRaw`SELECT "id" FROM "invoices" WHERE "id" = ${sale.invoiceId} FOR UPDATE`;
+        const inv = await tx.invoice.findUniqueOrThrow({ where: { id: sale.invoiceId } });
+        if (dec(inv.amountPaid.toString()).gt(0) || inv.status === 'WRITTEN_OFF')
+          throw new AppError(
+            ErrorCode.INVALID_STATE,
+            `Money has been recorded against invoice ${inv.number}, so this sale cannot be voided.`,
+          );
+        if (inv.status !== 'CANCELLED')
+          await tx.invoice.update({
+            where: { id: inv.id },
+            data: {
+              status: 'CANCELLED',
+              cancelledReason: `Pig sale ${sale.number} voided: ${reason}`,
+              version: { increment: 1 },
+            },
+          });
+      }
+      const after = await tx.pigSale.update({
+        where: { id },
+        data: { status: 'VOIDED', voidedAt: new Date(), voidedById: user.id, voidReason: reason },
+        include: { customer: { select: { name: true } } },
+      });
+      await this.audit.record(
+        {
+          action: 'PIG_SALE_VOIDED',
+          entityType: 'PigSale',
+          entityId: id,
+          actorId: user.id,
+          before: { status: sale.status, amount: sale.amount.toString() },
+          after: { status: 'VOIDED', invoiceCancelled: Boolean(sale.invoiceId) },
+          reason,
+        },
+        tx,
+      );
+      return this.view(after);
+    });
+  }
+
   // ------------------------------------------------------------------------------------------------ headcount
 
   async setHeadcount(input: HeadcountInput, user: AuthUser) {
@@ -245,7 +301,7 @@ export class PiggeryService {
     const [pnls, sales, headcount, issues] = await Promise.all([
       this.figures.unitPnls(range),
       this.prisma.pigSale.aggregate({
-        where: { date: { gte: from, lte: to } },
+        where: { status: { not: 'VOIDED' }, date: { gte: from, lte: to } },
         _sum: { pigsCount: true, totalWeightKg: true, amount: true },
         _count: true,
       }),

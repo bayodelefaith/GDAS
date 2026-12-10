@@ -1,4 +1,13 @@
-import { businessDate, cycleYield, germinationPct, plotHectares } from '@gdas/shared';
+import {
+  type MoneyDecimal,
+  businessDate,
+  cycleYield,
+  dec,
+  germinationPct,
+  plotHectares,
+  startOfBusinessWeek,
+  toQtyString,
+} from '@gdas/shared';
 import { bdToDate, dateToBd } from '../common/business-date';
 import { Prisma } from '../generated/prisma/client';
 import type { PrismaService } from '../prisma/prisma.service';
@@ -198,24 +207,27 @@ export async function harvestDestinationsReport(
     },
     orderBy: [{ date: 'desc' }, { number: 'asc' }],
   });
+  // Quantities are exact decimals, never floating point (CLAUDE.md rule 3).
   const rows = harvests.map((h) => {
     const by = (d: string) =>
-      h.allocations.filter((a) => a.destination === d).reduce((a, x) => a + Number(x.qty), 0);
-    const allocated = h.allocations.reduce((a, x) => a + Number(x.qty), 0);
+      h.allocations
+        .filter((a) => a.destination === d)
+        .reduce((a, x) => a.plus(x.qty.toString()), dec(0));
+    const allocated = h.allocations.reduce((a, x) => a.plus(x.qty.toString()), dec(0));
     return {
       date: dateToBd(h.date),
       harvest: h.number,
       farm: h.cropCycle.farm.name,
       crop: h.cropCycle.crop.name,
-      marketableKg: Number(h.marketableQty).toFixed(3),
+      marketableKg: dec(h.marketableQty.toString()).toFixed(3),
       store: by('STORE').toFixed(3),
       supply: by('SUPPLY').toFixed(3),
       directSale: by('DIRECT_SALE').toFixed(3),
       waste: by('WASTE').toFixed(3),
-      remaining: (Number(h.marketableQty) - allocated).toFixed(3),
+      remaining: dec(h.marketableQty.toString()).minus(allocated).toFixed(3),
     } as Record<string, Cell>;
   });
-  const sum = (k: string) => rows.reduce((a, r) => a + Number(r[k] ?? 0), 0).toFixed(3);
+  const sum = (k: string) => rows.reduce((a, r) => a.plus(String(r[k] ?? 0)), dec(0)).toFixed(3);
   return {
     columns: [
       { key: 'date', label: 'Date', type: 'date' },
@@ -239,6 +251,132 @@ export async function harvestDestinationsReport(
       waste: sum('waste'),
       remaining: sum('remaining'),
     },
+  };
+}
+
+/**
+ * Harvest to sale, per crop cycle (docs/13 #7 and C8): what was harvested, sent to the stores and to supply, sold direct,
+ * wasted and still to share out, so produce that goes missing between harvest and sale stands out. Sales recorded with
+ * no harvest (Admin or Operations Manager, with a reason) are listed per farm and crop beneath, because nothing checks
+ * them against what was grown. Quantities only.
+ */
+export async function harvestReconciliationReport(
+  prisma: PrismaService,
+  s: FarmScope,
+): Promise<Part> {
+  const harvests = await prisma.harvest.findMany({
+    where: { date: range(s), cropCycle: { farm: farmWhere(s) } },
+    include: {
+      allocations: { select: { destination: true, qty: true } },
+      cropCycle: {
+        select: {
+          id: true,
+          number: true,
+          crop: { select: { name: true } },
+          farm: { select: { name: true } },
+        },
+      },
+    },
+  });
+  type Acc = Record<
+    'harvested' | 'store' | 'supply' | 'directSale' | 'waste',
+    ReturnType<typeof dec>
+  >;
+  const cycles = new Map<string, { farm: string; cycle: string; crop: string; acc: Acc }>();
+  for (const h of harvests) {
+    const c = h.cropCycle;
+    const row = cycles.get(c.id) ?? {
+      farm: c.farm.name,
+      cycle: c.number,
+      crop: c.crop.name,
+      acc: { harvested: dec(0), store: dec(0), supply: dec(0), directSale: dec(0), waste: dec(0) },
+    };
+    row.acc.harvested = row.acc.harvested.plus(h.marketableQty.toString());
+    for (const a of h.allocations) {
+      const k = (
+        { STORE: 'store', SUPPLY: 'supply', DIRECT_SALE: 'directSale', WASTE: 'waste' } as const
+      )[a.destination];
+      if (k) row.acc[k] = row.acc[k].plus(a.qty.toString());
+    }
+    cycles.set(c.id, row);
+  }
+  const rows: Record<string, Cell>[] = [...cycles.values()]
+    .sort((a, b) => a.farm.localeCompare(b.farm) || a.cycle.localeCompare(b.cycle))
+    .map((r) => {
+      const shared = r.acc.store.plus(r.acc.supply).plus(r.acc.directSale).plus(r.acc.waste);
+      return {
+        farm: r.farm,
+        cycle: r.cycle,
+        crop: r.crop,
+        harvested: r.acc.harvested.toFixed(3),
+        store: r.acc.store.toFixed(3),
+        supply: r.acc.supply.toFixed(3),
+        directSale: r.acc.directSale.toFixed(3),
+        waste: r.acc.waste.toFixed(3),
+        unallocated: r.acc.harvested.minus(shared).toFixed(3),
+        noHarvestSales: null,
+      };
+    });
+  const loose = await prisma.farmSale.findMany({
+    where: { harvestId: null, status: { not: 'CANCELLED' }, date: range(s), farm: farmWhere(s) },
+    select: { qtySold: true, farm: { select: { name: true } }, cropId: true },
+  });
+  const cropNames = new Map(
+    (
+      await prisma.crop.findMany({
+        where: {
+          id: { in: [...new Set(loose.map((x) => x.cropId).filter((x): x is string => !!x))] },
+        },
+        select: { id: true, name: true },
+      })
+    ).map((c) => [c.id, c.name]),
+  );
+  const looseBy = new Map<string, ReturnType<typeof dec>>();
+  for (const x of loose) {
+    const k = `${x.farm.name}|${x.cropId ? (cropNames.get(x.cropId) ?? '') : 'No crop given'}`;
+    looseBy.set(k, (looseBy.get(k) ?? dec(0)).plus(x.qtySold.toString()));
+  }
+  for (const [k, v] of looseBy) {
+    const [farm, crop] = k.split('|') as [string, string];
+    rows.push({
+      farm,
+      cycle: 'Sold with no harvest',
+      crop,
+      harvested: null,
+      store: null,
+      supply: null,
+      directSale: null,
+      waste: null,
+      unallocated: null,
+      noHarvestSales: v.toFixed(3),
+    });
+  }
+  const sum = (k: string) => rows.reduce((a, r) => a.plus(String(r[k] ?? 0)), dec(0)).toFixed(3);
+  return {
+    columns: [
+      { key: 'farm', label: 'Farm', type: 'text' },
+      { key: 'cycle', label: 'Crop cycle', type: 'text' },
+      { key: 'crop', label: 'Crop', type: 'text' },
+      { key: 'harvested', label: 'Harvested (kg)', type: 'qty' },
+      { key: 'store', label: 'To stores (kg)', type: 'qty' },
+      { key: 'supply', label: 'To supply (kg)', type: 'qty' },
+      { key: 'directSale', label: 'Sold direct (kg)', type: 'qty' },
+      { key: 'waste', label: 'Wasted (kg)', type: 'qty' },
+      { key: 'unallocated', label: 'Not accounted for (kg)', type: 'qty' },
+      { key: 'noHarvestSales', label: 'Sold with no harvest (kg)', type: 'qty' },
+    ],
+    rows,
+    totals: {
+      farm: 'Total',
+      harvested: sum('harvested'),
+      store: sum('store'),
+      supply: sum('supply'),
+      directSale: sum('directSale'),
+      waste: sum('waste'),
+      unallocated: sum('unallocated'),
+      noHarvestSales: sum('noHarvestSales'),
+    },
+    note: 'Harvests dated in the period. "Not accounted for" is harvested produce not yet sent, sold or wasted; a gap that stays is worth asking about.',
   };
 }
 
@@ -307,5 +445,98 @@ export async function tasksReport(prisma: PrismaService, s: FarmScope): Promise<
       assignee: t.assignedToName,
       late: dateToBd(t.dueDate) < today ? 'Yes' : '',
     })),
+  };
+}
+
+/**
+ * D40: water pumped onto the farms in the period, by day, week, month or farm. Voided entries are left out. Quantities only,
+ * so the farm manager runs it for their own farm and the Admin and Operations Manager for every farm.
+ */
+export async function waterReport(
+  prisma: PrismaService,
+  s: FarmScope,
+  groupBy: string = 'day',
+): Promise<Part> {
+  const rows = await prisma.waterPumping.findMany({
+    where: { voidedAt: null, date: range(s), farm: farmWhere(s) },
+    include: { farm: { select: { name: true } } },
+    orderBy: [{ date: 'asc' }, { createdAt: 'asc' }],
+  });
+  const keyOf = (r: (typeof rows)[number]): [string, string] => {
+    const day = dateToBd(r.date);
+    switch (groupBy) {
+      case 'week':
+        return [`${startOfBusinessWeek(day)}|${r.farmId}`, startOfBusinessWeek(day)];
+      case 'month':
+        return [`${day.slice(0, 7)}|${r.farmId}`, day.slice(0, 7)];
+      case 'farm':
+        return [r.farmId, ''];
+      default:
+        return [`${day}|${r.farmId}`, day];
+    }
+  };
+  const groups = new Map<
+    string,
+    { period: string; farm: string; entries: number; minutes: number; litres: MoneyDecimal }
+  >();
+  for (const r of rows) {
+    const [k, period] = keyOf(r);
+    const g = groups.get(k) ?? {
+      period,
+      farm: r.farm.name,
+      entries: 0,
+      minutes: 0,
+      litres: dec(0),
+    };
+    g.entries += 1;
+    g.minutes += r.minutes;
+    g.litres = g.litres.plus(r.volumeLitres.toString());
+    groups.set(k, g);
+  }
+  const hours = (m: number) => dec(m).div(60).toDecimalPlaces(2).toFixed(2);
+  const out = [...groups.values()];
+  const totalLitres = out.reduce((a, g) => a.plus(g.litres), dec(0));
+  const totalMinutes = out.reduce((a, g) => a + g.minutes, 0);
+  const periodLabel =
+    groupBy === 'week'
+      ? 'Week from'
+      : groupBy === 'month'
+        ? 'Month'
+        : groupBy === 'farm'
+          ? ''
+          : 'Day';
+  return {
+    columns: [
+      ...(periodLabel
+        ? [
+            {
+              key: 'period',
+              label: periodLabel,
+              type: (groupBy === 'month' ? 'text' : 'date') as 'text' | 'date',
+            },
+          ]
+        : []),
+      { key: 'farm', label: 'Farm', type: 'text' },
+      { key: 'entries', label: 'Entries', type: 'int' },
+      { key: 'hours', label: 'Hours pumped', type: 'qty' },
+      { key: 'litres', label: 'Litres', type: 'qty' },
+      { key: 'cubicMetres', label: 'Cubic metres (m³)', type: 'qty' },
+    ],
+    rows: out.map((g) => ({
+      ...(periodLabel ? { period: g.period } : {}),
+      farm: g.farm,
+      entries: g.entries,
+      hours: hours(g.minutes),
+      litres: toQtyString(g.litres),
+      cubicMetres: toQtyString(g.litres.div(1000)),
+    })),
+    totals: {
+      ...(periodLabel ? { period: 'Total' } : { farm: 'Total' }),
+      entries: rows.length,
+      hours: hours(totalMinutes),
+      litres: toQtyString(totalLitres),
+      cubicMetres: toQtyString(totalLitres.div(1000)),
+    },
+    note: 'Volume is the pump rate times how long it ran, as recorded on the farm. Voided entries are left out.',
   };
 }

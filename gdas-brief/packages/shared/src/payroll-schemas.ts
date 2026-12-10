@@ -46,6 +46,11 @@ export const createEmployeeSchema = z
     startDate: businessDateStr,
     payFrequency: z.enum(PAY_FREQUENCIES),
     rateBasis: z.enum(RATE_BASES).default('FIXED'),
+    /**
+     * The pay, entered with the person so a payroll run has something to pay: a monthly or weekly fixed amount, or the
+     * daily or hourly rate. Saved as the matching pay component from the start date (see payComponentFor).
+     */
+    pay: money.optional(),
     email: email.optional(),
     phone: phone.optional(),
     ...bankFields,
@@ -63,6 +68,18 @@ export const createEmployeeSchema = z
   })
   .strict();
 export type CreateEmployeeInput = z.infer<typeof createEmployeeSchema>;
+
+/** Which pay component the pay entered on a new employee becomes, and whether pension is worked out on it. */
+export function payComponentFor(
+  payFrequency: (typeof PAY_FREQUENCIES)[number],
+  rateBasis: (typeof RATE_BASES)[number],
+): { type: 'BASIC' | 'DAILY_RATE' | 'HOURLY_RATE'; name: string; isPensionable: boolean } {
+  if (payFrequency === 'WEEKLY' && rateBasis === 'DAILY')
+    return { type: 'DAILY_RATE', name: 'Daily rate', isPensionable: false };
+  if (payFrequency === 'WEEKLY' && rateBasis === 'HOURLY')
+    return { type: 'HOURLY_RATE', name: 'Hourly rate', isPensionable: false };
+  return { type: 'BASIC', name: 'Basic salary', isPensionable: true };
+}
 
 export const updateEmployeeSchema = z
   .object({
@@ -310,3 +327,21 @@ export const approvePayrollRunSchema = z
     acknowledgeUnsignedTax: z.boolean().optional(),
   })
   .strict();
+
+// ------------------------------------------------------------------------------------------------ farm attendance
+
+/** A farm manager's week for one weekly-paid worker of their farm (docs/13 #15): numbers only, never pay. */
+export const farmAttendanceSchema = z
+  .object({
+    employeeId: idStr,
+    /** The Monday the week starts on. */
+    periodStart: businessDateStr,
+    daysWorked: qty.optional(),
+    hoursWorked: qty.optional(),
+    overtimeHours: qty.optional(),
+    absenceDays: qty.optional(),
+    note: z.string().trim().max(500).optional(),
+  })
+  .strict();
+export const farmAttendanceQuerySchema = z.object({ periodStart: businessDateStr }).strict();
+export type FarmAttendanceInput = z.infer<typeof farmAttendanceSchema>;

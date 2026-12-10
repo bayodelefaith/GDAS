@@ -85,6 +85,12 @@ enum ApprovalType {
   CASH_VARIANCE
   REMINDER_BATCH
   BANK_DETAIL_REVIEW
+  /// D31: a store asks a farm for stock it holds (a transfer). Admin only.
+  FARM_STOCK_REQUEST
+  /// D31: a store asks a farm for produce not yet shared out (becomes a share-out). Admin only.
+  FARM_PRODUCE_REQUEST
+  /// A farm manager asks to abandon a crop cycle; the Admin or Operations Manager decides.
+  CYCLE_ABANDONMENT
 }
 
 model Unit {
@@ -587,6 +593,8 @@ enum TransferKind {
   REQUISITION
   SUPPLY_TO_STORE
   HARVEST_TO_STORE
+  /// Unused requisitioned items going back from the farm to the store (docs/13 #2).
+  REQUISITION_RETURN
 }
 
 enum RequisitionStatus {
@@ -1611,6 +1619,7 @@ model Farm {
   soil      SoilRecord[]
   nurseries NurseryBatch[]
   farmSales FarmSale[]
+  water     WaterPumping[]
 
   @@map("farms")
 }
@@ -1668,6 +1677,37 @@ model CropCycle {
   @@index([farmId, status])
   @@index([plotId, status])
   @@map("crop_cycles")
+}
+
+enum PumpRateUnit {
+  L_PER_MIN
+  L_PER_HOUR
+  M3_PER_HOUR
+}
+
+/// D40: water pumped onto a farm. A spell of pumping at a known rate; the volume is worked out when it is saved.
+model WaterPumping {
+  id           String       @id @default(cuid())
+  farmId       String
+  farm         Farm         @relation(fields: [farmId], references: [id], onDelete: Restrict)
+  date         DateTime     @db.Date
+  minutes      Int
+  rate         Decimal      @db.Decimal(18, 3)
+  rateUnit     PumpRateUnit
+  volumeLitres Decimal      @db.Decimal(18, 3)
+  equipmentId  String?
+  equipment    Equipment?   @relation(fields: [equipmentId], references: [id], onDelete: SetNull)
+  source       String?
+  notes        String?
+  createdById  String
+  createdAt    DateTime     @default(now())
+  /// A mistaken entry is voided with a reason, never deleted.
+  voidedAt     DateTime?
+  voidedById   String?
+  voidReason   String?
+
+  @@index([farmId, date])
+  @@map("water_pumping")
 }
 
 model SoilRecord {
@@ -1819,6 +1859,7 @@ model Equipment {
 
   logs  EquipmentLog[]
   tasks FarmTask[]
+  water WaterPumping[]
 
   @@map("equipment")
 }
@@ -1868,6 +1909,9 @@ model HarvestAllocation {
   harvest          Harvest            @relation(fields: [harvestId], references: [id], onDelete: Restrict)
   destination      HarvestDestination
   qty              Decimal            @db.Decimal(18, 3)
+  /// The business day it was shared out (docs/13 #14): never before the harvest, never in the future. Finance dates the
+  /// internal transfer at cost by this, not by the harvest date.
+  date             DateTime           @db.Date
   locationId       String?
   transferId       String?            @unique
   supplySourcingId String?            @unique
@@ -1880,6 +1924,7 @@ model HarvestAllocation {
   createdAt        DateTime           @default(now())
 
   @@index([harvestId])
+  @@index([date])
   @@map("harvest_allocations")
 }
 
@@ -1909,6 +1954,10 @@ model FarmSale {
   net               Decimal?       @db.Decimal(18, 2)
   pricedById        String?
   pricedAt          DateTime?
+  /// Paid by the buyer at the sale (docs/13 #6). The rest of the total, if any, is the invoice's.
+  amountPaid        Decimal?       @db.Decimal(18, 2)
+  /// CASH, TRANSFER or CARD, when something was paid at the sale.
+  paymentMethod     String?
   invoiceId         String?
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
@@ -1967,6 +2016,10 @@ enum ExpenseSource {
   AUTO_PIGGERY_ISSUE
   AUTO_REPAIR
   RECURRING
+  /// An invoice written off (docs/13 #4).
+  AUTO_BAD_DEBT
+  /// A till cash shortage approved at shift close (docs/13 #12).
+  AUTO_CASH
 }
 
 model ExpenseCategory {
@@ -2010,6 +2063,13 @@ model Expense {
   approvedAt      DateTime?
   queryNote       String?
   recurringRuleId String?
+  /// Marked paid by the Admin or Operations Manager (docs/13 #11). Automatic expenses move no cash and are never paid.
+  paidAt          DateTime?       @db.Date
+  /// CASH, TRANSFER, CARD or CHEQUE.
+  paidMethod      String?
+  paidReference   String?
+  paidById        String?
+  paidRecordedAt  DateTime?
   version         Int             @default(1)
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
@@ -2017,6 +2077,7 @@ model Expense {
   @@index([unitId, date])
   @@index([status])
   @@index([cropCycleId])
+  @@index([paidAt])
   @@map("expenses")
 }
 
@@ -2232,6 +2293,8 @@ model DeliveryAcceptance {
   receivedByName  String
   receivedByPhone String?
   signatureFileId String?
+  /// Photos taken at delivery (docs/14 A2).
+  photoFileIds    String[]    @default([])
   notes           String?
   recordedById    String
   createdAt       DateTime    @default(now())
@@ -3434,6 +3497,8 @@ enum PigSaleStatus {
   UNPAID
   PART_PAID
   PAID
+  /// Voided by the Admin (docs/13 #16): counts nowhere.
+  VOIDED
 }
 
 enum PayFrequency {
@@ -3554,6 +3619,9 @@ model PigSale {
   invoiceId     String?
   notes         String?
   recordedById  String
+  voidedAt      DateTime?
+  voidedById    String?
+  voidReason    String?
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
@@ -3930,4 +3998,180 @@ model MonthEndPack {
   sentAt        DateTime?
 
   @@map("month_end_packs")
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Customer referrals (docs/13 C3): a customer sent to another store or farm for a product that is out here.
+// ---------------------------------------------------------------------------------------------------------------
+
+enum ReferralStatus {
+  OPEN
+  COLLECTED
+  CANCELLED
+}
+
+model CustomerReferral {
+  id             String         @id @default(cuid())
+  fromLocationId String
+  toLocationId   String
+  productId      String
+  qty            Decimal?       @db.Decimal(18, 3)
+  customerId     String?
+  customerName   String?
+  saleId         String?
+  consultationId String?
+  /// Set when the attendant asked the other place to keep the quantity; a note to them, not a lock on the stock.
+  holdUntil      DateTime?
+  status         ReferralStatus @default(OPEN)
+  note           String?
+  createdById    String
+  closedById     String?
+  closedAt       DateTime?
+  createdAt      DateTime       @default(now())
+
+  @@index([toLocationId, status])
+  @@index([fromLocationId])
+  @@index([productId])
+  @@index([createdAt])
+  @@map("customer_referrals")
+}
+
+/// D32 (docs/13 #9): the re-valuation of an earlier share-out at cycle close, between the farm and the receiving unit.
+/// Append-only: a cycle closed again after being reopened adds lines against the last value, never edits old ones.
+model CycleTrueUp {
+  id            String   @id @default(cuid())
+  cropCycleId   String
+  allocationId  String
+  fromUnitId    String
+  toUnitId      String
+  date          DateTime @db.Date
+  qty           Decimal  @db.Decimal(18, 3)
+  valuedAt      Decimal  @db.Decimal(18, 4)
+  finalUnitCost Decimal  @db.Decimal(18, 4)
+  amount        Decimal  @db.Decimal(18, 2)
+  createdById   String
+  createdAt     DateTime @default(now())
+
+  @@index([cropCycleId])
+  @@index([allocationId])
+  @@index([date])
+  @@map("cycle_true_ups")
+}
+
+enum BackupKind {
+  MANUAL
+  NIGHTLY
+  BEFORE_RESET
+  BEFORE_RESTORE
+}
+
+enum BackupStatus {
+  PENDING
+  RUNNING
+  READY
+  FAILED
+}
+
+/// A restore point: a copy of every table, encrypted, in file storage. This table and system_operations are never part
+/// of a backup and are never cleared by a reset or a restore, so the list of restore points survives both.
+/// No foreign keys to users: a restore replaces the users table.
+model BackupPoint {
+  id            String            @id @default(cuid())
+  kind          BackupKind
+  label         String?
+  status        BackupStatus      @default(PENDING)
+  storageKey    String?
+  sizeBytes     Int?
+  tableCount    Int?
+  rowCount      Int?
+  /// A fingerprint of every table's columns when it was made; a restore needs the same one.
+  schemaVersion String?
+  error         String?
+  createdById   String?
+  createdByName String?
+  createdAt     DateTime          @default(now())
+  startedAt     DateTime?
+  readyAt       DateTime?
+  restoreOps    SystemOperation[] @relation("RestoreFrom")
+  safetyForOps  SystemOperation[] @relation("SafetyBackup")
+
+  @@index([status, createdAt])
+  @@index([kind, createdAt])
+  @@map("backup_points")
+}
+
+enum SystemOperationKind {
+  RESET_ALL
+  RESTORE
+}
+
+enum SystemOperationStatus {
+  SCHEDULED
+  CANCELLED
+  RUNNING
+  DONE
+  FAILED
+}
+
+/// A whole-system reset or restore. It waits (system.resetDelayHours) so it can be cancelled, and is the lasting record
+/// of what happened, since a reset clears the audit log and a restore replaces it.
+model SystemOperation {
+  id              String                @id @default(cuid())
+  kind            SystemOperationKind
+  status          SystemOperationStatus @default(SCHEDULED)
+  reason          String
+  runAt           DateTime
+  backupPointId   String?
+  backupPoint     BackupPoint?          @relation("RestoreFrom", fields: [backupPointId], references: [id])
+  safetyBackupId  String?
+  safetyBackup    BackupPoint?          @relation("SafetyBackup", fields: [safetyBackupId], references: [id])
+  requestedById   String
+  requestedByName String
+  cancelledById   String?
+  cancelledByName String?
+  cancelledAt     DateTime?
+  startedAt       DateTime?
+  finishedAt      DateTime?
+  result          Json?
+  error           String?
+  createdAt       DateTime              @default(now())
+
+  @@index([status, runAt])
+  @@map("system_operations")
+}
+
+enum OfflineEntryStatus {
+  SENDING
+  DONE
+  FAILED
+  DISCARDED
+}
+
+/// Something recorded on a phone without signal (D37) and sent later. The id is made on the phone, so an entry sent twice
+/// over a bad connection is saved once (the stored answer is replayed). A refused entry stays FAILED until it is sent again
+/// successfully or the person discards it, and the Admin and Operations Manager can see it.
+model OfflineEntry {
+  id           String             @id
+  userId       String
+  userName     String
+  method       String
+  path         String
+  label        String?
+  status       OfflineEntryStatus @default(SENDING)
+  bodyHash     String
+  recordedAt   DateTime
+  receivedAt   DateTime           @default(now())
+  finishedAt   DateTime?
+  attempts     Int                @default(1)
+  lastTriedAt  DateTime           @default(now())
+  httpStatus   Int?
+  response     Json?
+  errorCode    String?
+  errorMessage String?
+  requestId    String?
+  discardedAt  DateTime?
+
+  @@index([status, receivedAt])
+  @@index([userId, status])
+  @@map("offline_entries")
 }

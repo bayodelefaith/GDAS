@@ -1,8 +1,12 @@
 import { Injectable } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import ExcelJS from 'exceljs';
 import {
   addBusinessDays,
+  BUSINESS_TZ,
   businessDate,
+  businessWeekday,
+  dec,
   ErrorCode,
   Role,
   toMoneyString,
@@ -18,6 +22,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CycleCostService } from '../farms/cycle-cost.service';
 import { FinanceFiguresService } from '../finance/finance-figures.service';
 import { ReceivablesService } from '../receivables/receivables.service';
+import { PdfService } from '../pdf/pdf.service';
+import { jobDefinition } from '../jobs/job-definitions';
 import {
   conversionReport,
   outcomesReport,
@@ -29,7 +35,9 @@ import {
   cycleSummaryReport,
   germinationReport,
   harvestDestinationsReport,
+  harvestReconciliationReport,
   tasksReport,
+  waterReport,
   treatmentsReport,
   yieldReport,
 } from './farm-reports';
@@ -60,6 +68,7 @@ import {
   salesBy,
   topCustomers,
   topProducts,
+  productWeekly,
   type Cell,
   type ReportColumn,
   type ReportResult,
@@ -202,6 +211,13 @@ const CATALOGUE: readonly ReportDef[] = [
     filters: ['period', 'store', 'limit'],
   },
   {
+    key: 'sales.product-weekly',
+    title: 'Product sales by week, with stock left',
+    module: 'Sales',
+    roles: SELLERS,
+    filters: ['period', 'store'],
+  },
+  {
     key: 'sales.top-customers',
     title: 'Top customers',
     module: 'Sales',
@@ -230,6 +246,20 @@ const CATALOGUE: readonly ReportDef[] = [
     module: 'Sales',
     roles: SELLERS,
     filters: ['period', 'store', 'cashier'],
+  },
+  {
+    key: 'sales.referrals',
+    title: 'Customers sent elsewhere',
+    module: 'Sales',
+    roles: SELLERS,
+    filters: ['period', 'store'],
+  },
+  {
+    key: 'sales.cash-variance-by-cashier',
+    title: 'Till differences by cashier',
+    module: 'Sales',
+    roles: MANAGERS,
+    filters: ['period', 'store'],
   },
   {
     key: 'receivables.aging',
@@ -309,6 +339,13 @@ const CATALOGUE: readonly ReportDef[] = [
     filters: ['period', 'store'],
   },
   {
+    key: 'farm.harvest-reconciliation',
+    title: 'Harvest to sale, by crop cycle',
+    module: 'Farms',
+    roles: FARMERS,
+    filters: ['period', 'store'],
+  },
+  {
     key: 'farm.germination',
     title: 'Nursery germination',
     module: 'Farms',
@@ -321,6 +358,15 @@ const CATALOGUE: readonly ReportDef[] = [
     module: 'Farms',
     roles: FARMERS,
     filters: ['period', 'store'],
+  },
+  {
+    key: 'farm.water',
+    title: 'Water pumped',
+    module: 'Farms',
+    roles: FARMERS,
+    filters: ['period', 'store', 'groupBy'],
+    groups: ['day', 'week', 'month', 'farm'],
+    defaultGroup: 'day',
   },
   {
     key: 'farm.cycle-money',
@@ -367,6 +413,7 @@ export class ReportsService {
     private readonly receivables: ReceivablesService,
     private readonly cycleCost: CycleCostService,
     private readonly figures: FinanceFiguresService,
+    private readonly moduleRef: ModuleRef,
   ) {}
 
   catalogue(user: AuthUser) {
@@ -380,6 +427,67 @@ export class ReportsService {
         defaultGroup: d.defaultGroup ?? null,
       })),
     };
+  }
+
+  /**
+   * What the reports page shows beside the catalogue: the person's own recent exports (from the audit log, which records
+   * every one), and for the Admin when the weekly summary goes out next. The schedule is the job's, not a copy of it.
+   */
+  async home(user: AuthUser) {
+    const titles = new Map<string, string>(CATALOGUE.map((d) => [d.key, d.title]));
+    const rows = await this.prisma.auditLog.findMany({
+      where: { actorId: user.id, action: 'REPORT_EXPORTED', entityType: 'Report' },
+      orderBy: { at: 'desc' },
+      take: 5,
+      select: { id: true, at: true, entityId: true, after: true },
+    });
+    const recentExports = rows.map((r) => {
+      const after = (r.after ?? {}) as {
+        format?: string;
+        from?: string | null;
+        to?: string | null;
+      };
+      return {
+        id: r.id,
+        key: r.entityId,
+        title: (r.entityId && titles.get(r.entityId)) ?? 'Report',
+        format: after.format === 'pdf' ? 'PDF' : 'Excel',
+        from: after.from ?? null,
+        to: after.to ?? null,
+        at: r.at.toISOString(),
+      };
+    });
+    let weeklySummary = null;
+    const job = jobDefinition('reports-weekly-summary');
+    if (user.role === Role.ADMIN && job) {
+      const [minute, hour, , , dow] = job.pattern.split(' ').map(Number) as number[];
+      const now = new Date();
+      const today = businessDate(now);
+      const clock = new Intl.DateTimeFormat('en-GB', {
+        timeZone: BUSINESS_TZ,
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+      }).format(now);
+      const at = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+      // cron counts Sunday as 0; business weekdays count it as 7
+      const day = dow === 0 ? 7 : dow!;
+      let next = today;
+      for (let i = 0; i <= 7; i += 1) {
+        const d = addBusinessDays(today, i);
+        if (businessWeekday(d) === day && (i > 0 || clock < at)) {
+          next = d;
+          break;
+        }
+      }
+      const last = await this.prisma.weeklySummaryRun.findFirst({
+        where: { sentAt: { not: null } },
+        orderBy: { sentAt: 'desc' },
+        select: { sentAt: true },
+      });
+      weeklySummary = { when: job.when, at, next, lastSentAt: last?.sentAt ?? null };
+    }
+    return { recentExports, weeklySummary };
   }
 
   private def(user: AuthUser, key: string): ReportDef {
@@ -475,6 +583,8 @@ export class ReportsService {
         return { ...out, ...(await salesBy(this.prisma, 'week', scope)) };
       case 'sales.top-products':
         return { ...out, ...(await topProducts(this.prisma, scope, q.limit)) };
+      case 'sales.product-weekly':
+        return { ...out, ...(await productWeekly(this.prisma, scope)) };
       case 'sales.top-customers':
         return { ...out, ...(await topCustomers(this.prisma, scope, q.limit)) };
       case 'sales.profit':
@@ -483,6 +593,10 @@ export class ReportsService {
         return { ...out, ...(await discountsVoidsReturns(this.prisma, scope)) };
       case 'sales.cash-reconciliation':
         return { ...out, ...(await this.cash(user, scope)) };
+      case 'sales.referrals':
+        return { ...out, ...(await this.referralsReport(scope)) };
+      case 'sales.cash-variance-by-cashier':
+        return { ...out, ...(await this.cashByCashier(scope)) };
       case 'advisory.problems':
         return { ...out, ...(await problemsReport(this.prisma, scope, q.limit)) };
       case 'advisory.products':
@@ -495,10 +609,14 @@ export class ReportsService {
       case 'farm.yield':
       case 'farm.treatments':
       case 'farm.harvest-destinations':
+      case 'farm.harvest-reconciliation':
       case 'farm.germination':
       case 'farm.tasks':
+      case 'farm.water':
       case 'farm.cycle-money': {
         const fs = { from, to, locationIds: scope.locationIds };
+        if (d.key === 'farm.water')
+          return { ...out, ...(await waterReport(this.prisma, fs, group)) };
         if (d.key === 'farm.cycle-money')
           return { ...out, ...(await this.cycleMoney(user, fs, q.limit)) };
         const run = {
@@ -506,6 +624,7 @@ export class ReportsService {
           'farm.yield': yieldReport,
           'farm.treatments': treatmentsReport,
           'farm.harvest-destinations': harvestDestinationsReport,
+          'farm.harvest-reconciliation': harvestReconciliationReport,
           'farm.germination': germinationReport,
           'farm.tasks': tasksReport,
         }[d.key];
@@ -633,7 +752,7 @@ export class ReportsService {
         note: x.varianceNote,
       };
     });
-    const variance = rows.reduce((a, r) => (r.variance ? a + Number(r.variance) : a), 0);
+    const variance = rows.reduce((a, r) => (r.variance ? a.plus(r.variance) : a), dec(0));
     return {
       columns: [
         { key: 'date', label: 'Date', type: 'date' },
@@ -650,7 +769,164 @@ export class ReportsService {
         { key: 'note', label: 'Note', type: 'text' },
       ],
       rows,
-      totals: { date: 'Total', variance: toMoneyString(variance.toFixed(2)) },
+      totals: { date: 'Total', variance: toMoneyString(variance) },
+    };
+  }
+
+  /**
+   * Customers sent to another store or farm because a product was out (docs/13 C3): per product and route, how many,
+   * how much, and how many were collected. The sales lost here, and where stock should be moved. Quantities only.
+   */
+  private async referralsReport(
+    s: SalesScope,
+  ): Promise<Pick<ReportResult, 'columns' | 'rows' | 'totals' | 'note'>> {
+    const rows = await this.prisma.customerReferral.findMany({
+      where: {
+        createdAt: {
+          gte: new Date(`${s.from}T00:00:00+01:00`),
+          lt: new Date(`${addBusinessDays(s.to, 1)}T00:00:00+01:00`),
+        },
+        ...(s.locationIds ? { fromLocationId: { in: s.locationIds } } : {}),
+      },
+      select: {
+        fromLocationId: true,
+        toLocationId: true,
+        productId: true,
+        qty: true,
+        status: true,
+      },
+    });
+    const [places, products] = await Promise.all([
+      this.prisma.location.findMany({
+        where: {
+          id: { in: [...new Set(rows.flatMap((r) => [r.fromLocationId, r.toLocationId]))] },
+        },
+        select: { id: true, name: true },
+      }),
+      this.prisma.product.findMany({
+        where: { id: { in: [...new Set(rows.map((r) => r.productId))] } },
+        select: { id: true, name: true },
+      }),
+    ]);
+    const place = new Map(places.map((p) => [p.id, p.name]));
+    const product = new Map(products.map((p) => [p.id, p.name]));
+    type Acc = { count: number; collected: number; qty: ReturnType<typeof dec> };
+    const acc = new Map<string, Acc>();
+    for (const r of rows) {
+      const k = `${r.productId}|${r.fromLocationId}|${r.toLocationId}`;
+      const a = acc.get(k) ?? { count: 0, collected: 0, qty: dec(0) };
+      a.count += 1;
+      if (r.status === 'COLLECTED') a.collected += 1;
+      if (r.qty) a.qty = a.qty.plus(r.qty.toString());
+      acc.set(k, a);
+    }
+    const out = [...acc]
+      .map(([k, a]) => {
+        const [productId, from, to] = k.split('|') as [string, string, string];
+        return {
+          product: product.get(productId) ?? productId,
+          from: place.get(from) ?? from,
+          to: place.get(to) ?? to,
+          referrals: a.count,
+          collected: a.collected,
+          qty: a.qty.toFixed(3),
+        };
+      })
+      .sort((x, y) => y.referrals - x.referrals || x.product.localeCompare(y.product));
+    return {
+      columns: [
+        { key: 'product', label: 'Product', type: 'text' },
+        { key: 'from', label: 'Out at', type: 'text' },
+        { key: 'to', label: 'Sent to', type: 'text' },
+        { key: 'referrals', label: 'Customers', type: 'int' },
+        { key: 'collected', label: 'Collected there', type: 'int' },
+        { key: 'qty', label: 'Quantity asked for', type: 'qty' },
+      ],
+      rows: out,
+      totals: {
+        product: 'Total',
+        referrals: out.reduce((a, r) => a + r.referrals, 0),
+        collected: out.reduce((a, r) => a + r.collected, 0),
+      },
+      note: 'Most often sent away first: the stock worth moving to the store that ran out.',
+    };
+  }
+
+  /**
+   * Till differences per cashier and store over a period (docs/13 #12), so repeated shortages stand out. Only finished
+   * shifts with a count (closed, or with the difference approved). Admin and Operations Manager only.
+   */
+  private async cashByCashier(
+    s: SalesScope,
+  ): Promise<Pick<ReportResult, 'columns' | 'rows' | 'totals' | 'note'>> {
+    const shifts = await this.prisma.shift.findMany({
+      where: {
+        status: { in: ['CLOSED', 'APPROVED'] },
+        variance: { not: null },
+        businessDate: { gte: new Date(`${s.from}T00:00:00Z`), lte: new Date(`${s.to}T00:00:00Z`) },
+        ...(s.locationIds ? { locationId: { in: s.locationIds } } : {}),
+      },
+      select: { userId: true, locationId: true, variance: true },
+    });
+    const [users, locations] = await Promise.all([
+      this.prisma.user.findMany({
+        where: { id: { in: [...new Set(shifts.map((x) => x.userId))] } },
+        select: { id: true, name: true },
+      }),
+      this.prisma.location.findMany({
+        where: { id: { in: [...new Set(shifts.map((x) => x.locationId))] } },
+        select: { id: true, name: true },
+      }),
+    ]);
+    const uName = new Map(users.map((u) => [u.id, u.name]));
+    const lName = new Map(locations.map((l) => [l.id, l.name]));
+    type Acc = {
+      shifts: number;
+      shortShifts: number;
+      short: ReturnType<typeof dec>;
+      over: ReturnType<typeof dec>;
+    };
+    const acc = new Map<string, Acc>();
+    for (const x of shifts) {
+      const k = `${x.userId}|${x.locationId}`;
+      const a = acc.get(k) ?? { shifts: 0, shortShifts: 0, short: dec(0), over: dec(0) };
+      const v = dec(x.variance!.toString());
+      a.shifts += 1;
+      if (v.lt(0)) {
+        a.shortShifts += 1;
+        a.short = a.short.plus(v.abs());
+      } else a.over = a.over.plus(v);
+      acc.set(k, a);
+    }
+    const rows = [...acc]
+      .map(([k, a]) => {
+        const [userId, locationId] = k.split('|') as [string, string];
+        return {
+          cashier: uName.get(userId) ?? userId,
+          store: lName.get(locationId) ?? locationId,
+          shifts: a.shifts,
+          shortShifts: a.shortShifts,
+          short: toMoneyString(a.short),
+          over: toMoneyString(a.over),
+          net: toMoneyString(a.over.minus(a.short)),
+        };
+      })
+      .sort((x, y) => dec(x.net).comparedTo(y.net) || x.cashier.localeCompare(y.cashier));
+    const total = (k: 'short' | 'over' | 'net') =>
+      toMoneyString(rows.reduce((a, r) => a.plus(r[k]), dec(0)));
+    return {
+      columns: [
+        { key: 'cashier', label: 'Cashier', type: 'text' },
+        { key: 'store', label: 'Store', type: 'text' },
+        { key: 'shifts', label: 'Shifts', type: 'int' },
+        { key: 'shortShifts', label: 'Shifts short', type: 'int' },
+        { key: 'short', label: 'Total short', type: 'money' },
+        { key: 'over', label: 'Total over', type: 'money' },
+        { key: 'net', label: 'Net difference', type: 'money' },
+      ],
+      rows,
+      totals: { cashier: 'Total', short: total('short'), over: total('over'), net: total('net') },
+      note: "Biggest shortfall first. Shortages are booked as an expense in the store's unit when the shift is finally closed.",
     };
   }
 
@@ -720,6 +996,28 @@ export class ReportsService {
   // ------------------------------------------------------------------ Excel
 
   /** The report as a workbook. Every export is written to the audit log (it may hold customer or money data). */
+  /**
+   * Asks for the report as a PDF. It is run here first, so a report the person may not run, or bad filters, fail now and
+   * not in the worker; the export is audited like the Excel one.
+   */
+  async requestPdf(user: AuthUser, key: string, q: ReportQuery) {
+    const r = await this.run(user, key, q);
+    await this.audit.record({
+      action: 'REPORT_EXPORTED',
+      entityType: 'Report',
+      entityId: key,
+      after: {
+        format: 'pdf',
+        rows: r.rows.length,
+        from: r.from ?? null,
+        to: r.to ?? null,
+        filters: q,
+      },
+    });
+    // PdfService is looked up when needed: it, in turn, runs reports in the worker.
+    return this.moduleRef.get(PdfService, { strict: false }).requestReport(user, key, q);
+  }
+
   async workbook(
     user: AuthUser,
     key: string,

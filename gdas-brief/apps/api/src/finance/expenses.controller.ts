@@ -3,6 +3,7 @@ import {
   Action,
   Subject,
   approveExpenseSchema,
+  markExpensePaidSchema,
   confirmExpenseSchema,
   createExpenseCategorySchema,
   expenseCategoryQuerySchema,
@@ -18,6 +19,7 @@ import { CheckAbility } from '../auth/decorators';
 import { FieldClasses } from '../common/field-filter';
 import { createZodDto } from '../common/zod';
 import { ExpensesService } from './expenses.service';
+import { OfflineCapable } from '../offline/offline-capable';
 
 class SubmitDto extends createZodDto(submitExpenseSchema) {}
 class UpdateDto extends createZodDto(updateExpenseSchema) {}
@@ -25,6 +27,7 @@ class ConfirmDto extends createZodDto(confirmExpenseSchema) {}
 class QueryDto extends createZodDto(queryExpenseSchema) {}
 class RejectDto extends createZodDto(rejectExpenseSchema) {}
 class ApproveDto extends createZodDto(approveExpenseSchema) {}
+class MarkPaidDto extends createZodDto(markExpensePaidSchema) {}
 class ListDto extends createZodDto(expenseListQuerySchema) {}
 class CategoryQueryDto extends createZodDto(expenseCategoryQuerySchema) {}
 class CreateCategoryDto extends createZodDto(createExpenseCategorySchema) {}
@@ -47,6 +50,7 @@ export class ExpensesController {
     return this.expenses.list(q, req.user!);
   }
 
+  @OfflineCapable()
   @Post()
   @CheckAbility(Action.Create, E)
   submit(@Body() b: SubmitDto, @Req() req: AuthedRequest) {
@@ -97,6 +101,13 @@ export class ExpensesController {
   @CheckAbility(Action.Update, E)
   approve(@Param('id') id: string, @Body() b: ApproveDto, @Req() req: AuthedRequest) {
     return this.expenses.approve(id, b.note, req.user!);
+  }
+  /** Admin or Operations Manager: the money for an approved expense has gone out (docs/13 #11). */
+  @Post(':id/mark-paid')
+  @HttpCode(200)
+  @CheckAbility(Action.Update, E)
+  markPaid(@Param('id') id: string, @Body() b: MarkPaidDto, @Req() req: AuthedRequest) {
+    return this.expenses.markPaid(id, b, req.user!);
   }
   @Post(':id/reject')
   @HttpCode(200)

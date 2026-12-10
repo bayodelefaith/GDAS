@@ -29,6 +29,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
 import { TaxRulesService } from './tax-rules.service';
+import { ClosedPeriodService } from '../finance/closed-period.service';
 
 type Tx = Prisma.TransactionClient;
 const PAID_STATES = ['APPROVED', 'PARTIALLY_PAID', 'PAID', 'LOCKED'] as const;
@@ -72,6 +73,7 @@ export class PayrollRunsService {
     private readonly taxRules: TaxRulesService,
     private readonly settings: SettingsService,
     @Inject(APP_ENV) private readonly env: Env,
+    private readonly closed: ClosedPeriodService,
   ) {}
 
   // ------------------------------------------------------------------------------------------------ reading
@@ -140,6 +142,18 @@ export class PayrollRunsService {
       orderBy: { createdAt: 'asc' },
     });
 
+    // What each person still owes on their advances, and who prepared the run (both shown on the run screen).
+    const owed = await this.prisma.advance.groupBy({
+      by: ['employeeId'],
+      where: { status: 'ACTIVE', employeeId: { in: lines.map((l) => l.employeeId) } },
+      _sum: { balance: true },
+    });
+    const owedBy = new Map(owed.map((o) => [o.employeeId, o._sum.balance]));
+    const preparedBy = await this.prisma.user.findUnique({
+      where: { id: run.preparedById },
+      select: { name: true },
+    });
+
     // The previous paid run of the same kind: what this one is compared with.
     const previousRun = await this.previousRun(run);
     const prev = previousRun
@@ -176,6 +190,7 @@ export class PayrollRunsService {
       periodStart: dateToBd(run.periodStart),
       periodEnd: dateToBd(run.periodEnd),
       payDate: dateToBd(run.payDate),
+      preparedByName: preparedBy?.name ?? null,
       taxRuleSetName: rules?.name ?? null,
       taxRuleEffectiveFrom: rules ? dateToBd(rules.effectiveFrom) : null,
       taxRulesSignedOff: Boolean(rules?.approvedNote),
@@ -203,9 +218,11 @@ export class PayrollRunsService {
           },
           bankDetailsChanged: employee.bankDetailsChangedAt !== null,
           hasBankDetails: hasBank,
+          advanceBalance: toMoneyString(money(owedBy.get(l.employeeId) ?? 0)),
           checks: lineChecks(
             {
               netPay: l.netPay.toString(),
+              grossPay: l.gross.toString(),
               previousNetPay: before ? before.netPay.toString() : null,
               overtimeHours: snapshotOvertimeHours(calcSnapshot),
               previousOvertimeHours: before
@@ -537,6 +554,8 @@ export class PayrollRunsService {
     if (problem) throw new AppError(ErrorCode.VALIDATION_FAILED, problem);
     const tax = await this.taxRules.activeFor(input.periodEnd);
     return this.prisma.$transaction(async (tx) => {
+      // Payroll cost lands in the month of the pay date.
+      await this.closed.assertOpen(input.payDate, user, { what: 'Payroll run' }, tx);
       const clash = await tx.payrollRun.findFirst({
         where: {
           frequency: input.frequency,
@@ -827,6 +846,7 @@ export class PayrollRunsService {
           ErrorCode.INVALID_STATE,
           'Only a run that is waiting for review can be approved.',
         );
+      await this.closed.assertOpen(dateToBd(run.payDate), user, { what: 'Payroll approval' }, tx);
       const rules = await tx.taxRuleSet.findUnique({ where: { id: run.taxRuleSetId } });
       if (!rules?.approvedNote && !input.acknowledgeUnsignedTax)
         throw new AppError(
@@ -953,6 +973,7 @@ export class PayrollRunsService {
           ErrorCode.VALIDATION_FAILED,
           'A payment cannot be dated before the period starts.',
         );
+      await this.closed.assertOpen(input.paidAt, user, { what: 'Payroll payment' }, tx);
       let total = dec(0);
       for (const p of input.payments) {
         const line = await tx.payrollLine.findUnique({

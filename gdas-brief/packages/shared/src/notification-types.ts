@@ -59,11 +59,23 @@ export const NOTIFICATION_TYPES: readonly NotificationTypeDef[] = [
   { key: 'alert.cash_variance', label: 'A till is out of balance', channels: ['IN_APP'] },
   { key: 'alert.waste_threshold', label: 'Waste is above the limit', channels: ['IN_APP'] },
   { key: 'alert.message_failed', label: 'A message could not be sent', channels: ['IN_APP'] },
+  {
+    key: 'alert.field_entry_failed',
+    label: 'Something recorded without signal could not be saved',
+    channels: ['IN_APP'],
+    mandatoryFor: APPROVERS,
+  },
   { key: 'alert.sms_balance_low', label: 'The SMS balance is low', channels: ['IN_APP', 'EMAIL'] },
   {
     key: 'alert.integrity_mismatch',
     label: 'The stock check found a mismatch',
     channels: ['IN_APP', 'EMAIL'],
+  },
+  {
+    key: 'alert.system_operation',
+    label: 'A whole-system reset or restore is scheduled, cancelled or finished',
+    channels: ['IN_APP', 'EMAIL'],
+    mandatoryFor: APPROVERS,
   },
   {
     key: 'alert.login_lockout',
@@ -109,6 +121,16 @@ export const NOTIFICATION_TYPES: readonly NotificationTypeDef[] = [
   { key: 'expense.queried', label: 'An expense report of mine was queried', channels: ['IN_APP'] },
   { key: 'supply.to_do', label: 'Supply work waiting for me', channels: ['IN_APP'] },
   { key: 'supply.waste_alert', label: 'A supply order has a lot of waste', channels: ['IN_APP'] },
+  {
+    key: 'farm.unused_inputs',
+    label: 'Farm inputs to use or send back',
+    channels: ['IN_APP'],
+  },
+  {
+    key: 'farm.sales_unpriced',
+    label: 'Farm sales waiting for a price',
+    channels: ['IN_APP'],
+  },
   { key: 'advisory.follow_ups_due', label: 'Customer follow-ups due', channels: ['IN_APP'] },
 ];
 

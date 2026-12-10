@@ -47,7 +47,7 @@ const dashboard = (role: string, over: Record<string, unknown> = {}) => ({
 
 const base = { 'GET /approvals/pending-count': { count: 0 } };
 
-describe('dashboard design (Neubrutalism harvest)', () => {
+describe('dashboard design', () => {
   it('shows profit to a manager and tells a store attendant that it is not sent to their role', async () => {
     mockApi({
       ...base,

@@ -4,6 +4,7 @@ import {
   cashVariance,
   ErrorCode,
   expectedCash,
+  formatNaira,
   Role,
   toMoneyString,
   withinCashTolerance,
@@ -18,6 +19,7 @@ import type { AuthUser } from '../common/request-context';
 import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
+import { AUTO_CATEGORY, AutoExpensesService } from '../finance/auto-expenses.service';
 
 type Tx = Prisma.TransactionClient;
 type Db = PrismaService | Tx;
@@ -41,7 +43,37 @@ export class ShiftsService implements OnModuleInit {
     private readonly audit: AuditService,
     private readonly settings: SettingsService,
     private readonly approvals: ApprovalsService,
+    private readonly autoExpenses: AutoExpensesService,
   ) {}
+
+  /**
+   * Cash short at the till is a loss in the store's unit, booked once per shift when the shift is finally closed (within
+   * tolerance at once, otherwise when the variance is approved), at the shift's business date (docs/13 #12). Cash over is
+   * not booked yet: decision D-4 in docs/13.
+   */
+  private async bookShortage(
+    tx: Tx,
+    shift: { id: string; locationId: string; businessDate: Date; variance: Prisma.Decimal | null },
+    by: string,
+  ): Promise<void> {
+    if (!shift.variance || !shift.variance.lt(0)) return;
+    const place = await tx.location.findUniqueOrThrow({
+      where: { id: shift.locationId },
+      select: { unitId: true, name: true },
+    });
+    await this.autoExpenses.record(tx, {
+      unitId: place.unitId,
+      locationId: shift.locationId,
+      date: dateToBd(shift.businessDate),
+      category: AUTO_CATEGORY.CASH_SHORTAGE,
+      description: `Till short at ${place.name}, shift of ${dateToBd(shift.businessDate)}`,
+      amount: shift.variance.abs().toString(),
+      source: 'AUTO_CASH',
+      refType: 'Shift',
+      refId: shift.id,
+      actorId: by,
+    });
+  }
 
   onModuleInit(): void {
     this.approvals.register('CASH_VARIANCE', {
@@ -283,6 +315,7 @@ export class ShiftsService implements OnModuleInit {
           { action: 'SHIFT_CLOSED', entityType: 'Shift', entityId: id, before: shift, after },
           tx,
         );
+        await this.bookShortage(tx, after, user.id);
         await this.maybeCloseDay(tx, shift.locationId, dateToBd(shift.businessDate), user.id);
         return { ...(await this.view(after, tx)), approvalRequestId: null };
       }
@@ -298,7 +331,7 @@ export class ShiftsService implements OnModuleInit {
           entityId: id,
           amount: toMoneyString(variance.abs()),
           payload: { variance: variance.toFixed(2), note: base.varianceNote },
-          summary: `Cash ${variance.lt(0) ? 'short' : 'over'} by ₦${variance.abs().toFixed(2)} at shift close`,
+          summary: `Cash ${variance.lt(0) ? 'short' : 'over'} by ${formatNaira(variance.abs().toString())} at shift close`,
         },
         user,
         tx,
@@ -358,6 +391,7 @@ export class ShiftsService implements OnModuleInit {
       },
       tx,
     );
+    await this.bookShortage(tx, after, by);
     await this.maybeCloseDay(tx, shift.locationId, dateToBd(shift.businessDate), by);
   }
 

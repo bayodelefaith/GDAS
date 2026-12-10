@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Check, Plus } from 'lucide-react';
 import {
@@ -11,21 +11,23 @@ import {
 } from '@/components/common/common';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Field, Select, Table, Td, Textarea, Th } from '@/components/ui/form';
+import { Badge, Field, Select, Table, Td, Textarea, Th } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
-import { date, dateTime, label } from '@/lib/format';
+import { date, dateTime, initials, label } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
 import { cn } from '@/lib/utils';
 import { type Consultation, ConsultationForm, type Match } from './ConsultationForm';
 import { OptionsStep, PrescriptionStep, type Chosen } from './PrescribeSteps';
 import { DemoBadge, linkClass, type Problem, Status, type Symptom } from './shared';
+import { PhotoPicker, PhotoStrip } from '@/components/common/PhotoPicker';
+import { useUrlState } from '@/lib/url-state';
 
 // ------------------------------------------------------------------------------------------------ list
 
 export function ConsultationsPage() {
-  const [status, setStatus] = useState('');
-  const [mine, setMine] = useState(false);
-  const [page, setPage] = useState(1);
+  const [status, setStatus] = useUrlState('status', '');
+  const [mine, setMine] = useUrlState('mine', false);
+  const [page, setPage] = useUrlState('page', 1);
   const list = useGet<Page<Consultation>>('/advisory/consultations', {
     status,
     mine: mine ? 'true' : undefined,
@@ -195,14 +197,19 @@ export function ConsultationPage() {
     Math.max(1, Number(params.get('step')) || (c.confirmedProblemId ? 4 : 2)),
   );
   const go = (n: number) => setParams({ step: String(n) }, { replace: true });
-  const about = c.cropName ?? c.speciesName ?? '';
 
   return (
     <section>
       <PageHeader
         title={`Consultation ${c.number}`}
         back={{ to: '/advisory/consultations', label: 'Consultations' }}
-        description={`${c.customerName ?? 'No customer'} · ${about} · ${c.locationName} · ${dateTime(c.createdAt)}`}
+        description={[
+          c.locationName,
+          c.advisorName ? `advisor ${c.advisorName}` : null,
+          `started ${dateTime(c.createdAt)}`,
+        ]
+          .filter(Boolean)
+          .join(' · ')}
         actions={
           open && (
             <>
@@ -292,33 +299,17 @@ export function ConsultationPage() {
           </ol>
 
           <div className="grid items-start gap-4 lg:grid-cols-12">
-            <aside
-              className="nb-card p-[18px] lg:sticky lg:top-[76px] lg:col-span-3"
-              aria-label="Consultation summary"
-            >
-              <div className="flex items-center gap-2.5">
-                <span className="avatar">
-                  {(c.customerName ?? 'F').trim().charAt(0).toUpperCase()}
-                </span>
-                <div className="min-w-0">
-                  <p className="truncate font-medium">{c.customerName ?? 'No customer'}</p>
-                  <p className="text-[11.5px] text-ink-3">
-                    {c.mode === 'FARM' ? 'Farm consultation' : 'Store consultation'}
-                  </p>
-                </div>
-              </div>
-              <hr className="my-3.5 border-line" />
-              <dl className="kv [&_dd]:text-left">
-                <dt>About</dt>
-                <dd>{about || '—'}</dd>
-                <dt>Where</dt>
-                <dd>{c.locationName}</dd>
-                <dt>Started</dt>
-                <dd>{dateTime(c.createdAt)}</dd>
-                <dt>Problem</dt>
-                <dd>{c.confirmedProblemName ?? 'Not confirmed yet'}</dd>
-              </dl>
-            </aside>
+            <div className="grid gap-4 lg:sticky lg:top-[76px] lg:col-span-3">
+              <ConsultationSummary c={c} />
+              {(c.photoFileIds ?? []).length > 0 && (
+                <section className="leaf-card p-[18px]" aria-label="Photos">
+                  <PhotoStrip
+                    ids={c.photoFileIds}
+                    label={`Photos (${(c.photoFileIds ?? []).length})`}
+                  />
+                </section>
+              )}
+            </div>
             <div className="min-w-0 lg:col-span-9">
               {step === 1 && <DetailsStep c={c} onSaved={() => go(2)} />}
               {step === 2 && <SymptomsStep c={c} onMatched={() => go(3)} />}
@@ -355,6 +346,114 @@ export function ConsultationPage() {
   );
 }
 
+// ------------------------------------------------------------------------------------------------ the summary
+
+const SEVERITY_TONE: Record<string, 'good' | 'warn' | 'bad' | 'neutral'> = {
+  LOW: 'good',
+  MEDIUM: 'warn',
+  HIGH: 'bad',
+};
+
+/** Who and what this consultation is about, beside every step (templates/advisory.html). */
+function ConsultationSummary({ c }: { c: Consultation }) {
+  const symptoms = useGet<Page<Symptom>>(
+    '/advisory/symptoms',
+    { subject: c.subject, pageSize: 200 },
+    { enabled: c.symptomIds.length > 0 },
+  );
+  const names = (symptoms.data?.items ?? [])
+    .filter((s) => c.symptomIds.includes(s.id))
+    .map((s) => s.description);
+  const crop = c.subject === 'CROP';
+  const rows: [string, string | null][] = [
+    ['Subject', crop ? 'Crop' : 'Animals'],
+    crop
+      ? [
+          'Crop',
+          [c.cropName, c.varietyText && `(${c.varietyText})`].filter(Boolean).join(' ') || null,
+        ]
+      : ['Animals', [c.speciesName, c.animalClassName].filter(Boolean).join(' · ') || null],
+    crop ? ['Stage', c.stageName] : ['Age', c.ageText],
+    crop
+      ? [
+          'Farm size',
+          c.farmSize
+            ? `${c.farmSize} ${c.farmSizeUom ? label(c.farmSizeUom).toLowerCase() : ''}`.trim()
+            : null,
+        ]
+      : ['How many', c.animalCount === null ? null : String(c.animalCount)],
+    crop
+      ? ['Harvest', c.plannedHarvestDate ? `from ${date(c.plannedHarvestDate)}` : null]
+      : ['Weight', c.avgWeightKg ? `${c.avgWeightKg} kg on average` : null],
+    ['Previous', c.previousTreatmentsText],
+    ['Problem', c.confirmedProblemName ?? 'Not confirmed yet'],
+  ];
+  return (
+    <aside className="leaf-card p-[18px]" aria-label="Consultation summary">
+      <div className="flex items-center gap-2.5">
+        <span className="avatar" aria-hidden="true">
+          {initials(c.customerName ?? 'Farm')}
+        </span>
+        <div className="min-w-0">
+          <p className="truncate font-medium">{c.customerName ?? 'No customer'}</p>
+          <p className="text-[11.5px] text-ink-3">
+            {c.mode === 'FARM'
+              ? 'Farm consultation'
+              : [c.customerPhone, 'store consultation'].filter(Boolean).join(' · ')}
+          </p>
+        </div>
+      </div>
+      <hr className="my-3.5 border-line" />
+      <dl className="kv [&_dd]:text-left">
+        {rows
+          .filter(([, v]) => v)
+          .map(([k, v]) => (
+            <Fragment key={k}>
+              <dt>{k}</dt>
+              <dd>{v}</dd>
+            </Fragment>
+          ))}
+      </dl>
+      {(names.length > 0 || c.extraSymptomsText || c.severity || c.spreadPct !== null) && (
+        <>
+          <hr className="my-3.5 border-line" />
+          {(names.length > 0 || c.extraSymptomsText) && (
+            <>
+              <p className="mb-1.5 text-[12px] text-ink-3">Symptoms</p>
+              <ul className="mb-3 flex flex-wrap gap-1.5" aria-label="Symptoms">
+                {names.map((n) => (
+                  <li key={n} className="chip outline">
+                    {n}
+                  </li>
+                ))}
+                {c.extraSymptomsText && <li className="chip outline">{c.extraSymptomsText}</li>}
+              </ul>
+            </>
+          )}
+          <dl className="kv">
+            {c.severity && (
+              <>
+                <dt>Severity</dt>
+                <dd>
+                  <Badge tone={SEVERITY_TONE[c.severity] ?? 'neutral'}>{label(c.severity)}</Badge>
+                </dd>
+              </>
+            )}
+            {c.spreadPct !== null && (
+              <>
+                <dt>Spread</dt>
+                <dd>
+                  ~{c.spreadPct}% of {crop ? 'plants' : 'animals'}
+                </dd>
+              </>
+            )}
+          </dl>
+        </>
+      )}
+    </aside>
+  );
+}
+
 // ------------------------------------------------------------------------------------------------ step 1: details
 
 function DetailsStep({ c, onSaved }: { c: Consultation; onSaved: () => void }) {
@@ -388,6 +487,7 @@ function SymptomsStep({ c, onMatched }: { c: Consultation; onMatched: () => void
   const [extra, setExtra] = useState(c.extraSymptomsText ?? '');
   const [severity, setSeverity] = useState(c.severity ?? '');
   const [spread, setSpread] = useState(c.spreadPct === null ? '' : String(c.spreadPct));
+  const [photos, setPhotos] = useState<string[]>(c.photoFileIds ?? []);
   const list = useGet<Page<Symptom>>('/advisory/symptoms', {
     subject: c.subject,
     active: 'true',
@@ -415,6 +515,7 @@ function SymptomsStep({ c, onMatched }: { c: Consultation; onMatched: () => void
         extraSymptomsText: extra.trim() || null,
         severity: severity || null,
         spreadPct: spread === '' ? null : Number(spread),
+        photoFileIds: photos,
       },
     }),
     { invalidate: ['/advisory/consultations'] },
@@ -422,7 +523,8 @@ function SymptomsStep({ c, onMatched }: { c: Consultation; onMatched: () => void
   const changed =
     (c.extraSymptomsText ?? '') !== extra.trim() ||
     (c.severity ?? '') !== severity ||
-    (c.spreadPct === null ? '' : String(c.spreadPct)) !== spread;
+    (c.spreadPct === null ? '' : String(c.spreadPct)) !== spread ||
+    (c.photoFileIds ?? []).join() !== photos.join();
   const go = async () => {
     // Details first: saving them changes the consultation's version, and matching then continues from the new one.
     if (changed) await details.mutateAsync();
@@ -489,6 +591,13 @@ function SymptomsStep({ c, onMatched }: { c: Consultation; onMatched: () => void
           />
         </Field>
       </div>
+      {/* What the crop or animal looks like (docs/07 §3.2 step 3, docs/14 A2). */}
+      <PhotoPicker
+        purpose="advisory-photo"
+        label="Photos of the problem (optional)"
+        value={photos}
+        onChange={setPhotos}
+      />
       <ErrorNote error={match.error ?? details.error} />
       <div className="flex flex-wrap gap-2">
         <Button
@@ -497,7 +606,12 @@ function SymptomsStep({ c, onMatched }: { c: Consultation; onMatched: () => void
         >
           {match.isPending ? 'Looking…' : `Find likely problems (${picked.length} ticked)`}
         </Button>
-        <Button variant="outline" onClick={onMatched}>
+        <Button
+          variant="outline"
+          onClick={() =>
+            void (changed ? details.mutateAsync().then(onMatched) : Promise.resolve(onMatched()))
+          }
+        >
           Skip: I will choose the problem
         </Button>
       </div>
@@ -509,6 +623,7 @@ function SymptomsStep({ c, onMatched }: { c: Consultation; onMatched: () => void
 
 function ProblemStep({ c, onConfirmed }: { c: Consultation; onConfirmed: () => void }) {
   const [text, setText] = useState('');
+  const photos = <PhotoStrip ids={c.photoFileIds} label="Photos the farmer showed" />;
   const confirm = useAction<unknown, string>(
     (problemId) => ({
       path: `/advisory/consultations/${c.id}/confirm-problem`,
@@ -530,6 +645,7 @@ function ProblemStep({ c, onConfirmed }: { c: Consultation; onConfirmed: () => v
   const suggestions: Match[] = c.suggestedProblems ?? [];
   return (
     <div className="grid max-w-3xl gap-5">
+      {photos}
       {c.confirmedProblemName && (
         <p className="rounded-md border border-primary/30 bg-primary/10 px-3 py-2 text-sm">
           Confirmed: <strong>{c.confirmedProblemName}</strong>.{' '}

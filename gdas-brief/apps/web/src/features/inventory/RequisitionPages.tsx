@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { dec } from '@gdas/shared';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Plus, Trash2 } from 'lucide-react';
 import {
   ConfirmDialog,
@@ -15,7 +16,11 @@ import { Input } from '@/components/ui/input';
 import { useAuth } from '@/lib/auth';
 import { date, label, qty } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
-import { LocationSelect, ProductPicker, type ProductRow } from './shared';
+import { BatchSelect, LocationSelect, ProductPicker, type ProductRow } from './shared';
+import type { WhereItem } from './WhereElse';
+import { useUrlState } from '@/lib/url-state';
+
+const QTY = /^\d{1,15}(\.\d{1,3})?$/;
 
 const TONE: Record<string, 'neutral' | 'good' | 'warn' | 'bad' | 'info'> = {
   DRAFT: 'neutral',
@@ -47,9 +52,15 @@ interface ReqLine {
   qtyRequested: string;
   qtyApproved: string | null;
   qtyIssued: string;
+  /** Sent back to the store (docs/13 #2), and what the farm kept. */
+  qtyReturned?: string;
+  qtyNet?: string;
+  tracksBatch?: boolean;
   note: string | null;
 }
 interface Req extends ReqRow {
+  requestingLocationId: string;
+  sourceLocationId: string;
   version: number;
   notes: string | null;
   requestedById: string;
@@ -58,8 +69,8 @@ interface Req extends ReqRow {
 }
 
 export function RequisitionsPage() {
-  const [status, setStatus] = useState('');
-  const [page, setPage] = useState(1);
+  const [status, setStatus] = useUrlState('status', '');
+  const [page, setPage] = useUrlState('page', 1);
   const { can } = useAuth();
   const list = useGet<Page<ReqRow>>('/requisitions', { status, page, pageSize: 25 });
   return (
@@ -159,6 +170,16 @@ export function NewRequisitionPage() {
   const [notes, setNotes] = useState('');
   const [lines, setLines] = useState<Draft[]>([]);
   const overseer = me?.role === 'ADMIN' || me?.role === 'OPS_MANAGER';
+  // How much the chosen store holds of each item, quantities only (docs/13 C4, docs/14 D13).
+  const held = useGet<{ items: WhereItem[] }>(
+    '/stock/where',
+    { productIds: lines.map((l) => l.product.id).join(',') },
+    { enabled: lines.length > 0 },
+  );
+  const atSource = (productId: string) =>
+    held.data?.items
+      .find((i) => i.productId === productId)
+      ?.places.find((p) => p.locationId === from)?.qtyOnHand ?? (held.data ? '0' : null);
   const create = useAction<{ id: string }, boolean>(
     () => ({
       path: '/requisitions',
@@ -223,6 +244,16 @@ export function NewRequisitionPage() {
                 <span className="flex-1 text-sm">
                   {l.product.name}{' '}
                   <span className="text-muted-foreground">({l.product.baseUom})</span>
+                  {from && atSource(l.product.id) !== null && (
+                    <span className="block text-xs text-muted-foreground">
+                      The store has {qty(atSource(l.product.id)!)} {l.product.baseUom.toLowerCase()}
+                      {QTY.test(l.qty) && dec(l.qty).gt(atSource(l.product.id)!) && (
+                        <span className="ml-1 font-medium text-warn-fg">
+                          <span aria-hidden="true">▲ </span>more than it holds
+                        </span>
+                      )}
+                    </span>
+                  )}
                 </span>
                 <Input
                   aria-label={`Quantity of ${l.product.name}`}
@@ -278,6 +309,33 @@ export function RequisitionDetailPage() {
   const [dialog, setDialog] = useState<'reject' | 'cancel' | null>(null);
   const [reason, setReason] = useState('');
   const refresh = { invalidate: ['/requisitions', '/approvals', '/transfers'] };
+  // "Return to store" (docs/14 D2): the farm sends back what it did not use. ?return=<lineId> opens it on that line.
+  const [params] = useSearchParams();
+  const [returning, setReturning] = useState(Boolean(params.get('return')));
+  const [back, setBack] = useState<Record<string, string>>({});
+  const [backBatch, setBackBatch] = useState<Record<string, string>>({});
+  const sendBack = useAction<{ id: string }>(
+    () => ({
+      path: `/requisitions/${id}/returns`,
+      body: {
+        lines: Object.entries(back)
+          .filter(([, v]) => QTY.test(v) && dec(v).gt(0))
+          .map(([lineId, q]) => ({
+            lineId,
+            qty: q,
+            ...(backBatch[lineId] ? { batchId: backBatch[lineId] } : {}),
+          })),
+      },
+    }),
+    {
+      ...refresh,
+      onSuccess: () => {
+        setReturning(false);
+        setBack({});
+        setBackBatch({});
+      },
+    },
+  );
 
   const submit = useAction(() => ({ path: `/requisitions/${id}/submit` }), refresh);
   const approve = useAction(
@@ -321,6 +379,9 @@ export function RequisitionDetailPage() {
   if (q.isPending) return <Loading />;
   if (!r) return <ErrorNote error={q.error} />;
   const canIssue = r.status === 'APPROVED' || r.status === 'PARTIALLY_ISSUED';
+  const atFarm = overseer || (me?.locationIds ?? []).includes(r.requestingLocationId);
+  const canReturn = atFarm && (r.status === 'PARTIALLY_ISSUED' || r.status === 'ISSUED');
+  const anyIssued = r.lines.some((l) => dec(l.qtyIssued).gt(0));
   return (
     <section>
       <PageHeader
@@ -345,6 +406,11 @@ export function RequisitionDetailPage() {
                 </Button>
               </>
             )}
+            {canReturn && !returning && (
+              <Button variant="outline" onClick={() => setReturning(true)}>
+                Return to store
+              </Button>
+            )}
             {['DRAFT', 'SUBMITTED', 'APPROVED'].includes(r.status) && (
               <Button variant="ghost" onClick={() => setDialog('cancel')}>
                 Cancel
@@ -353,7 +419,7 @@ export function RequisitionDetailPage() {
           </>
         }
       />
-      <ErrorNote error={submit.error ?? approve.error ?? issue.error} />
+      <ErrorNote error={submit.error ?? approve.error ?? issue.error ?? sendBack.error} />
       {r.notes && <p className="mb-4 text-sm text-muted-foreground">{r.notes}</p>}
       <Table>
         <thead>
@@ -362,8 +428,11 @@ export function RequisitionDetailPage() {
             <Th>Asked for</Th>
             <Th>Approved</Th>
             <Th>Sent so far</Th>
+            {anyIssued && <Th>Sent back</Th>}
+            {anyIssued && <Th>Kept at the farm</Th>}
             {r.status === 'SUBMITTED' && overseer && <Th>Approve only</Th>}
             {canIssue && <Th>Send now</Th>}
+            {returning && <Th>Send back now</Th>}
           </tr>
         </thead>
         <tbody>
@@ -378,6 +447,8 @@ export function RequisitionDetailPage() {
               </Td>
               <Td>{l.qtyApproved === null ? '—' : `${qty(l.qtyApproved)} ${l.baseUom}`}</Td>
               <Td>{qty(l.qtyIssued)}</Td>
+              {anyIssued && <Td>{qty(l.qtyReturned ?? '0')}</Td>}
+              {anyIssued && <Td>{qty(l.qtyNet ?? l.qtyIssued)}</Td>}
               {r.status === 'SUBMITTED' && overseer && (
                 <Td>
                   <Input
@@ -401,6 +472,33 @@ export function RequisitionDetailPage() {
                   />
                 </Td>
               )}
+              {returning && (
+                <Td>
+                  {dec(l.qtyNet ?? l.qtyIssued).gt(0) ? (
+                    <div className="grid gap-1">
+                      <Input
+                        aria-label={`Send back of ${l.productName}`}
+                        className="w-24"
+                        inputMode="decimal"
+                        placeholder={`up to ${qty(l.qtyNet ?? l.qtyIssued)}`}
+                        value={back[l.id] ?? ''}
+                        onChange={(e) => setBack((a) => ({ ...a, [l.id]: e.target.value }))}
+                      />
+                      {l.tracksBatch && (
+                        <BatchSelect
+                          productId={l.productId}
+                          locationId={r.requestingLocationId}
+                          value={backBatch[l.id] ?? ''}
+                          onChange={(v) => setBackBatch((a) => ({ ...a, [l.id]: v }))}
+                          label={`Batch of ${l.productName}`}
+                        />
+                      )}
+                    </div>
+                  ) : (
+                    '—'
+                  )}
+                </Td>
+              )}
             </tr>
           ))}
         </tbody>
@@ -415,6 +513,27 @@ export function RequisitionDetailPage() {
           </Button>
           <p className="mt-1 text-xs text-muted-foreground">
             This makes a transfer the store then sends and the farm receives.
+          </p>
+        </div>
+      )}
+      {returning && (
+        <div className="mt-3">
+          <div className="flex flex-wrap gap-2">
+            <Button
+              onClick={() => sendBack.mutate()}
+              disabled={
+                sendBack.isPending || !Object.values(back).some((v) => QTY.test(v) && dec(v).gt(0))
+              }
+            >
+              Send back to {r.sourceLocationName}
+            </Button>
+            <Button variant="ghost" onClick={() => setReturning(false)}>
+              Cancel
+            </Button>
+          </div>
+          <p className="mt-1 text-xs text-muted-foreground">
+            This makes a return transfer: the farm sends it and the store receives it. Expired or
+            blocked batches cannot go back on the shelf; write them off at the farm instead.
           </p>
         </div>
       )}

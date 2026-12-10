@@ -21,6 +21,7 @@ import {
 import { dateTime, naira, qty } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
 import { isAmount, linkClass, type Named, Status, VendorSelect } from './shared';
+import { useUrlState } from '@/lib/url-state';
 
 interface ReturnView {
   id: string;
@@ -45,8 +46,8 @@ interface ReturnView {
 }
 
 export function ReturnsPage() {
-  const [status, setStatus] = useState('');
-  const [page, setPage] = useState(1);
+  const [status, setStatus] = useUrlState('status', '');
+  const [page, setPage] = useUrlState('page', 1);
   const list = useGet<Page<ReturnView>>('/vendor-returns', { status, page, pageSize: 25 });
   return (
     <section>

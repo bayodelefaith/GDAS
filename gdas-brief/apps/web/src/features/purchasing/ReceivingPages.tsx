@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Camera, Trash2 } from 'lucide-react';
-import { GRN_CONDITIONS } from '@gdas/shared';
+import { GRN_CONDITIONS, dec, toMoneyString } from '@gdas/shared';
 import {
   ConfirmDialog,
   Empty,
@@ -29,6 +29,7 @@ import {
   useIsManager,
   VendorSelect,
 } from './shared';
+import { useUrlState } from '@/lib/url-state';
 
 interface OpenOrder {
   id: string;
@@ -100,7 +101,7 @@ const placeOf = (o: {
 export function ReceivingPage() {
   const { can } = useAuth();
   const manager = useIsManager();
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useUrlState('page', 1);
   const open = useGet<{ items: OpenOrder[] }>('/goods-receipts/open-orders');
   const recent = useGet<Page<GrnRow>>('/goods-receipts', { page, pageSize: 15 });
   return (
@@ -639,7 +640,7 @@ export function GrnDetailPage() {
   const showCost = r.lines.some((l) => l.unitCostPerBase !== undefined);
   const perPack = (l: GrnLine) =>
     l.unitCostPerBase && l.pack.unitsPerPack
-      ? (Number(l.unitCostPerBase) * Number(l.pack.unitsPerPack)).toFixed(2)
+      ? toMoneyString(dec(l.unitCostPerBase).times(l.pack.unitsPerPack))
       : '';
 
   return (

@@ -582,6 +582,15 @@ describe('expenses, harvests and farm sales', () => {
       storeAlloc = view.allocations[0]!.id;
       storeTransfer = view.allocations[0]!.transferId;
       expect(moneyKeys(r.body)).toEqual([]);
+      // The cycle says where its harvest went, in kilograms only.
+      const cyc = (await akure.get(`/crop-cycles/${cycle}`)).body as Record<string, unknown>;
+      expect(cyc.sharedOut).toEqual({
+        STORE: '40.000',
+        SUPPLY: '0.000',
+        DIRECT_SALE: '0.000',
+        WASTE: '0.000',
+      });
+      expect(moneyKeys(cyc)).toEqual([]);
       // 1,980.00 + 20.00 over 100 kg is 20.0000 a kilogram, so 40 kg is worth 800.00
       const seen = (await admin.get(`/harvests/${harvest}`)).body as {
         allocations: { unitCost: string; costPending: boolean; value: string }[];
@@ -890,14 +899,193 @@ describe('expenses, harvests and farm sales', () => {
       );
       expect(money.result.cost).toBe('5000.00');
     });
+
+    it('dates sharing out by its own day, never before the harvest or in the future (docs/13 #14)', async () => {
+      const { cycle: c } = await growing();
+      const h = await akure.post(`/crop-cycles/${c}/harvests`, {
+        date: addDays(today, -3),
+        marketableQty: '30',
+      });
+      expect(h.status, JSON.stringify(h.body)).toBe(201);
+      const share = (body: Body) =>
+        akure.post(`/harvests/${id(h)}/allocations`, { destination: 'WASTE', qty: '1', ...body });
+
+      const early = await share({ date: addDays(today, -4) });
+      expect(early.status).toBe(400);
+      expect(JSON.stringify(early.body)).toMatch(/before the harvest/);
+      expect((await share({ date: addDays(today, 1) })).status).toBe(400);
+
+      const later = await share({ destination: 'SUPPLY', date: addDays(today, -1) });
+      expect(later.status, JSON.stringify(later.body)).toBe(201);
+      const plain = await share({});
+      expect(plain.status, JSON.stringify(plain.body)).toBe(201);
+      const dates = (plain.body as { allocations: { destination: string; date: string }[] })
+        .allocations;
+      expect(dates.map((a) => [a.destination, a.date])).toEqual([
+        ['SUPPLY', addDays(today, -1)],
+        ['WASTE', today],
+      ]);
+    });
+  });
+
+  // ================================================================================================ inputs used
+
+  describe('inputs used on the farm (docs/13 #1)', () => {
+    const month = today.slice(0, 7);
+    const akurePnl = async () => {
+      const res = await ops.get(`/finance/pnl/units?month=${month}`);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      const units = (
+        res.body as {
+          units: {
+            name: string;
+            inputsUsed: string;
+            inputsNotLinkedToCycle: string;
+            operatingResult: string;
+          }[];
+        }
+      ).units;
+      return units.find((u) => u.name.toLowerCase().includes('akure'))!;
+    };
+
+    it('charges a treatment, and stock used with no crop cycle, to the farm P&L; the farm manager sees none of it', async () => {
+      const before = await akurePnl();
+      const { cycle } = await growing();
+      // 3 litres sprayed on a crop cycle at ₦10 a litre: ₦30, linked to the cycle.
+      const tr = await akure.post(`/crop-cycles/${cycle}/treatments`, {
+        kind: 'INSECTICIDE',
+        productId: sprayProduct.id,
+        qtyUsedBase: '3',
+        appliedDate: today,
+      });
+      expect(tr.status, JSON.stringify(tr.body)).toBe(201);
+      // 2 litres used with no record of where: ₦20, charged to the farm all the same.
+      await t.prisma.$transaction((tx) =>
+        t.app.get(InventoryService).issue(tx, {
+          type: 'FARM_USE',
+          productId: sprayProduct.id,
+          locationId: akureStore,
+          qty: '2',
+          refType: 'Test',
+          refId: `loose-${tag}`,
+          createdById: adminId,
+        }),
+      );
+      const after = await akurePnl();
+      expect(Number(after.inputsUsed) - Number(before.inputsUsed)).toBe(50);
+      expect(Number(after.inputsNotLinkedToCycle) - Number(before.inputsNotLinkedToCycle)).toBe(20);
+      expect(Number(before.operatingResult) - Number(after.operatingResult)).toBe(50);
+
+      const cons = await admin.get(`/finance/pnl/consolidated?month=${month}`);
+      expect(cons.body.consolidated.reconciliation.ok).toBe(true);
+      expect(Number(cons.body.consolidated.inputsUsed)).toBeGreaterThanOrEqual(50);
+
+      expect((await akure.get(`/finance/pnl/units?month=${month}`)).status).toBe(403);
+    });
+  });
+
+  // ================================================================================================ true-up (D32)
+
+  describe('true-up at cycle close (D32, docs/13 #9)', () => {
+    it('re-values what went to supply at the final cost, between the farm and supply, and the company total holds', async () => {
+      const month = today.slice(0, 7);
+      const { cycle } = await growing();
+      await approvedExpense(cycle, '10000.00');
+      const h = await akure.post(`/crop-cycles/${cycle}/harvests`, {
+        date: today,
+        marketableQty: '100',
+      });
+      // ₦10,000 over 100 kg: ₦100/kg. 60 kg to supply at ₦100.
+      const s = await akure.post(`/harvests/${id(h)}/allocations`, {
+        destination: 'SUPPLY',
+        qty: '60',
+      });
+      expect(s.status, JSON.stringify(s.body)).toBe(201);
+      // A late ₦5,000 bill: the final cost is ₦15,000 / 100 kg = ₦150/kg. 60 kg × ₦50 = ₦3,000 to true up.
+      await approvedExpense(cycle, '5000.00');
+      const pnl = async () =>
+        (await admin.get(`/finance/pnl/units?month=${month}`)).body.units as {
+          code: string;
+          trueUpRecovered: string;
+          trueUpCost: string;
+        }[];
+      const before = await pnl();
+      const cons = async () =>
+        (await admin.get(`/finance/pnl/consolidated?month=${month}`)).body.consolidated;
+      const consBefore = await cons();
+
+      const c = (await akure.get(`/crop-cycles/${cycle}`)).body as { version: number };
+      const closed = await akure.post(`/crop-cycles/${cycle}/status`, {
+        version: c.version,
+        status: 'CLOSED',
+      });
+      expect(closed.status, JSON.stringify(closed.body)).toBe(200);
+      const rows = await t.prisma.cycleTrueUp.findMany({ where: { cropCycleId: cycle } });
+      expect(rows).toHaveLength(1);
+      expect(rows[0]!.amount.toFixed(2)).toBe('3000.00');
+      expect(rows[0]!.finalUnitCost.toFixed(4)).toBe('150.0000');
+
+      const after = await pnl();
+      const byCode = (list: typeof after, code: string) => list.find((u) => u.code === code)!;
+      expect(
+        Number(byCode(after, 'AKURE_FARM').trueUpRecovered) -
+          Number(byCode(before, 'AKURE_FARM').trueUpRecovered),
+      ).toBe(3000);
+      expect(
+        Number(byCode(after, 'SUPPLY').trueUpCost) - Number(byCode(before, 'SUPPLY').trueUpCost),
+      ).toBe(3000);
+      const consAfter = await cons();
+      expect(consAfter.operatingResult).toBe(consBefore.operatingResult);
+      expect(consAfter.reconciliation.ok).toBe(true);
+
+      // Money flow (docs/13 C6), the Admin only (D30): produce from the farm to supply, with the share-out and the
+      // true-up behind it.
+      expect((await ops.get(`/finance/money-flow?month=${month}`)).status).toBe(403);
+      const flow = await admin.get(`/finance/money-flow?month=${month}`);
+      expect(flow.status, JSON.stringify(flow.body)).toBe(200);
+      const produce = (
+        flow.body.flows as {
+          kind: string;
+          fromUnitName: string;
+          toUnitName: string;
+          documents: { type: string; number: string; amount: string }[];
+        }[]
+      ).find(
+        (f) => f.kind === 'PRODUCE_FROM_FARM' && f.toUnitName.toLowerCase().includes('supply'),
+      )!;
+      expect(produce.fromUnitName.toLowerCase()).toContain('akure');
+      expect(produce.documents).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            type: 'Harvest',
+            number: (h.body as { number: string }).number,
+          }),
+          expect.objectContaining({ type: 'CropCycleTrueUp', amount: '3000.00' }),
+        ]),
+      );
+      expect(flow.body.units.length).toBeGreaterThan(0);
+    });
   });
 
   // ================================================================================================ farm sales
 
   describe('farm sales', () => {
-    it('are recorded by the farm manager without a price, and priced by the Admin or Operations Manager', async () => {
+    /** A fresh harvest at Akure with this many kilograms to sell from. */
+    const harvestOf = async (kg: string) => {
+      const { cycle } = await growing();
+      const h = await akure.post(`/crop-cycles/${cycle}/harvests`, {
+        date: today,
+        marketableQty: kg,
+      });
+      expect(h.status, JSON.stringify(h.body)).toBe(201);
+      return id(h);
+    };
+
+    it('are recorded by the farm manager from a harvest without a price, and priced by the Admin or Operations Manager', async () => {
+      const harvestId = await harvestOf('20');
       const r = await akure.post('/farm-sales', {
         farmId: akureFarm,
+        harvestId,
         date: today,
         qtySold: '12.5',
         buyerName: 'Chief Bola',
@@ -909,7 +1097,7 @@ describe('expenses, harvests and farm sales', () => {
         status: 'RECORDED',
         qtySold: '12.5',
         farmName: 'Akure farm',
-        fromHarvest: false,
+        fromHarvest: true,
       });
       expect((r.body as { number: string }).number).toMatch(
         new RegExp(`^FS-${today.slice(0, 4)}-\\d{6}$`),
@@ -942,11 +1130,12 @@ describe('expenses, harvests and farm sales', () => {
 
     it('can be cancelled by the manager before it is priced, afterwards by the Admin or Operations Manager', async () => {
       const mk = () =>
-        akure.post('/farm-sales', {
+        ops.post('/farm-sales', {
           farmId: akureFarm,
           date: today,
           qtySold: '3',
           buyerName: 'Walk-in',
+          reason: 'Sold at the gate before the harvest was recorded',
         });
       const a = await mk();
       expect((await akure.post(`/farm-sales/${id(a)}/cancel`, {})).status).toBe(400);
@@ -968,8 +1157,94 @@ describe('expenses, harvests and farm sales', () => {
       ).toBe(1);
     });
 
+    it('a sale from a harvest is checked against what is left; one with no harvest needs the Admin or Ops and a reason (docs/13 #7)', async () => {
+      const harvestId = await harvestOf('10');
+      const sale = (who: typeof akure, body: Record<string, unknown>) =>
+        who.post('/farm-sales', { farmId: akureFarm, date: today, buyerName: 'Iya Sade', ...body });
+      expect((await sale(akure, { harvestId, qtySold: '8' })).status).toBe(201);
+      const over = await sale(akure, { harvestId, qtySold: '3' });
+      expect(over.status).toBe(400);
+      expect(JSON.stringify(over.body)).toMatch(/left to share out/);
+      // no harvest: the farm manager is sent to choose one; Ops must say why
+      const loose = await sale(akure, { qtySold: '2' });
+      expect(loose.status).toBe(400);
+      expect(JSON.stringify(loose.body)).toMatch(/Choose the harvest/);
+      expect((await sale(ops, { qtySold: '2' })).status).toBe(400);
+      const withWhy = await sale(ops, { qtySold: '2', reason: 'Old stock sold before go-live' });
+      expect(withWhy.status, JSON.stringify(withWhy.body)).toBe(201);
+      expect(withWhy.body).toMatchObject({ fromHarvest: false });
+      const audit = await t.prisma.auditLog.findFirstOrThrow({
+        where: { action: 'FARM_SALE_RECORDED', entityId: id(withWhy) },
+      });
+      expect(audit.reason).toBe('Old stock sold before go-live');
+    });
+
+    it('pricing records what was paid; the rest is invoiced only to an approved customer within their limit (docs/13 #6)', async () => {
+      const harvestId = await harvestOf('50');
+      const cust = await t.prisma.customer.create({
+        data: {
+          name: `Bulk buyer ${tag}`,
+          phone: `+2348099${tag.replace(/\D/g, '3').padEnd(6, '3').slice(0, 6)}3`,
+        },
+      });
+      const sell = (body: Record<string, unknown>) =>
+        akure.post('/farm-sales', {
+          farmId: akureFarm,
+          harvestId,
+          date: today,
+          qtySold: '10',
+          ...body,
+        });
+      // 10 kg at ₦500 = ₦5,000: ₦2,000 paid now, ₦3,000 on credit
+      const price = { unitPrice: '500.00', amountPaid: '2000.00', paymentMethod: 'TRANSFER' };
+      const walkIn = await sell({ buyerName: 'Walk-in' });
+      const refused = await ops.post(`/farm-sales/${id(walkIn)}/price`, price);
+      expect(refused.status).toBe(400);
+      expect(JSON.stringify(refused.body)).toMatch(/registered customer/);
+      const credit = await sell({ customerId: cust.id });
+      expect((await ops.post(`/farm-sales/${id(credit)}/price`, price)).status).toBe(403); // not approved for credit
+      await t.prisma.customer.update({
+        where: { id: cust.id },
+        data: { creditStatus: 'APPROVED', creditLimit: '10000' },
+      });
+      const p = await ops.post(`/farm-sales/${id(credit)}/price`, price);
+      expect(p.status, JSON.stringify(p.body)).toBe(200);
+      expect(p.body).toMatchObject({
+        status: 'PRICED',
+        amountPaid: '2000',
+        paymentMethod: 'TRANSFER',
+        invoiceStatus: 'ISSUED',
+        invoiceBalance: '3000.00',
+      });
+      const inv = await t.prisma.invoice.findUniqueOrThrow({ where: { farmSaleId: id(credit) } });
+      expect(inv).toMatchObject({ source: 'FARM_SALE', customerId: cust.id });
+      expect(inv.amount.toFixed(2)).toBe('3000.00');
+      // once invoiced, the price cannot change; the farm manager sees none of the money
+      expect(
+        (await ops.post(`/farm-sales/${id(credit)}/price`, { unitPrice: '600.00' })).status,
+      ).toBe(409);
+      expect(moneyKeys((await akure.get(`/farm-sales/${id(credit)}`)).body)).toEqual([]);
+      // over the limit is refused
+      const big = await sell({ customerId: cust.id, qtySold: '30' });
+      expect(
+        (await ops.post(`/farm-sales/${id(big)}/price`, { unitPrice: '500.00', amountPaid: '0' }))
+          .status,
+      ).toBe(409);
+      // what was paid at the sale counts as the farm's cash
+      const unit = (await t.prisma.farm.findUniqueOrThrow({ where: { id: akureFarm } })).unitId;
+      const cash = (await admin.get(`/finance/revenue?month=${today.slice(0, 7)}`)).body
+        .cashCollected;
+      expect(Number(cash.byUnit[unit] ?? 0)).toBeGreaterThanOrEqual(2000);
+    });
+
     it('are refused without a buyer, in the future, or at another farm; a sale from a harvest cannot be cancelled alone', async () => {
-      const ok = { farmId: akureFarm, date: today, qtySold: '3', buyerName: 'Walk-in' };
+      const ok = {
+        farmId: akureFarm,
+        date: today,
+        qtySold: '3',
+        buyerName: 'Walk-in',
+        reason: 'Sold before the harvest was recorded',
+      };
       expect((await akure.post('/farm-sales', { ...ok, buyerName: undefined })).status).toBe(400);
       expect((await akure.post('/farm-sales', { ...ok, date: addDays(today, 1) })).status).toBe(
         400,

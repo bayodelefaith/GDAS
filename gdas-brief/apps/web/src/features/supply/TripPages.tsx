@@ -9,6 +9,8 @@ import { date, label, naira, qty } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
 import { Facts, Panel } from '../farms/shared';
 import { type Order, useIsManager } from './shared';
+import { PhotoPicker } from '@/components/common/PhotoPicker';
+import { useUrlState } from '@/lib/url-state';
 
 interface Trip {
   id: string;
@@ -19,6 +21,8 @@ interface Trip {
   routeNote: string | null;
   departedAt: string | null;
   arrivedAt: string | null;
+  /** Fuel and road receipts (docs/14 A2). */
+  receiptFileIds?: string[];
   allocationBasis: string;
   /** Admin and Operations Manager only. */
   cost?: string | null;
@@ -32,7 +36,7 @@ interface Trip {
 
 export function TripsPage() {
   const manager = useIsManager();
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useUrlState('page', 1);
   const list = useGet<Page<Trip>>('/delivery-trips', { page, pageSize: 25 });
   return (
     <section>
@@ -128,6 +132,11 @@ export function NewTripPage() {
   const create = useAction<{ id: string }>(() => ({ path: '/delivery-trips', body }), {
     invalidate: ['/delivery-trips', '/supply-orders'],
     onSuccess: (r) => navigate(`/supply/trips/${r.id}`),
+    offline: {
+      label: () =>
+        `Trip on ${date(body.tripDate)}${body.vehicle ? ` in ${body.vehicle}` : ''}: ${body.orders.length} order${body.orders.length === 1 ? '' : 's'}`,
+      onQueued: () => navigate('/supply/trips'),
+    },
   });
   return (
     <section className="max-w-3xl">
@@ -272,6 +281,7 @@ export function TripDetailPage() {
           )
         }
       />
+      <TripReceipts tripId={t.id} saved={t.receiptFileIds ?? []} />
       <Panel title="What it carried">
         <Table>
           <thead>
@@ -362,5 +372,34 @@ export function TripDetailPage() {
         </Panel>
       )}
     </section>
+  );
+}
+
+/** The trip's receipts (fuel, tolls): photos or PDFs, saved on the trip (docs/14 A2). */
+function TripReceipts({ tripId, saved }: { tripId: string; saved: string[] }) {
+  const [ids, setIds] = useState<string[]>(saved);
+  const save = useAction(
+    () => ({ path: `/delivery-trips/${tripId}`, method: 'PATCH', body: { receiptFileIds: ids } }),
+    { invalidate: ['/delivery-trips'] },
+  );
+  const changed = ids.join() !== saved.join();
+  return (
+    <Panel title="Receipts">
+      <PhotoPicker
+        purpose="trip-receipt"
+        documents
+        label="Fuel and road receipts"
+        value={ids}
+        onChange={setIds}
+      />
+      <ErrorNote error={save.error} />
+      {changed && (
+        <div className="mt-2">
+          <Button onClick={() => save.mutate()} disabled={save.isPending}>
+            Save receipts
+          </Button>
+        </div>
+      )}
+    </Panel>
   );
 }

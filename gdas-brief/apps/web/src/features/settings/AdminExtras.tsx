@@ -121,7 +121,7 @@ export function CategoriesPage() {
   );
   return (
     <section className="grid gap-4">
-      <PageHeader title="Categories" back={{ to: '/settings', label: 'Settings' }} />
+      <PageHeader title="Categories" back={{ to: '/settings/overview', label: 'Settings' }} />
       <form
         className="flex flex-wrap items-end gap-3"
         onSubmit={(e) => {
@@ -248,7 +248,7 @@ export function TemplatesPage() {
     <section className="grid gap-4">
       <PageHeader
         title="Message templates"
-        back={{ to: '/settings', label: 'Settings' }}
+        back={{ to: '/settings/overview', label: 'Settings' }}
         description="The wording of receipts, reminders and alerts. Use {{name}} placeholders; the preview shows an example."
       />
       <ErrorNote error={q.error} />
@@ -395,7 +395,7 @@ export function FavouritesSettingsPage() {
     <section className="grid gap-4">
       <PageHeader
         title="Till quick picks"
-        back={{ to: '/settings', label: 'Settings' }}
+        back={{ to: '/settings/overview', label: 'Settings' }}
         description="The items shown as one-tap buttons on a store’s till before anyone searches. Put the best sellers first."
       />
       <Field label="Store" htmlFor="fav-store" className="max-w-xs">

@@ -16,6 +16,7 @@ import { useAuth } from '@/lib/auth';
 import { date } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
 import { linkClass, OUTCOME_WORDS, Status } from './shared';
+import { useUrlState } from '@/lib/url-state';
 
 interface FollowUp {
   id: string;
@@ -47,7 +48,7 @@ const VIEWS: Record<string, { label: string; query: Record<string, string> }> = 
 export function FollowUpsPage() {
   const [params, setParams] = useSearchParams();
   const view = VIEWS[params.get('due') ?? ''] ? (params.get('due') as string) : 'week';
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useUrlState('page', 1);
   const { can } = useAuth();
   const canAct = can('update', 'Consultation');
   const list = useGet<Page<FollowUp>>('/advisory/follow-ups', {

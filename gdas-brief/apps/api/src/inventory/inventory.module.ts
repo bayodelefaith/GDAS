@@ -11,6 +11,8 @@ import { PiggeryIssuesController } from './piggery-issues.controller';
 import { PiggeryIssuesService } from './piggery-issues.service';
 import { RequisitionsController } from './requisitions.controller';
 import { RequisitionsService } from './requisitions.service';
+import { ReferralsController } from './referrals.controller';
+import { ReferralsService } from './referrals.service';
 import { StockController } from './stock.controller';
 import { StockService } from './stock.service';
 
@@ -18,6 +20,7 @@ import { StockService } from './stock.service';
 @Module({
   controllers: [
     StockController,
+    ReferralsController,
     TransfersController,
     CountsController,
     AdjustmentsController,
@@ -28,6 +31,7 @@ import { StockService } from './stock.service';
     AlertStateService,
     InventoryService,
     StockService,
+    ReferralsService,
     TransfersService,
     CountsService,
     AdjustmentsService,
@@ -36,6 +40,7 @@ import { StockService } from './stock.service';
     PiggeryIssuesService,
   ],
   exports: [
+    AdjustmentsService,
     PiggeryIssuesService,
     InventoryService,
     StockService,

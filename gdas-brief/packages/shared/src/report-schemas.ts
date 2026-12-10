@@ -8,10 +8,13 @@ export const REPORT_KEYS = [
   'sales.daily',
   'sales.weekly',
   'sales.top-products',
+  'sales.product-weekly',
   'sales.top-customers',
   'sales.profit',
   'sales.discounts-voids-returns',
   'sales.cash-reconciliation',
+  'sales.cash-variance-by-cashier',
+  'sales.referrals',
   'receivables.aging',
   'receivables.statement',
   'advisory.problems',
@@ -23,8 +26,10 @@ export const REPORT_KEYS = [
   'farm.yield',
   'farm.treatments',
   'farm.harvest-destinations',
+  'farm.harvest-reconciliation',
   'farm.germination',
   'farm.tasks',
+  'farm.water',
   'farm.cycle-money',
   'supply.weekly-tracker',
   'supply.waste',
@@ -54,6 +59,8 @@ export const REPORT_GROUPS = [
   'method',
   'category',
   'product',
+  'month',
+  'farm',
 ] as const;
 
 /** Filters shared by every report; each report uses the ones that make sense for it and ignores the rest. */

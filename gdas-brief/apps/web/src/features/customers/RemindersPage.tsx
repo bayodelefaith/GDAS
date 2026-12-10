@@ -1,3 +1,4 @@
+import { sumMoney, toMoneyString } from '@gdas/shared';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { SendButton } from '@/components/ui/send-button';
@@ -99,7 +100,7 @@ function BatchCard({ batch }: { batch: Batch }) {
     { invalidate: ['/reminders'], onSuccess: () => setConfirm(null) },
   );
   const sending = batch.counts.email + batch.counts.sms;
-  const total = batch.items.reduce((s, i) => s + Math.round(Number(i.balance) * 100), 0) / 100;
+  const total = sumMoney(batch.items.map((i) => i.balance));
   return (
     <section
       aria-label={`Reminder batch ${dateTime(batch.createdAt)}`}
@@ -113,7 +114,7 @@ function BatchCard({ batch }: { batch: Batch }) {
             SMS
             {batch.counts.unreachable > 0 &&
               ` · ${batch.counts.unreachable} with nobody to contact`}{' '}
-            · {naira(total.toFixed(2))} owed
+            · {naira(toMoneyString(total))} owed
           </p>
         </div>
         <Show when={can('approve', 'Credit')}>

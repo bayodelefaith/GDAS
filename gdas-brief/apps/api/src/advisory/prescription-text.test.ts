@@ -106,7 +106,39 @@ describe('prescription wording', () => {
       'Total 80 ml: buy 2 × 50 ml.',
       'Do not sell or slaughter for meat before 29 Dec 2026.',
       'Do not sell the milk before 5 Dec 2026.',
+      'Egg withdrawal period: Not set in the knowledge base.',
     ]);
+  });
+
+  it('names a missing days-before-harvest or withdrawal period instead of leaving it out (14-C2)', () => {
+    const cropLines = describeLine(crop({ phiDays: null }), 1, 1);
+    expect(cropLines).toContain('Days to wait before harvest: Not set in the knowledge base.');
+    expect(cropLines.some((l) => l.startsWith('Do not harvest'))).toBe(false);
+
+    const animal: LineSnapshot = {
+      protocol: {
+        ...crop().protocol,
+        dosePerKnapsack: null,
+        dosePerHead: '2',
+        phiDays: null,
+        reiHours: null,
+        dosePerHeadUom: 'ML',
+      },
+      product: { name: 'Drench', baseUom: 'ML' },
+      pack: null,
+      dose: {
+        kind: 'ANIMAL',
+        perDayBase: '2',
+        totalQtyBase: '2',
+        earliestSaleDates: { meat: null, milk: null, eggs: null },
+      },
+    };
+    const lines = describeLine(animal, 1, 1);
+    expect(lines).toContain('Meat withdrawal period: Not set in the knowledge base.');
+    expect(lines).toContain('Milk withdrawal period: Not set in the knowledge base.');
+    expect(lines).toContain('Egg withdrawal period: Not set in the knowledge base.');
+    // Crop wording never appears on an animal prescription.
+    expect(lines.some((l) => l.includes('harvest'))).toBe(false);
   });
 
   it('plainNumber drops trailing zeros only after a decimal point', () => {

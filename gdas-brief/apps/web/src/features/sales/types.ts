@@ -78,8 +78,14 @@ export interface LookupItem {
   /** How low the stock here is: out, out soon, low, or null when it is fine or no reorder level is set. */
   stockLevel?: 'OUT' | 'OUT_SOON' | 'LOW' | null;
   /** When there is none here: which other stores have some. Quantities only. */
-  otherStores?: { locationName: string; qtyOnHand: string }[];
+  otherStores?: { locationId?: string; locationName: string; qtyOnHand: string }[];
+  /** The store the lookup was for. */
+  locationId?: string | null;
   packs: { id: string; name: string; sellingPrice: string | null; isActive?: boolean }[];
+  /** What kind of product it is, for the tile's picture. */
+  category?: { id: string; name: string; kind: string };
+  /** Needs Admin confirmation before the sale completes (D24). */
+  isRestricted?: boolean;
 }
 
 export interface CustomerLite {

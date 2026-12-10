@@ -18,7 +18,10 @@
     "db:seed": "tsx prisma/seed/seed.ts",
     "db:seed:demo": "tsc -p tsconfig.seed.json && node dist-seed/prisma/seed/demo.js",
     "db:seed:demo:advisory": "tsc -p tsconfig.seed.json && node dist-seed/prisma/seed/demo-advisory.js",
-    "demo:code": "tsx prisma/seed/demo-code.ts"
+    "db:seed:demo:payroll": "tsc -p tsconfig.seed.json && node dist-seed/prisma/seed/demo-payroll.js",
+    "db:seed:demo:supply": "tsc -p tsconfig.seed.json && node dist-seed/prisma/seed/demo-supply.js",
+    "demo:code": "tsx prisma/seed/demo-code.ts",
+    "email:test": "tsx scripts/email-test.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1172.0",

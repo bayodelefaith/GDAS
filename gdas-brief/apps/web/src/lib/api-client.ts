@@ -19,6 +19,11 @@ export class ApiError extends Error {
     this.name = 'ApiError';
   }
 
+  /** True when no answer came back at all (offline, or the server could not be reached). */
+  get isNetwork(): boolean {
+    return this.status === 0;
+  }
+
   /** Field-level problems from a VALIDATION_FAILED response, keyed by field path. */
   get fieldErrors(): Record<string, string> {
     const issues = (this.details?.issues ?? []) as { path: string; message: string }[];
@@ -43,6 +48,32 @@ export interface RequestOptions {
   idempotencyKey?: string;
   /** `text` for endpoints that return HTML (till-roll receipts), `blob` for file downloads (Excel exports). */
   parse?: 'json' | 'text' | 'blob';
+  /** The Admin's reason for changing something dated in a closed month (docs/13 #13). Usually filled in by the prompt. */
+  closedMonthReason?: string;
+  /** Set on the repeat after signing in again, so an expired session is only handled once per request. */
+  sessionRetried?: boolean;
+  /** Extra headers (the field-mode entry headers, D37). */
+  headers?: Record<string, string>;
+}
+
+/**
+ * Called when the session has ended in the middle of work. Resolves true once the person has signed in again (the
+ * request is then sent again), false if they chose to leave. Registered by the app shell (SessionExpiredDialog).
+ */
+type SessionExpired = () => Promise<boolean>;
+let onSessionExpired: SessionExpired | null = null;
+export function setSessionExpiredHandler(handler: SessionExpired | null): void {
+  onSessionExpired = handler;
+}
+
+/**
+ * Asks the Admin why they are changing something in a closed month; resolves to the reason, or null if they cancel.
+ * Registered once by the app shell (ClosedMonthPrompt), so every form gets the prompt without code of its own.
+ */
+type ClosedMonthAsk = (info: { month: string; message: string }) => Promise<string | null>;
+let askClosedMonthReason: ClosedMonthAsk | null = null;
+export function setClosedMonthPrompt(ask: ClosedMonthAsk | null): void {
+  askClosedMonthReason = ask;
 }
 
 function buildUrl(path: string, query?: RequestOptions['query']): string {
@@ -64,16 +95,33 @@ async function ensureCsrfToken(forceRefresh = false): Promise<string> {
   return readCookie(CSRF_COOKIE) ?? ((await res.json()) as { csrfToken: string }).csrfToken;
 }
 
+/** What a refusal says when the server gave no particular reason beyond "not allowed". */
+export const REFUSED = 'Your role does not include this.';
+/** The server's catch-all refusal wordings, replaced with REFUSED so no screen shows them as they are. */
+const GENERIC_REFUSAL = /^(forbidden\.?|you do not have permission to do that\.?|)$/i;
+
+/** True when the server refused because of the person's role or places (HTTP 403). */
+export const isRefusal = (e: unknown): e is ApiError =>
+  e instanceof ApiError && (e.status === 403 || e.code === ErrorCode.FORBIDDEN);
+
+/** The server's particular reason for a refusal ("This sale belongs to another cashier."), or undefined if it gave none. */
+export const refusalReason = (e: ApiError): string | undefined => {
+  const m = e.message.trim();
+  return m === REFUSED || GENERIC_REFUSAL.test(m) ? undefined : m;
+};
+
 async function toApiError(res: Response): Promise<ApiError> {
   try {
     const parsed = apiErrorSchema.safeParse(await res.json());
     if (parsed.success) {
       const { code, message, details, requestId } = parsed.data.error;
-      return new ApiError(res.status, code, message, details, requestId);
+      const refused = res.status === 403 && GENERIC_REFUSAL.test(message.trim());
+      return new ApiError(res.status, code, refused ? REFUSED : message, details, requestId);
     }
   } catch {
     // Not JSON (for example a proxy error page): fall through.
   }
+  if (res.status === 403) return new ApiError(403, ErrorCode.FORBIDDEN, REFUSED);
   return new ApiError(res.status, ErrorCode.INTERNAL, 'Something went wrong. Please try again.');
 }
 
@@ -87,6 +135,7 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
 
   const attempt = async (csrfToken?: string): Promise<Response> => {
     const headers: Record<string, string> = {
+      ...options.headers,
       Accept:
         options.parse === 'text'
           ? 'text/html'
@@ -97,17 +146,43 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
     if (options.body !== undefined) headers['Content-Type'] = 'application/json';
     if (csrfToken) headers[CSRF_HEADER] = csrfToken;
     if (options.idempotencyKey) headers['Idempotency-Key'] = options.idempotencyKey;
-    return fetch(buildUrl(path, options.query), {
-      method,
-      headers,
-      credentials: 'same-origin',
-      signal: options.signal,
-      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-    });
+    // URL-encoded, because a header can only carry plain ASCII.
+    if (options.closedMonthReason)
+      headers['X-Closed-Month-Reason'] = encodeURIComponent(options.closedMonthReason);
+    try {
+      return await fetch(buildUrl(path, options.query), {
+        method,
+        headers,
+        credentials: 'same-origin',
+        signal: options.signal,
+        body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      });
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') throw e;
+      // No answer at all: the connection dropped or the server is down. Nothing reached the server.
+      throw new ApiError(
+        0,
+        ErrorCode.INTERNAL,
+        'GDAS could not be reached. Check your internet connection, then try again.',
+        { network: true },
+      );
+    }
   };
 
   let token = unsafe ? await ensureCsrfToken() : undefined;
   let res = await attempt(token);
+
+  // The session ran out while the person was working: let them sign in again where they are, then send this again.
+  if (
+    res.status === 401 &&
+    onSessionExpired &&
+    !path.startsWith('/auth/') &&
+    !options.sessionRetried
+  ) {
+    const error = await toApiError(res.clone());
+    if (error.code === ErrorCode.UNAUTHENTICATED && (await onSessionExpired()))
+      return apiFetch<T>(path, { ...options, sessionRetried: true });
+  }
 
   // The cookie can rotate (expired or tampered). Retry once, but only if we really got a new token.
   if (unsafe && res.status === 403) {
@@ -118,7 +193,22 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
     }
   }
 
-  if (!res.ok) throw await toApiError(res);
+  if (!res.ok) {
+    const error = await toApiError(res);
+    // A closed month the Admin may still change: ask why, then send the same request again with the reason.
+    const month = error.details?.closedMonth;
+    if (
+      unsafe &&
+      typeof month === 'string' &&
+      error.details?.canOverride === true &&
+      !options.closedMonthReason &&
+      askClosedMonthReason
+    ) {
+      const reason = await askClosedMonthReason({ month, message: error.message });
+      if (reason) return apiFetch<T>(path, { ...options, closedMonthReason: reason });
+    }
+    throw error;
+  }
   if (res.status === 204) return undefined as T;
   if (options.parse === 'text') return (await res.text()) as T;
   if (options.parse === 'blob') return (await res.blob()) as T;

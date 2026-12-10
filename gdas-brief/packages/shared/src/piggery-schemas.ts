@@ -32,11 +32,14 @@ export const createPigSaleSchema = z
   });
 export type CreatePigSaleInput = z.infer<typeof createPigSaleSchema>;
 
+/** The Admin voids a wrong pig sale, saying why (docs/13 #16). */
+export const voidPigSaleSchema = z.object({ reason: z.string().trim().min(5).max(300) }).strict();
+
 export const pigSaleListQuerySchema = z
   .object({
     from: businessDateStr.optional(),
     to: businessDateStr.optional(),
-    status: z.enum(['UNPAID', 'PART_PAID', 'PAID']).optional(),
+    status: z.enum(['UNPAID', 'PART_PAID', 'PAID', 'VOIDED']).optional(),
   })
   .strict();
 

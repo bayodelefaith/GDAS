@@ -1,6 +1,7 @@
 import { Fragment, useState } from 'react';
 import { Link } from 'react-router';
 import {
+  ConfirmButton,
   ConfirmDialog,
   Empty,
   ErrorNote,
@@ -13,9 +14,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge, Field, Select, Table, Td, Textarea, Th } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/lib/auth';
+import { PlaceSetup } from './PlaceSetup';
 import { UserEditor } from './UserEditor';
 import { date, dateTime, label } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
+import { useUrlState } from '@/lib/url-state';
 
 export const SECTIONS = [
   {
@@ -36,7 +39,7 @@ export const SECTIONS = [
   {
     to: '/settings/locations',
     title: 'Locations and units',
-    text: 'Stores, farms and the places stock is kept.',
+    text: 'Add a new store or farm, and the places stock is kept.',
   },
   {
     to: '/settings/sequences',
@@ -74,6 +77,11 @@ export const SECTIONS = [
     title: 'Background jobs',
     text: 'What runs by itself, when, how it went, and Run now.',
   },
+  {
+    to: '/settings/backups',
+    title: 'Backups and reset',
+    text: 'Restore points, and starting a place or everything again.',
+  },
 ];
 
 export function SettingsHubPage() {
@@ -83,7 +91,7 @@ export function SettingsHubPage() {
         title="Settings"
         description="Your own account is under Profile. Everything here is for the Admin."
       />
-      <ul className="nb-card px-[18px] py-1" aria-label="Settings areas">
+      <ul className="leaf-card px-[18px] py-1" aria-label="Settings areas">
         {SECTIONS.map((s) => (
           <li key={s.to} className="set-row">
             <div>
@@ -128,10 +136,11 @@ const STATUS_TONE: Record<string, 'good' | 'warn' | 'bad' | 'neutral'> = {
 };
 
 export function UsersPage() {
-  const [q, setQ] = useState('');
-  const [role, setRole] = useState('');
-  const [status, setStatus] = useState('');
-  const [page, setPage] = useState(1);
+  const twoStep = useAuth().me?.twoFactorOn ?? false;
+  const [q, setQ] = useUrlState('q', '');
+  const [role, setRole] = useUrlState('role', '');
+  const [status, setStatus] = useUrlState('status', '');
+  const [page, setPage] = useUrlState('page', 1);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [acting, setActing] = useState<{
@@ -161,7 +170,7 @@ export function UsersPage() {
     <section>
       <PageHeader
         title="Users"
-        back={{ to: '/settings', label: 'Settings' }}
+        back={{ to: '/settings/overview', label: 'Settings' }}
         actions={<Button onClick={() => setAdding(true)}>Add a user</Button>}
       />
       {link && (
@@ -232,7 +241,7 @@ export function UsersPage() {
               <Th>Name</Th>
               <Th>Role</Th>
               <Th>Status</Th>
-              <Th>Two-step</Th>
+              {twoStep && <Th>Two-step</Th>}
               <Th>Last sign-in</Th>
               <Th />
             </tr>
@@ -248,7 +257,7 @@ export function UsersPage() {
                 <Td>
                   <Badge tone={STATUS_TONE[u.status] ?? 'neutral'}>{label(u.status)}</Badge>
                 </Td>
-                <Td>{u.totpEnabled ? 'On' : 'Off'}</Td>
+                {twoStep && <Td>{u.totpEnabled ? 'On' : 'Off'}</Td>}
                 <Td className="whitespace-nowrap">{dateTime(u.lastLoginAt)}</Td>
                 <Td>
                   <div className="flex flex-wrap gap-1">
@@ -275,7 +284,7 @@ export function UsersPage() {
                         >
                           Reset password
                         </Button>
-                        {u.totpEnabled && (
+                        {twoStep && u.totpEnabled && (
                           <Button
                             size="sm"
                             variant="outline"
@@ -533,7 +542,7 @@ export function DelegationsPage() {
       <PageHeader
         title="Delegations"
         description="While you are away, a named person can approve what only you could. Every approval they make is recorded as made on your behalf."
-        back={{ to: '/settings', label: 'Settings' }}
+        back={{ to: '/settings/overview', label: 'Settings' }}
       />
       <Card className="mb-6">
         <CardContent className="grid gap-3 p-5 sm:grid-cols-2">
@@ -635,9 +644,16 @@ export function DelegationsPage() {
                 </Td>
                 <Td>
                   {!d.revokedAt && (
-                    <Button size="sm" variant="outline" onClick={() => revoke.mutate(d.id)}>
+                    <ConfirmButton
+                      size="sm"
+                      destructive
+                      title="Revoke this delegation?"
+                      body={`${nameOf(d.toUserId)} loses what was delegated to them straight away.`}
+                      confirmLabel="Revoke"
+                      onConfirm={() => revoke.mutateAsync(d.id)}
+                    >
                       Revoke
-                    </Button>
+                    </ConfirmButton>
                   )}
                 </Td>
               </tr>
@@ -707,7 +723,7 @@ export function SystemSettingsPage() {
       <PageHeader
         title="Business settings"
         description="Thresholds, limits and schedules. A new value applies from the date you choose; earlier documents keep the value that applied then."
-        back={{ to: '/settings', label: 'Settings' }}
+        back={{ to: '/settings/overview', label: 'Settings' }}
       />
       <div className="mb-4 max-w-sm">
         <Field label="Find a setting" htmlFor="s-filter">
@@ -806,21 +822,28 @@ export function SystemSettingsPage() {
 
 // ---------------------------------------------------------------------------------------------- locations and sequences
 
+interface LocRow {
+  id: string;
+  code: string;
+  name: string;
+  type: string;
+  isActive: boolean;
+  unitId: string;
+  address: string | null;
+  phone: string | null;
+}
+
 export function LocationsPage() {
-  const locs = useGet<{
-    items: {
-      id: string;
-      code: string;
-      name: string;
-      type: string;
-      isActive: boolean;
-      unitId: string;
-    }[];
-  }>('/locations', { includeInactive: true, includeHidden: true });
+  const locs = useGet<{ items: LocRow[] }>('/locations', {
+    includeInactive: true,
+    includeHidden: true,
+  });
   const units = useGet<{ items: { id: string; code: string; name: string; type: string }[] }>(
     '/units',
   );
   const [f, setF] = useState({ code: '', name: '', type: 'STORE', unitId: '' });
+  const [editing, setEditing] = useState<LocRow | null>(null);
+  const [details, setDetails] = useState({ name: '', address: '', phone: '' });
   const create = useAction(
     () => ({
       path: '/locations',
@@ -835,23 +858,42 @@ export function LocationsPage() {
     ({ id, isActive }) => ({ path: `/locations/${id}`, method: 'PATCH', body: { isActive } }),
     { invalidate: ['/locations'] },
   );
+  const saveDetails = useAction(
+    () => ({
+      path: `/locations/${editing!.id}`,
+      method: 'PATCH',
+      body: {
+        name: details.name.trim(),
+        address: details.address.trim() || null,
+        phone: details.phone.trim() || null,
+      },
+    }),
+    { invalidate: ['/locations'], onSuccess: () => setEditing(null) },
+  );
+  const edit = (l: LocRow) => {
+    setEditing(l);
+    setDetails({ name: l.name, address: l.address ?? '', phone: l.phone ?? '' });
+    saveDetails.reset();
+  };
   const unitName = (id: string) => units.data?.items.find((u) => u.id === id)?.name ?? '—';
+  const stores = (locs.data?.items ?? []).filter((l) => l.type === 'STORE' && l.isActive);
   return (
-    <section className="mx-auto max-w-4xl">
+    <section className="mx-auto max-w-5xl">
       <PageHeader
         title="Locations and units"
-        description="A unit is a business line. A location is a place that holds stock."
-        back={{ to: '/settings', label: 'Settings' }}
+        description="A unit is a business line, such as a store or a farm. A location is a place that holds stock."
+        back={{ to: '/settings/overview', label: 'Settings' }}
       />
       {locs.isPending && <Loading />}
       {locs.data && (
         <Table>
           <thead>
             <tr>
-              <Th>Code</Th>
               <Th>Name</Th>
+              <Th>Code</Th>
               <Th>Type</Th>
               <Th>Unit</Th>
+              <Th>Address</Th>
               <Th>Status</Th>
               <Th />
             </tr>
@@ -859,20 +901,27 @@ export function LocationsPage() {
           <tbody>
             {locs.data.items.map((l) => (
               <tr key={l.id}>
+                <Td className="font-medium">{l.name}</Td>
                 <Td className="font-mono text-xs">{l.code}</Td>
-                <Td>{l.name}</Td>
                 <Td>{label(l.type)}</Td>
                 <Td>{unitName(l.unitId)}</Td>
+                <Td className="text-ink-2">{l.address ?? '—'}</Td>
                 <Td>{l.isActive ? <Badge tone="good">Active</Badge> : <Badge>Inactive</Badge>}</Td>
                 <Td>
                   {l.type !== 'PIGGERY' && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => toggle.mutate({ id: l.id, isActive: !l.isActive })}
-                    >
-                      {l.isActive ? 'Deactivate' : 'Activate'}
-                    </Button>
+                    <div className="flex flex-wrap justify-end gap-2">
+                      <Button size="sm" variant="outline" onClick={() => edit(l)}>
+                        Edit
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={toggle.isPending}
+                        onClick={() => toggle.mutate({ id: l.id, isActive: !l.isActive })}
+                      >
+                        {l.isActive ? 'Deactivate' : 'Activate'}
+                      </Button>
+                    </div>
                   )}
                 </Td>
               </tr>
@@ -881,11 +930,18 @@ export function LocationsPage() {
         </Table>
       )}
       <ErrorNote error={toggle.error} />
-      <Card className="mt-6">
-        <CardHeader>
-          <CardTitle className="text-base">Add a location</CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-3 sm:grid-cols-4">
+
+      <PlaceSetup stores={stores} />
+
+      <details className="mt-6 rounded-xl border border-line bg-surface p-4">
+        <summary className="cursor-pointer text-sm font-medium">
+          Add another kind of location to an existing unit
+        </summary>
+        <p className="mt-2 text-sm text-ink-2">
+          For example a second stockroom for a store. To add a new store or farm, use the form
+          above.
+        </p>
+        <div className="mt-3 grid gap-3 sm:grid-cols-4">
           <Field label="Code" htmlFor="l-code">
             <Input
               id="l-code"
@@ -933,6 +989,7 @@ export function LocationsPage() {
           </div>
           <div>
             <Button
+              variant="outline"
               disabled={
                 create.isPending ||
                 f.code.trim().length < 2 ||
@@ -944,8 +1001,43 @@ export function LocationsPage() {
               Add location
             </Button>
           </div>
-        </CardContent>
-      </Card>
+        </div>
+      </details>
+
+      <ConfirmDialog
+        open={!!editing}
+        title={editing ? `Edit ${editing.name}` : ''}
+        body="The address and phone number are printed on this place's receipts."
+        confirmLabel="Save"
+        busy={saveDetails.isPending}
+        onConfirm={() => saveDetails.mutate()}
+        onCancel={() => setEditing(null)}
+      >
+        <div className="grid gap-3">
+          <Field label="Name" htmlFor="e-name">
+            <Input
+              id="e-name"
+              value={details.name}
+              onChange={(e) => setDetails({ ...details, name: e.target.value })}
+            />
+          </Field>
+          <Field label="Address" htmlFor="e-address">
+            <Input
+              id="e-address"
+              value={details.address}
+              onChange={(e) => setDetails({ ...details, address: e.target.value })}
+            />
+          </Field>
+          <Field label="Phone" htmlFor="e-phone">
+            <Input
+              id="e-phone"
+              value={details.phone}
+              onChange={(e) => setDetails({ ...details, phone: e.target.value })}
+            />
+          </Field>
+          <ErrorNote error={saveDetails.error} />
+        </div>
+      </ConfirmDialog>
     </section>
   );
 }
@@ -983,7 +1075,7 @@ export function SequencesPage() {
       <PageHeader
         title="Document numbers"
         description="The next number only ever goes up, so no two documents can share a number."
-        back={{ to: '/settings', label: 'Settings' }}
+        back={{ to: '/settings/overview', label: 'Settings' }}
       />
       {list.isPending && <Loading />}
       {list.data && (
@@ -1070,7 +1162,7 @@ interface AuditRow {
 
 export function AuditLogPage() {
   const [f, setF] = useState({ q: '', action: '', entityType: '', from: '', to: '' });
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useUrlState('page', 1);
   const [open, setOpen] = useState<string | null>(null);
   const query = {
     q: f.q,
@@ -1115,7 +1207,7 @@ export function AuditLogPage() {
       <PageHeader
         title="Audit log"
         description="Every sensitive action, who did it and when. Entries cannot be changed or deleted. Exporting is itself recorded."
-        back={{ to: '/settings', label: 'Settings' }}
+        back={{ to: '/settings/overview', label: 'Settings' }}
         actions={
           <Button variant="outline" onClick={() => void exportXlsx()} disabled={busy}>
             {busy ? 'Preparing…' : 'Export to Excel'}

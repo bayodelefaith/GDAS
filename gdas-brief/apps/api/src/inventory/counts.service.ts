@@ -1,5 +1,5 @@
 import { Injectable, type OnModuleInit } from '@nestjs/common';
-import { ErrorCode, Role, round2, round3 } from '@gdas/shared';
+import { ErrorCode, Role, businessDate, dec, formatNaira, round2, round3 } from '@gdas/shared';
 import { subject } from '@casl/ability';
 import { AuditService } from '../audit/audit.service';
 import { ApprovalsService } from '../approvals/approvals.service';
@@ -7,6 +7,7 @@ import { AbilityService } from '../authz/ability.service';
 import { locationScope } from '../authz/abilities';
 import { AppError } from '../common/app-error';
 import type { AuthUser } from '../common/request-context';
+import { AUTO_CATEGORY, AutoExpensesService } from '../finance/auto-expenses.service';
 import { type ApprovalRequest, Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SequencesService } from '../settings/sequences.service';
@@ -28,6 +29,7 @@ export class CountsService implements OnModuleInit {
     private readonly inventory: InventoryService,
     private readonly sequences: SequencesService,
     private readonly settings: SettingsService,
+    private readonly autoExpenses: AutoExpensesService,
   ) {}
 
   onModuleInit(): void {
@@ -358,7 +360,7 @@ export class CountsService implements OnModuleInit {
           entityType: 'StockCount',
           entityId: id,
           amount: round2(totalValue.toString()).toFixed(2),
-          summary: `Stock count ${c.number}: variances worth ₦${round2(totalValue.toString()).toFixed(2)}`,
+          summary: `Stock count ${c.number}: variances worth ${formatNaira(totalValue.toString())}`,
           payload: { valueOfVariance: round2(totalValue.toString()).toFixed(2) },
         },
         user,
@@ -389,6 +391,7 @@ export class CountsService implements OnModuleInit {
       tx,
       lines.map((l) => ({ productId: l.productId, locationId: c.locationId })),
     );
+    let short = dec(0);
     for (const l of lines) {
       const v = l.varianceQty!;
       const common = {
@@ -405,11 +408,12 @@ export class CountsService implements OnModuleInit {
         await this.inventory.post(tx, { ...common, type: 'ADJUSTMENT_IN', qty: v.toFixed(3) });
       else {
         try {
-          await this.inventory.issue(tx, {
+          const moves = await this.inventory.issue(tx, {
             ...common,
             type: 'ADJUSTMENT_OUT',
             qty: v.abs().toFixed(3),
           });
+          for (const mv of moves) short = short.plus(mv.totalCost.toString());
         } catch (e) {
           if (e instanceof AppError && e.code === ErrorCode.INSUFFICIENT_STOCK) {
             throw new AppError(
@@ -422,6 +426,24 @@ export class CountsService implements OnModuleInit {
         }
       }
     }
+    // The shortfall is a loss in the location's unit, booked once at cost (docs/13 #3). A surplus is not booked yet:
+    // decision D-4 in docs/13.
+    const place = await tx.location.findUniqueOrThrow({
+      where: { id: c.locationId },
+      select: { unitId: true, name: true },
+    });
+    await this.autoExpenses.record(tx, {
+      unitId: place.unitId,
+      locationId: c.locationId,
+      date: businessDate(),
+      category: AUTO_CATEGORY.COUNT_SHORTFALL,
+      description: `Stock count ${c.number} at ${place.name}: shortfall`,
+      amount: short,
+      source: 'AUTO_STOCK',
+      refType: 'StockCount',
+      refId: c.id,
+      actorId: by,
+    });
     await tx.stockCount.update({
       where: { id: c.id },
       data: {

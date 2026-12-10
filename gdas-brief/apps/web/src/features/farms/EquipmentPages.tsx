@@ -2,13 +2,23 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { Plus } from 'lucide-react';
 import { EQUIPMENT_LOG_KINDS } from '@gdas/shared';
-import { Empty, ErrorNote, Loading, PageHeader, Pagination } from '@/components/common/common';
+import {
+  ConfirmButton,
+  Empty,
+  ErrorNote,
+  Loading,
+  PageHeader,
+  Pagination,
+} from '@/components/common/common';
 import { Button } from '@/components/ui/button';
 import { Badge, Field, Select, Table, Td, Textarea, Th } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { date, label } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
-import { Facts, FarmSelect, Panel, StatusPill, useFarms } from './shared';
+import { Facts, FarmFilter, FarmSelect, Panel, StatusPill, useFarms } from './shared';
+import { PhotoPicker, PhotoStrip } from '@/components/common/PhotoPicker';
+import { type PendingFile, pendingFiles } from '@/offline/queue';
+import { useUrlState } from '@/lib/url-state';
 
 interface Equipment {
   id: string;
@@ -24,15 +34,24 @@ interface Equipment {
 }
 interface EquipmentDetail extends Equipment {
   notes: string | null;
-  logs: { id: string; date: string; kind: string; byName: string | null; notes: string | null }[];
+  logs: {
+    id: string;
+    date: string;
+    kind: string;
+    byName: string | null;
+    notes: string | null;
+    photoFileIds?: string[];
+  }[];
 }
 
 export function EquipmentPage() {
   const { farms } = useFarms();
-  const [due, setDue] = useState('');
-  const [page, setPage] = useState(1);
+  const [due, setDue] = useUrlState('due', '');
+  const [page, setPage] = useUrlState('page', 1);
+  const [farmFilter, setFarmFilter] = useUrlState('farmFilter', '');
   const list = useGet<Page<Equipment>>('/equipment', {
     dueForService: due || undefined,
+    farmId: farmFilter || undefined,
     page,
     pageSize: 25,
   });
@@ -77,6 +96,13 @@ export function EquipmentPage() {
             </Button>
           )
         }
+      />
+      <FarmFilter
+        value={farmFilter}
+        onChange={(v) => {
+          setFarmFilter(v);
+          setPage(1);
+        }}
       />
       {adding && (
         <Panel title="New equipment">
@@ -191,6 +217,14 @@ export function EquipmentDetailPage() {
   const [day, setDay] = useState(new Date().toISOString().slice(0, 10));
   const [by, setBy] = useState('');
   const [notes, setNotes] = useState('');
+  const [logPhotos, setLogPhotos] = useState<string[]>([]);
+  const [logKept, setLogKept] = useState<PendingFile[]>([]);
+  const clearLog = () => {
+    setNotes('');
+    setBy('');
+    setLogPhotos([]);
+    setLogKept([]);
+  };
   const log = useAction(
     () => ({
       path: `/equipment/${id}/logs`,
@@ -199,13 +233,16 @@ export function EquipmentDetailPage() {
         kind,
         ...(by.trim() ? { byName: by.trim() } : {}),
         ...(notes.trim() ? { notes: notes.trim() } : {}),
+        photoFileIds: logPhotos,
       },
     }),
     {
       invalidate: ['/equipment'],
-      onSuccess: () => {
-        setNotes('');
-        setBy('');
+      onSuccess: clearLog,
+      offline: {
+        label: () => `${q.data?.name ?? 'Equipment'}: ${label(kind).toLowerCase()} on ${date(day)}`,
+        files: () => pendingFiles('photoFileIds', 'farm-photo', logKept),
+        onQueued: clearLog,
       },
     },
   );
@@ -228,9 +265,15 @@ export function EquipmentDetailPage() {
           <>
             <StatusPill status={e.status} />
             {e.status !== 'RETIRED' && (
-              <Button variant="outline" onClick={() => retire.mutate()}>
+              <ConfirmButton
+                destructive
+                title={`Retire ${e.name}?`}
+                body="It is marked as retired. Its history stays on record."
+                confirmLabel="Retire"
+                onConfirm={() => retire.mutateAsync()}
+              >
                 Retire
-              </Button>
+              </ConfirmButton>
             )}
           </>
         }
@@ -286,6 +329,14 @@ export function EquipmentDetailPage() {
               <p className="mb-2 text-xs text-muted-foreground">
                 What a repair cost is reported as an expense report, not here.
               </p>
+              <PhotoPicker
+                purpose="farm-photo"
+                label="Photos (optional)"
+                value={logPhotos}
+                onChange={setLogPhotos}
+                pending={logKept}
+                onPending={setLogKept}
+              />
               <ErrorNote error={log.error ?? retire.error} />
               <Button type="submit" disabled={log.isPending}>
                 Add to history
@@ -313,7 +364,10 @@ export function EquipmentDetailPage() {
                   <Td>{date(l.date)}</Td>
                   <Td>{label(l.kind)}</Td>
                   <Td>{l.byName ?? '—'}</Td>
-                  <Td>{l.notes ?? '—'}</Td>
+                  <Td>
+                    {l.notes ?? '—'}
+                    <PhotoStrip ids={l.photoFileIds} label="Photos" />
+                  </Td>
                 </tr>
               ))}
             </tbody>

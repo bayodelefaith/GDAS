@@ -20,6 +20,16 @@ export interface JobDefinition {
 
 export const JOB_DEFINITIONS: readonly JobDefinition[] = [
   {
+    name: 'system-backup-nightly',
+    label: 'Nightly restore point',
+    description:
+      'Makes a restore point of all the data, then keeps only the newest nightly ones (backups.keepNightly). Restore points made by hand or before a reset are kept until an Admin deletes them.',
+    pattern: '30 1 * * *',
+    when: 'Every night at 01:30',
+    runNow: true,
+    recordSuccess: true,
+  },
+  {
     name: 'integrity-check',
     label: 'Stock check',
     description:
@@ -108,6 +118,26 @@ export const JOB_DEFINITIONS: readonly JobDefinition[] = [
     recordSuccess: true,
   },
   {
+    name: 'farms-unused-inputs',
+    label: 'Farm inputs to use or send back',
+    description:
+      'Tells each farm manager which requisitioned inputs have not been used for farms.unusedInputDays and which are close to expiry, so they can be used or sent back to the store. Mondays, once per person.',
+    pattern: '30 7 * * 1',
+    when: 'Mondays at 07:30',
+    runNow: true,
+    recordSuccess: true,
+  },
+  {
+    name: 'farms-unpriced-sales',
+    label: 'Farm sales waiting for a price',
+    description:
+      'Tells the Admin and Operations Manager how many farm sales have waited for a price longer than the setting farms.unpricedSaleAlertDays, and the oldest. Once a day per person.',
+    pattern: '15 7 * * *',
+    when: 'Every morning at 07:15',
+    runNow: true,
+    recordSuccess: true,
+  },
+  {
     name: 'supply-digest',
     label: 'Supply orders to deal with',
     description:
@@ -190,6 +220,16 @@ export const JOB_DEFINITIONS: readonly JobDefinition[] = [
     name: 'alerts-dispatch',
     label: 'Send stock alerts',
     description: 'Tells people about stock alerts that have fired and not yet been announced.',
+    pattern: '* * * * *',
+    when: 'Every minute',
+    runNow: false,
+    recordSuccess: false,
+  },
+  {
+    name: 'system-work',
+    label: 'Restore points and resets',
+    description:
+      'Makes restore points that were asked for, and runs a reset or restore of all data once its waiting time is over.',
     pattern: '* * * * *',
     when: 'Every minute',
     runNow: false,

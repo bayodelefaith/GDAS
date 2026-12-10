@@ -1,5 +1,5 @@
 import { Injectable, type OnModuleInit } from '@nestjs/common';
-import { ErrorCode, Role, round3, dec } from '@gdas/shared';
+import { ErrorCode, Role, businessDate, dec, round3 } from '@gdas/shared';
 import { subject } from '@casl/ability';
 import { AuditService } from '../audit/audit.service';
 import { ApprovalsService } from '../approvals/approvals.service';
@@ -8,6 +8,7 @@ import { locationScope } from '../authz/abilities';
 import { releaseRequisitionQty } from './requisition-sync';
 import { AppError } from '../common/app-error';
 import type { AuthUser } from '../common/request-context';
+import { AUTO_CATEGORY, AutoExpensesService } from '../finance/auto-expenses.service';
 import { type ApprovalRequest, Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SequencesService } from '../settings/sequences.service';
@@ -34,9 +35,16 @@ export class TransfersService implements OnModuleInit {
     private readonly inventory: InventoryService,
     private readonly sequences: SequencesService,
     private readonly settings: SettingsService,
+    private readonly autoExpenses: AutoExpensesService,
   ) {}
 
   onModuleInit(): void {
+    // D31: a store's request of a farm waits for the Admin; once approved it goes on like any transfer.
+    this.approvals.register('FARM_STOCK_REQUEST', {
+      onApproved: (tx, req, by) => this.onTransferApproved(tx, req, by),
+      onRejected: (tx, req) => this.onTransferRejected(tx, req),
+      onCancelled: async () => undefined,
+    });
     this.approvals.register('TRANSFER', {
       onApproved: (tx, req, by) =>
         this.purpose(req) === 'TRANSIT_LOSS'
@@ -258,10 +266,24 @@ export class TransfersService implements OnModuleInit {
       this.step(t.status, 'SUBMIT');
       if (t.lines.length === 0)
         throw new AppError(ErrorCode.VALIDATION_FAILED, 'Add at least one item first.');
-      const needsApproval =
-        (await this.settings.getBoolean('inventory.transferRequiresApproval', undefined, tx)) &&
+      const [from, to] = await Promise.all([
+        tx.location.findUniqueOrThrow({ where: { id: t.fromLocationId } }),
+        tx.location.findUniqueOrThrow({ where: { id: t.toLocationId } }),
+      ]);
+      // D31: stock asked of a farm by anyone who does not work there (a store, or the Operations Manager) is the
+      // Admin's to approve, whatever the setting. A farm sending its own stock out is not a request.
+      const scope = locationScope(user);
+      const farmRequest =
+        t.kind === 'STANDARD' &&
+        from.type === 'FARM' &&
+        to.type !== 'FARM' &&
         user.role !== Role.ADMIN &&
-        user.role !== Role.OPS_MANAGER;
+        (!scope || !scope.includes(t.fromLocationId));
+      const needsApproval =
+        farmRequest ||
+        ((await this.settings.getBoolean('inventory.transferRequiresApproval', undefined, tx)) &&
+          user.role !== Role.ADMIN &&
+          user.role !== Role.OPS_MANAGER);
       if (!needsApproval) {
         await tx.transfer.update({
           where: { id },
@@ -288,16 +310,14 @@ export class TransfersService implements OnModuleInit {
         where: { id },
         data: { status: 'PENDING_APPROVAL', version: { increment: 1 } },
       });
-      const [from, to] = await Promise.all([
-        tx.location.findUniqueOrThrow({ where: { id: t.fromLocationId } }),
-        tx.location.findUniqueOrThrow({ where: { id: t.toLocationId } }),
-      ]);
       await this.approvals.request(
         {
-          type: 'TRANSFER',
+          type: farmRequest ? 'FARM_STOCK_REQUEST' : 'TRANSFER',
           entityType: 'Transfer',
           entityId: id,
-          summary: `Transfer ${t.number}: ${t.lines.length} item(s) from ${from.name} to ${to.name}`,
+          summary: farmRequest
+            ? `${to.name} asks ${from.name} for ${t.lines.length} ${t.lines.length === 1 ? 'item' : 'items'} (transfer ${t.number})`
+            : `Transfer ${t.number}: ${t.lines.length} ${t.lines.length === 1 ? 'item' : 'items'} from ${from.name} to ${to.name}`,
           payload: { purpose: 'TRANSFER_APPROVAL' },
         },
         user,
@@ -365,7 +385,12 @@ export class TransfersService implements OnModuleInit {
   /** Approve/reject from the transfer screen: decides the pending approval request, with all the usual rules. */
   async decide(user: AuthUser, id: string, decision: 'APPROVED' | 'REJECTED', note?: string) {
     const req = await this.prisma.approvalRequest.findFirst({
-      where: { type: 'TRANSFER', entityType: 'Transfer', entityId: id, status: 'PENDING' },
+      where: {
+        type: { in: ['TRANSFER', 'FARM_STOCK_REQUEST'] },
+        entityType: 'Transfer',
+        entityId: id,
+        status: 'PENDING',
+      },
     });
     if (!req)
       throw new AppError(ErrorCode.INVALID_STATE, 'This transfer is not waiting for approval.');
@@ -453,7 +478,12 @@ export class TransfersService implements OnModuleInit {
       }
       if (!anySent)
         throw new AppError(ErrorCode.VALIDATION_FAILED, 'Nothing to send: every line is zero.');
-      await releaseRequisitionQty(tx, t.requisitionId, shortfall);
+      // A return sends goods back; it never gives quantity back to the requisition it came from.
+      await releaseRequisitionQty(
+        tx,
+        t.kind === 'REQUISITION_RETURN' ? null : t.requisitionId,
+        shortfall,
+      );
       await tx.transfer.update({
         where: { id },
         data: {
@@ -605,6 +635,7 @@ export class TransfersService implements OnModuleInit {
       tx,
       short.map((l) => ({ productId: l.productId, locationId: t.toLocationId })),
     );
+    let lost = dec(0);
     for (const l of short) {
       const diff = l.qtySent!.minus(l.qtyReceived!).toFixed(3);
       const common = {
@@ -623,8 +654,26 @@ export class TransfersService implements OnModuleInit {
         qty: diff,
         unitCost: l.unitCost?.toString() ?? '0',
       });
-      await this.inventory.post(tx, { ...common, type: 'WASTE', qty: `-${diff}` });
+      const waste = await this.inventory.post(tx, { ...common, type: 'WASTE', qty: `-${diff}` });
+      lost = lost.plus(waste.totalCost.toString());
     }
+    // The loss lands in the receiving place's unit, which took the stock on (docs/13 #3).
+    const place = await tx.location.findUniqueOrThrow({
+      where: { id: t.toLocationId },
+      select: { unitId: true, name: true },
+    });
+    await this.autoExpenses.record(tx, {
+      unitId: place.unitId,
+      locationId: t.toLocationId,
+      date: businessDate(),
+      category: AUTO_CATEGORY.TRANSIT,
+      description: `Transfer ${t.number}: lost on the way to ${place.name}`,
+      amount: lost,
+      source: 'AUTO_STOCK',
+      refType: 'Transfer',
+      refId: t.id,
+      actorId: by,
+    });
     await this.audit.record(
       {
         action: 'TRANSFER_TRANSIT_LOSS_BOOKED',
@@ -657,7 +706,7 @@ export class TransfersService implements OnModuleInit {
       await this.approvals.cancelForEntity(tx, 'Transfer', id);
       await releaseRequisitionQty(
         tx,
-        t.requisitionId,
+        t.kind === 'REQUISITION_RETURN' ? null : t.requisitionId,
         new Map(t.lines.map((l) => [l.productId, l.qtyRequested.toString()] as const)),
       );
       await tx.transfer.update({
@@ -700,6 +749,7 @@ export class TransfersService implements OnModuleInit {
       status?: string;
       locationId?: string;
       direction?: 'in' | 'out';
+      incoming?: 'true' | 'false';
       q?: string;
       from?: Date;
       to?: Date;
@@ -707,6 +757,12 @@ export class TransfersService implements OnModuleInit {
   ) {
     const and: Prisma.TransferWhereInput[] = [this.whereForUser(user)];
     if (q.status) and.push({ status: q.status as never });
+    if (q.incoming === 'true') {
+      // Waiting on my place: going out from where I work, to somewhere I do not, and not yet sent.
+      const scope = locationScope(user);
+      and.push({ status: { in: ['PENDING_APPROVAL', 'APPROVED'] } });
+      if (scope) and.push({ fromLocationId: { in: scope }, toLocationId: { notIn: scope } });
+    }
     if (q.q) and.push({ number: { contains: q.q, mode: 'insensitive' } });
     if (q.from || q.to)
       and.push({
@@ -759,7 +815,7 @@ export class TransfersService implements OnModuleInit {
       include: { lines: { orderBy: { createdAt: 'asc' } } },
     });
     if (!t) throw new AppError(ErrorCode.NOT_FOUND, 'Transfer not found.');
-    const [names, products, batches, users, approval] = await Promise.all([
+    const [names, products, batches, users, approval, balances] = await Promise.all([
       this.locationNames([t.fromLocationId, t.toLocationId]),
       this.prisma.product.findMany({
         where: { id: { in: t.lines.map((l) => l.productId) } },
@@ -783,7 +839,20 @@ export class TransfersService implements OnModuleInit {
         where: { entityType: 'Transfer', entityId: t.id },
         orderBy: { createdAt: 'desc' },
       }),
+      // What each item stands at in both places now, so the screen can show what the transfer does to stock.
+      this.prisma.stockBalance.findMany({
+        where: {
+          productId: { in: t.lines.map((l) => l.productId) },
+          locationId: { in: [t.fromLocationId, t.toLocationId] },
+        },
+        select: { productId: true, locationId: true, qtyOnHand: true },
+      }),
     ]);
+    const onHand = (productId: string, locationId: string) =>
+      (
+        balances.find((x) => x.productId === productId && x.locationId === locationId)?.qtyOnHand ??
+        new Prisma.Decimal(0)
+      ).toString();
     const p = new Map(products.map((x) => [x.id, x]));
     const b = new Map(batches.map((x) => [x.id, x]));
     const u = new Map(users.map((x) => [x.id, x.name]));
@@ -801,6 +870,8 @@ export class TransfersService implements OnModuleInit {
         product: p.get(l.productId) ?? null,
         batchNo: l.batchId ? (b.get(l.batchId)?.batchNo ?? null) : null,
         expiryDate: l.batchId ? (b.get(l.batchId)?.expiryDate ?? null) : null,
+        onHandAtSource: onHand(l.productId, t.fromLocationId),
+        onHandAtDestination: onHand(l.productId, t.toLocationId),
       })),
     };
   }

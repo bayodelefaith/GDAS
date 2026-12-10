@@ -2,16 +2,17 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import {
   CalendarDays,
-  ClipboardList,
   KanbanSquare,
   List,
-  PackageCheck,
   Plus,
+  Scale,
   ShoppingBasket,
+  TriangleAlert,
+  UserCheck,
   Trash2,
   Truck,
 } from 'lucide-react';
-import { SUPPLY_STATUSES } from '@gdas/shared';
+import { SUPPLY_STATUSES, dec } from '@gdas/shared';
 import {
   ConfirmDialog,
   Empty,
@@ -23,7 +24,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Field, Select, Table, Td, Textarea, Th } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
-import { Kpi, LockedField } from '@/components/ui/nb';
+import { Kpi, LockedField } from '@/components/ui/leaf';
 import { ApiError } from '@/lib/api-client';
 import { date, label, qty } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
@@ -33,32 +34,46 @@ import { LocationSelect, ProductPicker, type ProductRow } from '../inventory/sha
 import { Facts, Panel, StatusPill } from '../farms/shared';
 import { DeliveryPanel, MoneyPanel, SourcingPanel, TransportPanel } from './OrderPanels';
 import { type Order, useBuyers, useIsManager } from './shared';
+import { WaitingHere } from '@/offline/FieldUi';
+import { useUrlState } from '@/lib/url-state';
 
-interface OrderRow {
-  id: string;
-  number: string;
-  status: string;
-  destinationType: string;
-  customerName: string | null;
-  requiredDate: string | null;
-  orderDate: string;
-  lines: { productName: string; qtyRequestedKg: string }[];
-}
+/** A board row is the whole order (the list returns lines with what was sourced, trips, waste and acceptance). */
+type OrderRow = Order;
 
 /** The board's columns (templates/supply.html): the orders still moving, by where they are. */
 const BOARD = [
-  { status: 'ORDERED', title: 'Ordered', cap: 'Waiting to be sourced' },
-  { status: 'SOURCED', title: 'Sourced', cap: 'Ready to go out' },
-  { status: 'DISPATCHED', title: 'Out for delivery', cap: 'On a trip now' },
-  { status: 'DELIVERED', title: 'Delivered', cap: 'Not yet invoiced' },
+  { status: 'ORDERED', title: 'Requested' },
+  { status: 'SOURCED', title: 'Sourced' },
+  { status: 'DISPATCHED', title: 'On a trip' },
+  { status: 'DELIVERED', title: 'Delivered' },
 ] as const;
 
 function useColumn(status: string) {
   return useGet<Page<OrderRow>>('/supply-orders', { status, pageSize: 50 });
 }
 
-/** A supply order card (template `.task`): number, who it is for, the produce and when it is wanted. */
+interface SupplySummary {
+  dueSoon: { count: number; toOwnStores: number; toBuyers: number };
+  deliveredThisWeek: { kg: string; orders: number };
+  sourcingGap: {
+    kg: string;
+    first: { product: string; kg: string; requiredDate: string | null } | null;
+  };
+  waste: { pct: string | null; lastWeekPct: string | null };
+}
+
+const forWhom = (o: Pick<OrderRow, 'customerName' | 'destinationType'>) =>
+  o.customerName ?? (o.destinationType === 'OWN_STORE' ? 'Our own store' : 'Buyer');
+const sumKg = (xs: (string | null | undefined)[]) => xs.reduce((s, x) => s.plus(x ?? 0), dec(0));
+/** Share of `part` in `whole` as a 0-100 width, for a progress bar (display only). */
+const pctOf = (part: ReturnType<typeof dec>, whole: ReturnType<typeof dec>) =>
+  whole.isZero() ? 0 : Math.min(100, part.div(whole).times(100).toNumber());
+
+/** A supply order card (template `.task`): number, who it is for, the produce, when it is wanted and how far along. */
 function OrderCard({ o, on, onPick }: { o: OrderRow; on: boolean; onPick: () => void }) {
+  const asked = sumKg(o.lines.map((l) => l.qtyRequestedKg));
+  const sourced = sumKg(o.lines.map((l) => l.qtySourcedKg));
+  const trip = o.trips[o.trips.length - 1];
   return (
     <button
       type="button"
@@ -70,68 +85,241 @@ function OrderCard({ o, on, onPick }: { o: OrderRow; on: boolean; onPick: () => 
         <span className="text-[11.5px] text-ink-3">{o.number}</span>
         <StatusPill status={o.status} />
       </span>
-      <span className="text-[13.5px] font-medium">{o.customerName ?? 'Our own store'}</span>
+      <span className="text-[13.5px] font-medium">{forWhom(o)}</span>
       <span className="text-xs text-ink-3">
-        {o.lines.map((l) => `${l.productName} ${qty(l.qtyRequestedKg)} kg`).join(' · ')}
+        {o.status === 'DELIVERED' && o.lines.some((l) => l.qtyAcceptedKg !== null)
+          ? `${qty(sumKg(o.lines.map((l) => l.qtyAcceptedKg)).toString())} kg accepted · ${qty(sumKg(o.lines.map((l) => l.qtyRejectedKg)).toString())} kg rejected`
+          : o.lines.map((l) => `${l.productName} ${qty(l.qtyRequestedKg)} kg`).join(' · ')}
       </span>
-      {o.requiredDate && (
+      {o.requiredDate && o.status !== 'DELIVERED' && (
         <span className="inline-flex items-center gap-1.5 text-[11.5px] text-ink-2">
           <CalendarDays className="size-3.5" aria-hidden />
-          Wanted by {date(o.requiredDate)}
+          Required {date(o.requiredDate)}
+        </span>
+      )}
+      {o.status === 'ORDERED' && sourced.gt(0) && (
+        <span className="inline-flex items-center gap-1.5 text-[11.5px] text-ink-2">
+          <ShoppingBasket className="size-3.5" aria-hidden />
+          {qty(sourced.toString())} of {qty(asked.toString())} kg sourced
+        </span>
+      )}
+      {o.status === 'DISPATCHED' && trip && (
+        <span className="inline-flex items-center gap-1.5 text-[11.5px] text-ink-2">
+          <Truck className="size-3.5" aria-hidden />
+          {trip.tripNumber}
+        </span>
+      )}
+      {o.status === 'DELIVERED' && o.acceptance && (
+        <span className="inline-flex items-center gap-1.5 text-[11.5px] text-ink-2">
+          <UserCheck className="size-3.5" aria-hidden />
+          Received by {o.acceptance.receivedByName}
+        </span>
+      )}
+      {['ORDERED', 'SOURCED'].includes(o.status) && (
+        <span className="progress mt-1" aria-hidden>
+          <span style={{ width: `${pctOf(sourced, asked)}%` }} />
         </span>
       )}
     </button>
   );
 }
 
-/** The order picked on the board (templates/supply.html right-hand panel): what it is, for whom, and where to act on it. */
+/** The order picked on the board (templates/supply.html right-hand panel): its lines, sourcing and waste, and the next step. */
 function OrderPanel({ o }: { o: OrderRow }) {
+  const [tab, setTab] = useState<'lines' | 'sourcing' | 'waste'>('lines');
+  const sourcings = o.lines.flatMap((l) =>
+    l.sourcings.map((x) => ({ ...x, product: l.productName })),
+  );
+  const trip = o.trips[o.trips.length - 1];
+  const kgOrDash = (xs: (string | null)[]) =>
+    xs.every((x) => x === null) ? '—' : `${qty(sumKg(xs).toString())} kg`;
   return (
-    <aside className="nb-card p-[18px] xl:sticky xl:top-[76px]" aria-label="Selected supply order">
+    <aside
+      className="leaf-card p-[18px] xl:sticky xl:top-[76px]"
+      aria-label="Selected supply order"
+    >
       <div className="card-head">
         <div className="min-w-0">
           <p className="text-[11.5px] text-ink-3">{o.number}</p>
-          <h2 className="text-[17px] font-semibold">{o.customerName ?? 'Our own store'}</h2>
+          <h2 className="text-[17px] font-semibold">{forWhom(o)}</h2>
           <p className="card-sub">
-            {o.requiredDate ? `Wanted by ${date(o.requiredDate)}` : 'No date given'} ·{' '}
+            {o.requiredDate ? `Required ${date(o.requiredDate)}` : 'No date given'} ·{' '}
             {o.destinationType === 'OWN_STORE' ? 'our own store' : 'external buyer'}
           </p>
         </div>
         <StatusPill status={o.status} />
       </div>
-      <h3 className="mb-1 text-xs font-medium text-ink-3">Produce</h3>
-      <ul className="grid">
-        {o.lines.map((l) => (
-          <li key={l.productName} className="list-row py-2 text-[13px]">
-            <span className="flex-1">{l.productName}</span>
-            <span className="tabular-nums">{qty(l.qtyRequestedKg)} kg</span>
-          </li>
+      <nav aria-label="Order details" className="tabs mb-3">
+        {(
+          [
+            ['lines', 'Lines'],
+            ['sourcing', 'Sourcing'],
+            ['waste', 'Waste'],
+          ] as const
+        ).map(([k, name]) => (
+          <button
+            key={k}
+            type="button"
+            aria-pressed={tab === k}
+            className={tab === k ? 'on' : undefined}
+            onClick={() => setTab(k)}
+          >
+            {name}
+          </button>
         ))}
-      </ul>
-      <dl className="kv mt-3">
-        <dt>Ordered</dt>
-        <dd>{date(o.orderDate)}</dd>
+      </nav>
+      {tab === 'lines' && (
+        <ul className="grid gap-3">
+          {o.lines.map((l) => {
+            const asked = dec(l.qtyRequestedKg);
+            const got = dec(l.qtySourcedKg);
+            return (
+              <li key={l.id} className="text-[13px]">
+                <span className="flex justify-between gap-2">
+                  <span className="font-medium">{l.productName}</span>
+                  <span className="tabular-nums">
+                    {qty(l.qtySourcedKg)} / {qty(l.qtyRequestedKg)} kg
+                  </span>
+                </span>
+                <span className={cn('progress mt-1.5 block', got.lt(asked) && 'warn')} aria-hidden>
+                  <span style={{ width: `${pctOf(got, asked)}%` }} />
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {tab === 'sourcing' &&
+        (sourcings.length === 0 ? (
+          <p className="text-[13px] text-ink-3">Nothing collected yet.</p>
+        ) : (
+          <ul className="grid">
+            {sourcings.map((x) => (
+              <li key={x.id} className="list-row py-2 text-[13px]">
+                <span className="min-w-0 flex-1">
+                  <span className="block font-medium">{x.sourceName}</span>
+                  <span className="block text-xs text-ink-3">
+                    {x.product} · {date(x.collectedAt)}
+                  </span>
+                </span>
+                <span className="tabular-nums">{qty(x.goodKg)} kg</span>
+              </li>
+            ))}
+          </ul>
+        ))}
+      {tab === 'waste' &&
+        (o.waste.length === 0 ? (
+          <p className="text-[13px] text-ink-3">No waste recorded.</p>
+        ) : (
+          <ul className="grid">
+            {o.waste.map((w) => (
+              <li key={w.id} className="list-row py-2 text-[13px]">
+                <span className="min-w-0 flex-1">
+                  <span className="block font-medium">{label(w.stage)}</span>
+                  <span className="block text-xs text-ink-3">{w.reason}</span>
+                </span>
+                <span className="tabular-nums">{qty(w.qtyKg)} kg</span>
+              </li>
+            ))}
+          </ul>
+        ))}
+      <dl className="kv mt-4 border-t border-line pt-3">
+        <dt>Dispatched</dt>
+        <dd>{qty(sumKg(o.lines.map((l) => l.qtyDispatchedKg)).toString())} kg</dd>
+        <dt>Delivered</dt>
+        <dd>{kgOrDash(o.lines.map((l) => l.qtyDeliveredKg))}</dd>
+        <dt>Accepted</dt>
+        <dd>{kgOrDash(o.lines.map((l) => l.qtyAcceptedKg))}</dd>
+        <dt>Trip</dt>
+        <dd>{trip ? trip.tripNumber : 'Not assigned'}</dd>
       </dl>
       <div className="mt-4 grid gap-2">
-        <Button asChild>
-          <Link to={`/supply/orders/${o.id}`}>Open order</Link>
-        </Button>
         {o.status === 'SOURCED' && (
-          <Button variant="outline" asChild>
+          <Button asChild>
             <Link to="/supply/trips/new">
-              <Truck aria-hidden /> Put it on a trip
+              <Truck aria-hidden /> Assign to trip
             </Link>
           </Button>
         )}
+        {o.status === 'ORDERED' && (
+          <Button asChild>
+            <Link to={`/supply/orders/${o.id}`}>
+              <ShoppingBasket aria-hidden /> Record collection
+            </Link>
+          </Button>
+        )}
+        <Button variant={['ORDERED', 'SOURCED'].includes(o.status) ? 'outline' : 'default'} asChild>
+          <Link to={`/supply/orders/${o.id}`}>Open order</Link>
+        </Button>
       </div>
     </aside>
   );
 }
 
+/** The four figures above the board (templates/supply.html). Quantities only. */
+function SupplyTiles({ s }: { s: SupplySummary | undefined }) {
+  const gap = s?.sourcingGap.first;
+  const delta =
+    s?.waste.pct && s.waste.lastWeekPct ? dec(s.waste.pct).minus(s.waste.lastWeekPct) : null;
+  return (
+    <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+      <Kpi
+        tone="brand"
+        icon={Truck}
+        label="Due today and tomorrow"
+        value={s?.dueSoon.count ?? '…'}
+        caption={
+          s ? `${s.dueSoon.toOwnStores} to own stores · ${s.dueSoon.toBuyers} to buyers` : undefined
+        }
+      />
+      <Kpi
+        tone="white"
+        icon={Scale}
+        label="Delivered this week"
+        value={s ? qty(s.deliveredThisWeek.kg) : '…'}
+        unit="kg"
+        caption={
+          s
+            ? `${s.deliveredThisWeek.orders} ${s.deliveredThisWeek.orders === 1 ? 'order' : 'orders'}`
+            : undefined
+        }
+      />
+      <Kpi
+        tone="white"
+        icon={TriangleAlert}
+        label="Sourcing gap"
+        value={s ? qty(s.sourcingGap.kg) : '…'}
+        unit="kg"
+        caption={
+          gap
+            ? `${gap.product}${gap.requiredDate ? `, for ${date(gap.requiredDate)}` : ''}`
+            : s
+              ? 'Everything ordered is found'
+              : undefined
+        }
+      />
+      <Kpi
+        tone="white"
+        icon={Trash2}
+        label="Waste this week"
+        value={s ? (s.waste.pct ?? '—') : '…'}
+        unit={s?.waste.pct ? '%' : undefined}
+        caption={
+          delta
+            ? `${delta.isNegative() ? '▼' : delta.isZero() ? '■' : '▲'} ${delta.abs().toFixed(1)} pts vs last week`
+            : s
+              ? 'Nothing to compare with last week'
+              : undefined
+        }
+      />
+    </div>
+  );
+}
+
 export function OrdersPage() {
-  const [status, setStatus] = useState('');
-  const [page, setPage] = useState(1);
-  const [view, setView] = useState<'board' | 'list'>('board');
+  const [status, setStatus] = useUrlState('status', '');
+  const [page, setPage] = useUrlState('page', 1);
+  const [view, setView] = useUrlState<'board' | 'list'>('view', 'board');
   const list = useGet<Page<OrderRow>>(
     '/supply-orders',
     { status, page, pageSize: 25 },
@@ -143,14 +331,16 @@ export function OrdersPage() {
     useColumn('DISPATCHED'),
     useColumn('DELIVERED'),
   ];
+  const summary = useGet<SupplySummary>('/supply-orders/summary');
   const [pickedId, setPickedId] = useState<string | null>(null);
   const boardItems = columns.flatMap((c) => c.data?.items ?? []);
   const picked = boardItems.find((o) => o.id === pickedId) ?? boardItems[0];
+  const toCollect = columns[0]!.data?.items[0];
   return (
     <section>
       <PageHeader
         title="Supply orders"
-        description="Produce to find, send and invoice."
+        description="Vegetables sourced from farmers and GDAS farms, delivered to buyers and to our own stores."
         actions={
           <>
             <div role="group" aria-label="View" className="seg">
@@ -165,6 +355,13 @@ export function OrdersPage() {
                 <List className="size-3.5" aria-hidden /> List
               </button>
             </div>
+            {toCollect && (
+              <Button variant="outline" asChild>
+                <Link to={`/supply/orders/${toCollect.id}`}>
+                  <ShoppingBasket aria-hidden /> Record collection
+                </Link>
+              </Button>
+            )}
             <Button variant="outline" asChild>
               <Link to="/supply/trips/new">
                 <Truck aria-hidden /> New trip
@@ -178,20 +375,7 @@ export function OrdersPage() {
           </>
         }
       />
-      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
-        {BOARD.map((b, i) => (
-          <Kpi
-            key={b.status}
-            tone={i === 0 ? 'brand' : 'white'}
-            icon={
-              i === 2 ? Truck : i === 3 ? PackageCheck : i === 1 ? ShoppingBasket : ClipboardList
-            }
-            label={b.title}
-            value={columns[i]!.data?.total ?? '…'}
-            caption={b.cap}
-          />
-        ))}
-      </div>
+      <SupplyTiles s={summary.data?.dueSoon ? summary.data : undefined} />
       {view === 'board' && (
         <>
           {columns.map((c, i) => (
@@ -277,7 +461,7 @@ export function OrdersPage() {
                         {o.number}
                       </Link>
                     </Td>
-                    <Td>{o.customerName ?? 'Our own store'}</Td>
+                    <Td>{forWhom(o)}</Td>
                     <Td>
                       {o.lines
                         .map((l) => `${l.productName} ${qty(l.qtyRequestedKg)} kg`)
@@ -485,6 +669,11 @@ export function OrderDetailPage() {
                 Sourcing is done
               </Button>
             )}
+            {o.status !== 'CANCELLED' && (
+              <DocumentButton kind="SUPPLY_ORDER" entityId={o.id}>
+                {manager ? 'Order PDF (with amounts)' : 'Order PDF'}
+              </DocumentButton>
+            )}
             {o.acceptance && (
               <DocumentButton kind="DELIVERY_NOTE" entityId={o.id}>
                 Delivery note
@@ -504,6 +693,9 @@ export function OrderDetailPage() {
         }
       />
       <ErrorNote error={cancel.error ?? complete.error ?? invoice.error} />
+      <div className="mb-4">
+        <WaitingHere path={`/supply-orders/${o.id}/`} startsWith />
+      </div>
       {o.status === 'CANCELLED' && o.cancelledReason && (
         <p className="mb-4 text-sm text-muted-foreground">Cancelled: {o.cancelledReason}</p>
       )}

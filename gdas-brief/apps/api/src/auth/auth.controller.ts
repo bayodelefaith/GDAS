@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Post, Query, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Query, Req, Res } from '@nestjs/common';
 import {
   ErrorCode,
   Role,
@@ -13,6 +13,7 @@ import {
   twoFactorVerifySchema,
 } from '@gdas/shared';
 import type { CookieOptions, Request, Response } from 'express';
+import { z } from 'zod';
 import { AppError } from '../common/app-error';
 import { createZodDto } from '../common/zod';
 import { AbilityService } from '../authz/ability.service';
@@ -23,6 +24,9 @@ import { AllowLocked, AllowPending, Public, RateLimit } from './decorators';
 import { APP_ENV } from '../config/app-config.module';
 import { Inject } from '@nestjs/common';
 import type { Env } from '../config/env';
+
+/** A session's public name (see sessionRef): 16 hex characters. */
+const sessionRefSchema = z.string().regex(/^[a-f0-9]{16}$/);
 
 class LoginDto extends createZodDto(loginSchema) {}
 class TwoFactorVerifyDto extends createZodDto(twoFactorVerifySchema) {}
@@ -205,9 +209,36 @@ export class AuthController {
       hasPin: Boolean(row.pinHash),
       locked: session.locked,
       pending: session.pending,
-      requiresTwoFactor: row.role === Role.ADMIN || row.role === Role.OPS_MANAGER,
+      requiresTwoFactor:
+        this.env.TWO_FACTOR === 'required' &&
+        (row.role === Role.ADMIN || row.role === Role.OPS_MANAGER),
+      twoFactorOn: this.env.TWO_FACTOR === 'required',
       abilityRules: ability.rules,
     };
+  }
+
+  /** Your own browsers and devices that are signed in now. */
+  @Get('sessions')
+  async sessions(@Req() req: AuthedRequest) {
+    const { user, sid } = this.authed(req);
+    return { items: await this.auth.sessionsOf(user.id, sid) };
+  }
+
+  @Post('sessions/sign-out-others')
+  @HttpCode(200)
+  signOutOthers(@Req() req: AuthedRequest) {
+    const { user, sid } = this.authed(req);
+    return this.auth.signOutOthers(user.id, sid);
+  }
+
+  @Post('sessions/:ref/sign-out')
+  @HttpCode(200)
+  async signOutOne(@Param('ref') ref: string, @Req() req: AuthedRequest) {
+    const { user, sid } = this.authed(req);
+    if (!sessionRefSchema.safeParse(ref).success)
+      throw new AppError(ErrorCode.NOT_FOUND, 'That session is not signed in any more.');
+    await this.auth.signOutSession(user.id, sid, ref);
+    return { ok: true };
   }
 
   @Get('login-history')

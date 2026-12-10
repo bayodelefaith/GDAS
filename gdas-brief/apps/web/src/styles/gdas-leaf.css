@@ -99,7 +99,7 @@
 @layer components {
   /* ---------- Cards ---------- */
   .card,
-  .nb-card {
+  .leaf-card {
     background: var(--surface);
     color: var(--ink);
     border: 1px solid var(--card-line);
@@ -122,30 +122,30 @@
     border-color: transparent;
   }
   .card.brand,
-  .nb-card-hero {
+  .leaf-card-hero {
     background: var(--brand);
     color: var(--on-brand);
     border-color: transparent;
   }
   .card.brand .card-sub,
   .card.brand .muted,
-  .nb-card-hero .text-subtle,
-  .nb-card-hero .text-muted-foreground {
+  .leaf-card-hero .text-subtle,
+  .leaf-card-hero .text-muted-foreground {
     color: rgba(255, 255, 255, 0.82);
   }
   /* The "needs you" tile: the template's yellow insight colour. */
-  .nb-card-cta {
+  .leaf-card-cta {
     background: var(--yellow);
     color: var(--yellow-ink);
     border-color: transparent;
   }
-  .nb-card-cta .text-subtle,
-  .nb-card-cta .text-muted-foreground {
+  .leaf-card-cta .text-subtle,
+  .leaf-card-cta .text-muted-foreground {
     color: var(--yellow-ink);
     opacity: 0.8;
   }
   /* A field the API did not send to this role (never hidden by the screen alone). */
-  .nb-card-locked {
+  .leaf-card-locked {
     background: var(--surface-2);
     border: 1px dashed var(--line-2);
     box-shadow: none;
@@ -159,7 +159,7 @@
     margin-bottom: 14px;
   }
   .card-title,
-  .nb-heading {
+  .leaf-heading {
     font-size: 15px;
     font-weight: 500;
     letter-spacing: -0.01em;
@@ -400,7 +400,7 @@
 
   /* ---------- Chips (status = symbol + word + colour) ---------- */
   .chip,
-  .nb-chip {
+  .leaf-chip {
     display: inline-flex;
     align-items: center;
     gap: 5px;
@@ -1013,6 +1013,294 @@
   .product-tile:active {
     transform: scale(0.98);
   }
+  /* templates/pos.html: five-across product grid, a tinted picture per kind of product, price and stock at the foot. */
+  .products {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(158px, 1fr));
+    gap: 12px;
+  }
+  .product-tile {
+    min-height: 196px;
+  }
+  .product-tile .thumb {
+    height: 82px;
+    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    color: #3a4a33;
+    background: var(--tile-tint, var(--surface-2));
+  }
+  .product-tile .p-foot {
+    margin-top: auto;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+  }
+  .tint-green {
+    --tile-tint: #e8f3dc;
+  }
+  .tint-yellow {
+    --tile-tint: #fbf3cf;
+  }
+  .tint-red {
+    --tile-tint: #fde6e1;
+  }
+  .tint-blue {
+    --tile-tint: #e5eefa;
+  }
+  .tint-brown {
+    --tile-tint: #f3e9dc;
+  }
+  .tint-purple {
+    --tile-tint: #efe6f6;
+  }
+  .tint-grey {
+    --tile-tint: #eceee9;
+  }
+  .dark .product-tile .thumb {
+    color: var(--ink-2);
+  }
+  /* A list icon in a kind's tint (approvals). */
+  .list-ico[class*='tint-'] {
+    background: var(--tile-tint);
+  }
+  /* The large figure in a detail pane (approvals: "Amount ₦642,000.00"). */
+  .amount-box {
+    border-radius: 14px;
+    background: var(--surface-2);
+    padding: 14px;
+  }
+  .amount-box .v {
+    margin-top: 2px;
+    font-size: 28px;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    font-variant-numeric: tabular-nums;
+  }
+  /* ---------- Farm plot drawing (templates/farms.html hero) ---------- */
+  .plot-scene {
+    position: relative;
+    border-radius: 16px;
+    background: linear-gradient(180deg, var(--surface-2), var(--surface));
+    overflow: hidden;
+    --ps-top: #6aa83a;
+    --ps-side-l: #8a5a33;
+    --ps-side-r: #a06b3f;
+    --ps-leaf-1: #4cae1b;
+    --ps-leaf-2: #2f7d16;
+    --ps-fruit-1: #e2462c;
+    --ps-fruit-2: #f08a24;
+    --ps-stubble: #c9a26b;
+  }
+  .dark .plot-scene {
+    --ps-top: #4f7f2c;
+    --ps-side-l: #5c3c22;
+    --ps-side-r: #6e4829;
+  }
+  .plot-scene svg {
+    display: block;
+    width: 100%;
+    max-height: 330px;
+  }
+  .plot-scene .ps-shadow {
+    fill: rgba(0, 0, 0, 0.08);
+  }
+  .plot-scene .ps-top {
+    fill: var(--ps-top);
+  }
+  .plot-scene .ps-side-l {
+    fill: var(--ps-side-l);
+  }
+  .plot-scene .ps-side-r {
+    fill: var(--ps-side-r);
+  }
+  .plot-scene .ps-leaf-1 {
+    fill: var(--ps-leaf-1);
+  }
+  .plot-scene .ps-leaf-2 {
+    fill: var(--ps-leaf-2);
+  }
+  .plot-scene .ps-fruit-1 {
+    fill: var(--ps-fruit-1);
+  }
+  .plot-scene .ps-fruit-2 {
+    fill: var(--ps-fruit-2);
+  }
+  .plot-scene .ps-stubble {
+    fill: var(--ps-stubble);
+  }
+  .plot-scene .ps-stem {
+    stroke: var(--ps-leaf-2);
+    stroke-width: 1.4;
+  }
+  .scene-chip {
+    position: absolute;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: var(--surface);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+    font-size: 12px;
+    font-weight: 500;
+  }
+  /* ---------- Timeline (cycle timeline) ---------- */
+  .timeline {
+    display: grid;
+    gap: 14px;
+    position: relative;
+  }
+  .timeline > li {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    position: relative;
+  }
+  .timeline > li:not(:last-child)::after {
+    content: '';
+    position: absolute;
+    left: 13px;
+    top: 28px;
+    bottom: -14px;
+    width: 2px;
+    background: var(--brand-lime);
+  }
+  .timeline .t-dot {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    flex: none;
+    background: var(--brand-bright);
+    color: #fff;
+  }
+  .timeline > li.now .t-dot {
+    background: var(--dark);
+    color: var(--on-dark);
+  }
+  /* ---------- Cycle progress gauge (farm tasks) ---------- */
+  .gauge-tick {
+    stroke: var(--surface-3);
+  }
+  .gauge-tick.done {
+    stroke: var(--brand);
+  }
+  .gauge-tick.week {
+    stroke: var(--brand-bright);
+  }
+  .gauge-key {
+    width: 9px;
+    height: 9px;
+    border-radius: 3px;
+    background: var(--surface-3);
+  }
+  .gauge-key.done {
+    background: var(--brand);
+  }
+  .gauge-key.week {
+    background: var(--brand-bright);
+  }
+  /* ---------- Weekly bars (harvest by week) ---------- */
+  .week-bars {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 12px;
+    height: 220px;
+  }
+  .week-bars > li {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+  .week-bars .wb-track {
+    position: relative;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: center;
+    border-radius: 8px;
+    background: repeating-linear-gradient(135deg, var(--surface-2) 0 6px, var(--surface) 6px 12px);
+  }
+  .week-bars .wb-bar {
+    width: 100%;
+    border-radius: 8px;
+    background: var(--brand-lime);
+  }
+  .week-bars .wb-bar.best {
+    background: var(--brand-bright);
+  }
+  .week-bars .wb-bar.now {
+    background: var(--yellow);
+  }
+  .week-bars .wb-val {
+    margin-bottom: 4px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--surface);
+    font-size: 11px;
+    white-space: nowrap;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  }
+  .week-bars .wb-val.best {
+    background: var(--dark);
+    color: var(--on-dark);
+  }
+  .week-bars .wb-label {
+    text-align: center;
+    font-size: 11.5px;
+    color: var(--ink-3);
+  }
+  .dark .tint-green {
+    --tile-tint: rgba(126, 196, 80, 0.16);
+  }
+  .dark .tint-yellow {
+    --tile-tint: rgba(232, 200, 60, 0.16);
+  }
+  .dark .tint-red {
+    --tile-tint: rgba(232, 110, 90, 0.16);
+  }
+  .dark .tint-blue {
+    --tile-tint: rgba(100, 150, 230, 0.16);
+  }
+  .dark .tint-brown {
+    --tile-tint: rgba(190, 140, 90, 0.18);
+  }
+  .dark .tint-purple {
+    --tile-tint: rgba(170, 120, 210, 0.16);
+  }
+  .dark .tint-grey {
+    --tile-tint: rgba(255, 255, 255, 0.08);
+  }
+  @media (max-width: 640px) {
+    .products {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .product-tile {
+      min-height: 0;
+      padding: 9px;
+      border-radius: 14px;
+    }
+    .product-tile .thumb {
+      height: 64px;
+    }
+  }
+  kbd {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+    padding: 1px 5px;
+    border: 1px solid var(--line);
+    border-bottom-width: 2px;
+    border-radius: 5px;
+    background: var(--surface);
+    color: var(--ink-2);
+  }
   .stepper-qty {
     display: inline-flex;
     align-items: center;
@@ -1106,6 +1394,43 @@
     overflow: hidden;
     background: linear-gradient(160deg, #56b923 0%, #3e9c12 55%, #2f850c 100%);
   }
+  .auth-card {
+    position: relative;
+    width: 120%;
+    padding: 24px;
+    border-radius: 22px 0 0 22px;
+    background: rgba(255, 255, 255, 0.95);
+    color: var(--ink);
+    box-shadow: 0 40px 80px -20px rgba(0, 0, 0, 0.35);
+  }
+  .auth-card .plot-scene,
+  .auth-card .plot-scene svg {
+    background: transparent;
+  }
+  .auth-badge {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 999px;
+    background: var(--brand-bright);
+    color: #fff;
+  }
+  .auth-tile {
+    border-radius: 14px;
+    padding: 14px;
+    background: var(--surface-2);
+  }
+  .auth-tile .auth-tile-sub {
+    color: var(--ink-3);
+  }
+  .auth-tile.lead {
+    background: var(--brand);
+    color: #fff;
+  }
+  .auth-tile.lead .auth-tile-sub {
+    color: rgba(255, 255, 255, 0.85);
+  }
   .auth-art::before {
     content: '';
     position: absolute;
@@ -1149,7 +1474,7 @@
   }
 
   /* Anything pressable: kept for older markup; Leaf has no press offset. */
-  .nb-press {
+  .leaf-press {
     transition:
       background-color 150ms,
       border-color 150ms,
@@ -1208,8 +1533,8 @@
     outline-color: #fff;
   }
   .shell-logo {
-    width: 30px;
-    height: 30px;
+    width: 34px;
+    height: 34px;
     border-radius: 50%;
     display: grid;
     place-items: center;
@@ -1367,7 +1692,10 @@
     align-items: center;
     justify-content: center;
     gap: 2px;
-    width: 64px;
+    /* Up to six tabs (five plus More) on a 360px phone: each shares the width, never under 44px. */
+    flex: 1 1 0;
+    min-width: 44px;
+    max-width: 72px;
     min-height: 52px;
     border-radius: 12px;
     border: 0;
@@ -1526,8 +1854,87 @@
     display: none !important;
   }
   .card,
-  .nb-card {
+  .leaf-card {
     box-shadow: none;
     border: 1px solid #ddd;
   }
+}
+
+/* A field with a problem: a red edge and ring as well as the message under it, never colour alone. */
+input[aria-invalid='true'],
+select[aria-invalid='true'],
+textarea[aria-invalid='true'] {
+  border-color: var(--bad-fg);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--bad-fg) 18%, transparent);
+}
+
+/* The thin bar along the top while something is loading or saving. */
+.top-progress {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 60;
+  height: 3px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--brand) 18%, transparent);
+}
+.top-progress::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  background: var(--brand);
+  animation: top-progress-slide 1.1s ease-in-out infinite;
+}
+@keyframes top-progress-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
+/* A short, happy pop on the tick of a success message. */
+.celebrate-pop {
+  animation: celebrate-pop 520ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+@keyframes celebrate-pop {
+  0% {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(1.15);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.toast-in {
+  animation: toast-in 240ms ease-out both;
+}
+@keyframes toast-in {
+  from {
+    transform: translateY(12px);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .top-progress::after {
+    animation: none;
+    width: 100%;
+    opacity: 0.6;
+  }
+  .celebrate-pop,
+  .toast-in {
+    animation: none;
+  }
+}
+
+/* Required fields: a red star after the label. Drawn by CSS so it is not read out as part of the field's name;
+   the field itself carries aria-required. */
+label[data-required]::after {
+  content: ' *';
+  color: var(--bad-fg);
 }

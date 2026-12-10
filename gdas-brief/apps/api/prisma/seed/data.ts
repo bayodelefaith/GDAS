@@ -75,6 +75,16 @@ export const SETTINGS: ReadonlyArray<readonly [string, unknown]> = [
     'Do not sell or slaughter treated animals, or sell their milk or eggs, before the withdrawal date shown.',
   ],
   ['supply.wasteAlertPct', '0.1000'],
+  // TODO(GDAS): days a farm sale may wait for a price before Admin and Ops are reminded (docs/13 #5).
+  ['farms.unpricedSaleAlertDays', 2],
+  // TODO(GDAS): hours another place keeps stock for a referred customer (docs/13 C3).
+  ['sales.referralHoldHours', 24],
+  // TODO(GDAS): days without use before a farm is prompted to send an input back (docs/13 C5).
+  ['farms.unusedInputDays', 14],
+  // A whole-system reset or restore waits this long after the Admin asks, so it can be cancelled (GDAS 4 Dec 2026).
+  ['system.resetDelayHours', 24],
+  // How many nightly restore points are kept. Hand-made ones and those made before a reset or restore are kept until deleted.
+  ['backups.keepNightly', 30],
   ['finance.expenseApprovalThreshold', '100000.00'],
   // TODO(GDAS): Q31 how big a move in someone's net pay should the Admin be asked to look at on a payroll run? Default: 10%.
   ['payroll.reviewPayChangePct', '0.1000'],
@@ -421,6 +431,13 @@ export const TEMPLATES = [
     channel: 'EMAIL',
     subject: 'The SMS balance is low',
     body: 'The SMS balance is {{balance}} {{currency}}, below the warning level of {{threshold}}.\n\nTop up the account so customer and vendor messages keep going out.',
+    allowedFieldClasses: ['PUBLIC'],
+  },
+  {
+    key: 'alert.system_operation',
+    channel: 'EMAIL',
+    subject: '{{title}}',
+    body: '{{details}}\n\nOpen Settings, then Backups and reset in GDAS to see it or to cancel it.',
     allowedFieldClasses: ['PUBLIC'],
   },
   {

@@ -3,7 +3,7 @@ import { dateToBd } from '../common/business-date';
 import type { PrismaService } from '../prisma/prisma.service';
 
 /**
- * What the purchase order screen shows beyond the order itself (ui-handoff.md screen 5): the price last paid for each line, a
+ * What the purchase order screen shows beyond the order itself (docs/design/screen-behaviour.md §5): the price last paid for each line, a
  * flag when today's price has risen, the people and times in the order's history, and where it will be sent. All of it is for
  * the Admin and Operations Manager: it carries prices and contact details.
  */

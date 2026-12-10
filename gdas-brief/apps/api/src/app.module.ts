@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { FieldFilterInterceptor } from './common/field-filter';
+import { OfflineModule } from './offline/offline.module';
+import { OfflineEntryInterceptor } from './offline/offline-entry.interceptor';
 import { LoggerModule } from 'nestjs-pino';
 import { loggerParams } from './common/logging';
 import { AppConfigModule, APP_ENV } from './config/app-config.module';
@@ -18,6 +20,7 @@ import { CustomersModule } from './customers/customers.module';
 import { PurchasingModule } from './purchasing/purchasing.module';
 import { AdvisoryModule } from './advisory/advisory.module';
 import { FarmsModule } from './farms/farms.module';
+import { ClosedPeriodModule } from './finance/closed-period.module';
 import { FinanceModule } from './finance/finance.module';
 import { PayrollModule } from './payroll/payroll.module';
 import { PiggeryModule } from './piggery/piggery.module';
@@ -34,9 +37,15 @@ import { JobsModule } from './modules/jobs/jobs.module';
 import { SecurityModule } from './modules/security/security.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { QueuesModule } from './queues/queues.module';
+import { SystemModule } from './system/system.module';
+import { SearchModule } from './search/search.module';
 
 @Module({
-  providers: [{ provide: APP_INTERCEPTOR, useClass: FieldFilterInterceptor }],
+  providers: [
+    // Outermost first: an entry sent from a phone is recorded around everything else, including the money filter.
+    { provide: APP_INTERCEPTOR, useExisting: OfflineEntryInterceptor },
+    { provide: APP_INTERCEPTOR, useClass: FieldFilterInterceptor },
+  ],
   imports: [
     AppConfigModule,
     LoggerModule.forRootAsync({
@@ -46,6 +55,7 @@ import { QueuesModule } from './queues/queues.module';
     PrismaModule,
     RedisModule,
     AuditModule,
+    ClosedPeriodModule,
     SettingsModule,
     NotificationsModule,
     AuthModule,
@@ -72,6 +82,9 @@ import { QueuesModule } from './queues/queues.module';
     SecurityModule,
     HealthModule,
     JobsModule,
+    SystemModule,
+    SearchModule,
+    OfflineModule,
   ],
 })
 export class AppModule {}

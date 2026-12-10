@@ -147,19 +147,24 @@ export class ApprovalsService {
   ) {
     const ability = await this.abilities.forUser(user);
     const canApprove = ability.can('approve', 'Approval');
-    const where: Prisma.ApprovalRequestWhereInput = {
+    const scope: Prisma.ApprovalRequestWhereInput = {
       ...(q.status ? { status: q.status as ApprovalRequest['status'] } : {}),
-      ...(q.type ? { type: q.type as ApprovalRequest['type'] } : {}),
       ...(!canApprove || q.mine ? { requestedById: user.id } : {}),
     };
-    const [total, rows] = await Promise.all([
+    const where: Prisma.ApprovalRequestWhereInput = {
+      ...scope,
+      ...(q.type ? { type: q.type as ApprovalRequest['type'] } : {}),
+    };
+    const [total, rows, groups] = await Promise.all([
       this.prisma.approvalRequest.count({ where }),
       this.prisma.approvalRequest.findMany({
         where,
-        orderBy: { createdAt: 'desc' },
+        // What is waiting is worked oldest first; decided requests read newest first.
+        orderBy: { createdAt: q.status === 'PENDING' ? 'asc' : 'desc' },
         skip: (q.page - 1) * q.pageSize,
         take: q.pageSize,
       }),
+      this.prisma.approvalRequest.groupBy({ by: ['type'], where: scope, _count: { _all: true } }),
     ]);
     const names = await this.prisma.user.findMany({
       where: {
@@ -185,6 +190,10 @@ export class ApprovalsService {
       page: q.page,
       pageSize: q.pageSize,
       total,
+      /** How many requests of each kind match the status filter, for the kind tabs. */
+      byType: Object.fromEntries(groups.map((g) => [g.type, g._count._all])),
+      /** The amounts above which only an Admin decides. Approvers only. */
+      ...(canApprove ? { thresholds } : {}),
     };
   }
 

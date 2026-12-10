@@ -24,6 +24,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { syncSupplyOrderFromInvoice } from '../supply/supply-sync';
 import { SequencesService } from '../settings/sequences.service';
 import { SettingsService } from '../settings/settings.service';
+import { AUTO_CATEGORY, AutoExpensesService } from '../finance/auto-expenses.service';
+import { ClosedPeriodService } from '../finance/closed-period.service';
 
 type Tx = Prisma.TransactionClient;
 
@@ -56,6 +58,8 @@ export class ReceivablesService {
     private readonly audit: AuditService,
     private readonly sequences: SequencesService,
     private readonly settings: SettingsService,
+    private readonly closed: ClosedPeriodService,
+    private readonly autoExpenses: AutoExpensesService,
   ) {}
 
   /** What the customer owes across every source: store credit sales, supply, farm sales, piggery sales. */
@@ -461,7 +465,10 @@ export class ReceivablesService {
         orderBy: [{ dueDate: 'asc' }, { number: 'asc' }],
         skip: (q.page - 1) * q.pageSize,
         take: q.pageSize,
-        include: { customer: { select: { id: true, name: true, phone: true } } },
+        include: {
+          customer: { select: { id: true, name: true, phone: true } },
+          unit: { select: { name: true } },
+        },
       }),
     ]);
     return {
@@ -500,11 +507,13 @@ export class ReceivablesService {
   }
 
   /** Only an invoice nothing has been paid on can be cancelled; otherwise use a credit note (returns). */
-  async cancelInvoice(id: string, reason: string) {
+  async cancelInvoice(id: string, reason: string, user: AuthUser) {
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "invoices" WHERE "id" = ${id} FOR UPDATE`;
       const inv = await tx.invoice.findUnique({ where: { id } });
       if (!inv) throw new AppError(ErrorCode.NOT_FOUND, 'Invoice not found.');
+      // Cancelling takes the invoice out of the month it was issued in.
+      await this.closed.assertOpen(dateToBd(inv.issueDate), user, { what: 'Invoice cancel' }, tx);
       if (!(COUNTED_STATUSES as readonly string[]).includes(inv.status) && inv.status !== 'DRAFT') {
         throw new AppError(
           ErrorCode.INVALID_STATE,
@@ -543,6 +552,7 @@ export class ReceivablesService {
       await tx.$queryRaw`SELECT "id" FROM "invoices" WHERE "id" = ${id} FOR UPDATE`;
       const inv = await tx.invoice.findUnique({ where: { id } });
       if (!inv) throw new AppError(ErrorCode.NOT_FOUND, 'Invoice not found.');
+      await this.closed.assertOpen(businessDate(), user, { what: 'Invoice write-off' }, tx);
       if (!(COUNTED_STATUSES as readonly string[]).includes(inv.status)) {
         throw new AppError(
           ErrorCode.INVALID_STATE,
@@ -558,6 +568,20 @@ export class ReceivablesService {
           writtenOffReason: reason,
           version: { increment: 1 },
         },
+      });
+      // The revenue stays where it was earned; what will never be paid is a bad-debt expense in the invoice's unit, dated
+      // the write-off day (docs/13 #4).
+      await this.autoExpenses.record(tx, {
+        unitId: inv.unitId,
+        locationId: inv.locationId,
+        date: businessDate(),
+        category: AUTO_CATEGORY.BAD_DEBT,
+        description: `Invoice ${inv.number} written off: ${reason}`,
+        amount: dec(inv.amount.toString()).minus(inv.amountPaid.toString()),
+        source: 'AUTO_BAD_DEBT',
+        refType: 'Invoice',
+        refId: inv.id,
+        actorId: user.id,
       });
       await this.audit.record(
         {

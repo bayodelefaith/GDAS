@@ -6,7 +6,7 @@ import { apiError, emptyDashboard, meOf, mockApi, renderAt, signedOut } from '@/
 afterEach(() => vi.unstubAllGlobals());
 
 describe('signing in', () => {
-  it('sends a signed-out visitor to the login page and remembers where they were going', async () => {
+  it('sends a signed-out visitor to the login page', async () => {
     mockApi({ 'GET /auth/me': signedOut });
     renderAt('/inventory/transfers');
     expect(
@@ -24,7 +24,25 @@ describe('signing in', () => {
     expect(calls.some((c) => c.path === '/auth/login')).toBe(false);
   });
 
-  it('signs an attendant in and lands on the dashboard', async () => {
+  it('signs a store attendant in and lands on their dashboard', async () => {
+    let signedIn = false;
+    mockApi({
+      'GET /auth/me': () => (signedIn ? meOf('STORE_ATTENDANT') : signedOut()),
+      'POST /auth/login': () => {
+        signedIn = true;
+        return { requires2fa: false, requires2faEnrolment: false, mustChangePassword: false };
+      },
+      'GET /dashboards/me': emptyDashboard(),
+    });
+    const user = userEvent.setup();
+    renderAt('/login');
+    await user.type(await screen.findByLabelText('Email or phone number'), 't@example.com');
+    await user.type(screen.getByLabelText('Password'), 'a-long-password-1');
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(await screen.findByRole('heading', { name: 'Store dashboard' })).toBeInTheDocument();
+  });
+
+  it('lands on the dashboard even when the sign-in link names another page', async () => {
     let signedIn = false;
     const calls = mockApi({
       'GET /auth/me': () => (signedIn ? meOf('STORE_ATTENDANT') : signedOut()),
@@ -35,7 +53,7 @@ describe('signing in', () => {
       'GET /dashboards/me': emptyDashboard(),
     });
     const user = userEvent.setup();
-    renderAt('/login');
+    renderAt('/login?next=%2Finventory%2Ftransfers');
     await user.type(await screen.findByLabelText('Email or phone number'), 't@example.com');
     await user.type(screen.getByLabelText('Password'), 'a-long-password-1');
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
@@ -282,15 +300,24 @@ describe('navigation depends on the role', () => {
     expect(links).not.toContain('Farms');
   });
 
-  it('shows at most four bottom tabs plus More on phones', async () => {
+  it.each([
+    ['ADMIN', ['Home', 'Approvals', 'Sales', 'Inventory']],
+    ['STORE_ATTENDANT', ['Counter', 'POS', 'Advisory', 'Customers', 'Stock']],
+    ['FARM_MANAGER', ['Home', 'Tasks', 'Crop cycles', 'Harvest']],
+    ['SUPPLY_OFFICER', ['Home', 'Orders', 'Trips', 'Sources']],
+  ] as const)('gives the %s their own bottom tabs on phones, plus More', async (role, names) => {
     mockApi({
-      'GET /auth/me': meOf('ADMIN'),
+      'GET /auth/me': meOf(role),
       'GET /dashboards/me': emptyDashboard(),
       'GET /approvals/pending-count': { count: 0 },
     });
     renderAt('/');
     const tabs = await screen.findByRole('navigation', { name: 'Quick navigation' });
-    expect(within(tabs).getAllByRole('link')).toHaveLength(5);
+    expect(
+      within(tabs)
+        .getAllByRole('link')
+        .map((a) => a.textContent?.trim()),
+    ).toEqual([...names, 'More']);
     expect(within(tabs).getByRole('link', { name: 'More' })).toHaveAttribute('href', '/more');
   });
 
@@ -298,15 +325,19 @@ describe('navigation depends on the role', () => {
     mockApi({ 'GET /auth/me': meOf('STORE_ATTENDANT') });
     renderAt('/settings/users');
     expect(
-      await screen.findByRole('heading', { name: 'You do not have access to this page' }),
+      await screen.findByRole('heading', { name: 'You cannot open this page' }),
     ).toBeInTheDocument();
+    // It says why and gives a way back, not a dead end.
+    expect(screen.getByText(/Your role does not include it/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Go back' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Go to my dashboard' })).toHaveAttribute('href', '/');
   });
 
   it('payroll and finance are closed to roles that have no ability on them', async () => {
     mockApi({ 'GET /auth/me': meOf('STORE_ATTENDANT') });
     renderAt('/payroll');
     expect(
-      await screen.findByRole('heading', { name: 'You do not have access to this page' }),
+      await screen.findByRole('heading', { name: 'You cannot open this page' }),
     ).toBeInTheDocument();
   });
 

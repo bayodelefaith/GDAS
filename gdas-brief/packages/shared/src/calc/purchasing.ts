@@ -163,3 +163,44 @@ export function priceVariance(i: {
     beyond: frac.abs().gt(dec(i.tolerance)),
   };
 }
+
+// ------------------------------------------------------------------------------------------------ is the order paid? (D41)
+
+export type PoPaymentStatus = 'NOT_BILLED' | 'UNPAID' | 'PART_PAID' | 'PAID';
+
+export interface PoBill {
+  amount: DecimalInput;
+  /** Payments and credit notes applied. */
+  amountPaid: DecimalInput;
+  writtenOffAmount: DecimalInput;
+  /** Cancelled bills are left out. */
+  cancelled: boolean;
+}
+
+/**
+ * How far an order has been paid, from the vendor's bills entered against it. Paid means nothing is owed on the bills and
+ * the bills cover the order's total (a bill for part of the order, fully paid, is still part paid).
+ */
+export function poPayment(total: DecimalInput, bills: readonly PoBill[]) {
+  const live = bills.filter((b) => !b.cancelled);
+  const billed = live.reduce((s, b) => s.plus(dec(b.amount)), ZERO);
+  const paid = live.reduce((s, b) => s.plus(dec(b.amountPaid)), ZERO);
+  const writtenOff = live.reduce((s, b) => s.plus(dec(b.writtenOffAmount)), ZERO);
+  const owed = billed.minus(paid).minus(writtenOff);
+  const outstanding = owed.isNegative() ? ZERO : owed;
+  let status: PoPaymentStatus;
+  if (live.length === 0) status = 'NOT_BILLED';
+  else if (outstanding.isZero() && billed.gte(dec(total))) status = 'PAID';
+  else if (paid.isZero()) status = 'UNPAID';
+  else status = 'PART_PAID';
+  return {
+    status,
+    billed: round2(billed).toFixed(2),
+    paid: round2(paid).toFixed(2),
+    outstanding: round2(outstanding).toFixed(2),
+    /** Ordered but no bill yet. */
+    notBilled: round2(
+      dec(total).minus(billed).isNegative() ? ZERO : dec(total).minus(billed),
+    ).toFixed(2),
+  };
+}

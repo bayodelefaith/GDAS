@@ -1,3 +1,4 @@
+import { dec } from '@gdas/shared';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Field, Textarea } from '@/components/ui/form';
@@ -77,6 +78,8 @@ export function CloseShiftPanel({ shift, onClosed }: { shift: Shift; onClosed?: 
     { invalidate: ['/shifts', '/sales', '/dashboards'], onSuccess: () => onClosed?.() },
   );
   const valid = MONEY.test(counted);
+  // Short or over, worked out exactly, so the cashier knows before closing what will be recorded (docs/13 #12).
+  const diff = valid ? dec(counted).minus(shift.expectedCashNow) : null;
   return (
     <form
       className="grid max-w-md gap-4 rounded-lg border bg-card p-6"
@@ -98,6 +101,14 @@ export function CloseShiftPanel({ shift, onClosed }: { shift: Shift; onClosed?: 
           onChange={(e) => setCounted(e.target.value)}
         />
       </Field>
+      {diff && !diff.isZero() && (
+        <p role="status" className="rounded-[10px] bg-warn-bg px-3 py-2 text-sm text-warn-fg">
+          <span aria-hidden="true">▲ </span>
+          {diff.lt(0)
+            ? `${naira(diff.abs().toFixed(2))} short. A shortage is recorded as an expense for this store once the shift is closed.`
+            : `${naira(diff.toFixed(2))} over what was expected.`}
+        </p>
+      )}
       <Field label="Note (needed if the count is off)" htmlFor="close-note">
         <Textarea id="close-note" value={note} onChange={(e) => setNote(e.target.value)} />
       </Field>

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Plus } from 'lucide-react';
-import { EXPENSE_STATUSES } from '@gdas/shared';
+import { EXPENSE_PAY_METHODS, EXPENSE_STATUSES, businessDate } from '@gdas/shared';
 import {
   ConfirmDialog,
   Empty,
@@ -16,8 +16,12 @@ import { Input } from '@/components/ui/input';
 import { useAuth } from '@/lib/auth';
 import { date, label, naira } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
-import { useUploader } from '@/lib/upload';
+import { uploadFile, useUploader } from '@/lib/upload';
+import { ApiError } from '@/lib/api-client';
 import { Facts, Panel } from '../farms/shared';
+import { isFieldRole } from '@/offline/profile';
+import { type PendingFile, pendingFiles } from '@/offline/queue';
+import { useUrlState } from '@/lib/url-state';
 
 const TONE: Record<string, 'neutral' | 'good' | 'warn' | 'bad' | 'info'> = {
   SUBMITTED: 'info',
@@ -53,7 +57,67 @@ interface ExpenseRow {
   /** Admin and Operations Manager only. */
   amount?: string | null;
   source: string;
+  sourceRefType?: string | null;
+  sourceRefId?: string | null;
+  paidAt?: string | null;
+  paidMethod?: string | null;
+  paidReference?: string | null;
 }
+
+/** Expenses that stand for money really paid out, so they can be marked paid (docs/13 #11). */
+const PAYABLE = ['MANUAL', 'RECURRING'];
+
+/**
+ * An expense the system booked by itself (docs/13 #3, #4, #8, #12; docs/14 D3): what it was, and the document behind it
+ * where that has a page of its own.
+ */
+export function automaticOf(
+  e: Pick<ExpenseRow, 'source' | 'categoryName' | 'sourceRefType' | 'sourceRefId'>,
+): {
+  label: string;
+  to: string | null;
+} | null {
+  if (PAYABLE.includes(e.source)) return null;
+  const what =
+    e.source === 'AUTO_BAD_DEBT'
+      ? 'bad debt'
+      : e.source === 'AUTO_CASH'
+        ? 'cash shortage'
+        : e.source === 'AUTO_PIGGERY_ISSUE'
+          ? 'issued to the piggery'
+          : e.source === 'AUTO_PAYROLL'
+            ? 'payroll'
+            : e.categoryName.startsWith('Purchase price variance')
+              ? 'price difference on a receipt'
+              : 'stock loss';
+  const id = e.sourceRefId ?? '';
+  const to: Record<string, string> = {
+    StockAdjustment: `/inventory/adjustments/${id}`,
+    StockCount: `/inventory/counts/${id}`,
+    Transfer: `/inventory/transfers/${id}`,
+    GoodsReceipt: `/purchasing/receiving/${id}`,
+    PiggeryIssue: `/inventory/piggery/${id}`,
+    Shift: '/sales/shifts',
+  };
+  return { label: `Automatic: ${what}`, to: id ? (to[e.sourceRefType ?? ''] ?? null) : null };
+}
+
+const Automatic = ({ e }: { e: ExpenseRow }) => {
+  const a = automaticOf(e);
+  if (!a) return null;
+  return (
+    <span className="mt-0.5 block text-xs text-ink-3">
+      <span aria-hidden="true">⚙ </span>
+      {a.to ? (
+        <Link className="underline underline-offset-2" to={a.to}>
+          {a.label}
+        </Link>
+      ) : (
+        a.label
+      )}
+    </span>
+  );
+};
 
 /** The kind of place a person reports for, so the category list offers only what fits. */
 const UNIT_TYPE: Record<string, string | undefined> = {
@@ -66,9 +130,15 @@ export function ExpensesPage() {
   const { me } = useAuth();
   const manager = me?.role === 'ADMIN' || me?.role === 'OPS_MANAGER';
   const [params] = useSearchParams();
-  const [status, setStatus] = useState(params.get('status') ?? '');
-  const [page, setPage] = useState(1);
-  const list = useGet<Page<ExpenseRow>>('/expenses', { status, page, pageSize: 25 });
+  const [status, setStatus] = useUrlState('status', params.get('status') ?? '');
+  const [page, setPage] = useUrlState('page', 1);
+  const [paid, setPaid] = useUrlState('paid', '');
+  const list = useGet<Page<ExpenseRow>>('/expenses', {
+    status,
+    paid: paid || undefined,
+    page,
+    pageSize: 25,
+  });
   return (
     <section>
       <PageHeader
@@ -86,7 +156,7 @@ export function ExpensesPage() {
           </Button>
         }
       />
-      <div className="mb-4 max-w-xs">
+      <div className="mb-4 flex max-w-xl flex-wrap gap-3 [&>*]:min-w-48 [&>*]:flex-1">
         <Select
           aria-label="Status"
           value={status}
@@ -102,6 +172,20 @@ export function ExpensesPage() {
             </option>
           ))}
         </Select>
+        {manager && (
+          <Select
+            aria-label="Paid"
+            value={paid}
+            onChange={(e) => {
+              setPage(1);
+              setPaid(e.target.value);
+            }}
+          >
+            <option value="">Paid or not</option>
+            <option value="false">Approved, not yet paid</option>
+            <option value="true">Paid</option>
+          </Select>
+        )}
       </div>
       {list.isPending && <Loading />}
       <ErrorNote error={list.error} />
@@ -131,12 +215,18 @@ export function ExpensesPage() {
                   </Link>
                 </Td>
                 <Td>{date(e.date)}</Td>
-                <Td>{e.description}</Td>
+                <Td>
+                  {e.description}
+                  <Automatic e={e} />
+                </Td>
                 <Td>{e.categoryName}</Td>
                 <Td>{e.unitName}</Td>
                 {manager && <Td>{e.amount ? naira(e.amount) : '—'}</Td>}
                 <Td>
                   <Status status={e.status} />
+                  {manager && e.paidAt && (
+                    <span className="mt-0.5 block text-xs text-ink-3">Paid {date(e.paidAt)}</span>
+                  )}
                 </Td>
               </tr>
             ))}
@@ -154,6 +244,7 @@ export function NewExpensePage() {
   const navigate = useNavigate();
   const { me } = useAuth();
   const manager = me?.role === 'ADMIN' || me?.role === 'OPS_MANAGER';
+  const field = isFieldRole(me?.role);
   const cats = useGet<{ items: Category[] }>('/expenses/categories', {
     unitType: UNIT_TYPE[me?.role ?? ''],
   });
@@ -166,7 +257,11 @@ export function NewExpensePage() {
   const [unitId, setUnitId] = useState('');
   const [amount, setAmount] = useState('');
   const [receipts, setReceipts] = useState<{ id: string; name: string }[]>([]);
+  // Receipts photographed without signal stay on the phone until the report is sent (field mode, D37).
+  const [kept, setKept] = useState<PendingFile[]>([]);
   const uploader = useUploader('expense-receipt');
+  const [keepError, setKeepError] = useState<string | null>(null);
+  const cat = cats.data?.items.find((c) => c.id === categoryId);
   const create = useAction<{ id: string }>(
     () => ({
       path: '/expenses',
@@ -179,7 +274,23 @@ export function NewExpensePage() {
         ...(manager && amount ? { amount } : {}),
       },
     }),
-    { invalidate: ['/expenses'], onSuccess: (r) => navigate(`/finance/expenses/${r.id}`) },
+    {
+      invalidate: ['/expenses'],
+      onSuccess: (r) => navigate(`/finance/expenses/${r.id}`),
+      offline: {
+        label: () =>
+          `Expense report, ${date(day)}: ${cat?.name ?? 'expense'}, ${description.trim().slice(0, 50)}`,
+        files: () => pendingFiles('receiptFileIds', 'expense-receipt', kept),
+        onQueued: () => navigate('/finance/expenses'),
+      },
+      success: {
+        title: 'Expense reported',
+        body: manager
+          ? 'It is saved. If it is above the approval limit it waits for the Admin.'
+          : 'An Admin or the Operations Manager will add the amount and approve it.',
+        next: [{ label: 'Report another', to: '/finance/expenses/new' }],
+      },
+    },
   );
   return (
     <section className="max-w-xl">
@@ -244,24 +355,53 @@ export function NewExpensePage() {
             disabled={uploader.busy}
             onChange={async (e) => {
               const f = e.target.files?.[0];
+              e.target.value = '';
               if (!f) return;
+              setKeepError(null);
+              if (field && !navigator.onLine) {
+                setKept((k) => [...k, { key: `${Date.now()}-${f.name}`, file: f }]);
+                return;
+              }
+              if (field) {
+                try {
+                  const done = await uploadFile(f, 'expense-receipt');
+                  setReceipts((r) => [...r, { id: done.id, name: done.originalName ?? f.name }]);
+                } catch (err) {
+                  if (err instanceof ApiError && !err.isNetwork) setKeepError(err.message);
+                  else setKept((k) => [...k, { key: `${Date.now()}-${f.name}`, file: f }]);
+                }
+                return;
+              }
               const done = await uploader.upload(f);
               if (done)
                 setReceipts((r) => [...r, { id: done.id, name: done.originalName ?? f.name }]);
-              e.target.value = '';
             }}
           />
         </Field>
-        {receipts.length > 0 && (
+        {receipts.length + kept.length > 0 && (
           <ul className="text-sm text-muted-foreground">
             {receipts.map((r) => (
               <li key={r.id}>{r.name}</li>
             ))}
+            {kept.map((k) => (
+              <li key={k.key}>
+                {k.file.name} · on this phone, sent with the report when there is signal{' '}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setKept((all) => all.filter((x) => x.key !== k.key))}
+                  aria-label={`Remove ${k.file.name}`}
+                >
+                  Remove
+                </Button>
+              </li>
+            ))}
           </ul>
         )}
-        {uploader.error && (
+        {(uploader.error ?? keepError) && (
           <p role="alert" className="text-sm text-destructive">
-            {uploader.error}
+            {uploader.error ?? keepError}
           </p>
         )}
         <ErrorNote error={create.error} />
@@ -288,6 +428,11 @@ export function ExpenseDetailPage() {
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
   const [dialog, setDialog] = useState<'query' | 'reject' | null>(null);
+  const [askApprove, setAskApprove] = useState(false);
+  const [paidAt, setPaidAt] = useState(businessDate());
+  const [method, setMethod] = useState<string>('TRANSFER');
+  const [reference, setReference] = useState('');
+  const [askPaid, setAskPaid] = useState(false);
   const [description, setDescription] = useState<string | null>(null);
   const refresh = { invalidate: ['/expenses', '/approvals'] };
 
@@ -296,6 +441,13 @@ export function ExpenseDetailPage() {
     { ...refresh, onSuccess: () => setAmount('') },
   );
   const approve = useAction(() => ({ path: `/expenses/${id}/approve`, body: {} }), refresh);
+  const markPaid = useAction(
+    () => ({
+      path: `/expenses/${id}/mark-paid`,
+      body: { paidAt, method, ...(reference.trim() ? { reference: reference.trim() } : {}) },
+    }),
+    { invalidate: ['/expenses', '/finance'], onSuccess: () => setAskPaid(false) },
+  );
   const query = useAction(
     () => ({ path: `/expenses/${id}/query`, body: { version: q.data!.version, note } }),
     {
@@ -344,9 +496,79 @@ export function ExpenseDetailPage() {
             ...(manager
               ? ([['Amount', e.amount ? naira(e.amount) : 'Not entered yet']] as [string, string][])
               : []),
+            ...(manager && e.paidAt
+              ? ([
+                  [
+                    'Paid',
+                    `${date(e.paidAt)} by ${label(e.paidMethod ?? '').toLowerCase()}${e.paidReference ? `, ${e.paidReference}` : ''}`,
+                  ],
+                ] as [string, string][])
+              : []),
           ]}
         />
+        <Automatic e={e} />
       </Panel>
+      {manager && e.status === 'APPROVED' && PAYABLE.includes(e.source) && !e.paidAt && (
+        <Panel title="Mark it paid">
+          <p className="mb-3 text-sm text-muted-foreground">
+            Once the money has gone out, record when and how. It then counts in the cash position.
+          </p>
+          <form
+            className="grid gap-3 sm:grid-cols-3"
+            onSubmit={(ev) => {
+              ev.preventDefault();
+              setAskPaid(true);
+            }}
+          >
+            <Field label="Paid on" htmlFor="x-paid-on">
+              <Input
+                id="x-paid-on"
+                type="date"
+                max={businessDate()}
+                value={paidAt}
+                onChange={(ev) => setPaidAt(ev.target.value)}
+              />
+            </Field>
+            <Field label="How" htmlFor="x-paid-how">
+              <Select id="x-paid-how" value={method} onChange={(ev) => setMethod(ev.target.value)}>
+                {EXPENSE_PAY_METHODS.map((m) => (
+                  <option key={m} value={m}>
+                    {label(m)}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Reference (optional)" htmlFor="x-paid-ref">
+              <Input
+                id="x-paid-ref"
+                value={reference}
+                onChange={(ev) => setReference(ev.target.value)}
+              />
+            </Field>
+            <div className="sm:col-span-3">
+              <ErrorNote error={markPaid.error} />
+              <Button type="submit" disabled={!paidAt || markPaid.isPending}>
+                Mark paid
+              </Button>
+            </div>
+          </form>
+          <ConfirmDialog
+            open={askPaid}
+            title={`Mark ${e.number} paid?`}
+            body={
+              <>
+                {e.amount ? <b>{naira(e.amount)}</b> : 'The amount'} paid by{' '}
+                {label(method).toLowerCase()} on {date(paidAt)}. It counts as money out in the cash
+                position, and cannot be undone here.
+              </>
+            }
+            confirmLabel="Mark paid"
+            busy={markPaid.isPending}
+            onCancel={() => setAskPaid(false)}
+            onConfirm={() => markPaid.mutate()}
+          />
+        </Panel>
+      )}
       {e.status === 'QUERIED' && (
         <Panel title="A question about this report">
           <p className="mb-3 text-sm">{e.queryNote}</p>
@@ -416,7 +638,7 @@ export function ExpenseDetailPage() {
             Admin.
           </p>
           <div className="flex gap-2">
-            <Button onClick={() => approve.mutate()} disabled={approve.isPending}>
+            <Button onClick={() => setAskApprove(true)} disabled={approve.isPending}>
               Approve
             </Button>
             <Button variant="outline" onClick={() => setDialog('reject')}>
@@ -426,6 +648,25 @@ export function ExpenseDetailPage() {
           <ErrorNote error={approve.error} />
         </Panel>
       )}
+      <ConfirmDialog
+        open={askApprove}
+        title="Approve this expense?"
+        body={
+          <>
+            {e.description} ({e.categoryName})
+            {e.amount ? (
+              <>
+                , <b>{naira(e.amount)}</b>
+              </>
+            ) : null}
+            . Once approved it counts in the unit's expenses and P&amp;L.
+          </>
+        }
+        confirmLabel="Approve"
+        busy={approve.isPending}
+        onCancel={() => setAskApprove(false)}
+        onConfirm={() => approve.mutate(undefined, { onSettled: () => setAskApprove(false) })}
+      />
       <ConfirmDialog
         open={dialog !== null}
         title={dialog === 'query' ? 'Ask the reporter a question' : 'Reject this expense'}

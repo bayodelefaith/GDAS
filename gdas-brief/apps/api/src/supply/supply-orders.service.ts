@@ -5,6 +5,7 @@ import {
   ErrorCode,
   Role,
   type UpdateSupplyOrderInput,
+  addBusinessDays,
   businessDate,
   checkCredit,
   dec,
@@ -12,6 +13,7 @@ import {
   isFullySourced,
   round2,
   round3,
+  startOfBusinessWeek,
 } from '@gdas/shared';
 import { AuditService } from '../audit/audit.service';
 import { CatalogueService } from '../catalogue/catalogue.service';
@@ -158,6 +160,99 @@ export class SupplyOrdersService {
 
   async get(id: string) {
     return this.view(await this.load(id));
+  }
+
+  /**
+   * The four figures above the supply board (templates/supply.html), quantities only: orders due today or tomorrow (to
+   * our stores and to buyers), produce accepted this business week, the produce still to find for open orders (with
+   * the line that is short soonest), and waste this week against last week as a share of what was collected.
+   */
+  async summary() {
+    const today = businessDate();
+    const tomorrow = addBusinessDays(today, 1);
+    const week = startOfBusinessWeek(today);
+    const lastWeek = addBusinessDays(week, -7);
+    const between = (from: string, days: number) => ({
+      gte: bdToDate(from),
+      lt: bdToDate(addBusinessDays(from, days)),
+    });
+    const open = { status: { in: ['ORDERED', 'SOURCED', 'DISPATCHED'] as Full['status'][] } };
+    const wasteShare = async (from: string) => {
+      const [collected, later] = await Promise.all([
+        this.prisma.supplySourcing.aggregate({
+          where: {
+            collectedAt: between(from, 7),
+            line: { supplyOrder: { status: { not: 'CANCELLED' } } },
+          },
+          _sum: { qtyCollectedKg: true, wasteAtPickupKg: true },
+        }),
+        this.prisma.supplyWaste.aggregate({
+          where: { at: between(from, 7) },
+          _sum: { qtyKg: true },
+        }),
+      ]);
+      const got = dec(String(collected._sum.qtyCollectedKg ?? 0));
+      if (got.isZero()) return null;
+      const lost = dec(String(collected._sum.wasteAtPickupKg ?? 0)).plus(
+        String(later._sum.qtyKg ?? 0),
+      );
+      return lost.div(got).times(100).toDecimalPlaces(1).toFixed(1);
+    };
+    const [due, delivered, unsourced, wasteNow, wasteBefore] = await Promise.all([
+      this.prisma.supplyOrder.groupBy({
+        by: ['destinationType'],
+        where: { ...open, requiredDate: { gte: bdToDate(today), lte: bdToDate(tomorrow) } },
+        _count: { _all: true },
+      }),
+      this.prisma.supplyOrderLine.findMany({
+        where: { supplyOrder: { acceptance: { is: { deliveredAt: between(week, 7) } } } },
+        select: { supplyOrderId: true, qtyAcceptedKg: true },
+      }),
+      this.prisma.supplyOrderLine.findMany({
+        where: { supplyOrder: { status: 'ORDERED' } },
+        select: {
+          qtyRequestedKg: true,
+          qtySourcedKg: true,
+          product: { select: { name: true } },
+          supplyOrder: { select: { requiredDate: true } },
+        },
+      }),
+      wasteShare(week),
+      wasteShare(lastWeek),
+    ]);
+    const dueTo = (t: string) => due.find((d) => d.destinationType === t)?._count._all ?? 0;
+    const short = unsourced
+      .map((l) => ({
+        kg: dec(l.qtyRequestedKg.toString()).minus(l.qtySourcedKg.toString()),
+        product: l.product.name,
+        requiredDate: l.supplyOrder.requiredDate ? dateToBd(l.supplyOrder.requiredDate) : null,
+      }))
+      .filter((l) => l.kg.gt(0))
+      .sort((a, b) => (a.requiredDate ?? '9999').localeCompare(b.requiredDate ?? '9999'));
+    return {
+      dueSoon: {
+        count: dueTo('OWN_STORE') + dueTo('EXTERNAL_BUYER'),
+        toOwnStores: dueTo('OWN_STORE'),
+        toBuyers: dueTo('EXTERNAL_BUYER'),
+      },
+      deliveredThisWeek: {
+        kg: round3(
+          delivered.reduce((s, l) => s.plus(l.qtyAcceptedKg?.toString() ?? 0), dec(0)),
+        ).toString(),
+        orders: new Set(delivered.map((l) => l.supplyOrderId)).size,
+      },
+      sourcingGap: {
+        kg: round3(short.reduce((s, l) => s.plus(l.kg), dec(0))).toString(),
+        first: short[0]
+          ? {
+              product: short[0].product,
+              kg: round3(short[0].kg).toString(),
+              requiredDate: short[0].requiredDate,
+            }
+          : null,
+      },
+      waste: { pct: wasteNow, lastWeekPct: wasteBefore },
+    };
   }
 
   /** What farms have set aside for supply and nobody has taken yet: quantities only. */

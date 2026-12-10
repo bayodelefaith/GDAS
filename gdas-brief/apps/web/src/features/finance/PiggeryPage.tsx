@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { Link } from 'react-router';
+import { useAuth } from '@/lib/auth';
 import { businessDate, dec } from '@gdas/shared';
-import { Empty, ErrorNote, Loading, PageHeader } from '@/components/common/common';
+import { ConfirmDialog, Empty, ErrorNote, Loading, PageHeader } from '@/components/common/common';
 import { Button } from '@/components/ui/button';
 import { Badge, Field, Select, Table, Td, Th } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
@@ -20,7 +22,8 @@ interface PigSale {
   amount: string;
   amountPaidTotal: string;
   balance: string;
-  status: 'UNPAID' | 'PART_PAID' | 'PAID';
+  status: 'UNPAID' | 'PART_PAID' | 'PAID' | 'VOIDED';
+  voidReason?: string | null;
   invoice: { number: string } | null;
 }
 interface Summary {
@@ -30,10 +33,15 @@ interface Summary {
   feedAndDrugs: { month: string; item: string; qty: string; cost: string }[];
 }
 
-const tone = (s: string) => (s === 'PAID' ? 'good' : s === 'PART_PAID' ? 'warn' : 'bad');
+const tone = (s: string) =>
+  s === 'PAID' ? 'good' : s === 'PART_PAID' ? 'warn' : s === 'VOIDED' ? 'neutral' : 'bad';
 
 /** The basic piggery record: pig sales, a month-end headcount and the month's totals. No animal tracking in version 1. */
 export function PiggeryPage() {
+  const { me } = useAuth();
+  const admin = me?.role === 'ADMIN';
+  const [voiding, setVoiding] = useState<PigSale | null>(null);
+  const [why, setWhy] = useState('');
   const [month, setMonth] = useState(currentMonth());
   const summary = useGet<Summary>('/piggery/summary', { month });
   const from = `${month}-01`;
@@ -49,6 +57,7 @@ export function PiggeryPage() {
   const [weight, setWeight] = useState('');
   const [amount, setAmount] = useState('');
   const [paidNow, setPaidNow] = useState('');
+  const [asking, setAsking] = useState(false);
   const [headcount, setHeadcount] = useState('');
   const [note, setNote] = useState('');
   const create = useAction(
@@ -85,6 +94,16 @@ export function PiggeryPage() {
     }),
     { invalidate: ['/piggery'], onSuccess: () => setNote('') },
   );
+  const voidSale = useAction(
+    () => ({ path: `/piggery/sales/${voiding!.id}/void`, body: { reason: why.trim() } }),
+    {
+      invalidate: ['/piggery', '/finance', '/invoices'],
+      onSuccess: () => {
+        setVoiding(null);
+        setWhy('');
+      },
+    },
+  );
   const s = summary.data;
   return (
     <section>
@@ -94,6 +113,9 @@ export function PiggeryPage() {
         actions={
           <>
             <MonthField value={month} onChange={setMonth} />
+            <Button asChild variant="outline">
+              <Link to="/inventory/piggery">Feed and drugs issued</Link>
+            </Button>
             {!adding && <Button onClick={() => setAdding(true)}>Record a pig sale</Button>}
           </>
         }
@@ -117,7 +139,7 @@ export function PiggeryPage() {
             className="grid gap-3 sm:grid-cols-3"
             onSubmit={(e) => {
               e.preventDefault();
-              create.mutate();
+              setAsking(true);
             }}
           >
             <Field label="Date" htmlFor="pg-date">
@@ -197,6 +219,21 @@ export function PiggeryPage() {
               </Button>
             </div>
           </form>
+          <ConfirmDialog
+            open={asking}
+            title="Record this pig sale?"
+            body={
+              <>
+                {pigs} {pigs === '1' ? 'pig' : 'pigs'} on {date(day)} for <b>{naira(amount)}</b>
+                {paidNow !== '' ? <>, {naira(paidNow)} paid now</> : null}. A pig sale cannot be
+                changed or voided afterwards: check the amount before saving.
+              </>
+            }
+            confirmLabel="Save sale"
+            busy={create.isPending}
+            onCancel={() => setAsking(false)}
+            onConfirm={() => create.mutate(undefined, { onSettled: () => setAsking(false) })}
+          />
         </Panel>
       )}
       {sales.isPending && <Loading />}
@@ -213,6 +250,7 @@ export function PiggeryPage() {
               <Th className="text-right">Amount</Th>
               <Th className="text-right">Still owed</Th>
               <Th>State</Th>
+              {admin && <Th />}
             </tr>
           </thead>
           <tbody>
@@ -232,12 +270,49 @@ export function PiggeryPage() {
                 <Td className="text-right tabular-nums">{naira(p.balance)}</Td>
                 <Td>
                   <Badge tone={tone(p.status)}>{label(p.status)}</Badge>
+                  {p.voidReason && (
+                    <div className="text-xs text-muted-foreground">{p.voidReason}</div>
+                  )}
                 </Td>
+                {admin && (
+                  <Td className="text-right">
+                    {p.status !== 'VOIDED' && (
+                      <Button size="sm" variant="ghost" onClick={() => setVoiding(p)}>
+                        Void
+                      </Button>
+                    )}
+                  </Td>
+                )}
               </tr>
             ))}
           </tbody>
         </Table>
       )}
+      <ConfirmDialog
+        open={voiding !== null}
+        title={`Void pig sale ${voiding?.number ?? ''}?`}
+        body={
+          <>
+            {voiding?.pigsCount} pigs for <b>{naira(voiding?.amount ?? '0')}</b> will stop counting
+            in revenue and cash
+            {voiding?.invoice ? <>, and invoice {voiding.invoice.number} is cancelled</> : null}.
+            This cannot be undone. It is refused if money has already been paid on its invoice.
+          </>
+        }
+        confirmLabel="Void the sale"
+        destructive
+        busy={voidSale.isPending}
+        onConfirm={() => voiding && why.trim().length >= 5 && voidSale.mutate()}
+        onCancel={() => {
+          setVoiding(null);
+          setWhy('');
+        }}
+      >
+        <Field label="Why (at least 5 characters)" htmlFor="pv-why">
+          <Input id="pv-why" value={why} onChange={(e) => setWhy(e.target.value)} />
+        </Field>
+        <ErrorNote error={voidSale.error} />
+      </ConfirmDialog>
       <Panel title="Pigs on the farm at month end">
         <p className="mb-3 text-sm text-muted-foreground">
           {s?.headcount
@@ -298,7 +373,7 @@ export function PiggeryPage() {
 
 function Stat({ title, value, hint }: { title: string; value: string; hint?: string }) {
   return (
-    <div className="nb-card p-[18px]">
+    <div className="leaf-card p-[18px]">
       <p className="text-sm text-muted-foreground">{title}</p>
       <p className="mt-1 text-xl font-semibold tabular-nums">{value}</p>
       {hint && <p className="text-xs text-muted-foreground">{hint}</p>}

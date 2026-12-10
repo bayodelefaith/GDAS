@@ -1,30 +1,34 @@
- 
-
 # PROGRESS (living log — update at the end of every session)
 
 ## Current phase
 
-**Phase 5 — Farms and supply: started 2026-11-23, at the owner's request.** Phases 0 to 4 are built and tested; none of Phases 1, 2,
-3 and 4 has been accepted by GDAS yet (acceptance is a people decision: someone at GDAS has to try each one). `CLAUDE.md`
-says not to start a phase before the previous one's acceptance passes; Phases 2, 3, 4 and 5 were each started as a deliberate
-exception. If GDAS finds problems in an earlier phase, fix those first.
+**Phases 0 to 6 are built; GDAS feedback and decisions D29 to D41 have been worked through (updated 2026-12-09).** None of
+Phases 1 to 6 has been accepted by GDAS yet (acceptance is a people decision: someone at GDAS has to try each one). `CLAUDE.md`
+says not to start a phase before the previous one's acceptance passes; Phases 2 to 6 were each started as a deliberate
+exception at the owner's request. If GDAS finds problems in an earlier phase, fix those first. Phase 7 (hardening) waits.
 
-| Phase | State on 2026-11-23 |
+| Phase | State on 2026-12-09 |
 | ----- | ------------------- |
 | 0 Scaffold | Done |
 | 1 Foundation (auth, users, catalogue, inventory, imports) | Built and tested. **Acceptance not signed off** |
 | 2 Stores (POS, customers, receivables, returns, notifications, dashboards, reports) | Built and tested, screens included. **Acceptance not signed off** |
-| 3 Purchasing and alerts (vendors, orders, send, receiving, invoices, payments, alerts, message log, jobs) | Built and tested, screens included. **Acceptance not signed off** |
-| 4 Advisory (knowledge base, imports, consultation, prescriptions, follow-ups, reports, screens) | Built and tested, screens included; **not seen in a browser**. **Acceptance not signed off** (see the slice table below) |
-| 5 Farms and supply | Built and tested, screens included; **not seen in a browser**. **Acceptance not signed off** (see the slice table and the acceptance map below) |
-| 6 Finance, payroll, piggery, dashboards | **Started 2026-11-24 at the owner's request, as another deliberate exception; local only, not deployed until the owner says so.** Slice 1 done (see "Phase 6" below) |
+| 3 Purchasing and alerts (vendors, orders, send, receiving, invoices, payments, alerts, message log, jobs) | Built and tested, screens included; LPOs and payment tracking added (D41). **Acceptance not signed off** |
+| 4 Advisory (knowledge base, imports, consultation, prescriptions, follow-ups, reports, screens) | Built and tested, screens included. **Acceptance not signed off**; the real knowledge base is still needed from GDAS |
+| 5 Farms and supply | Built and tested, screens included; field mode (D37), approval to abandon a cycle (D39) and water pumped (D40) added. **Acceptance not signed off** |
+| 6 Finance, payroll, piggery, dashboards | All 8 slices done (see "Phase 6" below). **Acceptance not signed off** |
+| GDAS feedback (docs/15 stages 1 to 7, feedback stages A to C, D29 to D41) | Done (session log, 2026-12-02 to 2026-12-09) |
 | 7 Hardening | Not started |
 
-**Where the numbers are** (2026-11-23): shared unit 298, API unit 210, web 220, Playwright 29 passed and 1 skipped by design.
-API integration: 933 of 933 (56 files) in the last full run (2026-11-23, after Phase 5 slice 7); Phase 5 added 161 of them in twelve files. Lint, typecheck and Prettier clean. CI has never run (see "Not yet verified").
+**Where the numbers are** (2026-12-10): shared unit 441, API unit 244 (+2 skipped), web 463; lint and typecheck clean.
+**The API integration suite has not been run since the D40/D41 changes** (no Docker on this machine): run `pnpm test:int`
+before relying on them. CI has never run (see "Not yet verified").
+**Branch:** the work is on `feat/stage-7`, pushed to GitHub, not yet merged to `main`.
+**Azure test site:** the subscription is enabled again; `feat/stage-7` at `b77232e` was deployed by hand on 2026-12-10 with
+`deploy/azure/deploy.sh build`, `migrate`, `apps` (sign-in details: `deploy.sh info`). The migrate job now gets 4 GB: with 2 GB
+Node ran out of memory compiling the demo seed. The GitHub deploy on pushes to `main` is still off (`AZURE_CLIENT_ID` not set).
 **Running it** (Windows, no Docker): double-click `start-gdas.bat` (stop with `stop-gdas.bat`). The app is at
 http://localhost:5173 and emails land in Mailpit at http://localhost:8025. Demo accounts (all with the password
-`Demo-Pass-2026!`): `admin@demo.gdas.test`, `ops@demo.gdas.test` (both need a code: `pnpm --filter @gdas/api demo:code`),
+`Demo-Pass-2026!`): `admin@demo.gdas.test`, `ops@demo.gdas.test` (no code needed while two-step is off, D38),
 `attendant.cathedral@demo.gdas.test`, `attendant.oda@demo.gdas.test` (till PIN 1234), `farm.akure@demo.gdas.test`,
 `supply@demo.gdas.test`. `pnpm db:seed:demo` loads the demo data (once per database).
 
@@ -370,6 +374,523 @@ The tests create and drop their own databases; the dev database holds two throwa
 ## Session log
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
+
+### 2026-12-10 — Every screen follows its Leaf template
+
+Each screen in `templates/` was matched in the app, keeping app features a template lacks and never inventing figures
+(screens show only what the API sends; nothing live before sign-in). Screens: point of sale, store home, dashboard,
+inventory, approvals, purchasing, supply, farms (overview, cycle, task board), finance overview, payroll run, customers,
+reports, settings (account and security), sign-in and advisory consultation.
+
+- New endpoints (Zod, CASL, integration tests): `GET /purchase-orders/summary` (Admin/Ops; money through the price filter),
+  `GET /supply-orders/summary` (quantities only), `GET /reports/home` (the caller's last 5 exports; the weekly summary
+  schedule for the Admin only), `GET /auth/sessions`, `POST /auth/sessions/:ref/sign-out` and
+  `POST /auth/sessions/sign-out-others` (audited `SESSION_SIGNED_OUT` / `SESSIONS_SIGNED_OUT`).
+- Changed responses: approvals list returns `byType` counts; customers list returns `lastVisitAt` (not for the supply
+  officer) and takes `createdFrom`; a payroll run returns `preparedByName` and each line's `advanceBalance`.
+- Settings: `/settings` now opens Account and security (`/settings/account`, tabs General / Security / Notifications);
+  the old settings hub moved to `/settings/overview`.
+- Reports: `/reports` is a catalogue; one report opens at `/reports?key=<report>`.
+- Tests: shared 441, API unit 244 (+2 skipped), web 463, all passing; lint and typecheck clean. The integration test
+  files for the changed endpoints were run against the local Postgres; the whole integration suite was not.
+
+### 2026-12-09 — Earlier design files removed
+
+At the owner's request the files of the design used before Leaf were deleted and also removed from the git history of
+every branch (force-pushed): the design handoff bundle, the design-system folder, the canvas source and screen copies, the
+25 Nov audit screenshots and the two design documents. What the screens show and do, and the product rules every screen
+follows, are kept in `docs/design/screen-behaviour.md`. **Anyone with an older clone must re-clone** (or reset each
+branch to `origin`); pushing from an old clone would bring the removed files back.
+
+Done 2026-12-10: the shared components were renamed `LeafCard`, `LeafTitle` and `LeafBadge` (`components/ui/leaf.tsx`),
+the `nb-` CSS classes became `leaf-`, and the comments citing the old handoff now cite the Leaf templates.
+
+### 2026-12-09 — Water and LPO follow-ups: summary, report, filters
+
+- Water (D40): `GET /water-pumping` takes `from`/`to` and returns `period` totals for the range; new `GET /water-pumping/summary` (this month, last month, last 7 days, last recorded day, and each farm's litres this month and last) feeds a water card on the farm overview. New report `farm.water` ("Water pumped", group by day, week, month or farm; voided entries left out; quantities only, farm managers see their own farm).
+- LPO (D41): an LPO can be attached as a new order is created (`lpoFileIds` on `POST /purchase-orders`, Admin/Ops only, audited `PO_LPO_ATTACHED`). The order list filters by `payment` (`OWED`, `NOT_BILLED`, `UNPAID`, `PART_PAID`, `PAID`; Admin/Ops only, others refused). Fixed in review: the payment filter now sits under `AND`, so a status filter narrows it instead of replacing its "committed orders only" condition.
+- Farm lists: a farm filter on equipment, nursery batches and soil records (`farmId` added to `GET /soil-records`), and farm, status and date filters on farm sales.
+- Tests: integration cases added to `water-and-lpo.int.test.ts` (range and summary, water report by role, LPO on create, payment filter by role); web `water.test.tsx`, `lpo.test.tsx`. Unit and component tests pass (shared 441, api 242 + 2 skipped, web 448); lint and typecheck clean. **The integration suite was not run this session**: Docker is not installed on this machine. Run `pnpm test:int` before relying on these changes.
+
+### 2026-12-08 — Water pumped on the farm (D40) and LPOs on purchase orders (D41)
+
+- Water: new `water_pumping` table (migration `20261217000000_water_pumping`). `GET /water-pumping` (with this month's and last month's totals), `POST /water-pumping` (offline-capable; volume = rate × time, `waterPumpedLitres` in shared), `POST /water-pumping/:id/void` (recorder, Admin or Ops, with a reason). Web: Farms → Water tab; the form starts from the last entry's rate and pump; downloaded for field mode.
+- LPO: file purpose `lpo` (Admin/Ops or the uploader). `POST /purchase-orders/:id/lpo` and `DELETE /purchase-orders/:id/lpo/:fileId` (Admin/Ops, audited `PO_LPO_ATTACHED`/`PO_LPO_REMOVED`). The order view gives managers `lpos` and `payment` (status, billed, paid, outstanding, not billed, the bills), worked out by `poPayment` in shared from the vendor bills linked to the order; the list gives `paymentStatus` and `lpoCount`. Web: an "LPO and payment" card on the order with links to enter the bill (vendor and order pre-filled) and record a payment; a Payment column on the order list.
+- Assumption: a bill that covers several orders counts in full on each of them (marked "This bill also covers other orders").
+- Tests: shared `water-and-lpo.test.ts`; integration `water-and-lpo.int.test.ts` (7); web `water.test.tsx`, `lpo.test.tsx`.
+
+### 2026-12-05 — Abandoning a crop cycle needs approval for farm managers (D39)
+
+- `POST /crop-cycles/:id/status` with `ABANDONED` from a farm manager creates a `CYCLE_ABANDONMENT` approval (Admin or Ops; migration `20261216000000_cycle_abandonment`) and returns the unchanged cycle with `pendingAbandonment`. On approval the cycle is abandoned with the reason given; if it has meanwhile closed or been abandoned the approval is refused with a note to reject instead. `GET /crop-cycles/:id` returns `pendingAbandonment`.
+- Web: farm managers see "Ask to abandon", a "Sent for approval" message and a waiting banner; the Admin and Ops see the banner with a link to decide.
+
+### 2026-12-05 — Admin and Operations Manager add crops from the farm forms
+
+- The crop list on the cycle and nursery forms was empty on the test site (crops could only be added under Advisory → Crops and animals). `POST /farm-crops` (Admin and Ops only, audited) adds a crop by name; it is the same `crops` record Advisory uses, so stages and advice can be added there later. The same name in any case is refused; a switched-off crop is switched back on.
+- The web crop picker (`CropPicker`) has "Add a crop" for the Admin and Ops; the new crop is chosen at once. Farm managers see "No crops yet" and who to ask.
+- Assumption made: adding a crop is a farm set-up step like adding a plot, so it follows the plot rule (Admin and Ops).
+
+### 2026-12-05 — Two-step verification switched off (D38)
+
+- New server setting `TWO_FACTOR` (`off` by default, or `required`). While off, sign-in never asks for a code or for authenticator set-up, for any role, even if a code was set up earlier. `/auth/me` returns `twoFactorOn`.
+- The web hides the two-step badge (profile) and the two-step column and Reset button (Users) while it is off.
+- Integration tests run with `TWO_FACTOR=required` so the D26 rule stays tested; `auth-two-factor-off.int.test.ts` covers sign-in with it off.
+- Nothing to set on Azure: leaving `TWO_FACTOR` unset means off.
+
+### 2026-12-05 — Field mode: farm managers and supply officers work without signal (D37)
+
+- **Server.** `offline_entries` table (migration `20261215000000_offline_entries`, cleared by a whole-system reset).
+  `OfflineEntryInterceptor` (global, outermost) handles `X-Offline-Entry: <id made on the phone>` on routes marked
+  `@OfflineCapable()`: the first answer is stored and replayed to any repeat (permanently, unlike the one-day
+  `Idempotency-Key`); `X-Offline-Recorded-At` is the phone's time, read by services through `entryTime()` (task
+  completion, trip departure, delivery and its transfer). `X-Offline-Live: 1` marks the first attempt made on the form:
+  it carries the id the phone would resend with, so a save whose answer was lost is never made twice; a refused live
+  attempt leaves nothing behind. A refused queued entry stays FAILED, the Admin and Operations Manager are told once
+  (`alert.field_entry_failed`, mandatory for them), and anyone can list their own (`GET /offline-entries/refused`;
+  Admin/Ops see all) and discard (`POST /offline-entries/:id/discard`, audited). Routes: attendance, soil records,
+  nursery create and count, transplanting, equipment logs, new tasks, task done, harvests, farm sales, expense reports,
+  supply collections, holding, waste, delivery, new trips. Treatments stay online (safety check and D24).
+- **Web.** `src/offline/`: IndexedDB store (memory fallback), outbox, sender (`sendWaiting`: oldest first, stops on no
+  signal / signed out / server trouble, uploads kept photos once), field profile with a PBKDF2-hashed field PIN (5 tries),
+  saved copy of the pages' data (TanStack dehydrate/hydrate, kept 14 days), "download my pages" (`downloadForField`,
+  same keys as the pages). `useAction({ offline: { label, files, onQueued } })` keeps a save on the phone when there is
+  no answer. PhotoPicker and SignaturePad keep photos taken without signal. Top-bar pill and Field mode sheet (waiting,
+  not saved with Try again / Discard, set up the phone, change PIN); "No signal" PIN screen and "GDAS cannot be reached"
+  screen in `RequireAuth`; `/field-entries` page for the Admin and Operations Manager; built service worker
+  (`apps/web/service-worker.ts` emits `/sw.js` listing every built file; `/api` never goes through it).
+- **Checks.** API integration `offline-entries.int.test.ts` (6) plus supply, farms, finance, attendance, backups and
+  notifications suites; web `src/offline/field-mode.test.tsx` (8); full web suite. Live, on a production build in
+  Chromium at phone size as the Akure farm manager: set the phone up, lost signal, marked a task done ("Saved on this
+  phone", pill "1 waiting"), reloaded with no signal, opened with the PIN onto the saved Tasks page, signal back, sent;
+  the database shows it saved once with `completedAt` equal to the time it was done on the phone.
+- **Not done / next.** Pickers that search the server (product picker on soil and nursery forms) need signal. A phone
+  out of signal more than 14 days loses its saved pages (not its entries). Offline treatments would need the safety
+  rules downloaded to the phone. The stores keep the backup-internet and paper-book advice.
+
+### 2026-12-04 — Closing carts, dashboard after sign-in, friendly refusals, sign-in wording
+
+- **Close a cart for good** (till): a **Close cart** button beside Hold, and a **Close** button on every row of Held carts.
+  Both ask first ("Close this cart for good?", what is in it, that nothing is sold and no stock moves, that it cannot be
+  reopened) with a reason to pick; confirming voids the held sale (`POST /sales/:id/void`, already audited, already limited
+  to the cashier's own carts or a manager). Hold still parks a cart for later. Closing held carts also clears the way to
+  close the shift, which refuses while any are held.
+- **Every sign-in lands on the dashboard**, for every role (store attendants used to go to the counter), whatever page
+  the browser was on. Only signing back in after a session ran out returns to that page, because its typing was kept.
+- **Refusals (403) are caught in the app**: the server's bare "You do not have permission to do that." / "Forbidden" is
+  replaced in the API client by plain wording; the inline note says "Your role cannot do this" (or the server's
+  particular reason, such as "This sale belongs to another cashier."); a refusal that reaches the page error screen
+  shows "You cannot open this page" with Go back / Go to my dashboard instead of "This screen stopped working".
+  (The browser's own network log still lists the 403 line; that is the browser, not the app.)
+- **Sign-in screen** no longer mentions the audit log.
+- Tests: two close-cart tests in `pos.test.tsx`, two refusal tests in `ui-states.test.tsx`, sign-in landing tests in
+  `App.test.tsx` updated. Full web suite: 45 files, 425 tests passing.
+
+### 2026-12-04 — API reachable only through the website; no page asks for what its role is refused
+
+- Prompted by a farm manager seeing "You do not have permission" on Inventory › Batches, with a 403 in the console. The
+  server refused correctly; the faults were (a) screens asking the API for things the role may not have, and (b) the
+  API's own Azure address being open to anyone.
+- **Gateway secret.** `API_GATEWAY_SECRET` (≥ 24 chars): when set, the API answers only requests carrying a matching
+  `X-Gateway-Secret` header (the web container's nginx adds it) or coming from the same machine; anything else gets a plain
+  404. `deploy.sh` generates it once into `.azure/test.env` and gives it to both container apps. Not set locally.
+- **Quiet health check.** `/health` tells outside callers only `{status, time}`; database, Redis and queue detail is for
+  local calls. Unknown routes answer "Not found." without echoing the path.
+- **UI trails closed**, found by signing in as each demo role and following every link (Playwright crawl):
+  farm manager — Batches tab and Purchasing overview (tab hidden, route guarded), Nursery and new cycle crop list (new
+  `GET /farm-crops`, names only, for anyone who can read farms; `/advisory/crops` stays Advisory-only); supply officer —
+  Transfers, Counts and Adjustments tabs and routes now need their read ability, and the Stock page's "Transfers in
+  transit" only asks when the role can read transfers. Final crawl: all six roles, zero 401/403 responses.
+- Tests: `gateway.test.ts` (3), `health.test.ts` updated, `role-trails.test.tsx` (2), `farm-crops` case in
+  `farms.int.test.ts`.
+- Takes effect on Azure at the next deploy (not yet done).
+
+### 2026-12-04 — Email through Brevo (D36)
+
+- `EMAIL_PROVIDER=brevo` with `BREVO_API_KEY` sends through Brevo's transactional API (`BrevoEmailProvider`); bad
+  messages fail at once, a bad key, no credit, rate limits and outages are retried. Production now accepts `brevo` or `ses`.
+- Delivery reports: `POST /api/v1/webhooks/brevo?token=<BREVO_WEBHOOK_SECRET>` (also a bearer token or
+  `x-webhook-secret`). Delivered, hard bounce / blocked / invalid address, and spam complaints update the message log
+  and warn Admins on failure; soft bounces are left to Brevo.
+- `EMAIL_ALLOWLIST` (like `SMS_ALLOWLIST`) suppresses email to anyone else, for test sites with made-up addresses.
+  `deploy/azure/deploy.sh` uses Brevo when `.azure/test.env` has `BREVO_API_KEY`, `BREVO_FROM` and `EMAIL_ALLOWLIST`.
+- `pnpm --filter @gdas/api email:test <address>` sends one test email with the configured provider.
+- Tests: `brevo-email.provider.test.ts` (3), Brevo webhook case in `webhooks.int.test.ts`.
+- **Needs GDAS input:** the Brevo account and API key, a verified sender on GDAS's own domain with SPF, DKIM and DMARC.
+  Nothing has been sent through a real Brevo account yet.
+
+### 2026-12-04 — How screens handle the hard moments (eight UI states)
+
+Asked by the owner. Built into the shared pieces every screen already uses, so it applies across the app:
+
+1. **No search results**: `NoResults` names what was searched, suggests the spelling meant ("Did you mean SSP fertilizer
+   50kg?", one tap searches it) and gives tips. Suggestions come from `GET /search/suggest/products|customers` (same
+   ability as searching, so nothing new is revealed), using `closestMatch` in shared (`fuzzy.ts`: one or two typos,
+   swapped letters, word starts). Used on the Search page, the product picker and the till's customer picker.
+2. **Inline validation**: `Field` takes `required` and `check` (run when the person leaves the field, cleared as soon
+   as it is right) and `name`; inside `<FormErrors error={…}>` the server's field problems appear under their own
+   field, the first gets the focus, and the summary says "Fix the marked fields" instead of repeating them. Invalid
+   fields get `aria-invalid`, a red edge and the message linked by `aria-describedby`. Applied to New customer (phone
+   and email checks) and Add a store or farm.
+3. **Empty states**: `Empty` takes an icon, and `filtered` + `onClear` for "nothing matches these filters" with a
+   Clear the filters button, so nobody thinks their data is gone.
+4. **Slow network**: a thin progress bar along the top while anything loads or saves (after 400 ms); `Loading` is a
+   skeleton that says "Still working…" after 6 s and "taking longer than usual" with Try again after 20 s; a banner
+   when the device goes offline and when it is back.
+5. **Permission denied**: pages a role cannot open say what and why and offer Go back and Go to my dashboard; an action
+   the server refuses says "Your role cannot do this" and to ask an Admin.
+6. **Success**: `celebrate()` / `useAction({ success })` shows a confirmation with a tick that pops (still for people
+   who prefer less motion) and links to the next step. On: new customer, new product, expense reported, restore point.
+7. **Session expired**: when a request finds the session gone, everything typed on the page is copied to this tab's
+   storage and the person signs in again in a dialog over the page (password, then the two-step code for Admin and
+   Ops). The request that failed is then sent again, so the save completes. "Sign out instead" keeps the typing and
+   puts it back when they return to that page. Passwords are never kept.
+8. **Error state**: each error says what went wrong and how to fix it: lost connection (nothing saved, Try again),
+   server fault (with the reference to quote), someone else changed it (Reload), too many tries, not found, not enough
+   stock. Field paths are named in words ("Line 1, qty change"). The crash and not-found pages say the data is safe
+   and give a way out; a stale app version after an update says to refresh.
+
+Tests: shared `fuzzy.test.ts` (5), API `search-suggest.int.test.ts` (2), web `ui-states.test.tsx` (12, one per state
+plus drafts). Checked in the browser against the local API, including a session cut mid-form, signing in again with the
+two-step code, and the customer then saved.
+
+### 2026-12-04 — Backups, restore points and resets (Admin)
+
+Asked by the owner after Stage C: the Admin can (1) reset one store, farm or the supply business, (2) reset all data
+with a special safeguard, (3) make several dated restore points and restore one. Decisions D33 to D35 (docs/11).
+
+- **Restore points.** Settings → Backups and reset. A restore point copies every table (except the three system tables)
+  in one consistent snapshot, as each column's own Postgres text form, gzipped and AES-256-GCM encrypted with a key derived
+  from `FIELD_ENCRYPTION_KEY`, into file storage under `backups/`. Made by hand (with an optional name), every night at
+  01:30 (job `system-backup-nightly`; `backups.keepNightly` = 30 kept) and automatically before any reset or restore.
+  Hand-made and before-reset points are kept until an Admin deletes them. Uploaded files are not copied: nothing ever
+  deletes them, so a restored record still finds its file. A point carries a fingerprint of every table's columns; one
+  made before a system update that changed the tables is shown as "made before a system update" and cannot be restored.
+- **Restore** and **reset all data** wait `system.resetDelayHours` (24) after the Admin asks, with a reason. Only one may
+  wait at a time. Every active Admin and Operations Manager is told by email and in the app when it is asked for,
+  cancelled, done or failed (`alert.system_operation`, mandatory for both). Any Admin can cancel while it waits. When it
+  runs (job `system-work`, every minute) a restore point is made first, then everything happens in one transaction: the
+  append-only guards are switched off only inside it and foreign keys are checked once at the end, so a failure changes
+  nothing (tested with a damaged point). The `system_operations` table is never cleared, so it is the lasting record of
+  every reset and restore; the audit log starts again with `SYSTEM_RESET_DONE` / `SYSTEM_RESTORE_DONE`.
+- **Reset all data** keeps users, places, products and prices, customers, vendors, employees and pay setup, the knowledge
+  base, settings and templates (`KEPT_ON_RESET`), and clears every transaction, the stock ledger, money, payroll runs,
+  approvals, messages and the audit log (`CLEARED_ON_RESET`). Document numbers start again from 1, credit paused for
+  overdue invoices is reopened, and files attached to cleared records are unlisted. An integration test fails if a new
+  table is added to the database without being put in one of the lists, and checks no kept table links to a cleared one.
+- **Reset one place** (immediate, Admin, with a reason): refused while a transfer to or from it is on its way; otherwise
+  its open transfers, counts and adjustments are closed and one approved adjustment per stock location brings every
+  product (each batch) to zero, booked as a loss like any adjustment. Nothing is deleted. Audited `PLACE_RESET`.
+- API (Admin only, 403 for everyone else): `GET/POST /system/backups`, `DELETE /system/backups/:id`,
+  `GET/POST /system/operations`, `POST /system/operations/:id/cancel`, `GET/POST /system/places/:unitId/reset`.
+  Migration `20261214000000_backups_and_resets`. Settings `system.resetDelayHours`, `backups.keepNightly`.
+- Tests: `system-backups.int.test.ts` (9: every table classified; no kept-to-cleared link; Admin only; place reset;
+  restore exact including money to four places, the wait, the notices, the safety point and the guards back on; nightly
+  pruning; a failed restore changes nothing; cancel; reset all keeps setup), `backup-file.test.ts` (3), web
+  `backups.test.tsx` (6).
+- Assumptions made:
+  - "Close open documents" when resetting a place means transfers not yet sent, counts and adjustments not yet approved.
+    Purchase orders, supply orders, requisitions, invoices and crop cycles are left as they are (the screen says so).
+  - The Admin's place reset adjustment is approved by the Admin who presses the button; it does not go to the approvals
+    inbox.
+  - A restore waits 24 hours like a reset (the same safeguard), and is refused for a point made before a change to the
+    tables.
+  - On the Azure test site files live on the storage container's own disk, so restore points there are lost when it
+    restarts. In production they go to the private S3 bucket.
+
+### 2026-12-04 — GDAS feedback, Stage C (Admin adds a new store or farm)
+
+- **One step: Settings → Locations and units → "Add a store or farm" (fix 7).** `POST /locations/setup` (Admin only;
+  Ops and the scoped roles get 403) makes, in one transaction: the business unit (code from the name, e.g. `IKEJA_STORE`),
+  the stock location (`LOC-IKE`, or `-2`, `-3` … when taken, or a code the Admin types), and then
+  - for a **store**: its own receipt number sequence (`receipt.LOC-IKE`, prefix `IKE-R`). Without it a new store could
+    not complete a sale (that was a real gap: the old "add location" form never made one; it now does too);
+    optionally the reorder levels copied from an existing store;
+  - for a **farm**: the `Farm` record (size, water source, manager), its location named "<farm> store" as for Akure and
+    Ibadan, and an `OWN_FARM` supply source so the supply business can collect from it;
+  - the store attendants (store) or farm managers (farm) chosen, added to the people's existing places (nobody loses a
+    place). Wrong role or a leaver is refused and nothing is made. Audited `STORE_CREATED` / `FARM_CREATED`, plus
+    `USER_LOCATIONS_CHANGED` for each person.
+  Everything else already worked off the unit and location types, so the new place appears in selling, stock, transfers,
+  counts, requisitions, purchase orders, farm screens, payroll and expenses by unit, revenue and P&L by unit, and reports.
+- Locations page: address column, **Edit** (name, address, phone), the raw "add a location" form kept under "Add another
+  kind of location to an existing unit". **Receipts now print the store's own address and phone** when filled in.
+- Tests: `place-setup.int.test.ts` (8: a new store sells at once with `IKE-R` receipts, staff and reorder levels; a farm
+  with its record, source and manager who sees it; refusals; permissions; the old path), shared code helpers (5), receipt
+  template (1), web `place-setup.test.tsx` (3). Checked in the browser against the local API: Ikeja store and Oyo farm
+  added through the screen (they stay in the local demo database).
+- Assumptions: a new place's name must not match an existing unit's; a new farm's supply source takes the farm's name.
+
+### 2026-12-03 — GDAS feedback, Stage B (PDFs, weekly product report, supply order PDF)
+
+- **Any report as a PDF (fixes 5 and 6).** `POST /reports/:key/export.pdf` runs the report for the caller (so the role,
+  store and money rules decide what is in it, and a report they may not run is refused at once), audits
+  `REPORT_EXPORTED` with `format: pdf`, and queues a `REPORT` document; the worker runs the report again as the same person
+  (`loadAuthUser`) and renders the `REPORT` template (logo, title, period, who prepared it, the table with a totals row,
+  the report's note). Seven or more columns go on a landscape A4 (`landscape` option on the renderer). The web polls it
+  like every other PDF. Reports screen: **Download PDF** beside Download Excel. Finance → Revenue: **Download PDF**;
+  Profit and loss: **Download PDF** (units) and, for the Admin only, **All units PDF** (D20 unchanged).
+  Formatting is pure and unit-tested (`report-document.ts`). The worker now registers `ReportsService` and
+  `CycleCostService`.
+- **New report `sales.product-weekly`, "Product sales by week, with stock left" (fix 5).** One row per product that sold
+  in the period or has stock; a column per week (Monday to Sunday, part-weeks named from the first day covered) with
+  the quantity sold after returns made that week; sold in period; in stock now at the stores in scope. Quantities only,
+  so store attendants can run it for their own store. At most 13 weeks.
+- **Supply order PDF (fix 2).** New document kind `SUPPLY_ORDER` (supply officer, Ops, Admin): each item with ordered, sent
+  and accepted kg. Prices and amounts only when an Admin or Ops Manager asked (D13): to an outside buyer the agreed price
+  per kg and line total; to our own store the value at cost the stock moved at, marked "not a sale" (D15). Button
+  "Order PDF" on every order that is not cancelled. The weekly supply sheet comes as a PDF through the Reports screen.
+- New demo seed `demo-supply.ts` (the demo had no supply orders): one to Greenfield Hotel delivered and priced, one to
+  Cathedral delivered and waiting to be received (shows "on the way in" from Stage A), one just ordered. Runs at the end
+  of the demo seed, alone with `db:seed:demo:supply`, and in the Azure migrate job.
+- Checked for real: report, P&L units, all-units P&L and both supply PDFs rendered by the worker against the demo data.
+
+### 2026-12-03 — GDAS feedback, Stage A (payroll pay, transfer stock effect, count by product)
+
+GDAS sent seven fixes after trying the test site. Planned in three stages: **A** make existing features findable (1, 3, 4),
+**B** PDFs and a weekly product report (2, 5, 6), **C** Admin adds a store or farm (7). Stage A is done:
+
+- **Fix 1, where to enter pay.** Pay was only on each employee's page (Pay components) and the demo had no employees at
+  all. Now: the new-employee form asks for the pay, labelled by how the person is paid (salary per month, pay per week,
+  per day, per hour), saved by the API as the matching pay component from the start date in the same transaction
+  (`payComponentFor` in shared). A run line with nothing to pay gets a new check, **"No pay set up"**, with a **Set pay**
+  link to the person (not raised when the zero is for want of attendance, which has its own check). The runs list and a
+  draft run say where pay comes from and to press Recalculate after a change. New demo seed `demo-payroll.ts` (five
+  made-up staff, one with no pay and one with no bank details so the checks show); it runs at the end of the demo seed,
+  alone with `pnpm --filter @gdas/api db:seed:demo:payroll`, and in the Azure migrate job (skips itself when present).
+- **Fix 3, how a transfer shows in stock.** The ledger was already right (stock leaves on Send, arrives on Receive), but
+  the screen did not say so. A transfer now shows its four steps (Requested, Approved, Sent, Received), a sentence on
+  what has moved and what happens next, and **What this does to stock**: each item at both places, e.g. Oda 9 → 5 when
+  sent, Cathedral 22 → 26 when received; once sent, what is on the way; once received, what moved. The transfer API
+  returns `onHandAtSource` / `onHandAtDestination` per line (quantities only). The stock list returns `onTheWayIn` /
+  `onTheWayOut` (sent, not yet received) and the Stock page shows them under On hand.
+- **Fix 4, count by product.** Already possible ("Chosen items"); renamed **Chosen products (one or a few)** with a
+  "Find a product to count" search and a hint, and the counts list says "Chosen products".
+- Tests: shared 426 (+6: the new check, the pay mapping), payroll and transfers integration (+2 cases), web 397 (+3),
+  e2e desktop 17 passed.
+
+### 2026-12-03 — 14-E1 browser check (screenshot pass), logo, money-journey e2e
+
+- **Logo.** The GDAS logo replaces the leaf mark in the top bar, the sign-in screen, the favicon, the home-screen icons
+  and the web app manifest, and is the default logo on printed documents (an uploaded logo in Settings still wins).
+- **E2E.** `e2e/money-journeys.spec.ts`: finance (mark paid in a closed month, override with a reason), payroll (check,
+  then approve) and piggery (void a sale). Older specs brought up to date; rail links now have accessible names.
+- **Screenshot pass.** Every role (Admin, Ops, store attendant, farm manager, supply officer) on its main screens at
+  375, 768 and 1280 px, light and dark: 210 shots against the local API with the demo data, each checked for console
+  errors, failed API calls, sideways scrolling and error text. Shots are in `docs/design/audit/leaf/stage-check/` (not
+  committed, 19 MB). Fixed from it:
+  - Farms → Attendance scrolled sideways on phones (the week switcher did not wrap).
+  - On phones the current section tab could sit off-screen in the tab row; the shell now scrolls it into view.
+  - The store attendant's rail showed two identical grid icons (Counter and Dashboard); Counter now has a shop icon.
+  - Approval titles printed raw amounts ("variances worth ₦17200.00") and "1 item(s)"; they now use `formatNaira`
+    and a real plural (counts, adjustments, transfers, shift cash variance).
+- Not bugs, noted: full-page screenshots draw the sticky rail and the bottom tab bar mid-page; the demo data sits in
+  November, so December finance screens show ₦0.00 throughout.
+- The screenshot script is in the session scratchpad, not the repo. On this 8 GB machine Chromium ran out of memory
+  several times; the script now resumes and restarts the browser per theme, and waits for a fresh 2FA code per sign-in
+  (a code is accepted once).
+
+### 2026-12-03 — GDAS decisions D29 to D32, and Stage 7 of docs/15
+
+GDAS answered docs/13 Part D (recorded in `docs/11-decisions-log.md`): **D29** farm managers do not price farm sales;
+**D30** Money flow is the Admin's only; **D31** a store may request stock from a farm, the Admin approves; **D32** early
+harvests are re-valued by a true-up at cycle close. **D-4 (stock gains) is still open.**
+
+- **D31.** A transfer out of a farm raised by someone who does not work there always waits for the Admin (approval type
+  `FARM_STOCK_REQUEST`, Admin only), whatever the setting. `POST /harvests/:id/requests`: a store asks for produce not
+  yet shared out; the Admin approves (`FARM_PRODUCE_REQUEST`) and it becomes a share-out to that store. The "Where
+  else?" sheet has "Ask <farm> for it". Migration `20261213000000_farm_requests`.
+- **13 #9 / D32 true-up.** Closing a cycle posts `cycle_true_ups` (final cost per kg less what each earlier share-out to
+  a store or supply went at), dated the close; append-only, measured from the last value if reclosed. The farm's side
+  travels with its transfers out, the receiver bears it as a cost; consolidated unchanged. `cycleTrueUp` calc and the
+  P&L lines unit-tested from a worked example. Migration `20261213010000_cycle_true_up`. The P&L shows a true-up
+  column in a month that has one.
+- **13 C6 / D30 Money flow.** `GET /finance/money-flow` (Admin only) and Finance → Money flow: units with the outside
+  world, flows between units at cost (inputs to farms, returns, produce with true-ups, supply to stores), stock losses
+  and bad debt per unit, each with its documents.
+- **13 C7 farm input budgets** were not built: docs/13 marks them optional and GDAS has not asked for them.
+
+Tests: `cycleTrueUp` (5) and true-up P&L (1), `farm-requests.int.test.ts` (2), the farm money true-up and money
+flow test, web `finance/stage7.test.tsx` (3), the produce request (1).
+
+Assumptions made:
+- Only closing a cycle trues it up; abandoning one does not (D32 speaks of close).
+- A true-up that makes the cycle cheaper gives cost back to the receiver (a negative line).
+- A store request of a farm needs the Admin even when raised by the Operations Manager.
+
+### 2026-12-03 — Stage 6 of docs/15: field evidence and farm attendance
+
+- **14-A2 photos and signatures.** Shared `PhotoPicker` (camera on phones, several files, thumbnails, remove before
+  saving), `PhotoStrip` and `SignaturePad` in `components/common/PhotoPicker.tsx`. Used for advisory problem photos
+  (symptoms step, shown again on the problem step), the soil test result, transplanting and equipment log photos, the
+  pickup photo, waste photos, delivery photos with the receiver's signature, and trip receipts. New upload purposes:
+  `advisory-photo`, `farm-photo`, `farm-document`, `supply-photo` (any staff), `trip-receipt` (owner or manager) and
+  `signature`. Deliveries keep photos (migration `20261212000000_delivery_photos`).
+- **13 #15 / 14-B3 farm attendance.** `GET` and `PUT /farms/:id/attendance`: the farm's weekly-paid active workers, a
+  Monday-to-Sunday week at a time; days, hours, overtime, absence; never pay. Refused for other workers, confirmed weeks
+  and weeks whose payroll run is approved. Ops/Admin confirm in payroll as before. Farms → Attendance page.
+
+Tests: photo picker (1), delivery photos and signature, `farm-attendance.int.test.ts` (2), attendance page (1).
+
+Assumptions made in Stage 6:
+- Advisory, farm and supply photos are visible to any staff (no money in them); trip receipts only to the uploader and
+  managers, as receipts carry amounts.
+- The signature pad is not covered by an automated test: the test browser has no canvas. **Try it on a phone.**
+- A farm manager cannot change a week once confirmed; they ask the Operations Manager.
+
+### 2026-12-03 — Stage 5 of docs/15: moving stock between places
+
+- **13 #2 returns.** `POST /requisitions/:id/returns` makes a REQUISITION_RETURN transfer from the farm to the store it
+  came from, linked to the requisition, and submits it into the normal flow. Never more than issued less what is
+  already returning; expired or blocked batches refused; audited. Cancelling or short-sending a return never changes the
+  requisition's issued figures. Requisition lines show `qtyReturned` and `qtyNet`. Migration
+  `20261211000000_requisition_return`.
+- **13 C1/C4 where else is it.** `GET /stock/where?productIds=` for any role: quantity, nearest expiry and
+  `heldForCustomers` at every store and farm, plus unshared harvest for produce. Quantities only.
+- **13 C2 requests.** A store could already raise a transfer from another place into itself; `GET
+  /transfers?incoming=true` is the source place's queue, and the counter tile counts it.
+- **13 C3 referrals.** `customer_referrals` table, `POST /referrals`, list in/out, collected / cancel, audited; hold for
+  `sales.referralHoldHours` (default 24); report `sales.referrals`. Migration `20261211010000_customer_referrals`.
+- **13 C5 unused inputs.** `GET /farms/:id/unused-inputs` (not used for `farms.unusedInputDays`, default 14, or
+  expiring within `inventory.expiryWarnDays2`), with the requisition line to send back on; Monday job
+  `farms-unused-inputs` reminds the farm manager in the app.
+- **Screens:** "Where else?" sheet on the till, stock rows and advisory options (D11, B2); "Return to store" on a
+  requisition (D2); source quantities on the requisition form (D13); requests waiting on my place (D12); "Inputs to use
+  or send back" on the farm overview and the farm manager's dashboard (D14).
+
+Tests: requisition returns (3), `stage5.int.test.ts` (5), web `inventory/stage5.test.tsx` (5).
+
+Assumptions made in Stage 5:
+- **Decision D-3 is open.** Store requests go through the existing transfer flow (Ops/Admin approve when the setting asks).
+  A request for produce still unallocated at a farm is not turned into a harvest allocation: the farm shares it out to
+  the store as today. The lookup shows that produce so the store knows to ask.
+- A referral hold is a note to the other place and shows in the lookup; it does not stop that till selling the stock.
+- Produce has no link to a crop, so unshared harvest is matched to a produce item by the crop name in the item's name.
+- A return goes back at the farm's average cost (the normal transfer rule), which is the store's issue cost while the farm
+  holds only stock from that store.
+- Inputs used are charged to the farm when used (Stage 3), not on receipt, so a return does not change the farm P&L.
+
+Needs GDAS input: `sales.referralHoldHours` (24), `farms.unusedInputDays` (14).
+
+### 2026-12-03 — Stage 4 of docs/15: farm and pig sales
+
+- **13 #6 payment and invoice.** Pricing a farm sale takes `amountPaid` (the whole total when left out) and
+  `paymentMethod`. Any unpaid balance becomes a FARM_SALE invoice, only for a registered customer approved for credit
+  and within their limit (as for pig sales). What was paid at the sale counts as the farm's cash. Sales return
+  `invoiceNumber`, `invoiceStatus` and `invoiceBalance`; all money fields stay FARM_MONEY (hidden from farm managers).
+  Migration `20261210000000_farm_sale_payment`.
+- **13 #7 sales checked against the harvest.** `POST /farm-sales` with `harvestId` is a direct-sale share-out of that
+  harvest (checked against what is left). Without one, only the Admin or Ops may record it, with a `reason` (audited).
+  New report `farm.harvest-reconciliation` (13 C8): per crop cycle, harvested / to stores / to supply / sold direct /
+  wasted / not accounted for, plus sales with no harvest per farm and crop. The destinations report now sums exactly.
+- **13 #5 unpriced farm sales.** Dashboard attention item for Admin and Ops (count and oldest date, linking to
+  `/farms/sales?status=RECORDED`); daily in-app reminder (job `farms-unpriced-sales`, 07:15) once a sale has waited
+  longer than `farms.unpricedSaleAlertDays` (default 2, **Needs GDAS input**); a section in the weekly summary.
+- **13 #16 pig sale void.** `POST /piggery/sales/:id/void` (Admin, reason ≥ 5): refused once money is paid on its
+  invoice; closed-month checked; cancels the invoice; a voided sale counts nowhere. Migration
+  `20261210010000_pig_sale_void`.
+- **Screens:** sales start from a harvest (D7); pricing with paid / method / balance / invoice note (D6); the list opens
+  on the linked status (D5); pig sale Void (D16); one Piggery item in the navigation (B4).
+- The knowledge-base test now expects the base seed's GDAS active ingredient names (it predated that import).
+
+Tests: farm money (4 new or rewritten), `stage4.int.test.ts` (6), web `farms/stage4.test.tsx` (7).
+
+Assumptions made in Stage 4:
+- **Decision D-1 is open**, so Admin and Ops still price farm sales (D12 unchanged).
+- A sale with no harvest is allowed to the Admin and Ops with a reason, rather than removed (docs/13 #7 left the choice).
+- The payment method is optional when pricing (older callers send only a price); the screen always sends it.
+- The unpriced-sales reminder is in-app only; an email would need a template GDAS has not written.
+
+Needs GDAS input: `farms.unpricedSaleAlertDays` (default 2).
+
+### 2026-12-02 — Stage 3 of docs/15: costs missing from the P&L
+
+- **13 #1 inputs used.** Unit P&Ls have `inputsUsed` (FARM_USE at the farm's locations at cost, net of reversals) and
+  `inputsNotLinkedToCycle`; the operating result takes off inputs used; the consolidated P&L includes it and still
+  reconciles. Linked to a cycle: a treatment, a nursery batch on a cycle, or a soil record on a plot while a cycle ran.
+- **Automatic expenses** (`AutoExpensesService`, global with the closed-month check): APPROVED, in the caller's
+  transaction, once per document and category, never for zero. Categories end in "(auto)" and have no unit types, so
+  the expense form never offers them. Booked:
+  - **#3 stock losses** (AUTO_STOCK): approved adjustments out, waste, expiry and damage write-offs; a count's
+    shortfall; approved transit losses (receiving place's unit).
+  - **#4 bad debt** (new source AUTO_BAD_DEBT): the unpaid part of a written-off invoice, in its unit.
+  - **#8 price variance** (AUTO_STOCK): on cost confirmation, the part of a higher price on goods already gone; the
+    rest still goes into the average cost. Dated the receipt day.
+  - **#12 till shortages** (new source AUTO_CASH): when the shift is finally closed short. Cash collected now follows
+    the counted cash of finished shifts. New report `sales.cash-variance-by-cashier` (Admin/Ops).
+- **#11 expenses paid.** `POST /expenses/:id/mark-paid` (day, method, reference), Admin/Ops, manual or recurring
+  approved expenses only, once, audited, closed-month checked; the cash position has `expensesPaid`; the list takes
+  `paid=true|false`. Migrations `20261209000000_auto_expense_sources`, `20261209010000_expense_paid`.
+- **Screens:** P&L "Inputs used" column and company line (14-D1); automatic expenses labelled and linked (D3); Admin
+  write-off of an invoice with the bad-debt confirmation (D4, there was no write-off button before); "Mark paid" with a
+  confirmation and a paid filter (D8); the shift close form shows short / over and says a shortage is booked (D9).
+
+Tests: `auto-expenses.int.test.ts` (6), a goods-receipt price variance check, a farm inputs-used test, shared P&L
+tests (3), web `stage3.test.tsx` (7).
+
+Assumptions made in Stage 3:
+- Gains are not booked anywhere (stock found by a count or an adjustment in, a cheaper confirmed price, cash over):
+  **decision D-4** is pending. A count with both a shortfall and a surplus books only the shortfall.
+- Recurring expenses can be marked paid (rent and utilities do move cash); only the ones the system books by itself
+  cannot. docs/13 #11 lists "recurring" among the excluded; this reading keeps real bills countable.
+- Bad debt is dated the write-off day; a price variance the receipt day; a till shortage the shift's business day.
+- Reports a role may not run answer "not found", as before.
+
+### 2026-12-02 — Stage 2 of docs/15: ground rules for the books
+
+- **13 #13 closed month everywhere.** `ClosedPeriodService.assertOpen` is now a global module and is called for every
+  stock movement (in `InventoryService.post`, so adjustments, write-offs, counts, transfers, receipts, issues, sales and
+  returns), completing a sale or a return, recording / pricing / cancelling a farm sale, sharing out a harvest, raising a
+  supply invoice, cancelling (by issue date) or writing off an invoice, creating / approving / paying a payroll run, and
+  confirming a receipt's cost (by receipt date). In a closed month only the Admin goes on, with a reason (≥ 5
+  characters) in the `X-Closed-Month-Reason` header (URL-encoded); each override writes a `CLOSED_MONTH_OVERRIDDEN`
+  audit row. The refusal says "October 2026 is closed. …" and carries `details.closedMonth` and `canOverride`.
+  **14-D10:** the web app's API client asks the Admin for the reason through one prompt in the shell
+  (`ClosedMonthPrompt`) and sends the same request again; nobody else is asked.
+- **13 #14 allocation date.** `HarvestAllocation.date` (migration `20261208000000_harvest_allocation_date`, old rows
+  back-filled from the WAT day of `createdAt`). Today unless given; never before the harvest or in the future. Finance
+  dates internal transfers at cost by it; a direct sale takes it. The share-out form has a "Day sent" field.
+- **13 #10 cash by earning unit.** Cash collected follows each customer payment's allocations to the invoices' units;
+  only the unallocated part stays with the place it was taken (or unattributed). The till's own cash count is unchanged.
+
+Tests: `closed-month.int.test.ts` (7), a finance test for cash by unit, a farms test for the allocation date, a web
+test for the prompt (4).
+
+Assumptions made in Stage 2:
+- Background jobs and seeds (no signed-in person) are not stopped by a closed month.
+- A sale void (only held, unpaid carts) and a payroll run cancel (drafts only) are not checked: neither has reached the
+  books.
+- Stock documents are checked by the day the stock moves, which is the day they are approved or posted.
+- Writing off an invoice is checked by today's date (the write-off day); cancelling one by its issue date.
+
+### 2026-12-02 — Stage 1 of docs/15 (quick fixes), and the Leaf design recorded
+
+**The design is Leaf.** On 30 Nov 2026 the screens were rebuilt from the Leaf templates in `templates/` at the owner's
+request. `CLAUDE.md` now says so. **GDAS has not signed off the Leaf design.**
+
+The 2 Dec review is in `docs/13-problems-to-solve.md` and `docs/14-ui-improvements.md`; the staged plan is
+`docs/15-implementation-plan.md`. Stage 1, done today:
+
+- 14-A7 camera scanner: waits for the sheet to open, says why after 5 s with no picture (blocked, missing, busy, plain
+  http), always offers "Type the code instead", switches camera (remembered per device), offers the light, no blurred
+  backdrop behind the video. The same scan button is on every product picker (counts, transfers, adjustments, receiving,
+  farm forms) and the stock page. **Not yet tried on a real Android phone or iPhone** (needs the https test site).
+- 14-A3 three money sums use the shared decimal helpers.
+- 14-B1 the till's "Request transfer" opens the transfer form filled in (product, this store, the store with most stock);
+  the lookup now returns each other store's id.
+- 14-A5 each role has its own phone tabs (docs/07 §2); 14-A6 store attendants land on the counter after signing in, with a
+  "My dashboard" button there.
+- 14-C2 a prescription says "Not set in the knowledge base" for a missing days-before-harvest or withdrawal period.
+- 14-C4 each payroll check in a run row links to the employee or to attendance.
+- 14-A4 and E3 confirmations before: sending a supply invoice; approving, cancelling, paying a payroll run and sending
+  payslips; approving an expense and a credit limit; closing and reopening a month; recording a pig sale and a customer
+  payment. The shared confirmation's buttons no longer submit a surrounding form.
+
+Assumptions made in Stage 1:
+- The farm manager's "Treatments" tab and the supply officer's "Sourcing" and "Waste" tabs (docs/07 §2) are left out of
+  the phone tab bar until they have a page of their own; the supply officer gets "Sources" instead.
+- An animal prescription with no milk or egg withdrawal period says so for both, even for species with no milk or eggs:
+  saying too much is safer than a silence read as "no wait".
+- The weekly summary's "Send it now" has no confirmation: it goes to the Admin only, nothing leaves the business.
 
 ### 2026-11-23 — Phase 5, slice 7: every Phase 5 screen, and the acceptance journey
 
@@ -1604,6 +2125,12 @@ no route-level code splitting (web bundle is 564 kB / 179 kB gzip; do it when re
 
 ## Assumptions made
 
+- Supply order PDF (2026-12-03, open question to GDAS): an order to our own store shows the value at cost (the
+  transfer's cost per kg) to the Admin and Operations Manager, marked as not a sale; the supply officer's copy has
+  quantities only. Change if GDAS wants own-store deliveries without amounts.
+- Pay entered on a new employee (2026-12-03): a salary or weekly fixed pay is saved as Basic salary and counted for
+  pension; a day or hour rate is saved as that rate and not counted for pension (the pay-component default). Either can
+  be changed on the employee's page. Confirm with GDAS's accountant.
 - Phase 1 schema: relations to tables from later phases (vendor, employee, expense, supply order, harvest, invoice)
   are plain nullable String columns; the FKs are added by the phase that creates the target table.
 - Actor columns (createdById, approvedById, requestedById ...) are indexed plain Strings holding a User id, not

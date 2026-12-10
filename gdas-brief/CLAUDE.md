@@ -89,18 +89,19 @@ docker compose up -d   # postgres, redis, minio, mailpit
 - UI copy: plain English, sentence case, Nigerian Naira formatting `₦1,234,567.89`, dates `19 Nov 2026`.
 - No secrets in code. All configuration via environment variables (`.env.example`).
 
-## UI design (approved 25 Nov 2026)
+## UI design (Leaf, since 30 Nov 2026)
 
-- The UI follows the **Neubrutalism harvest** design system. Before building or changing any screen,
-  read `design-system/gdas-operations-platform/MASTER.md`, then `design-system/gdas-operations-platform/pages/<page>.md`
-  if it exists (page rules override Master), then that screen's section in `docs/design/ui-handoff.md`.
-- Reference layouts: `docs/design/canvas-source/NB-*.dc.html` (inline-styled HTML from the design canvas — translate to
-  React + Tailwind + shadcn/ui; do not copy inline styles or the `<x-dc>`/`sc-if` template tags).
-- Theme tokens live in `apps/web/src/styles/gdas-neubrutalism.css`. Use semantic Tailwind/shadcn tokens
-  (`bg-primary`, `bg-cta`, `border-border`) — never raw hex in components.
-- Use the `ui-ux-pro-max` plugin (UI UX Pro Max) for UI decisions and reviews, with `--stack shadcn` for
-  implementation guidance. Treat its output as recommendations; the non-negotiable rules above win.
-- Design rules that are also product rules: money fields the role can't see are removed by the API and shown as a lock
-  note; Send buttons for POs, supply invoices, payslips and reminders stay disabled until approved; status is always
-  symbol + word + colour; contrast ≥ 4.5:1; touch targets ≥ 44px (48+ on tablet screens).
+- The UI follows the **Leaf** screen templates in `templates/` at the repository root: Inter, soft rounded surfaces, a
+  forest-green top bar and icon rail, light and dark themes. Before building or changing a screen, open its template
+  (`templates/<screen>.html`) and the shared styles in `templates/assets/css/gdas.css`.
+- Theme tokens and component classes live in `apps/web/src/styles/gdas-leaf.css` (mapped to Tailwind in `src/index.css`).
+  Use the semantic tokens (`bg-brand`, `text-ink-2`, `bg-surface`), never raw hex in components.
+- What the main screens show and do, and the product rules every screen follows, are in
+  `docs/design/screen-behaviour.md`. Styling comes only from the Leaf templates.
+- Use the `ui-ux-pro-max` plugin for UI decisions and reviews, with `--stack shadcn`. Treat its output as recommendations;
+  the non-negotiable rules above win.
+- Design rules that are also product rules, and still apply under Leaf: money fields the role can't see are removed by the
+  API and shown as a lock note; Send buttons for POs, supply invoices, payslips and reminders wait for a person; money
+  actions ask for confirmation first; status is always symbol + word + colour; contrast ≥ 4.5:1; touch targets ≥ 44px
+  (48+ on tablet screens).
 - Advisory screens show placeholders for rates, PHIs and withdrawal periods unless they come from approved KB rows.

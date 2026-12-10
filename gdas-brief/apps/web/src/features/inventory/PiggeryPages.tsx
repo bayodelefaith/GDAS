@@ -16,6 +16,7 @@ import { useAuth } from '@/lib/auth';
 import { dateTime, label, naira, qty } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
 import { LocationSelect, ProductPicker, type ProductRow } from './shared';
+import { useUrlState } from '@/lib/url-state';
 
 const TONE: Record<string, 'neutral' | 'good' | 'warn' | 'bad' | 'info'> = {
   DRAFT: 'neutral',
@@ -54,8 +55,8 @@ interface Issue extends IssueRow {
 export function PiggeryIssuesPage() {
   const { me, can } = useAuth();
   const manager = me?.role === 'ADMIN' || me?.role === 'OPS_MANAGER';
-  const [status, setStatus] = useState('');
-  const [page, setPage] = useState(1);
+  const [status, setStatus] = useUrlState('status', '');
+  const [page, setPage] = useUrlState('page', 1);
   const list = useGet<Page<IssueRow>>('/piggery-issues', { status, page, pageSize: 25 });
   return (
     <section>
@@ -63,13 +64,20 @@ export function PiggeryIssuesPage() {
         title="Issue to piggery"
         description="Feed and drugs moved from a store to the piggery. The cost is booked to the piggery as an expense."
         actions={
-          can('create', 'PiggeryIssue') && (
-            <Button asChild>
-              <Link to="/inventory/piggery/new">
-                <Plus aria-hidden /> New issue
-              </Link>
-            </Button>
-          )
+          <>
+            {can('read', 'Finance') && (
+              <Button asChild variant="outline">
+                <Link to="/finance/piggery">Pig sales and the month</Link>
+              </Button>
+            )}
+            {can('create', 'PiggeryIssue') && (
+              <Button asChild>
+                <Link to="/inventory/piggery/new">
+                  <Plus aria-hidden /> New issue
+                </Link>
+              </Button>
+            )}
+          </>
         }
       />
       <div className="mb-4 max-w-xs">

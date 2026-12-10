@@ -1,7 +1,7 @@
 import { NavLink, Outlet } from 'react-router';
 import { Role } from '@gdas/shared';
 import { Badge, Select } from '@/components/ui/form';
-import { NbBadge } from '@/components/ui/nb';
+import { LeafBadge } from '@/components/ui/leaf';
 import { useAuth } from '@/lib/auth';
 import { label } from '@/lib/format';
 import { type Page, useGet } from '@/lib/query';
@@ -164,7 +164,7 @@ export const OUTCOME_WORDS: Record<string, string> = {
 
 /** Demonstration content is always marked, so nobody mistakes made-up doses for advice (docs/modules/advisory.md §2). */
 export const DemoBadge = ({ show }: { show: boolean | undefined }) =>
-  show ? <NbBadge tone="demo">DEMO: not for use</NbBadge> : null;
+  show ? <LeafBadge tone="demo">DEMO: not for use</LeafBadge> : null;
 
 export const SEVERITY_WORD: Record<Warning['severity'], string> = {
   INFO: 'For your information',

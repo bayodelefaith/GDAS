@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { ErrorNote } from '@/components/common/common';
+import { ConfirmDialog, ErrorNote } from '@/components/common/common';
 import { Button } from '@/components/ui/button';
 import { Field, Select, Table, Td, Th } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
-import { LockedField } from '@/components/ui/nb';
+import { LockedField } from '@/components/ui/leaf';
 import { SendButton } from '@/components/ui/send-button';
 import { date, dateTime, label, naira, qty } from '@/lib/format';
 import { useAction, useGet } from '@/lib/query';
@@ -12,6 +12,9 @@ import { sentAny } from '@/lib/utils';
 import { DocumentButton } from '../common/DocumentButton';
 import { Facts, Panel } from '../farms/shared';
 import { type Order, type OrderLine, SourceSelect, useIsManager } from './shared';
+import { PhotoPicker, PhotoStrip, SignaturePad } from '@/components/common/PhotoPicker';
+import { useWaitingPaths } from '@/offline/outbox';
+import { type PendingFile, pendingFiles } from '@/offline/queue';
 
 const today = () => new Date().toISOString().slice(0, 10);
 const refresh = { invalidate: ['/supply-orders', '/delivery-trips', '/invoices', '/harvests'] };
@@ -35,6 +38,17 @@ function AddCollection({ order, line }: { order: Order; line: OrderLine }) {
   const [waste, setWaste] = useState('');
   const [grade, setGrade] = useState('');
   const [price, setPrice] = useState('');
+  const [pickupPhotos, setPickupPhotos] = useState<string[]>([]);
+  const [pickupKept, setPickupKept] = useState<PendingFile[]>([]);
+  const clearCollection = () => {
+    setKg('');
+    setWaste('');
+    setGrade('');
+    setPrice('');
+    setAllocationId('');
+    setPickupPhotos([]);
+    setPickupKept([]);
+  };
   const avail = useGet<{ items: Available[] }>('/supply-orders/available-from-farms', undefined, {
     enabled: from === 'farm',
   });
@@ -51,16 +65,19 @@ function AddCollection({ order, line }: { order: Order; line: OrderLine }) {
               wasteAtPickupKg: waste || '0',
               ...(grade.trim() ? { grade: grade.trim() } : {}),
               ...(manager && price ? { purchasePricePerKg: price } : {}),
+              photoFileIds: pickupPhotos,
             },
     }),
     {
       ...refresh,
-      onSuccess: () => {
-        setKg('');
-        setWaste('');
-        setGrade('');
-        setPrice('');
-        setAllocationId('');
+      onSuccess: clearCollection,
+      offline: {
+        label: () =>
+          from === 'farm'
+            ? `${order.number}: ${line.productName} collected from our farm`
+            : `${order.number}: ${kg} kg of ${line.productName} collected`,
+        files: () => pendingFiles('photoFileIds', 'supply-photo', pickupKept),
+        onQueued: clearCollection,
       },
     },
   );
@@ -136,6 +153,18 @@ function AddCollection({ order, line }: { order: Order; line: OrderLine }) {
             ))}
           </Select>
         </Field>
+      )}
+      {from === 'source' && (
+        <div className="sm:col-span-6">
+          <PhotoPicker
+            purpose="supply-photo"
+            label="Photo at pickup (optional)"
+            value={pickupPhotos}
+            onChange={setPickupPhotos}
+            pending={pickupKept}
+            onPending={setPickupKept}
+          />
+        </div>
       )}
       <Button type="submit" disabled={!valid || add.isPending}>
         Add collection
@@ -238,7 +267,12 @@ export function SourcingPanel({ order }: { order: Order }) {
                     {showMoney && <Td>{s.totalPurchaseCost ? naira(s.totalPurchaseCost) : '—'}</Td>}
                     <Td className="text-right">
                       {early && (
-                        <Button size="sm" variant="ghost" onClick={() => remove.mutate(s.id)}>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={remove.isPending}
+                          onClick={() => remove.mutate(s.id)}
+                        >
                           Remove
                         </Button>
                       )}
@@ -266,18 +300,37 @@ export function TransportPanel({ order }: { order: Order }) {
   const [reason, setReason] = useState('');
   const hold = useAction(
     () => ({ path: `/supply-orders/${order.id}/hold`, body: { lines: [{ lineId, kg }] } }),
-    { ...refresh, onSuccess: () => setKg('') },
+    {
+      ...refresh,
+      onSuccess: () => setKg(''),
+      offline: {
+        label: () =>
+          `${order.number}: ${kg} kg of ${order.lines.find((l) => l.id === lineId)?.productName ?? 'produce'} kept in holding`,
+        onQueued: () => setKg(''),
+      },
+    },
   );
+  const [wastePhotos, setWastePhotos] = useState<string[]>([]);
+  const [wasteKept, setWasteKept] = useState<PendingFile[]>([]);
+  const clearWaste = () => {
+    setWasteKg('');
+    setReason('');
+    setWastePhotos([]);
+    setWasteKept([]);
+  };
   const waste = useAction(
     () => ({
       path: `/supply-orders/${order.id}/waste`,
-      body: { lineId, stage, qtyKg: wasteKg, reason: reason.trim() },
+      body: { lineId, stage, qtyKg: wasteKg, reason: reason.trim(), photoFileIds: wastePhotos },
     }),
     {
       ...refresh,
-      onSuccess: () => {
-        setWasteKg('');
-        setReason('');
+      onSuccess: clearWaste,
+      offline: {
+        label: () =>
+          `${order.number}: ${wasteKg} kg of ${order.lines.find((l) => l.id === lineId)?.productName ?? 'produce'} wasted (${reason.trim().slice(0, 40)})`,
+        files: () => pendingFiles('photoFileIds', 'supply-photo', wasteKept),
+        onQueued: clearWaste,
       },
     },
   );
@@ -381,6 +434,14 @@ export function TransportPanel({ order }: { order: Order }) {
             </Button>
             <div className="sm:col-span-4">
               <p className="text-xs text-muted-foreground">Uses the produce chosen on the left.</p>
+              <PhotoPicker
+                purpose="supply-photo"
+                label="Photos of the waste (optional)"
+                value={wastePhotos}
+                onChange={setWastePhotos}
+                pending={wasteKept}
+                onPending={setWasteKept}
+              />
               <ErrorNote error={waste.error} />
             </div>
           </form>
@@ -397,6 +458,12 @@ export function DeliveryPanel({ order }: { order: Order }) {
   const [who, setWho] = useState('');
   const [phone, setPhone] = useState('');
   const [notes, setNotes] = useState('');
+  const [deliveryPhotos, setDeliveryPhotos] = useState<string[]>([]);
+  const [signature, setSignature] = useState<string | null>(null);
+  const [deliveryKept, setDeliveryKept] = useState<PendingFile[]>([]);
+  const [signatureKept, setSignatureKept] = useState<File | null>(null);
+  const waitingPaths = useWaitingPaths();
+  const deliveryWaiting = waitingPaths.has(`/supply-orders/${order.id}/delivery`);
   const deliver = useAction(
     () => ({
       path: `/supply-orders/${order.id}/delivery`,
@@ -404,6 +471,8 @@ export function DeliveryPanel({ order }: { order: Order }) {
         receivedByName: who.trim(),
         ...(phone.trim() ? { receivedByPhone: phone.trim() } : {}),
         ...(notes.trim() ? { notes: notes.trim() } : {}),
+        ...(signature ? { signatureFileId: signature } : {}),
+        photoFileIds: deliveryPhotos,
         lines: order.lines
           .filter((l) => Number(l.qtyDispatchedKg) > 0)
           .map((l) => ({
@@ -413,8 +482,25 @@ export function DeliveryPanel({ order }: { order: Order }) {
           })),
       },
     }),
-    refresh,
+    {
+      ...refresh,
+      offline: {
+        label: () => `${order.number}: delivered, received by ${who.trim()}`,
+        files: () => [
+          ...pendingFiles('photoFileIds', 'supply-photo', deliveryKept),
+          ...pendingFiles('signatureFileId', 'signature', signatureKept),
+        ],
+      },
+    },
   );
+  if (deliveryWaiting && !order.acceptance)
+    return (
+      <Panel title="Delivery">
+        <p className="text-[13px] text-ink-3">
+          The delivery is recorded on this phone and is sent by itself when there is signal.
+        </p>
+      </Panel>
+    );
   if (order.acceptance)
     return (
       <Panel title="Delivered">
@@ -437,6 +523,13 @@ export function DeliveryPanel({ order }: { order: Order }) {
         {order.acceptance.notes && (
           <p className="mt-2 text-sm text-muted-foreground">{order.acceptance.notes}</p>
         )}
+        <div className="mt-3 grid gap-3">
+          <PhotoStrip ids={order.acceptance.photoFileIds} label="Photos at delivery" />
+          <PhotoStrip
+            ids={order.acceptance.signatureFileId ? [order.acceptance.signatureFileId] : []}
+            label="Receiver’s signature"
+          />
+        </div>
       </Panel>
     );
   if (order.status !== 'DISPATCHED') return null;
@@ -507,6 +600,15 @@ export function DeliveryPanel({ order }: { order: Order }) {
             <Input id="d-notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
           </Field>
         </div>
+        <PhotoPicker
+          purpose="supply-photo"
+          label="Photos at delivery (optional)"
+          value={deliveryPhotos}
+          onChange={setDeliveryPhotos}
+          pending={deliveryKept}
+          onPending={setDeliveryKept}
+        />
+        <SignaturePad onChange={setSignature} onPending={setSignatureKept} />
         <ErrorNote error={deliver.error} />
         <div>
           <Button
@@ -526,6 +628,7 @@ export function DeliveryPanel({ order }: { order: Order }) {
 export function MoneyPanel({ order }: { order: Order }) {
   const [prices, setPrices] = useState<Record<string, string>>({});
   const [email, setEmail] = useState('');
+  const [confirmSend, setConfirmSend] = useState(false);
   const [storeCosts, setStoreCosts] = useState<Record<string, string>>({});
   const setAll = useAction(
     () => ({
@@ -647,9 +750,31 @@ export function MoneyPanel({ order }: { order: Order }) {
               ready
               pending={send.isPending}
               sentAt={send.isSuccess ? new Date(send.submittedAt) : null}
-              onClick={() => send.mutate()}
+              onClick={() => setConfirmSend(true)}
             />
           </div>
+          <ConfirmDialog
+            open={confirmSend}
+            title="Send the invoice?"
+            body={
+              <>
+                The invoice for {order.number}
+                {r?.revenue ? (
+                  <>
+                    {' '}
+                    for <b>{naira(r.revenue)}</b>
+                  </>
+                ) : null}{' '}
+                goes to <b>{order.customerName ?? 'the buyer'}</b> at{' '}
+                <b>{email.trim() || "the buyer's email on file"}</b>. It is sent by email with the
+                PDF attached, and cannot be called back.
+              </>
+            }
+            confirmLabel="Send the invoice"
+            busy={send.isPending}
+            onCancel={() => setConfirmSend(false)}
+            onConfirm={() => send.mutate(undefined, { onSettled: () => setConfirmSend(false) })}
+          />
           {send.isSuccess && (
             <p role="status" className="text-sm text-ok-fg">
               The invoice has been queued to send.
