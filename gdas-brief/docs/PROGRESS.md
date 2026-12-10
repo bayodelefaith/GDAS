@@ -22,7 +22,7 @@ exception at the owner's request. If GDAS finds problems in an earlier phase, fi
 **Where the numbers are** (2026-12-10): shared unit 441, API unit 244 (+2 skipped), web 463; lint and typecheck clean.
 **The API integration suite has not been run since the D40/D41 changes** (no Docker on this machine): run `pnpm test:int`
 before relying on them. CI has never run (see "Not yet verified").
-**Branch:** the work is on `feat/stage-7`, pushed to GitHub, not yet merged to `main`.
+**Branch:** `feat/stage-7` was merged into `main` on 2026-12-10 (merge commit `067a203`, done locally without a pull request); work continues from `main`.
 **Azure test site:** the subscription is enabled again; `feat/stage-7` at `b77232e` was deployed by hand on 2026-12-10 with
 `deploy/azure/deploy.sh build`, `migrate`, `apps` (sign-in details: `deploy.sh info`). The migrate job now gets 4 GB: with 2 GB
 Node ran out of memory compiling the demo seed. The GitHub deploy on pushes to `main` is still off (`AZURE_CLIENT_ID` not set).
