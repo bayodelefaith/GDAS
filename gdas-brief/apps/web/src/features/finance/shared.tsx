@@ -40,7 +40,8 @@ export function MonthField({
 }
 
 const TABS: { to: string; label: string; end?: boolean; admin?: boolean }[] = [
-  { to: '/finance', label: 'Revenue', end: true },
+  { to: '/finance', label: 'Overview', end: true },
+  { to: '/finance/revenue', label: 'Revenue' },
   { to: '/finance/pnl', label: 'Profit and loss' },
   { to: '/finance/cash', label: 'Cash position', admin: true },
   // D30: the Admin only.

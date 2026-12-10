@@ -110,6 +110,7 @@ import { VendorStatementPage } from '@/features/purchasing/StatementPage';
 import { NewVendorPage, VendorPage, VendorsPage } from '@/features/purchasing/VendorPages';
 import { ExpenseDetailPage, ExpensesPage, NewExpensePage } from '@/features/finance/ExpensePages';
 import { CashPage, MonthClosePage, PnlPage, RevenuePage } from '@/features/finance/FinancePages';
+import { FinanceOverviewPage } from '@/features/finance/OverviewPage';
 import { PiggeryPage } from '@/features/finance/PiggeryPage';
 import { SummariesPage } from '@/features/finance/SummariesPage';
 import { RecurringPage } from '@/features/finance/RecurringPage';
@@ -470,7 +471,8 @@ export const routes: RouteObject[] = [
               {
                 element: <FinanceLayout />,
                 children: [
-                  { index: true, element: <RevenuePage /> },
+                  { index: true, element: <FinanceOverviewPage /> },
+                  { path: 'revenue', element: <RevenuePage /> },
                   { path: 'pnl', element: <PnlPage /> },
                   { path: 'cash', element: <CashPage /> },
                   { path: 'flow', element: <MoneyFlowPage /> },
