@@ -302,7 +302,7 @@ export function ConsultationPage() {
             <div className="grid gap-4 lg:sticky lg:top-[76px] lg:col-span-3">
               <ConsultationSummary c={c} />
               {(c.photoFileIds ?? []).length > 0 && (
-                <section className="nb-card p-[18px]" aria-label="Photos">
+                <section className="leaf-card p-[18px]" aria-label="Photos">
                   <PhotoStrip
                     ids={c.photoFileIds}
                     label={`Photos (${(c.photoFileIds ?? []).length})`}
@@ -389,7 +389,7 @@ function ConsultationSummary({ c }: { c: Consultation }) {
     ['Problem', c.confirmedProblemName ?? 'Not confirmed yet'],
   ];
   return (
-    <aside className="nb-card p-[18px]" aria-label="Consultation summary">
+    <aside className="leaf-card p-[18px]" aria-label="Consultation summary">
       <div className="flex items-center gap-2.5">
         <span className="avatar" aria-hidden="true">
           {initials(c.customerName ?? 'Farm')}

@@ -26,10 +26,10 @@ export function FieldEntriesPage() {
   const approver = me?.role === Role.ADMIN || me?.role === Role.OPS_MANAGER;
   const q = useGet<{ items: Refused[] }>('/offline-entries/refused');
   const [closing, setClosing] = useState<Refused | null>(null);
-  const done = useAction<unknown, string>(
-    (id) => ({ path: `/offline-entries/${id}/discard` }),
-    { invalidate: ['/offline-entries'], onSuccess: () => setClosing(null) },
-  );
+  const done = useAction<unknown, string>((id) => ({ path: `/offline-entries/${id}/discard` }), {
+    invalidate: ['/offline-entries'],
+    onSuccess: () => setClosing(null),
+  });
   const items = q.data?.items ?? [];
   return (
     <section className="max-w-3xl">
@@ -49,7 +49,7 @@ export function FieldEntriesPage() {
       {items.length > 0 && (
         <ul className="grid gap-2.5">
           {items.map((e) => (
-            <li key={e.id} className="nb-card grid gap-2 p-4">
+            <li key={e.id} className="leaf-card grid gap-2 p-4">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <p className="text-[14px] font-medium">{e.label ?? e.path}</p>
                 <p className="text-[12px] text-ink-3">{e.userName}</p>

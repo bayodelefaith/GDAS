@@ -400,9 +400,8 @@ every branch (force-pushed): the design handoff bundle, the design-system folder
 follows, are kept in `docs/design/screen-behaviour.md`. **Anyone with an older clone must re-clone** (or reset each
 branch to `origin`); pushing from an old clone would bring the removed files back.
 
-Still to do: the shared components keep `Nb*` names and `nb-` CSS classes (they draw Leaf styling), and three screens
-(`StockPages.tsx`, `purchasing/OrderPages.tsx`, `PosPage.tsx`) cite the old handoff in comments. They were left because those
-files had uncommitted changes on 2026-12-09.
+Done 2026-12-10: the shared components were renamed `LeafCard`, `LeafTitle` and `LeafBadge` (`components/ui/leaf.tsx`),
+the `nb-` CSS classes became `leaf-`, and the comments citing the old handoff now cite the Leaf templates.
 
 ### 2026-12-09 — Water and LPO follow-ups: summary, report, filters
 

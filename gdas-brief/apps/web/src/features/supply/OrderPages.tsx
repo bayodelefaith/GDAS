@@ -24,7 +24,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Field, Select, Table, Td, Textarea, Th } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
-import { Kpi, LockedField } from '@/components/ui/nb';
+import { Kpi, LockedField } from '@/components/ui/leaf';
 import { ApiError } from '@/lib/api-client';
 import { date, label, qty } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
@@ -134,7 +134,10 @@ function OrderPanel({ o }: { o: OrderRow }) {
   const kgOrDash = (xs: (string | null)[]) =>
     xs.every((x) => x === null) ? '—' : `${qty(sumKg(xs).toString())} kg`;
   return (
-    <aside className="nb-card p-[18px] xl:sticky xl:top-[76px]" aria-label="Selected supply order">
+    <aside
+      className="leaf-card p-[18px] xl:sticky xl:top-[76px]"
+      aria-label="Selected supply order"
+    >
       <div className="card-head">
         <div className="min-w-0">
           <p className="text-[11.5px] text-ink-3">{o.number}</p>

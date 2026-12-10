@@ -270,7 +270,7 @@ describe('background jobs', () => {
     expect(screen.getByText('the mail system is down')).toBeInTheDocument();
     // Jobs that run by themselves cannot be started by hand.
     const dispatch = within(
-      screen.getByText('Send stock alerts').closest('div[class*="nb-card"]') as HTMLElement,
+      screen.getByText('Send stock alerts').closest('div[class*="leaf-card"]') as HTMLElement,
     );
     expect(dispatch.queryByRole('button', { name: 'Run now' })).not.toBeInTheDocument();
     expect(dispatch.getByText('It has not run yet.')).toBeInTheDocument();

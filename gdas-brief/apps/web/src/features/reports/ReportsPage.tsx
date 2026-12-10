@@ -272,7 +272,7 @@ function ReportCatalogue() {
           {[...new Set(shown.map((d) => d.module))].map((m) => {
             const Icon = MODULE_ICON[m] ?? BarChart3;
             return (
-              <section key={m} className="nb-card p-[18px]" aria-labelledby={`rep-${m}`}>
+              <section key={m} className="leaf-card p-[18px]" aria-labelledby={`rep-${m}`}>
                 <h2
                   id={`rep-${m}`}
                   className="mb-3.5 flex items-center gap-2.5 text-[15px] font-medium"
@@ -315,7 +315,7 @@ function ReportCatalogue() {
 
         <aside className="grid min-w-0 gap-4 lg:col-span-4" aria-label="Report tools">
           {weekly && (
-            <section className="nb-card nb-card-hero p-[18px]" aria-labelledby="rep-weekly">
+            <section className="leaf-card leaf-card-hero p-[18px]" aria-labelledby="rep-weekly">
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <h2 id="rep-weekly" className="text-[15px] font-semibold">
@@ -347,7 +347,7 @@ function ReportCatalogue() {
             </section>
           )}
 
-          <section className="nb-card p-[18px]" aria-labelledby="rep-exports">
+          <section className="leaf-card p-[18px]" aria-labelledby="rep-exports">
             <h2 id="rep-exports" className="text-[15px] font-medium">
               Recent exports
             </h2>
@@ -391,7 +391,7 @@ function ReportCatalogue() {
             )}
           </section>
 
-          <section className="nb-card grid gap-3 p-[18px]" aria-labelledby="rep-options">
+          <section className="leaf-card grid gap-3 p-[18px]" aria-labelledby="rep-options">
             <h2 id="rep-options" className="text-[15px] font-medium">
               Report options
             </h2>
@@ -513,7 +513,7 @@ function ReportView() {
         }
       />
       <div className="grid min-w-0 gap-4">
-        <div className="nb-card flex flex-wrap items-end gap-3 p-[18px]">
+        <div className="leaf-card flex flex-wrap items-end gap-3 p-[18px]">
           <Field label="Report" htmlFor="rep-key">
             <Select
               id="rep-key"
@@ -583,7 +583,7 @@ function ReportView() {
           )}
         </div>
         {choosing && (
-          <div className="nb-card max-w-md p-[18px]">
+          <div className="leaf-card max-w-md p-[18px]">
             <CustomerPicker
               onPick={(c) => {
                 setCustomer({ id: c.id, name: c.name });

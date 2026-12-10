@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Building2, CalendarDays, TrendingUp, Wallet } from 'lucide-react';
 import { dec } from '@gdas/shared';
-import { Kpi } from '@/components/ui/nb';
+import { Kpi } from '@/components/ui/leaf';
 import { ConfirmDialog, Empty, ErrorNote, Loading, PageHeader } from '@/components/common/common';
 import { Button } from '@/components/ui/button';
 import { Badge, Field, Select, Table, Td, Th } from '@/components/ui/form';
@@ -32,7 +32,7 @@ function WeekBars({ weeks }: { weeks: { start: string; end: string; total: strin
   const max = Math.max(...totals, 0);
   if (max <= 0) return null;
   return (
-    <section className="nb-card mb-4 p-[18px]" aria-label="Revenue by week, as bars">
+    <section className="leaf-card mb-4 p-[18px]" aria-label="Revenue by week, as bars">
       <div className="card-head">
         <div>
           <h2 className="card-title">Revenue by week</h2>

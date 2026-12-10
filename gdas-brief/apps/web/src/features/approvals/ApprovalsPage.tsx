@@ -281,7 +281,7 @@ export function ApprovalsPage() {
       {items.length > 0 && (
         <div className="grid items-start gap-4 lg:grid-cols-12">
           <section
-            className="nb-card overflow-hidden p-0 lg:col-span-7"
+            className="leaf-card overflow-hidden p-0 lg:col-span-7"
             aria-label="Approval items"
           >
             <ul>
@@ -325,9 +325,7 @@ export function ApprovalsPage() {
                             {a.requiredApprover === 'ADMIN' ? 'Admin' : 'Ops or Admin'}
                           </span>
                         ) : (
-                          <Badge tone={STATUS_TONE[a.status] ?? 'neutral'}>
-                            {label(a.status)}
-                          </Badge>
+                          <Badge tone={STATUS_TONE[a.status] ?? 'neutral'}>{label(a.status)}</Badge>
                         )}
                       </span>
                     </button>
@@ -428,7 +426,7 @@ function Detail({
   const link = LINKS[a.entityType]?.(a.entityId);
   return (
     <aside
-      className="nb-card p-[18px] lg:sticky lg:top-[76px] lg:col-span-5"
+      className="leaf-card p-[18px] lg:sticky lg:top-[76px] lg:col-span-5"
       aria-label="Selected request"
     >
       <div className="flex items-start gap-3">

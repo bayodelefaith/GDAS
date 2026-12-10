@@ -28,7 +28,7 @@ import { Input } from '@/components/ui/input';
 import { ScanButton } from '@/components/common/ScanSheet';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { LockedField, NbBadge } from '@/components/ui/nb';
+import { LockedField, LeafBadge } from '@/components/ui/leaf';
 import { apiFetch } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth';
 import { date, dateTime, label, naira, qty } from '@/lib/format';
@@ -207,7 +207,7 @@ function RecentMovements({ locationId }: { locationId?: string }) {
   }>('/stock/recent-movements', { locationId: locationId || undefined, limit: 6 });
   const items = q.data?.items ?? [];
   return (
-    <section className="nb-card p-[18px]" aria-labelledby="recent-moves">
+    <section className="leaf-card p-[18px]" aria-labelledby="recent-moves">
       <div className="card-head mb-2">
         <div>
           <h2 id="recent-moves" className="card-title">
@@ -268,10 +268,10 @@ function RecentMovements({ locationId }: { locationId?: string }) {
 
 const levelBadge = (i: StockItem) => {
   const level = i.level === undefined ? (i.isLow ? 'LOW' : null) : i.level;
-  if (level === 'OUT') return <NbBadge tone="out">Out</NbBadge>;
-  if (level === 'OUT_SOON') return <NbBadge tone="out">Out soon</NbBadge>;
-  if (level === 'LOW') return <NbBadge tone="low">Low</NbBadge>;
-  return <NbBadge tone="ok">OK</NbBadge>;
+  if (level === 'OUT') return <LeafBadge tone="out">Out</LeafBadge>;
+  if (level === 'OUT_SOON') return <LeafBadge tone="out">Out soon</LeafBadge>;
+  if (level === 'LOW') return <LeafBadge tone="low">Low</LeafBadge>;
+  return <LeafBadge tone="ok">OK</LeafBadge>;
 };
 
 /** Transfers on the road now (templates/inventory.html "Transfers in transit"). Hidden when there are none. */
@@ -289,7 +289,7 @@ function TransfersInTransit() {
   const items = q.data?.items ?? [];
   if (items.length === 0) return null;
   return (
-    <section className="nb-card p-[18px]" aria-labelledby="in-transit">
+    <section className="leaf-card p-[18px]" aria-labelledby="in-transit">
       <div className="card-head mb-1">
         <div>
           <h2 id="in-transit" className="card-title">
@@ -428,7 +428,7 @@ function BulkBar({
     <div
       role="region"
       aria-label="Bulk actions"
-      className="nb-card mb-4 flex flex-wrap items-center gap-2.5 bg-primary px-3.5 py-2.5 text-primary-foreground"
+      className="leaf-card mb-4 flex flex-wrap items-center gap-2.5 bg-primary px-3.5 py-2.5 text-primary-foreground"
     >
       <b>{rows.length} selected</b>
       {can('create', 'PurchaseOrder') && (
@@ -485,7 +485,7 @@ function BulkBar({
   );
 }
 
-/** Stock on hand (ui-handoff.md screen 4). Cost columns appear only when the server sent them (Admin and Ops). */
+/** Stock on hand (templates/inventory.html). Cost columns appear only when the server sent them (Admin and Ops). */
 export function StockPage() {
   const { can } = useAuth();
   const [search] = useSearchParams();

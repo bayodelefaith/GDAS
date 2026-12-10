@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { FileText, Receipt, Stethoscope, Truck, Wallet } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { Table, Td, Th } from '@/components/ui/form';
-import { Kpi, NbBadge } from '@/components/ui/nb';
+import { Kpi, LeafBadge } from '@/components/ui/leaf';
 import { date, initials, label, naira, qty } from '@/lib/format';
 import { useGet } from '@/lib/query';
 import { cn } from '@/lib/utils';
@@ -111,7 +111,7 @@ export function StoreToday({
       {lead && <div className="lg:col-span-4">{lead}</div>}
       {s.sales && (
         <section
-          className={cn('nb-card p-[18px]', lead ? 'lg:col-span-8' : 'lg:col-span-12')}
+          className={cn('leaf-card p-[18px]', lead ? 'lg:col-span-8' : 'lg:col-span-12')}
           aria-labelledby="store-today"
         >
           <div className="card-head">
@@ -197,7 +197,7 @@ export function StoreToday({
 
       {s.stockAlerts && (
         <section
-          className="nb-card flex flex-col gap-3 p-[18px] lg:col-span-6"
+          className="leaf-card flex flex-col gap-3 p-[18px] lg:col-span-6"
           aria-labelledby="store-low"
         >
           <div className="card-head mb-0">
@@ -231,9 +231,9 @@ export function StoreToday({
                     <Td className="font-medium">{i.name}</Td>
                     <Td className="text-right tabular-nums">{qty(i.qtyOnHand, i.baseUom)}</Td>
                     <Td>
-                      <NbBadge tone={i.level === 'LOW' ? 'low' : 'out'}>
+                      <LeafBadge tone={i.level === 'LOW' ? 'low' : 'out'}>
                         {i.level === 'OUT' ? 'Out' : i.level === 'OUT_SOON' ? 'Out soon' : 'Low'}
-                      </NbBadge>
+                      </LeafBadge>
                     </Td>
                   </tr>
                 ))}
@@ -245,7 +245,7 @@ export function StoreToday({
 
       <section
         className={cn(
-          'nb-card flex flex-col gap-1 p-[18px]',
+          'leaf-card flex flex-col gap-1 p-[18px]',
           s.stockAlerts ? 'lg:col-span-6' : 'lg:col-span-12',
         )}
         aria-labelledby="store-deliveries"
@@ -309,10 +309,10 @@ export function StoreToday({
                       .filter(Boolean)
                       .join(' · ')}
                   </Link>
-                  <NbBadge tone={f.overdue ? 'out' : 'info'}>
+                  <LeafBadge tone={f.overdue ? 'out' : 'info'}>
                     {f.overdue ? 'Late · ' : ''}
                     {date(f.dueDate).replace(/ \d{4}$/, '')}
-                  </NbBadge>
+                  </LeafBadge>
                 </li>
               ))}
             </ul>
@@ -322,7 +322,7 @@ export function StoreToday({
 
       {s.overdueCredit && s.overdueCredit.length > 0 && (
         <section
-          className="nb-card flex flex-col gap-3 p-[18px] lg:col-span-12"
+          className="leaf-card flex flex-col gap-3 p-[18px] lg:col-span-12"
           aria-labelledby="store-credit"
         >
           <div className="card-head mb-0">
@@ -351,7 +351,7 @@ export function StoreToday({
                     {c.daysOverdue} days <span className="text-ink-3">· due {date(c.dueDate)}</span>
                   </Td>
                   <Td>
-                    <NbBadge tone="out">Overdue</NbBadge>
+                    <LeafBadge tone="out">Overdue</LeafBadge>
                   </Td>
                 </tr>
               ))}
@@ -362,4 +362,3 @@ export function StoreToday({
     </div>
   );
 }
-

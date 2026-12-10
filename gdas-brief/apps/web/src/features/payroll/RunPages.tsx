@@ -19,7 +19,7 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { SendButton } from '@/components/ui/send-button';
 import { Badge, Field, Select, Table, Td, Th } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
-import { Banner, Kpi, NbBadge, NbCard, NbTitle } from '@/components/ui/nb';
+import { Banner, Kpi, LeafBadge, LeafCard, LeafTitle } from '@/components/ui/leaf';
 import { StepIndicator } from '@/components/ui/step-indicator';
 import { apiFetch } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth';
@@ -41,13 +41,13 @@ function Panel({
   children: React.ReactNode;
 }) {
   return (
-    <NbCard className={`gap-3 ${className ?? ''}`}>
+    <LeafCard className={`gap-3 ${className ?? ''}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <NbTitle>{title}</NbTitle>
+        <LeafTitle>{title}</LeafTitle>
         {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
       </div>
       {children}
-    </NbCard>
+    </LeafCard>
   );
 }
 
@@ -469,7 +469,7 @@ export function RunDetailPage() {
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {decide ? (
-              <NbBadge tone="low">Awaiting your approval</NbBadge>
+              <LeafBadge tone="low">Awaiting your approval</LeafBadge>
             ) : (
               <Badge tone={RUN_TONE[r.status] ?? 'neutral'}>{label(r.status)}</Badge>
             )}
@@ -596,7 +596,7 @@ export function RunDetailPage() {
       )}
       {inReview && <ReviewPanel runId={id} />}
 
-      <section className="nb-card overflow-hidden p-0" aria-label="Staff on this run">
+      <section className="leaf-card overflow-hidden p-0" aria-label="Staff on this run">
         <div className="flex flex-wrap items-center justify-between gap-2.5 px-4 py-3.5">
           <div className="flex flex-wrap items-center gap-2.5">
             <label className="relative block w-[260px] max-w-full">
@@ -944,12 +944,12 @@ function ReviewPanel({ runId }: { runId: string }) {
       <ul className="space-y-1 text-sm">
         {v.joiners.length > 0 && (
           <li className="flex flex-wrap items-center gap-2">
-            <NbBadge tone="info">New this run</NbBadge> {v.joiners.join(', ')}
+            <LeafBadge tone="info">New this run</LeafBadge> {v.joiners.join(', ')}
           </li>
         )}
         {v.leavers.length > 0 && (
           <li className="flex flex-wrap items-center gap-2">
-            <NbBadge tone="info">Not on this run</NbBadge> {v.leavers.join(', ')}
+            <LeafBadge tone="info">Not on this run</LeafBadge> {v.leavers.join(', ')}
           </li>
         )}
       </ul>

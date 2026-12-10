@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { businessDate, dec, looksLikeEmail, normalizePhone } from '@gdas/shared';
 import { Button } from '@/components/ui/button';
-import { Kpi } from '@/components/ui/nb';
+import { Kpi } from '@/components/ui/leaf';
 import { Badge, Field, Select, Table, Td, Textarea, Th } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import {
@@ -182,7 +182,7 @@ export function CustomersPage() {
       </div>
 
       <div className="grid items-start gap-4 lg:grid-cols-12">
-        <section className="nb-card overflow-hidden p-0 lg:col-span-7" aria-label="Customer list">
+        <section className="leaf-card overflow-hidden p-0 lg:col-span-7" aria-label="Customer list">
           <div className="flex flex-wrap items-center justify-between gap-3 px-[18px] pb-3 pt-4">
             <div className="relative w-full sm:w-72">
               <Search
@@ -283,7 +283,7 @@ export function CustomersPage() {
 
         {selected && (
           <div className="grid gap-4 lg:col-span-5">
-            <aside className="nb-card p-[18px]" aria-label="Selected customer">
+            <aside className="leaf-card p-[18px]" aria-label="Selected customer">
               <div className="flex items-center gap-3">
                 <span className="avatar lg" aria-hidden="true">
                   {initialsOf(selected.name)}
@@ -473,7 +473,7 @@ function CustomerActivity({ customerId }: { customerId: string }) {
           }));
   const active = current === 'sales' ? sales : current === 'rx' ? rx : payments;
   return (
-    <section className="nb-card p-[18px]" aria-label="Customer activity">
+    <section className="leaf-card p-[18px]" aria-label="Customer activity">
       <div role="tablist" aria-label="Activity" className="tabs mb-1">
         {tabs.map(([k, text]) => (
           <button

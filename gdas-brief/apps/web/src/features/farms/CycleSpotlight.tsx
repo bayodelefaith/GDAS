@@ -14,7 +14,7 @@ import {
 import { businessDate, dec } from '@gdas/shared';
 import { ErrorNote } from '@/components/common/common';
 import { Button } from '@/components/ui/button';
-import { Kpi, LockedField } from '@/components/ui/nb';
+import { Kpi, LockedField } from '@/components/ui/leaf';
 import { useAuth } from '@/lib/auth';
 import { date, naira, qty } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
@@ -156,7 +156,7 @@ export function CycleSpotlight({ c, aside }: { c: CycleDetail; aside?: ReactNode
 
   return (
     <div className="mb-4 grid items-start gap-4 lg:grid-cols-12">
-      <section className="nb-card p-[18px] lg:col-span-8" aria-label="The plot">
+      <section className="leaf-card p-[18px] lg:col-span-8" aria-label="The plot">
         <div className="mb-2 flex items-start justify-between gap-2">
           <p className="text-[12.5px] text-ink-3">
             <CalendarDays className="mr-1 inline size-3.5 align-[-2px]" aria-hidden />
@@ -240,7 +240,7 @@ export function CycleSpotlight({ c, aside }: { c: CycleDetail; aside?: ReactNode
 
       <HarvestByWeek harvests={picks} plot={c.plotCode} today={today} />
       <Allocation c={c} treatments={done} />
-      <section className="nb-card p-[18px] lg:col-span-4" aria-labelledby="cycle-money">
+      <section className="leaf-card p-[18px] lg:col-span-4" aria-labelledby="cycle-money">
         <h2 id="cycle-money" className="card-title">
           Cycle money
         </h2>
@@ -323,7 +323,7 @@ function Timeline({
   events.sort((a, b) => a.at.localeCompare(b.at));
   const shown = events.slice(-5);
   return (
-    <section className="nb-card p-[18px]" aria-labelledby="cycle-timeline">
+    <section className="leaf-card p-[18px]" aria-labelledby="cycle-timeline">
       <h2 id="cycle-timeline" className="card-title">
         Cycle timeline
       </h2>
@@ -364,7 +364,7 @@ function HarvestByWeek({
   const top = kg.reduce((m, k) => (k.gt(m) ? k : m), dec(0));
   const best = top.gt(0) ? kg.findIndex((k) => k.eq(top)) : -1;
   return (
-    <section className="nb-card p-[18px] lg:col-span-4" aria-labelledby="harvest-weeks">
+    <section className="leaf-card p-[18px] lg:col-span-4" aria-labelledby="harvest-weeks">
       <h2 id="harvest-weeks" className="card-title">
         Harvest by week
       </h2>
@@ -416,7 +416,7 @@ function Allocation({ c, treatments }: { c: CycleDetail; treatments: TreatmentRo
     });
   }
   return (
-    <section className="nb-card p-[18px] lg:col-span-4" aria-labelledby="harvest-shares">
+    <section className="leaf-card p-[18px] lg:col-span-4" aria-labelledby="harvest-shares">
       <h2 id="harvest-shares" className="card-title">
         Harvest allocation
       </h2>

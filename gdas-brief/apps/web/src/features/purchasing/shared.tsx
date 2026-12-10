@@ -169,7 +169,7 @@ export function PurchasableItemPicker({ onPick }: { onPick: (item: PurchasableIt
       </div>
       {text.trim().length >= 2 && (
         <ul
-          className="absolute z-20 mt-1 max-h-64 w-full overflow-auto nb-card"
+          className="absolute z-20 mt-1 max-h-64 w-full overflow-auto leaf-card"
           aria-label="Matching items"
         >
           {q.isPending && <li className="px-3 py-2 text-sm text-muted-foreground">Searching…</li>}

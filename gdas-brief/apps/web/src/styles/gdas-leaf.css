@@ -99,7 +99,7 @@
 @layer components {
   /* ---------- Cards ---------- */
   .card,
-  .nb-card {
+  .leaf-card {
     background: var(--surface);
     color: var(--ink);
     border: 1px solid var(--card-line);
@@ -122,30 +122,30 @@
     border-color: transparent;
   }
   .card.brand,
-  .nb-card-hero {
+  .leaf-card-hero {
     background: var(--brand);
     color: var(--on-brand);
     border-color: transparent;
   }
   .card.brand .card-sub,
   .card.brand .muted,
-  .nb-card-hero .text-subtle,
-  .nb-card-hero .text-muted-foreground {
+  .leaf-card-hero .text-subtle,
+  .leaf-card-hero .text-muted-foreground {
     color: rgba(255, 255, 255, 0.82);
   }
   /* The "needs you" tile: the template's yellow insight colour. */
-  .nb-card-cta {
+  .leaf-card-cta {
     background: var(--yellow);
     color: var(--yellow-ink);
     border-color: transparent;
   }
-  .nb-card-cta .text-subtle,
-  .nb-card-cta .text-muted-foreground {
+  .leaf-card-cta .text-subtle,
+  .leaf-card-cta .text-muted-foreground {
     color: var(--yellow-ink);
     opacity: 0.8;
   }
   /* A field the API did not send to this role (never hidden by the screen alone). */
-  .nb-card-locked {
+  .leaf-card-locked {
     background: var(--surface-2);
     border: 1px dashed var(--line-2);
     box-shadow: none;
@@ -159,7 +159,7 @@
     margin-bottom: 14px;
   }
   .card-title,
-  .nb-heading {
+  .leaf-heading {
     font-size: 15px;
     font-weight: 500;
     letter-spacing: -0.01em;
@@ -400,7 +400,7 @@
 
   /* ---------- Chips (status = symbol + word + colour) ---------- */
   .chip,
-  .nb-chip {
+  .leaf-chip {
     display: inline-flex;
     align-items: center;
     gap: 5px;
@@ -1474,7 +1474,7 @@
   }
 
   /* Anything pressable: kept for older markup; Leaf has no press offset. */
-  .nb-press {
+  .leaf-press {
     transition:
       background-color 150ms,
       border-color 150ms,
@@ -1854,7 +1854,7 @@
     display: none !important;
   }
   .card,
-  .nb-card {
+  .leaf-card {
     box-shadow: none;
     border: 1px solid #ddd;
   }

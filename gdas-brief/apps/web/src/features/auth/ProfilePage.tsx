@@ -44,7 +44,7 @@ export function ProfilePage() {
     : 'general';
   if (!me) return null;
   return (
-    <section className="nb-card p-[18px] sm:p-6" aria-labelledby="acct-title">
+    <section className="leaf-card p-[18px] sm:p-6" aria-labelledby="acct-title">
       <h1 id="acct-title" className="text-[20px] font-semibold tracking-[-0.01em]">
         Account and security
       </h1>

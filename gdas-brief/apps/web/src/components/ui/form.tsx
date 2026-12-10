@@ -2,7 +2,7 @@ import * as React from 'react';
 import { cn } from '@/lib/utils';
 import { Label } from '@/components/ui/label';
 import { fieldClass } from '@/components/ui/input';
-import { NbBadge } from '@/components/ui/nb';
+import { LeafBadge } from '@/components/ui/leaf';
 import { AlertCircle } from 'lucide-react';
 import { useServerFieldError } from '@/lib/form-errors';
 
@@ -140,7 +140,7 @@ export function Badge({
   tone?: 'neutral' | 'good' | 'warn' | 'bad' | 'info';
 }) {
   const map = { neutral: 'neutral', good: 'ok', warn: 'low', bad: 'out', info: 'info' } as const;
-  return <NbBadge tone={map[tone]}>{children}</NbBadge>;
+  return <LeafBadge tone={map[tone]}>{children}</LeafBadge>;
 }
 
 /**

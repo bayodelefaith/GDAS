@@ -261,8 +261,8 @@ export function FieldSheet({ open, onClose }: { open: boolean; onClose: () => vo
             <>
               <p className="text-[12.5px] text-ink-3">
                 Choose a PIN of 4 to 6 numbers to open GDAS on this phone when there is no signal.
-                It stays on this phone only. Your farm&apos;s pages are then downloaded so they
-                open without signal.
+                It stays on this phone only. Your farm&apos;s pages are then downloaded so they open
+                without signal.
               </p>
               <PinSetup submit="Get this phone ready" />
             </>
@@ -417,7 +417,7 @@ export function OfflineUnlock({ onRetry }: { onRetry: () => void }) {
   const left = MAX_PIN_TRIES - (field.profile?.failedTries ?? 0);
   return (
     <div className="flex min-h-dvh items-center justify-center bg-surface-2 px-4">
-      <div className="nb-card grid w-full max-w-sm gap-4 p-6">
+      <div className="leaf-card grid w-full max-w-sm gap-4 p-6">
         <div className="flex items-center gap-2.5 text-base font-semibold">
           <img src="/gdas-logo.png" alt="" width={36} height={36} className="size-9" />
           GDAS Operations
@@ -425,8 +425,8 @@ export function OfflineUnlock({ onRetry }: { onRetry: () => void }) {
         <div>
           <h1 className="text-xl font-semibold tracking-[-0.02em]">No signal</h1>
           <p className="mt-1 text-[13.5px] text-ink-3">
-            {name ? `${name}, enter` : 'Enter'} your field PIN to work on this phone. What you record
-            is sent by itself when there is signal.
+            {name ? `${name}, enter` : 'Enter'} your field PIN to work on this phone. What you
+            record is sent by itself when there is signal.
           </p>
         </div>
         {result === 'locked' ? (
@@ -488,13 +488,13 @@ export function OfflineUnlock({ onRetry }: { onRetry: () => void }) {
 export function NoSignal({ onRetry }: { onRetry: () => void }) {
   return (
     <div className="flex min-h-dvh items-center justify-center bg-surface-2 px-4">
-      <div className="nb-card grid w-full max-w-sm gap-4 p-6 text-center">
+      <div className="leaf-card grid w-full max-w-sm gap-4 p-6 text-center">
         <WifiOff className="mx-auto size-8 text-ink-3" aria-hidden />
         <div>
           <h1 className="text-xl font-semibold tracking-[-0.02em]">GDAS cannot be reached</h1>
           <p className="mt-1 text-[13.5px] text-ink-3">
-            Check the internet connection, then try again. Farm managers and supply officers can
-            set a phone up to work without signal from Field mode, at the top of the screen.
+            Check the internet connection, then try again. Farm managers and supply officers can set
+            a phone up to work without signal from Field mode, at the top of the screen.
           </p>
         </div>
         <Button onClick={onRetry}>

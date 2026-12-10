@@ -4,7 +4,7 @@ import { ConfirmDialog, ErrorNote } from '@/components/common/common';
 import { Button } from '@/components/ui/button';
 import { Field, Select, Table, Td, Th } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
-import { LockedField } from '@/components/ui/nb';
+import { LockedField } from '@/components/ui/leaf';
 import { SendButton } from '@/components/ui/send-button';
 import { date, dateTime, label, naira, qty } from '@/lib/format';
 import { useAction, useGet } from '@/lib/query';

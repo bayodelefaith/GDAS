@@ -72,7 +72,7 @@ function CyclesAtAGlance({
   const { can } = useAuth();
   const today = businessDate();
   return (
-    <section className="nb-card mb-4 overflow-hidden p-0" aria-labelledby="farm-cycles">
+    <section className="leaf-card mb-4 overflow-hidden p-0" aria-labelledby="farm-cycles">
       <div className="card-head px-[18px] pt-[18px]">
         <div>
           <h2 id="farm-cycles" className="card-title">
@@ -164,7 +164,7 @@ function DueToday() {
   const today = businessDate();
   const due = (q.data?.items ?? []).filter((t) => t.overdue || t.dueDate <= today).slice(0, 6);
   return (
-    <section className="nb-card nb-card-hero p-[18px]" aria-labelledby="farm-due">
+    <section className="leaf-card leaf-card-hero p-[18px]" aria-labelledby="farm-due">
       <div className="card-head">
         <div>
           <h2 id="farm-due" className="card-title">
@@ -220,7 +220,7 @@ function WaterCard() {
   const q = useGet<WaterSummary>('/water-pumping/summary');
   const w = q.data;
   return (
-    <section className="nb-card mb-4 p-[18px]" aria-labelledby="farm-water">
+    <section className="leaf-card mb-4 p-[18px]" aria-labelledby="farm-water">
       <div className="card-head">
         <div>
           <h2 id="farm-water" className="card-title flex items-center gap-2">
@@ -331,7 +331,7 @@ export function FarmsOverviewPage() {
       ) : (
         cycles.data && (
           <div className="mb-4 grid items-start gap-4 lg:grid-cols-12">
-            <section className="nb-card p-[18px] lg:col-span-8">
+            <section className="leaf-card p-[18px] lg:col-span-8">
               <h2 className="card-title">Crop cycles going</h2>
               <p className="mt-1 text-[13px] text-ink-3">No crop is growing right now.</p>
             </section>

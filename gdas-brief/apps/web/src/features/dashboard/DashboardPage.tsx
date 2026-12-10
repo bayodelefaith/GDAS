@@ -27,7 +27,7 @@ import { ProgressBar } from '@/components/charts/ProgressBar';
 import { TrendChart } from '@/components/charts/TrendChart';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/form';
-import { Kpi, LockedField, NbBadge, NbCard, NbTitle } from '@/components/ui/nb';
+import { Kpi, LockedField, LeafBadge, LeafCard, LeafTitle } from '@/components/ui/leaf';
 import { useAuth } from '@/lib/auth';
 import { clock, date, dateTime, label, naira, qty } from '@/lib/format';
 import { useAction, useGet } from '@/lib/query';
@@ -344,9 +344,9 @@ function Customise({
     setSeq(next);
   };
   return (
-    <NbCard className="gap-4">
+    <LeafCard className="gap-4">
       <div>
-        <NbTitle>Choose what you see</NbTitle>
+        <LeafTitle>Choose what you see</LeafTitle>
         <p className="card-sub">Tick the cards you want and move them up or down.</p>
       </div>
       <ul className="grid">
@@ -395,7 +395,7 @@ function Customise({
           Cancel
         </Button>
       </div>
-    </NbCard>
+    </LeafCard>
   );
 }
 
@@ -414,7 +414,7 @@ function TileHead({
   return (
     <div className="card-head mb-0">
       <div className="min-w-0">
-        <NbTitle>{children}</NbTitle>
+        <LeafTitle>{children}</LeafTitle>
         {sub && <p className="card-sub">{sub}</p>}
       </div>
       {to && link && (
@@ -625,7 +625,7 @@ export function DashboardPage() {
           )}
 
           {s?.sales && vis('sales') && s.sales.marginMtd && (
-            <NbCard className={cn(HALF, 'md:col-span-1')} style={{ order: pos('byStore') }}>
+            <LeafCard className={cn(HALF, 'md:col-span-1')} style={{ order: pos('byStore') }}>
               <TileHead sub="Month to date, against the target">Margin this month</TileHead>
               {s.sales.marginMtd && (
                 <>
@@ -648,10 +648,10 @@ export function DashboardPage() {
                   )}
                 </>
               )}
-            </NbCard>
+            </LeafCard>
           )}
           {s?.sales?.stockValue && !s.stockAlerts && vis('sales') && (
-            <NbCard className={cn(HALF, 'md:col-span-1')} style={{ order: pos('sales') }}>
+            <LeafCard className={cn(HALF, 'md:col-span-1')} style={{ order: pos('sales') }}>
               <TileHead sub="At weighted average cost" to="/inventory/valuation" link="Stock value">
                 Stock value
               </TileHead>
@@ -666,7 +666,7 @@ export function DashboardPage() {
                   </li>
                 ))}
               </ul>
-            </NbCard>
+            </LeafCard>
           )}
           {s?.sales && vis('sales') && s.sales.grossProfit === undefined && (
             <LockedField className={HALF} style={{ order: pos('sales') }}>
@@ -675,7 +675,7 @@ export function DashboardPage() {
           )}
 
           {s?.salesTrend && vis('salesTrend') && (
-            <NbCard className="md:col-span-2 lg:col-span-8" style={{ order: pos('salesTrend') }}>
+            <LeafCard className="md:col-span-2 lg:col-span-8" style={{ order: pos('salesTrend') }}>
               <TileHead sub="Money in each day for 14 days, by store, selling prices">
                 Sales
               </TileHead>
@@ -705,18 +705,18 @@ export function DashboardPage() {
                     : ''
                 }.`}
               />
-            </NbCard>
+            </LeafCard>
           )}
 
           {data.attention && data.attention.length > 0 && (
-            <NbCard
+            <LeafCard
               tone="hero"
               aria-label="Needs your attention"
               className={s?.salesTrend ? 'md:col-span-2 lg:col-span-4' : HALF}
               style={{ order: attentionOrder }}
             >
               <div>
-                <NbTitle>Needs your attention</NbTitle>
+                <LeafTitle>Needs your attention</LeafTitle>
                 <p className="card-sub text-white/80">Most urgent first</p>
               </div>
               <ul className="grid gap-2">
@@ -731,9 +731,9 @@ export function DashboardPage() {
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="mb-0.5 block">
-                          <NbBadge tone={severityTone(a.severity)}>
+                          <LeafBadge tone={severityTone(a.severity)}>
                             {SEVERITY_WORD[a.severity] ?? 'Note'}
-                          </NbBadge>
+                          </LeafBadge>
                         </span>
                         <span className="block font-medium">{a.label}</span>
                       </span>
@@ -743,11 +743,11 @@ export function DashboardPage() {
                   </li>
                 ))}
               </ul>
-            </NbCard>
+            </LeafCard>
           )}
 
           {s?.stockAlerts && vis('stockAlerts') && (
-            <NbCard className="md:col-span-1 lg:col-span-4" style={{ order: pos('stockAlerts') }}>
+            <LeafCard className="md:col-span-1 lg:col-span-4" style={{ order: pos('stockAlerts') }}>
               <TileHead
                 sub="Worst first"
                 to="/inventory?status=ATTENTION"
@@ -781,10 +781,10 @@ export function DashboardPage() {
                       <span className="block text-[13px] font-medium">{i.name}</span>
                       <span className="block text-[11.5px] text-ink-3">{i.locationName}</span>
                     </span>
-                    <NbBadge tone={i.level === 'LOW' ? 'low' : 'out'}>
+                    <LeafBadge tone={i.level === 'LOW' ? 'low' : 'out'}>
                       {i.level === 'OUT' ? 'Out' : i.level === 'OUT_SOON' ? 'Out soon' : 'Low'} ·{' '}
                       {qty(i.qtyOnHand)}
-                    </NbBadge>
+                    </LeafBadge>
                   </li>
                 ))}
               </ul>
@@ -812,11 +812,11 @@ export function DashboardPage() {
                   </ul>
                 </div>
               )}
-            </NbCard>
+            </LeafCard>
           )}
 
           {s?.byStore && s.byStore.length > 0 && vis('byStore') && (
-            <NbCard className={HALF} style={{ order: pos('byStore') }}>
+            <LeafCard className={HALF} style={{ order: pos('byStore') }}>
               <TileHead sub={`Money in${rangeText}`}>By store</TileHead>
               <ul className={listClass}>
                 {s.byStore.map((r) => (
@@ -828,11 +828,11 @@ export function DashboardPage() {
                   </li>
                 ))}
               </ul>
-            </NbCard>
+            </LeafCard>
           )}
 
           {s?.receivables && vis('receivables') && (
-            <NbCard className={HALF} style={{ order: pos('receivables') }}>
+            <LeafCard className={HALF} style={{ order: pos('receivables') }}>
               <TileHead sub="Credit customers" to="/customers/receivables" link="See who owes">
                 Money owed to us
               </TileHead>
@@ -860,11 +860,11 @@ export function DashboardPage() {
                   {s.receivables.nearLimit.map((c) => `${c.name} (${c.usedPct}%)`).join(', ')}
                 </p>
               )}
-            </NbCard>
+            </LeafCard>
           )}
 
           {s?.farm && vis('farm') && (
-            <NbCard className="md:col-span-1 lg:col-span-5" style={{ order: pos('farm') }}>
+            <LeafCard className="md:col-span-1 lg:col-span-5" style={{ order: pos('farm') }}>
               <TileHead sub="All farms" to="/farms" link="Open farm">
                 Farms today
               </TileHead>
@@ -907,11 +907,11 @@ export function DashboardPage() {
                   label="of what was harvested has been shared out"
                 />
               )}
-            </NbCard>
+            </LeafCard>
           )}
 
           {s?.supply && vis('supply') && (
-            <NbCard className="md:col-span-1 lg:col-span-3" style={{ order: pos('supply') }}>
+            <LeafCard className="md:col-span-1 lg:col-span-3" style={{ order: pos('supply') }}>
               <TileHead sub="Produce to buyers and our own stores" to="/supply" link="Open supply">
                 Supply {PERIOD_WORD[period]}
               </TileHead>
@@ -946,11 +946,11 @@ export function DashboardPage() {
                   <Stat term="Delivered, not invoiced" value={s.supply.deliveredNotInvoiced} />
                 )}
               </dl>
-            </NbCard>
+            </LeafCard>
           )}
 
           {s?.advisory && vis('advisory') && (
-            <NbCard className="md:col-span-1 lg:col-span-4" style={{ order: pos('advisory') }}>
+            <LeafCard className="md:col-span-1 lg:col-span-4" style={{ order: pos('advisory') }}>
               <TileHead
                 sub={rangeText ? rangeText.slice(3) : undefined}
                 to="/advisory"
@@ -1012,11 +1012,11 @@ export function DashboardPage() {
                   ))}
                 </ul>
               )}
-            </NbCard>
+            </LeafCard>
           )}
 
           {s?.finance && vis('finance') && (
-            <NbCard className={HALF} style={{ order: pos('finance') }}>
+            <LeafCard className={HALF} style={{ order: pos('finance') }}>
               <TileHead
                 sub={rangeText ? `Totals only${rangeText}` : 'Totals only'}
                 to="/finance"
@@ -1034,10 +1034,10 @@ export function DashboardPage() {
               <p className="text-[11.5px] text-ink-3">
                 Stock moved between GDAS units is valued at cost and left out of revenue (D15).
               </p>
-            </NbCard>
+            </LeafCard>
           )}
           {s?.finance && vis('finance') && (
-            <NbCard className="md:col-span-1 lg:col-span-4" style={{ order: pos('payroll') }}>
+            <LeafCard className="md:col-span-1 lg:col-span-4" style={{ order: pos('payroll') }}>
               <TileHead
                 sub={s.finance.company ? `Admin only${rangeText}` : `By unit${rangeText}`}
                 to="/finance/pnl"
@@ -1052,9 +1052,9 @@ export function DashboardPage() {
                     term="Checks"
                     value={
                       s.finance.company.transfersBalanced ? (
-                        <NbBadge tone="ok">Balanced</NbBadge>
+                        <LeafBadge tone="ok">Balanced</LeafBadge>
                       ) : (
-                        <NbBadge tone="out">Does not balance</NbBadge>
+                        <LeafBadge tone="out">Does not balance</LeafBadge>
                       )
                     }
                     hint="Stock moved between our own units adds up"
@@ -1092,11 +1092,11 @@ export function DashboardPage() {
                   </span>
                 </p>
               )}
-            </NbCard>
+            </LeafCard>
           )}
 
           {s?.payroll && vis('payroll') && (
-            <NbCard className="md:col-span-1 lg:col-span-4" style={{ order: pos('payroll') }}>
+            <LeafCard className="md:col-span-1 lg:col-span-4" style={{ order: pos('payroll') }}>
               <TileHead sub="Current runs" to="/payroll" link="Open payroll">
                 Payroll
               </TileHead>
@@ -1158,12 +1158,12 @@ export function DashboardPage() {
                   </ul>
                 </div>
               )}
-            </NbCard>
+            </LeafCard>
           )}
 
           {(s?.shifts || s?.myShift !== undefined || s?.heldCarts !== undefined) &&
             vis('myShift') && (
-              <NbCard className={HALF} style={{ order: pos('myShift') }}>
+              <LeafCard className={HALF} style={{ order: pos('myShift') }}>
                 <TileHead sub="Shifts and held carts">Tills</TileHead>
                 {s.shifts && (
                   <p className="text-[13.5px] font-medium">
@@ -1192,11 +1192,11 @@ export function DashboardPage() {
                     {s.heldCarts} held carts are waiting to be completed.
                   </p>
                 )}
-              </NbCard>
+              </LeafCard>
             )}
 
           {s?.overdueCredit && s.overdueCredit.length > 0 && vis('overdueCredit') && (
-            <NbCard className={HALF} style={{ order: pos('overdueCredit') }}>
+            <LeafCard className={HALF} style={{ order: pos('overdueCredit') }}>
               <TileHead sub="Credit customers past their due date">
                 Customers at your store who are overdue
               </TileHead>
@@ -1211,7 +1211,7 @@ export function DashboardPage() {
                   </li>
                 ))}
               </ul>
-            </NbCard>
+            </LeafCard>
           )}
 
           {data.tiles.length > 0 && (

@@ -53,7 +53,7 @@ export function SearchPage() {
       {term.length >= 2 && (
         <div className="grid items-start gap-4 lg:grid-cols-2">
           {canProducts && (
-            <section className="nb-card p-[18px]" aria-labelledby="search-products">
+            <section className="leaf-card p-[18px]" aria-labelledby="search-products">
               <h2 id="search-products" className="card-title mb-2 flex items-center gap-2">
                 <Package className="size-4 text-ink-3" aria-hidden /> Products
               </h2>
@@ -95,7 +95,7 @@ export function SearchPage() {
             </section>
           )}
           {canCustomers && (
-            <section className="nb-card p-[18px]" aria-labelledby="search-customers">
+            <section className="leaf-card p-[18px]" aria-labelledby="search-customers">
               <h2 id="search-customers" className="card-title mb-2 flex items-center gap-2">
                 <Users className="size-4 text-ink-3" aria-hidden /> Customers
               </h2>

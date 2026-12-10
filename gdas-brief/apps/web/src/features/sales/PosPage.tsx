@@ -383,7 +383,7 @@ export function PosPage() {
                 autoFocus
                 autoComplete="off"
                 placeholder="Search or scan a barcode (F2)"
-                className="nb-bare min-h-11 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-ink-3 md:text-[13.5px] [&::-webkit-search-cancel-button]:appearance-none"
+                className="leaf-bare min-h-11 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-ink-3 md:text-[13.5px] [&::-webkit-search-cancel-button]:appearance-none"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
@@ -420,7 +420,7 @@ export function PosPage() {
 
         <section
           aria-label="Cart"
-          className="nb-card grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-3 p-[18px] lg:sticky lg:top-[76px]"
+          className="leaf-card grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-3 p-[18px] lg:sticky lg:top-[76px]"
         >
           {/* templates/pos.html: "Current sale", its count, then hold and close as icon buttons. */}
           <div className="flex items-start justify-between gap-2">

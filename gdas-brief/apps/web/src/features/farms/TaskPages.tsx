@@ -22,7 +22,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Badge, Field, Select, Table, Td, Th } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
-import { Kpi } from '@/components/ui/nb';
+import { Kpi } from '@/components/ui/leaf';
 import { date, label } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { type Page, useAction, useGet } from '@/lib/query';
@@ -190,7 +190,7 @@ export function TasksPage() {
               </form>
             </Panel>
           )}
-          <section className="nb-card mb-4 p-[18px]" aria-label="Task overview">
+          <section className="leaf-card mb-4 p-[18px]" aria-label="Task overview">
             <div className="card-head">
               <div>
                 <h2 className="card-title">Overview</h2>
@@ -536,7 +536,7 @@ export function CalendarPage() {
       {q.data && byDay.size === 0 && <Empty title="Nothing is due in this time" />}
       <ol className="grid gap-3">
         {[...byDay.entries()].map(([day, items]) => (
-          <li key={day} className="nb-card p-4">
+          <li key={day} className="leaf-card p-4">
             <h2 className="card-title mb-2">{date(day)}</h2>
             <ul className="grid gap-1 text-sm">
               {items.map((i) => (

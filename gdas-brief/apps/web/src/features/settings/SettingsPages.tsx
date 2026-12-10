@@ -91,7 +91,7 @@ export function SettingsHubPage() {
         title="Settings"
         description="Your own account is under Profile. Everything here is for the Admin."
       />
-      <ul className="nb-card px-[18px] py-1" aria-label="Settings areas">
+      <ul className="leaf-card px-[18px] py-1" aria-label="Settings areas">
         {SECTIONS.map((s) => (
           <li key={s.to} className="set-row">
             <div>

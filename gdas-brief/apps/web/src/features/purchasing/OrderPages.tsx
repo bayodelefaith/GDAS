@@ -24,7 +24,7 @@ import {
   Pagination,
 } from '@/components/common/common';
 import { Button } from '@/components/ui/button';
-import { Kpi, NbBadge, NbCard, NbTitle } from '@/components/ui/nb';
+import { Kpi, LeafBadge, LeafCard, LeafTitle } from '@/components/ui/leaf';
 import { cn } from '@/lib/utils';
 import { SendButton } from '@/components/ui/send-button';
 import { StepIndicator } from '@/components/ui/step-indicator';
@@ -236,7 +236,10 @@ export function OrdersPage() {
       )}
       <ErrorNote error={list.error} />
       <div className="grid items-start gap-4 xl:grid-cols-12">
-        <section className="nb-card min-w-0 overflow-hidden p-0 xl:col-span-5" aria-label="Orders">
+        <section
+          className="leaf-card min-w-0 overflow-hidden p-0 xl:col-span-5"
+          aria-label="Orders"
+        >
           <div className="grid gap-3 p-4 pb-2">
             <label className="flex min-h-11 items-center gap-2.5 rounded-[10px] border border-line bg-surface-2 px-3.5 focus-within:border-brand-bright">
               <Search className="size-4 shrink-0 text-ink-3" aria-hidden />
@@ -244,7 +247,7 @@ export function OrdersPage() {
               <input
                 type="search"
                 placeholder="Search PO number or vendor"
-                className="nb-bare min-h-10 min-w-0 flex-1 bg-transparent text-[13.5px] outline-none placeholder:text-ink-3"
+                className="leaf-bare min-h-10 min-w-0 flex-1 bg-transparent text-[13.5px] outline-none placeholder:text-ink-3"
                 value={text}
                 onChange={(e) => {
                   setPage(1);
@@ -436,7 +439,7 @@ function OrderPane({ id, row }: { id: string; row: OrderRow }) {
   const canSend = manager && row.status === 'APPROVED' && !overLimit;
   return (
     <div className="grid min-w-0 gap-4 xl:col-span-7">
-      <section className="nb-card p-[18px]" aria-label="Selected order">
+      <section className="leaf-card p-[18px]" aria-label="Selected order">
         <div className="flex flex-wrap items-start gap-2">
           <div className="min-w-0 flex-1">
             <h2 className="flex flex-wrap items-center gap-2 text-[19px] font-semibold">
@@ -564,7 +567,7 @@ function OrderPane({ id, row }: { id: string; row: OrderRow }) {
       </section>
       {manager && o && (
         <div className="grid gap-4 md:grid-cols-2">
-          <section className="nb-card p-[18px]" aria-label="Message log">
+          <section className="leaf-card p-[18px]" aria-label="Message log">
             <h3 className="card-title">Message log</h3>
             {(messages.data?.items.length ?? 0) === 0 ? (
               <p className="mt-2 text-[13px] text-ink-3">
@@ -588,7 +591,7 @@ function OrderPane({ id, row }: { id: string; row: OrderRow }) {
               </ul>
             )}
           </section>
-          <section className="nb-card p-[18px]" aria-label="History">
+          <section className="leaf-card p-[18px]" aria-label="History">
             <h3 className="card-title">History</h3>
             {(o.trail?.length ?? 0) === 0 ? (
               <p className="mt-2 text-[13px] text-ink-3">Nothing recorded yet.</p>
@@ -1132,7 +1135,7 @@ interface MessageRow {
   createdAt: string;
 }
 
-/** Where an order is in its life (ui-handoff.md screen 5). A cancelled order has no progress to show. */
+/** Where an order is in its life (templates/purchasing.html). A cancelled order has no progress to show. */
 const PO_STEPS = ['Drafted', 'Approve', 'Send to vendor', 'Receive goods', 'Match invoice'];
 const PO_STEP_OF: Record<string, number> = {
   DRAFT: 0,
@@ -1171,8 +1174,8 @@ function LpoAndPayment({ o }: { o: Order }) {
   };
   const canBill = !['DRAFT', 'PENDING_APPROVAL', 'CANCELLED'].includes(o.status);
   return (
-    <NbCard aria-label="LPO and payment" className="gap-3 text-sm">
-      <NbTitle>LPO and payment</NbTitle>
+    <LeafCard aria-label="LPO and payment" className="gap-3 text-sm">
+      <LeafTitle>LPO and payment</LeafTitle>
       <div className="grid gap-1.5">
         <p className="font-semibold">Signed LPO</p>
         {o.lpos && o.lpos.length > 0 ? (
@@ -1287,7 +1290,7 @@ function LpoAndPayment({ o }: { o: Order }) {
         onConfirm={() => removing && remove.mutate(removing)}
         onCancel={() => setRemoving(null)}
       />
-    </NbCard>
+    </LeafCard>
   );
 }
 
@@ -1416,7 +1419,7 @@ export function OrderDetailPage() {
           <>
             {o.splitFlagged && <Badge tone="warn">Split order: flagged to Admin</Badge>}
             {canDecide && o.status === 'PENDING_APPROVAL' ? (
-              <NbBadge tone="low">Awaiting your approval</NbBadge>
+              <LeafBadge tone="low">Awaiting your approval</LeafBadge>
             ) : (
               <Status value={o.status} />
             )}
@@ -1431,7 +1434,7 @@ export function OrderDetailPage() {
       <div className="grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:items-start">
         <div className="grid min-w-0 gap-5">
           {overLimit && ['DRAFT', 'PENDING_APPROVAL', 'APPROVED'].includes(o.status) && (
-            <div role="note" className="nb-card flex items-start gap-3 px-4 py-3.5 text-[15px]">
+            <div role="note" className="leaf-card flex items-start gap-3 px-4 py-3.5 text-[15px]">
               <TriangleAlert className="mt-0.5 size-6 shrink-0 text-warning" aria-hidden />
               {o.approvalLimit ? (
                 <p>
@@ -1454,7 +1457,7 @@ export function OrderDetailPage() {
             </p>
           )}
           {toldVendor && (
-            <p className="nb-card px-4 py-3 text-sm font-semibold">
+            <p className="leaf-card px-4 py-3 text-sm font-semibold">
               The vendor had already been sent this order.{' '}
               <Link className={linkClass} to={`/purchasing/orders/${id}/send?mode=cancel`}>
                 Tell them it is cancelled
@@ -1472,7 +1475,7 @@ export function OrderDetailPage() {
           {o.payment && <LpoAndPayment o={o} />}
 
           <Table>
-            <caption className="nb-heading p-3 text-left text-[13px]">
+            <caption className="leaf-heading p-3 text-left text-[13px]">
               Items · {o.lines.length} {o.lines.length === 1 ? 'line' : 'lines'}
             </caption>
             <thead>
@@ -1628,7 +1631,7 @@ export function OrderDetailPage() {
 
           {manager && (
             <>
-              <h2 className="nb-heading text-[13px]">Messages to the vendor</h2>
+              <h2 className="leaf-heading text-[13px]">Messages to the vendor</h2>
               {messages.data && messages.data.items.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
                   Nothing has been sent for this order yet.
@@ -1662,7 +1665,7 @@ export function OrderDetailPage() {
               )}
               {revisions.data && revisions.data.items.length > 0 && (
                 <>
-                  <h2 className="nb-heading text-[13px]">Changes since it was sent</h2>
+                  <h2 className="leaf-heading text-[13px]">Changes since it was sent</h2>
                   <ul className="grid gap-1 text-sm">
                     {revisions.data.items.map((r) => (
                       <li key={r.id}>
@@ -1679,8 +1682,8 @@ export function OrderDetailPage() {
         {manager && (
           <aside className="grid min-w-0 gap-5">
             {(canDecide || sendable) && (
-              <NbCard aria-label={canDecide ? 'Your decision' : 'Sending'} className="gap-3">
-                <NbTitle>{canDecide ? 'Your decision' : 'Sending'}</NbTitle>
+              <LeafCard aria-label={canDecide ? 'Your decision' : 'Sending'} className="gap-3">
+                <LeafTitle>{canDecide ? 'Your decision' : 'Sending'}</LeafTitle>
                 {canDecide && (
                   <>
                     <Field label="Note (required if you reject)" htmlFor="po-decision-note">
@@ -1753,11 +1756,11 @@ export function OrderDetailPage() {
                     </p>
                   </div>
                 )}
-              </NbCard>
+              </LeafCard>
             )}
             {o.trail && (
-              <NbCard aria-label="Audit trail" className="gap-2 text-sm">
-                <NbTitle>Audit trail</NbTitle>
+              <LeafCard aria-label="Audit trail" className="gap-2 text-sm">
+                <LeafTitle>Audit trail</LeafTitle>
                 {o.trail.length === 0 ? (
                   <p>Nothing has been recorded yet.</p>
                 ) : (
@@ -1769,7 +1772,7 @@ export function OrderDetailPage() {
                     ))}
                   </ul>
                 )}
-              </NbCard>
+              </LeafCard>
             )}
           </aside>
         )}

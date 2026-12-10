@@ -12,7 +12,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Field, Select, Table, Td, Textarea, Th } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
-import { Kpi } from '@/components/ui/nb';
+import { Kpi } from '@/components/ui/leaf';
 import { useAuth } from '@/lib/auth';
 import { date } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';

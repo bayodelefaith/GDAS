@@ -36,7 +36,7 @@ export function TasksAside({ farmId }: { farmId: string }) {
     <aside className="grid gap-4" aria-label="This week on the farm">
       <CycleProgress farmId={farmId} />
       <HarvestThisWeek farmId={farmId} />
-      <section className="nb-card nb-card-hero relative overflow-hidden p-[18px]">
+      <section className="leaf-card leaf-card-hero relative overflow-hidden p-[18px]">
         <h2 className="card-title">Farm reports</h2>
         <p className="mt-1 max-w-[220px] text-[13px] text-white/85">
           Harvests, yield, treatments, tasks and water, by farm and period.
@@ -73,7 +73,7 @@ function CycleProgress({ farmId }: { farmId: string }) {
   const today = businessDate();
   if (!c) {
     return (
-      <section className="nb-card p-[18px]" aria-labelledby="cycle-progress">
+      <section className="leaf-card p-[18px]" aria-labelledby="cycle-progress">
         <h2 id="cycle-progress" className="card-title">
           Cycle progress
         </h2>
@@ -89,7 +89,7 @@ function CycleProgress({ farmId }: { farmId: string }) {
   const doneTicks = pct === null ? 0 : Math.round((pct / 100) * TICKS);
   const weekTicks = length && length > 0 ? Math.max(1, Math.round((7 / length) * TICKS)) : 0;
   return (
-    <section className="nb-card p-[18px]" aria-labelledby="cycle-progress">
+    <section className="leaf-card p-[18px]" aria-labelledby="cycle-progress">
       <h2 id="cycle-progress" className="card-title">
         Cycle progress
       </h2>
@@ -163,7 +163,7 @@ function HarvestThisWeek({ farmId }: { farmId: string }) {
   const best = top.gt(0) ? kg.findIndex((k) => k.eq(top)) : -1;
   const total = kg.reduce((s, k) => s.plus(k), dec(0));
   return (
-    <section className="nb-card p-[18px]" aria-labelledby="harvest-week">
+    <section className="leaf-card p-[18px]" aria-labelledby="harvest-week">
       <h2 id="harvest-week" className="card-title">
         Harvest this week
       </h2>

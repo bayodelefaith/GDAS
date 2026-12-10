@@ -176,7 +176,7 @@ function RevenueMonths({ month, units }: { month: string; units: UnitPnlRow[] | 
       : null;
   const top = totals.reduce((m, t) => (t && dec(t).gt(m) ? dec(t) : m), dec(0));
   return (
-    <section className="nb-card p-[18px] lg:col-span-8" aria-labelledby="fin-revenue">
+    <section className="leaf-card p-[18px] lg:col-span-8" aria-labelledby="fin-revenue">
       <div className="card-head">
         <div>
           <h2 id="fin-revenue" className="card-title">
@@ -287,7 +287,7 @@ function ExpensesThisMonth({
       byCategory.set(e.category, (byCategory.get(e.category) ?? dec(0)).plus(e.amount));
   const cats = [...byCategory].sort((a, b) => b[1].comparedTo(a[1])).slice(0, 5);
   return (
-    <section className="nb-card p-[18px] lg:col-span-4" aria-labelledby="fin-expenses">
+    <section className="leaf-card p-[18px] lg:col-span-4" aria-labelledby="fin-expenses">
       <h2 id="fin-expenses" className="card-title">
         Expenses {month === currentMonth() ? 'this month' : `in ${monthName(month, 'long')}`}
       </h2>
@@ -338,7 +338,7 @@ function ExpensesThisMonth({
 
 function UnitResults({ units, loading }: { units: UnitPnlRow[] | undefined; loading: boolean }) {
   return (
-    <section className="nb-card overflow-hidden p-0 lg:col-span-8" aria-labelledby="fin-units">
+    <section className="leaf-card overflow-hidden p-0 lg:col-span-8" aria-labelledby="fin-units">
       <div className="card-head px-[18px] pt-[18px]">
         <div>
           <h2 id="fin-units" className="card-title">
@@ -423,7 +423,7 @@ function RecentUpdates() {
   const q = useGet<Page<Notice>>('/notifications', { page: 1, pageSize: 4 });
   const items = q.data?.items ?? [];
   return (
-    <section className="nb-card min-w-0 p-[18px]" aria-labelledby="fin-updates">
+    <section className="leaf-card min-w-0 p-[18px]" aria-labelledby="fin-updates">
       <div className="card-head">
         <div>
           <h2 id="fin-updates" className="card-title">
@@ -470,7 +470,7 @@ function CashCard({ month }: { month: string }) {
   const q = useGet<CashView>('/finance/cash-position', { month });
   const v = q.data;
   return (
-    <section className="nb-card p-[18px]" aria-labelledby="fin-cash">
+    <section className="leaf-card p-[18px]" aria-labelledby="fin-cash">
       <div className="card-head">
         <div>
           <h2 id="fin-cash" className="card-title">
@@ -520,7 +520,7 @@ function ExpenseReports({ from, to }: { from: string; to: string }) {
     pageSize: 6,
   });
   return (
-    <section className="nb-card overflow-hidden p-0 lg:col-span-8" aria-labelledby="fin-reports">
+    <section className="leaf-card overflow-hidden p-0 lg:col-span-8" aria-labelledby="fin-reports">
       <div className="card-head px-[18px] pt-[18px]">
         <div>
           <h2 id="fin-reports" className="card-title">
@@ -606,7 +606,7 @@ function ExpenseReports({ from, to }: { from: string; to: string }) {
 function PayablesDue() {
   const q = useGet<Page<InvoiceRow>>('/vendor-invoices', { openOnly: 'true', pageSize: 3 });
   return (
-    <section className="nb-card p-[18px]" aria-labelledby="fin-payables">
+    <section className="leaf-card p-[18px]" aria-labelledby="fin-payables">
       <div className="card-head">
         <div>
           <h2 id="fin-payables" className="card-title">
@@ -656,7 +656,7 @@ function PiggeryCard({ month }: { month: string }) {
   if (q.error) return null;
   const p = q.data;
   return (
-    <section className="nb-card p-[18px]" aria-labelledby="fin-piggery">
+    <section className="leaf-card p-[18px]" aria-labelledby="fin-piggery">
       <div className="card-head">
         <div>
           <h2 id="fin-piggery" className="card-title">

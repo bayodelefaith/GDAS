@@ -17,7 +17,7 @@ import {
 import { addBusinessDays, deliveriesDue } from '@gdas/shared';
 import { ErrorNote, Loading } from '@/components/common/common';
 import { Button } from '@/components/ui/button';
-import { LockNote } from '@/components/ui/nb';
+import { LockNote } from '@/components/ui/leaf';
 import { useAuth } from '@/lib/auth';
 import { clock, date, naira } from '@/lib/format';
 import { useGet } from '@/lib/query';
@@ -136,7 +136,7 @@ export function CounterPage() {
   const shiftCard = c && (
     <section
       aria-label="My till today"
-      className="nb-card nb-card-hero flex h-full flex-col p-[18px]"
+      className="leaf-card leaf-card-hero flex h-full flex-col p-[18px]"
     >
       <div className="card-head">
         <div>
@@ -207,7 +207,7 @@ export function CounterPage() {
   );
 
   const quickActions = (
-    <section className="nb-card p-[18px]" aria-labelledby="counter-actions">
+    <section className="leaf-card p-[18px]" aria-labelledby="counter-actions">
       <h2 id="counter-actions" className="card-title mb-3.5">
         Quick actions
       </h2>
