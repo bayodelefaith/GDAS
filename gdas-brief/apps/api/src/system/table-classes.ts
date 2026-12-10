@@ -95,6 +95,7 @@ export const CLEARED_ON_RESET = [
   'transplanting',
   'treatments',
   'equipment_logs',
+  'water_pumping',
   'harvests',
   'harvest_allocations',
   'farm_sales',
