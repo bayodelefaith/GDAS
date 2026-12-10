@@ -1,7 +1,18 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { BadgeCheck, PauseCircle, Plus, Search, Users, Wallet } from 'lucide-react';
-import { dec, looksLikeEmail, normalizePhone } from '@gdas/shared';
+import {
+  BadgeCheck,
+  FileText,
+  PauseCircle,
+  Pencil,
+  Pill,
+  Plus,
+  ReceiptText,
+  Search,
+  Users,
+  Wallet,
+} from 'lucide-react';
+import { businessDate, dec, looksLikeEmail, normalizePhone } from '@gdas/shared';
 import { Button } from '@/components/ui/button';
 import { Kpi } from '@/components/ui/nb';
 import { Badge, Field, Select, Table, Td, Textarea, Th } from '@/components/ui/form';
@@ -41,6 +52,9 @@ export interface CustomerRow {
   outstanding: string;
   availableCredit: string | null;
   notes: string | null;
+  createdAt?: string;
+  /** When they last bought something (completed sales only). */
+  lastVisitAt?: string | null;
 }
 
 const CUSTOMER_TYPES = ['FARMER', 'TRADER', 'INSTITUTION', 'HOTEL_RESTAURANT', 'RETAIL', 'OTHER'];
@@ -64,9 +78,10 @@ const initialsOf = (name: string) =>
     .join('');
 
 /** Totals for the tiles: how many customers there are in each credit state (one tiny query each). */
-function useCount(creditStatus?: string) {
+function useCount(creditStatus?: string, createdFrom?: string) {
   return useGet<Page<CustomerRow>>('/customers', {
     ...(creditStatus ? { creditStatus } : {}),
+    ...(createdFrom ? { createdFrom } : {}),
     page: 1,
     pageSize: 1,
   }).data?.total;
@@ -87,6 +102,7 @@ export function CustomersPage() {
   const all = useCount();
   const approved = useCount('APPROVED');
   const paused = useCount('PAUSED');
+  const newThisMonth = useCount(undefined, `${businessDate().slice(0, 8)}01`);
   const seesOwed = can('read', 'Invoice');
   const aging = useGet<{ totals: { CURRENT: string; total: string } }>(
     '/receivables/aging',
@@ -122,7 +138,13 @@ export function CustomersPage() {
         }
       />
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
-        <Kpi tone="white" icon={Users} label="Customers" value={all ?? '…'} />
+        <Kpi
+          tone="white"
+          icon={Users}
+          label="Customers"
+          value={all ?? '…'}
+          caption={newThisMonth !== undefined ? `▲ ${newThisMonth} this month` : undefined}
+        />
         <Kpi
           tone="white"
           icon={BadgeCheck}
@@ -209,8 +231,9 @@ export function CustomersPage() {
                   <th scope="col">Customer</th>
                   <th scope="col">Credit</th>
                   <th scope="col" className="text-right">
-                    Owes
+                    Balance due
                   </th>
+                  <th scope="col">Last visit</th>
                 </tr>
               </thead>
               <tbody>
@@ -242,7 +265,10 @@ export function CustomersPage() {
                     <td>
                       <Badge tone={creditTone(c.creditStatus)}>{label(c.creditStatus)}</Badge>
                     </td>
-                    <td className="text-right tabular-nums">{naira(c.outstanding)}</td>
+                    <td className="text-right tabular-nums">
+                      {dec(c.outstanding).isZero() ? '—' : naira(c.outstanding)}
+                    </td>
+                    <td className="whitespace-nowrap">{lastVisit(c.lastVisitAt)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -256,72 +282,240 @@ export function CustomersPage() {
         </section>
 
         {selected && (
-          <aside
-            className="nb-card p-[18px] lg:sticky lg:top-[76px] lg:col-span-5"
-            aria-label="Selected customer"
-          >
-            <div className="flex items-center gap-3">
-              <span className="avatar lg" aria-hidden="true">
-                {initialsOf(selected.name)}
-              </span>
-              <div className="min-w-0">
-                <h2 className="truncate text-[17px] font-semibold">{selected.name}</h2>
-                <p className="text-xs text-ink-3">{label(selected.type)}</p>
-              </div>
-            </div>
-            <div className="mt-4 grid grid-cols-2 gap-2.5">
-              <Kpi
-                label="Balance due"
-                value={naira(selected.outstanding)}
-                className="[&_.kpi-value]:my-2 [&_.kpi-value]:text-2xl"
-              />
-              <Kpi
-                label="Available credit"
-                value={selected.availableCredit ? naira(selected.availableCredit) : '—'}
-                caption={
-                  selected.creditLimit
-                    ? `Limit ${naira(selected.creditLimit)}`
-                    : label(selected.creditStatus)
-                }
-                className="[&_.kpi-value]:my-2 [&_.kpi-value]:text-2xl"
-              />
-            </div>
-            <dl className="kv mt-4">
-              <dt>Phone</dt>
-              <dd>{selected.phone ?? '—'}</dd>
-              <dt>Email</dt>
-              <dd className="break-all">{selected.email ?? '—'}</dd>
-              <dt>Farm</dt>
-              <dd>{selected.farmLocation ?? '—'}</dd>
-              <dt>SMS</dt>
-              <dd>
-                <Badge tone={selected.consentSms && !selected.optedOutSmsAt ? 'good' : 'neutral'}>
-                  {selected.consentSms && !selected.optedOutSmsAt ? 'Yes' : 'No'}
-                </Badge>
-              </dd>
-              <dt>Email</dt>
-              <dd>
-                <Badge
-                  tone={selected.consentEmail && !selected.optedOutEmailAt ? 'good' : 'neutral'}
+          <div className="grid gap-4 lg:col-span-5">
+            <aside className="nb-card p-[18px]" aria-label="Selected customer">
+              <div className="flex items-center gap-3">
+                <span className="avatar lg" aria-hidden="true">
+                  {initialsOf(selected.name)}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <h2 className="truncate text-[17px] font-semibold">{selected.name}</h2>
+                  <p className="text-xs text-ink-3">
+                    {selected.createdAt ? `Customer since ${monthYear(selected.createdAt)} · ` : ''}
+                    {label(selected.type)}
+                  </p>
+                </div>
+                <Link
+                  to={`/customers/${selected.id}`}
+                  className="icon-btn"
+                  aria-label={`Open and edit ${selected.name}`}
                 >
-                  {selected.consentEmail && !selected.optedOutEmailAt ? 'Yes' : 'No'}
-                </Badge>
-              </dd>
-            </dl>
-            <div className="mt-4 flex flex-wrap gap-2 [&>*]:flex-auto">
-              <Button variant="outline" asChild>
-                <Link to={`/customers/${selected.id}`}>Open customer</Link>
-              </Button>
-              <Show when={seesOwed}>
+                  <Pencil className="size-4" aria-hidden />
+                </Link>
+              </div>
+              <div className="mt-4 grid grid-cols-2 gap-2.5">
+                <Kpi
+                  label="Balance due"
+                  value={naira(selected.outstanding)}
+                  caption={<OldestOwed customerId={selected.id} enabled={seesOwed} />}
+                  className="[&_.kpi-value]:my-2 [&_.kpi-value]:text-2xl"
+                />
+                <Kpi
+                  label="Available credit"
+                  value={selected.availableCredit ? naira(selected.availableCredit) : '—'}
+                  caption={
+                    selected.creditLimit
+                      ? `Limit ${naira(selected.creditLimit)}`
+                      : label(selected.creditStatus)
+                  }
+                  className="[&_.kpi-value]:my-2 [&_.kpi-value]:text-2xl"
+                />
+              </div>
+              <dl className="kv mt-4">
+                <dt>Phone</dt>
+                <dd>{selected.phone ?? '—'}</dd>
+                <dt>Email</dt>
+                <dd className="break-all">{selected.email ?? '—'}</dd>
+                <dt>Farm</dt>
+                <dd>{selected.farmLocation ?? '—'}</dd>
+                <dt>SMS consent</dt>
+                <dd>
+                  <Badge tone={selected.consentSms && !selected.optedOutSmsAt ? 'good' : 'neutral'}>
+                    {selected.consentSms && !selected.optedOutSmsAt ? 'Yes' : 'No'}
+                  </Badge>
+                </dd>
+                <dt>Email consent</dt>
+                <dd>
+                  <Badge
+                    tone={selected.consentEmail && !selected.optedOutEmailAt ? 'good' : 'neutral'}
+                  >
+                    {selected.consentEmail && !selected.optedOutEmailAt ? 'Yes' : 'No'}
+                  </Badge>
+                </dd>
+              </dl>
+              <div className="mt-4 flex flex-wrap gap-2 [&>*]:flex-auto">
                 <Button variant="outline" asChild>
-                  <Link to={`/customers/${selected.id}/statement`}>Statement</Link>
+                  <Link to={`/customers/${selected.id}`}>Open customer</Link>
                 </Button>
-              </Show>
-            </div>
-          </aside>
+                <Show when={seesOwed}>
+                  <Button variant="outline" asChild>
+                    <Link to={`/customers/${selected.id}/statement`}>
+                      <FileText aria-hidden /> Statement
+                    </Link>
+                  </Button>
+                </Show>
+              </div>
+            </aside>
+            <CustomerActivity customerId={selected.id} />
+          </div>
         )}
       </div>
     </div>
+  );
+}
+
+const monthYear = (iso: string) =>
+  new Date(iso).toLocaleDateString('en-GB', {
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'Africa/Lagos',
+  });
+
+/** "Today", "Yesterday" or the date of the last completed sale; a dash if they never bought. */
+function lastVisit(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const day = businessDate(new Date(iso));
+  const today = businessDate();
+  if (day === today) return 'Today';
+  const y = new Date(`${today}T00:00:00Z`);
+  y.setUTCDate(y.getUTCDate() - 1);
+  if (day === y.toISOString().slice(0, 10)) return 'Yesterday';
+  return date(iso);
+}
+
+/** How long the oldest unpaid invoice has been overdue, under the balance. */
+function OldestOwed({ customerId, enabled }: { customerId: string; enabled: boolean }) {
+  const q = useGet<Page<InvoiceRow>>(
+    '/invoices',
+    { customerId, openOnly: 'true', pageSize: 100 },
+    { enabled },
+  );
+  const days = Math.max(0, ...(q.data?.items ?? []).map((i) => i.daysPastDue));
+  if (days === 0) return null;
+  return (
+    <>
+      Oldest {days} {days === 1 ? 'day' : 'days'} overdue
+    </>
+  );
+}
+
+interface SaleRow {
+  id: string;
+  number: string | null;
+  total: string;
+  completedAt: string | null;
+}
+interface RxRow {
+  id: string;
+  number: string | null;
+  status: string;
+  problemName: string | null;
+  issuedAt: string | null;
+}
+
+/** The selected customer's recent purchases, prescriptions and payments, each tab only for those who may see it. */
+function CustomerActivity({ customerId }: { customerId: string }) {
+  const { can, me } = useAuth();
+  type Tab = 'sales' | 'rx' | 'payments';
+  const tabs = (
+    [
+      ['sales', 'Purchases', can('read', 'Sale')],
+      ['rx', 'Prescriptions', can('read', 'Consultation')],
+      ['payments', 'Payments', can('read', 'CustomerPayment')],
+    ] as [Tab, string, boolean][]
+  ).filter(([, , allowed]) => allowed);
+  const [tab, setTab] = useState<Tab>('sales');
+  const current = tabs.some(([k]) => k === tab) ? tab : tabs[0]?.[0];
+  const sales = useGet<Page<SaleRow>>(
+    '/sales',
+    { customerId, status: 'COMPLETED', pageSize: 5 },
+    { enabled: current === 'sales' },
+  );
+  const rx = useGet<Page<RxRow>>(
+    '/advisory/prescriptions',
+    { customerId, pageSize: 5 },
+    { enabled: current === 'rx' },
+  );
+  const payments = useGet<PaymentRow[]>(`/customers/${customerId}/payments`, undefined, {
+    enabled: current === 'payments',
+  });
+  if (!current) return null;
+  const rows: {
+    key: string;
+    icon: typeof ReceiptText;
+    title: string;
+    sub: string;
+    amount?: string;
+  }[] =
+    current === 'sales'
+      ? (sales.data?.items ?? []).map((s) => ({
+          key: s.id,
+          icon: ReceiptText,
+          title: s.number ?? 'Sale',
+          sub: lastVisit(s.completedAt),
+          amount: s.total,
+        }))
+      : current === 'rx'
+        ? (rx.data?.items ?? []).map((r) => ({
+            key: r.id,
+            icon: Pill,
+            title: r.number ?? 'Draft prescription',
+            sub: [r.issuedAt ? date(r.issuedAt) : null, r.problemName, label(r.status)]
+              .filter(Boolean)
+              .join(' · '),
+          }))
+        : (payments.data ?? []).slice(0, 5).map((p) => ({
+            key: p.id,
+            icon: Wallet,
+            title: p.number,
+            sub: `${date(p.receivedAt)} · ${label(p.method)}`,
+            amount: p.amount,
+          }));
+  const active = current === 'sales' ? sales : current === 'rx' ? rx : payments;
+  return (
+    <section className="nb-card p-[18px]" aria-label="Customer activity">
+      <div role="tablist" aria-label="Activity" className="tabs mb-1">
+        {tabs.map(([k, text]) => (
+          <button
+            key={k}
+            type="button"
+            role="tab"
+            aria-selected={current === k}
+            onClick={() => setTab(k)}
+          >
+            {text}
+          </button>
+        ))}
+      </div>
+      <ErrorNote error={active.error} />
+      {active.isLoading ? (
+        <Loading />
+      ) : rows.length === 0 ? (
+        <p className="py-4 text-[12.5px] text-ink-3">
+          {current === 'sales' && me?.role === 'STORE_ATTENDANT'
+            ? 'No purchases at your store yet.'
+            : 'Nothing recorded yet.'}
+        </p>
+      ) : (
+        <ul role="tabpanel" className="grid">
+          {rows.map((r) => (
+            <li
+              key={r.key}
+              className="flex items-center gap-3 border-b border-line-2 py-3 last:border-0"
+            >
+              <span className="list-ico tint-green" aria-hidden="true">
+                <r.icon className="size-4" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[13px] font-medium">{r.title}</span>
+                <span className="block text-[11.5px] text-ink-3">{r.sub}</span>
+              </span>
+              {r.amount && <span className="font-semibold tabular-nums">{naira(r.amount)}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
