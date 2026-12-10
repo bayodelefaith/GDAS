@@ -19,7 +19,7 @@ exception at the owner's request. If GDAS finds problems in an earlier phase, fi
 | GDAS feedback (docs/15 stages 1 to 7, feedback stages A to C, D29 to D41) | Done (session log, 2026-12-02 to 2026-12-09) |
 | 7 Hardening | Not started |
 
-**Where the numbers are** (2026-12-09): shared unit 441, API unit 242 (+2 skipped), web 448; lint and typecheck clean.
+**Where the numbers are** (2026-12-10): shared unit 441, API unit 244 (+2 skipped), web 463; lint and typecheck clean.
 **The API integration suite has not been run since the D40/D41 changes** (no Docker on this machine): run `pnpm test:int`
 before relying on them. CI has never run (see "Not yet verified").
 **Branch:** the work is on `feat/stage-7`, pushed to GitHub, not yet merged to `main`.
@@ -372,6 +372,25 @@ The tests create and drop their own databases; the dev database holds two throwa
 ## Session log
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
+
+### 2026-12-10 — Every screen follows its Leaf template
+
+Each screen in `templates/` was matched in the app, keeping app features a template lacks and never inventing figures
+(screens show only what the API sends; nothing live before sign-in). Screens: point of sale, store home, dashboard,
+inventory, approvals, purchasing, supply, farms (overview, cycle, task board), finance overview, payroll run, customers,
+reports, settings (account and security), sign-in and advisory consultation.
+
+- New endpoints (Zod, CASL, integration tests): `GET /purchase-orders/summary` (Admin/Ops; money through the price filter),
+  `GET /supply-orders/summary` (quantities only), `GET /reports/home` (the caller's last 5 exports; the weekly summary
+  schedule for the Admin only), `GET /auth/sessions`, `POST /auth/sessions/:ref/sign-out` and
+  `POST /auth/sessions/sign-out-others` (audited `SESSION_SIGNED_OUT` / `SESSIONS_SIGNED_OUT`).
+- Changed responses: approvals list returns `byType` counts; customers list returns `lastVisitAt` (not for the supply
+  officer) and takes `createdFrom`; a payroll run returns `preparedByName` and each line's `advanceBalance`.
+- Settings: `/settings` now opens Account and security (`/settings/account`, tabs General / Security / Notifications);
+  the old settings hub moved to `/settings/overview`.
+- Reports: `/reports` is a catalogue; one report opens at `/reports?key=<report>`.
+- Tests: shared 441, API unit 244 (+2 skipped), web 463, all passing; lint and typecheck clean. The integration test
+  files for the changed endpoints were run against the local Postgres; the whole integration suite was not.
 
 ### 2026-12-09 — Earlier design files removed
 

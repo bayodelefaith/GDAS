@@ -87,7 +87,7 @@ describe('dashboard cards', () => {
       }),
     });
     renderAt('/');
-    expect(await screen.findByText('Money in (after returns)')).toBeInTheDocument();
+    expect(await screen.findByText(/Revenue .* \(after returns\)/)).toBeInTheDocument();
     expect(screen.queryByText('Gross profit')).not.toBeInTheDocument();
     expect(screen.getByText(/You have no open shift/)).toBeInTheDocument();
     expect(screen.getByText(/2 held carts/)).toBeInTheDocument();
