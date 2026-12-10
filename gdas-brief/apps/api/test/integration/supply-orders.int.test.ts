@@ -712,4 +712,27 @@ describe('supply sources, orders and sourcing', () => {
         ).toBe(404);
     });
   });
+
+  it('summary: due soon, delivered this week, the sourcing gap and waste, in quantities only', async () => {
+    const due = await order({ requiredDate: addDays(today, 1) });
+    const before = (await officer.get('/supply-orders/summary')).body;
+    expect(before.dueSoon.count).toBeGreaterThanOrEqual(1);
+    expect(before.dueSoon.toBuyers).toBeGreaterThanOrEqual(1);
+    expect(Number(before.sourcingGap.kg)).toBeGreaterThanOrEqual(100);
+    expect(before.sourcingGap.first).toEqual(
+      expect.objectContaining({ product: expect.any(String), kg: expect.any(String) }),
+    );
+    // Collecting 60 kg (5 kg lost at pickup) narrows the gap by the good 55 kg and counts towards waste.
+    expect((await collect(due, await source())).status).toBe(201);
+    const after = (await officer.get('/supply-orders/summary')).body;
+    expect(Number(after.sourcingGap.kg)).toBeCloseTo(Number(before.sourcingGap.kg) - 55, 3);
+    expect(after.waste.pct).toMatch(/^\d+\.\d$/);
+    expect(after.deliveredThisWeek).toEqual(
+      expect.objectContaining({ kg: expect.any(String), orders: expect.any(Number) }),
+    );
+    expect(moneyKeys(after)).toEqual([]);
+    expect((await admin.get('/supply-orders/summary')).status).toBe(200);
+    expect((await attendant.get('/supply-orders/summary')).status).toBe(403);
+    expect((await akure.get('/supply-orders/summary')).status).toBe(403);
+  });
 });

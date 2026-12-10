@@ -1,28 +1,31 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { Navigate, Outlet, useLocation } from 'react-router';
+import { Navigate, Outlet } from 'react-router';
 import { Role } from '@gdas/shared';
-import { ErrorNote, Loading } from '@/components/common/common';
+import { ErrorNote, Loading, PermissionDenied } from '@/components/common/common';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { apiFetch } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth';
+import { useFieldMode } from '@/offline/FieldMode';
+import { NoSignal, OfflineUnlock } from '@/offline/FieldUi';
 
 /** Everything behind sign-in. Half-finished sign-ins go back to the login page, which resumes them. */
 export function RequireAuth() {
-  const { me, loading, reset } = useAuth();
-  const location = useLocation();
+  const { me, loading, unreachable, refresh, reset } = useAuth();
+  const field = useFieldMode();
   useIdleLock();
   if (loading) return <Loading label="Checking your sign-in…" />;
-  if (!me || me.pending.length > 0) {
-    const next =
-      location.pathname === '/'
-        ? ''
-        : `?next=${encodeURIComponent(location.pathname + location.search)}`;
-    return <Navigate to={`/login${next}`} replace />;
+  // No signal (or GDAS is down): a phone set up for the field opens with its PIN (D37); anything else says so plainly.
+  if (!me && unreachable) {
+    if (!field.ready) return <Loading label="Checking your sign-in…" />;
+    if (field.profile) return <OfflineUnlock onRetry={() => void refresh()} />;
+    return <NoSignal onRetry={() => void refresh()} />;
   }
+  // A fresh sign-in always starts on the dashboard, wherever the browser was pointing.
+  if (!me || me.pending.length > 0) return <Navigate to="/login" replace />;
   if (me.locked) return <LockScreen onUnlocked={() => void reset()} />;
   return <Outlet />;
 }
@@ -54,6 +57,7 @@ function useIdleLock() {
 
 export function LockScreen({ onUnlocked }: { onUnlocked: () => void }) {
   const { me, reset } = useAuth();
+  const field = useFieldMode();
   const [pin, setPin] = useState('');
   const unlock = useMutation({
     mutationFn: () => apiFetch('/auth/pin/unlock', { method: 'POST', body: { pin } }),
@@ -61,7 +65,10 @@ export function LockScreen({ onUnlocked }: { onUnlocked: () => void }) {
   });
   const logout = useMutation({
     mutationFn: () => apiFetch('/auth/logout', { method: 'POST' }),
-    onSuccess: () => void reset(),
+    onSuccess: async () => {
+      await field.forget();
+      await reset();
+    },
   });
   return (
     <div className="flex min-h-dvh items-center justify-center px-4">
@@ -110,19 +117,10 @@ export function LockScreen({ onUnlocked }: { onUnlocked: () => void }) {
   );
 }
 
-/** Pages only some roles may open: anyone else sees a plain message, not a broken screen. */
+/** Pages only some roles may open: anyone else is told why, and given a way back. */
 export function RequireAbility({ action, subject }: { action: string; subject: string }) {
   const { can } = useAuth();
-  if (!can(action, subject)) {
-    return (
-      <section className="mx-auto max-w-md py-16 text-center">
-        <h1 className="mb-2 text-2xl font-semibold tracking-tight">
-          You do not have access to this page
-        </h1>
-        <p className="text-muted-foreground">If you think you should, ask your administrator.</p>
-      </section>
-    );
-  }
+  if (!can(action, subject)) return <PermissionDenied />;
   return <Outlet />;
 }
 

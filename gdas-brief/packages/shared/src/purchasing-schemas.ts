@@ -171,6 +171,8 @@ export const createPoSchema = z
     expectedDate: businessDateStr.optional(),
     notes: text(1000).optional(),
     lines: poLines,
+    /** D41: signed LPOs uploaded first through /files (purpose `lpo`). Admin and Operations Manager only. */
+    lpoFileIds: z.array(idStr).max(5).optional(),
   })
   .strict();
 
@@ -209,11 +211,18 @@ export const amendPoSchema = z
   })
   .strict();
 
+export const PO_PAYMENT_FILTERS = ['OWED', 'NOT_BILLED', 'UNPAID', 'PART_PAID', 'PAID'] as const;
 export const poListQuerySchema = z
   .object({
     status: z.enum(PO_STATUSES).optional(),
     vendorId: idStr.optional(),
     locationId: idStr.optional(),
+    /** D41, Admin and Operations Manager: `OWED` is every order not yet fully paid (not billed, unpaid or part paid). */
+    payment: z.enum(PO_PAYMENT_FILTERS).optional(),
+    /** Order number or vendor name, any part, any case. */
+    q: z.string().trim().max(60).optional(),
+    /** Groups of statuses for the list's quick filter: still with GDAS, with the vendor, delivered. */
+    stage: z.enum(['NEEDS_ACTION', 'SENT', 'RECEIVED']).optional(),
     page: z.coerce.number().int().min(1).default(1),
     pageSize: z.coerce.number().int().min(1).max(100).default(25),
   })
@@ -509,3 +518,6 @@ export const payablesAgingQuerySchema = z.object({ vendorId: idStr.optional() })
 export const vendorStatementQuerySchema = z
   .object({ from: businessDateStr.optional(), to: businessDateStr.optional() })
   .strict();
+
+/** D41: the signed LPO uploaded first through /files (purpose `lpo`), then attached to the order. */
+export const attachLpoSchema = z.object({ fileId: idStr }).strict();

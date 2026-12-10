@@ -1,8 +1,13 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
+import { Plus } from 'lucide-react';
+import { ErrorNote } from '@/components/common/common';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { useAuth } from '@/lib/auth';
 import { NavLink, Outlet } from 'react-router';
-import { Select } from '@/components/ui/form';
+import { Field, Select } from '@/components/ui/form';
 import { Badge } from '@/components/ui/form';
-import { type Page, useGet } from '@/lib/query';
+import { type Page, useAction, useGet } from '@/lib/query';
 import { label } from '@/lib/format';
 
 export interface FarmRow {
@@ -59,8 +64,110 @@ export function usePlots(farmId: string) {
 }
 
 export function useCrops() {
-  const q = useGet<{ items: CropRow[] }>('/advisory/crops');
+  const q = useGet<{ items: CropRow[] }>('/farm-crops');
   return { ...q, crops: q.data?.items ?? [] };
+}
+
+/**
+ * The crop picker for farm forms. The Admin and Operations Manager can add a crop by name right here (as they add a
+ * plot); it is then chosen. Farm managers pick from the list.
+ */
+export function CropPicker({
+  id,
+  value,
+  onChange,
+}: {
+  id: string;
+  value: string;
+  onChange: (cropId: string) => void;
+}) {
+  const { me } = useAuth();
+  const overseer = me?.role === 'ADMIN' || me?.role === 'OPS_MANAGER';
+  const { crops, isPending } = useCrops();
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState('');
+  const add = useAction<CropRow>(() => ({ path: '/farm-crops', body: { name: name.trim() } }), {
+    invalidate: ['/farm-crops'],
+    onSuccess: (crop) => {
+      onChange(crop.id);
+      setName('');
+      setAdding(false);
+    },
+  });
+  const save = () => {
+    if (name.trim() && !add.isPending) add.mutate();
+  };
+  return (
+    <div className="grid gap-2">
+      <Select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">
+          {!isPending && crops.length === 0 ? 'No crops yet' : 'Choose a crop…'}
+        </option>
+        {crops.map((c) => (
+          <option key={c.id} value={c.id}>
+            {c.name}
+          </option>
+        ))}
+      </Select>
+      {!isPending && crops.length === 0 && !overseer && (
+        <p className="text-[12.5px] text-ink-3">
+          No crops have been added yet. Ask the Admin or Operations Manager to add one.
+        </p>
+      )}
+      {overseer &&
+        (adding ? (
+          <div className="grid gap-2 rounded-xl border border-line p-3">
+            <label htmlFor={`${id}-new`} className="text-[13px] font-medium">
+              New crop name
+            </label>
+            <Input
+              id={`${id}-new`}
+              value={name}
+              maxLength={80}
+              autoFocus
+              placeholder="e.g. Tomato"
+              onChange={(e) => setName(e.target.value)}
+              onKeyDown={(e) => {
+                // This sits inside the page's form: Enter saves the crop, not the whole form.
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  save();
+                }
+              }}
+            />
+            <ErrorNote error={add.error} />
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                size="sm"
+                onClick={save}
+                disabled={!name.trim() || add.isPending}
+              >
+                {add.isPending ? 'Adding…' : 'Add crop'}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  setAdding(false);
+                  setName('');
+                  add.reset();
+                }}
+              >
+                Cancel
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div>
+            <Button type="button" size="sm" variant="outline" onClick={() => setAdding(true)}>
+              <Plus aria-hidden /> Add a crop
+            </Button>
+          </div>
+        ))}
+    </div>
+  );
 }
 
 export function FarmSelect({
@@ -84,6 +191,33 @@ export function FarmSelect({
         </option>
       ))}
     </Select>
+  );
+}
+
+/** A "which farm" filter for lists, shown only to someone who sees more than one farm (the Admin and Operations Manager). */
+export function FarmFilter({
+  value,
+  onChange,
+  id = 'farm-filter',
+  children,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  id?: string;
+  /** Other filters to show on the same row. */
+  children?: ReactNode;
+}) {
+  const { farms } = useFarms();
+  if (farms.length < 2 && !children) return null;
+  return (
+    <div className="mb-4 flex flex-wrap items-end gap-3">
+      {farms.length > 1 && (
+        <Field label="Farm" htmlFor={id} className="w-56">
+          <FarmSelect id={id} value={value} onChange={onChange} includeAll="Every farm" />
+        </Field>
+      )}
+      {children}
+    </div>
   );
 }
 
@@ -200,6 +334,7 @@ const TABS = [
   { to: '/farms/plots', label: 'Plots' },
   { to: '/farms/nursery', label: 'Nursery' },
   { to: '/farms/soil', label: 'Soil' },
+  { to: '/farms/water', label: 'Water' },
   { to: '/farms/seed-lots', label: 'Seed lots' },
   { to: '/farms/equipment', label: 'Equipment' },
   { to: '/farms/attendance', label: 'Attendance' },

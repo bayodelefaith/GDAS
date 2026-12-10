@@ -1,4 +1,4 @@
-import { createBrowserRouter, createMemoryRouter, type RouteObject } from 'react-router';
+import { createBrowserRouter, createMemoryRouter, Navigate, type RouteObject } from 'react-router';
 import {
   AdjustmentDetailPage,
   AdjustmentsPage,
@@ -75,6 +75,7 @@ import {
   UsersPage,
 } from '@/features/settings/SettingsPages';
 import { JobsPage } from '@/features/settings/JobsPage';
+import { BackupsPage } from '@/features/settings/BackupsPage';
 import { SettingsLayout } from '@/features/settings/SettingsLayout';
 import { MessageDetailPage, MessageLogPage } from '@/features/settings/MessageLogPages';
 import {
@@ -109,6 +110,7 @@ import { VendorStatementPage } from '@/features/purchasing/StatementPage';
 import { NewVendorPage, VendorPage, VendorsPage } from '@/features/purchasing/VendorPages';
 import { ExpenseDetailPage, ExpensesPage, NewExpensePage } from '@/features/finance/ExpensePages';
 import { CashPage, MonthClosePage, PnlPage, RevenuePage } from '@/features/finance/FinancePages';
+import { FinanceOverviewPage } from '@/features/finance/OverviewPage';
 import { PiggeryPage } from '@/features/finance/PiggeryPage';
 import { SummariesPage } from '@/features/finance/SummariesPage';
 import { RecurringPage } from '@/features/finance/RecurringPage';
@@ -128,6 +130,7 @@ import { FarmAttendancePage } from '@/features/farms/AttendancePage';
 import { HarvestDetailPage, HarvestsPage } from '@/features/farms/HarvestPages';
 import { FarmsOverviewPage } from '@/features/farms/OverviewPage';
 import { NurseryPage, PlotsPage, SeedLotsPage, SoilPage } from '@/features/farms/RecordPages';
+import { WaterPage } from '@/features/farms/WaterPage';
 import { FarmSalesPage } from '@/features/farms/SalesPages';
 import { FarmsLayout } from '@/features/farms/shared';
 import { CalendarPage, TasksPage } from '@/features/farms/TaskPages';
@@ -153,6 +156,8 @@ import { CounterPage } from '@/features/counter/CounterPage';
 import { AppLayout } from './AppLayout';
 import { CounterLayout } from './CounterLayout';
 import { RequireAbility, RequireAuth } from './guards';
+import { MoneyFlowPage } from '@/features/finance/MoneyFlowPage';
+import { FieldEntriesPage } from '@/features/notifications/FieldEntriesPage';
 
 export const routes: RouteObject[] = [
   {
@@ -192,6 +197,7 @@ export const routes: RouteObject[] = [
           { path: 'profile/history', element: <LoginHistoryPage own /> },
           { path: 'notifications', element: <NotificationsPage /> },
           { path: 'notifications/preferences', element: <NotificationPreferencesPage /> },
+          { path: 'field-entries', element: <FieldEntriesPage /> },
           {
             element: <RequireAbility action="approve" subject="Approval" />,
             children: [{ path: 'approvals', element: <ApprovalsPage /> }],
@@ -202,16 +208,34 @@ export const routes: RouteObject[] = [
             children: [
               { index: true, element: <StockPage /> },
               { path: 'products/:productId', element: <ProductStockCardPage /> },
-              { path: 'transfers', element: <TransfersPage /> },
-              { path: 'transfers/new', element: <NewTransferPage /> },
-              { path: 'transfers/:id', element: <TransferDetailPage /> },
-              { path: 'counts', element: <CountsPage /> },
-              { path: 'counts/new', element: <NewCountPage /> },
-              { path: 'counts/:id', element: <CountDetailPage /> },
-              { path: 'adjustments', element: <AdjustmentsPage /> },
-              { path: 'adjustments/new', element: <NewAdjustmentPage /> },
-              { path: 'adjustments/:id', element: <AdjustmentDetailPage /> },
-              { path: 'batches', element: <BatchesPage /> },
+              {
+                element: <RequireAbility action="read" subject="Transfer" />,
+                children: [
+                  { path: 'transfers', element: <TransfersPage /> },
+                  { path: 'transfers/new', element: <NewTransferPage /> },
+                  { path: 'transfers/:id', element: <TransferDetailPage /> },
+                ],
+              },
+              {
+                element: <RequireAbility action="read" subject="StockCount" />,
+                children: [
+                  { path: 'counts', element: <CountsPage /> },
+                  { path: 'counts/new', element: <NewCountPage /> },
+                  { path: 'counts/:id', element: <CountDetailPage /> },
+                ],
+              },
+              {
+                element: <RequireAbility action="read" subject="StockAdjustment" />,
+                children: [
+                  { path: 'adjustments', element: <AdjustmentsPage /> },
+                  { path: 'adjustments/new', element: <NewAdjustmentPage /> },
+                  { path: 'adjustments/:id', element: <AdjustmentDetailPage /> },
+                ],
+              },
+              {
+                element: <RequireAbility action="read" subject="Batch" />,
+                children: [{ path: 'batches', element: <BatchesPage /> }],
+              },
               { path: 'valuation', element: <ValuationPage /> },
               {
                 element: <RequireAbility action="read" subject="Requisition" />,
@@ -250,6 +274,7 @@ export const routes: RouteObject[] = [
                   { path: 'plots', element: <PlotsPage /> },
                   { path: 'nursery', element: <NurseryPage /> },
                   { path: 'soil', element: <SoilPage /> },
+                  { path: 'water', element: <WaterPage /> },
                   { path: 'seed-lots', element: <SeedLotsPage /> },
                   { path: 'equipment', element: <EquipmentPage /> },
                   { path: 'equipment/:id', element: <EquipmentDetailPage /> },
@@ -338,7 +363,10 @@ export const routes: RouteObject[] = [
             path: 'purchasing',
             element: <PurchasingLayout />,
             children: [
-              { index: true, element: <PurchasingOverviewPage /> },
+              {
+                element: <RequireAbility action="read" subject="PurchaseOrder" />,
+                children: [{ index: true, element: <PurchasingOverviewPage /> }],
+              },
               {
                 element: <RequireAbility action="read" subject="PurchaseOrder" />,
                 children: [
@@ -415,7 +443,9 @@ export const routes: RouteObject[] = [
               {
                 element: <SettingsLayout />,
                 children: [
-                  { path: 'settings', element: <SettingsHubPage /> },
+                  // Settings opens on your own account, as in templates/settings.html; the list of areas is the overview.
+                  { path: 'settings', element: <Navigate to="/settings/account" replace /> },
+                  { path: 'settings/overview', element: <SettingsHubPage /> },
                   { path: 'settings/account', element: <ProfilePage /> },
                   { path: 'settings/users', element: <UsersPage /> },
                   { path: 'settings/users/:id/history', element: <LoginHistoryPage /> },
@@ -431,6 +461,7 @@ export const routes: RouteObject[] = [
                   { path: 'settings/messages', element: <MessageLogPage /> },
                   { path: 'settings/messages/:id', element: <MessageDetailPage /> },
                   { path: 'settings/jobs', element: <JobsPage /> },
+                  { path: 'settings/backups', element: <BackupsPage /> },
                 ],
               },
             ],
@@ -442,9 +473,11 @@ export const routes: RouteObject[] = [
               {
                 element: <FinanceLayout />,
                 children: [
-                  { index: true, element: <RevenuePage /> },
+                  { index: true, element: <FinanceOverviewPage /> },
+                  { path: 'revenue', element: <RevenuePage /> },
                   { path: 'pnl', element: <PnlPage /> },
                   { path: 'cash', element: <CashPage /> },
+                  { path: 'flow', element: <MoneyFlowPage /> },
                   { path: 'recurring', element: <RecurringPage /> },
                   { path: 'months', element: <MonthClosePage /> },
                   { path: 'summaries', element: <SummariesPage /> },

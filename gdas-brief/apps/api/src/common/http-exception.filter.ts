@@ -47,6 +47,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
           : typeof (body as { message?: unknown }).message === 'string'
             ? (body as { message: string }).message
             : exception.message;
+      // A route that does not exist: say so plainly, without repeating the method and path back.
+      if (status === 404 && /^Cannot (GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) /.test(message))
+        message = 'Not found.';
     } else {
       status = ERROR_HTTP_STATUS.INTERNAL;
       code = ErrorCode.INTERNAL;

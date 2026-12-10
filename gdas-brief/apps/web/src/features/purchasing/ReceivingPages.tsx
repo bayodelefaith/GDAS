@@ -29,6 +29,7 @@ import {
   useIsManager,
   VendorSelect,
 } from './shared';
+import { useUrlState } from '@/lib/url-state';
 
 interface OpenOrder {
   id: string;
@@ -100,7 +101,7 @@ const placeOf = (o: {
 export function ReceivingPage() {
   const { can } = useAuth();
   const manager = useIsManager();
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useUrlState('page', 1);
   const open = useGet<{ items: OpenOrder[] }>('/goods-receipts/open-orders');
   const recent = useGet<Page<GrnRow>>('/goods-receipts', { page, pageSize: 15 });
   return (

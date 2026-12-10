@@ -56,7 +56,7 @@ function Recipients({
             <button
               type="button"
               aria-label={`Remove ${v}`}
-              className="rounded-[10px] p-0.5 hover:bg-accent"
+              className="relative grid size-7 place-items-center rounded-full after:absolute after:-inset-2 after:content-[''] hover:bg-accent"
               onClick={() => onChange(items.filter((x) => x !== v))}
             >
               <X className="size-3.5" aria-hidden />

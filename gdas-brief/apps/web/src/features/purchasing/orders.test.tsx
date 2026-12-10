@@ -125,12 +125,46 @@ describe('purchase orders list', () => {
   it('starts from the status in the address, as the overview tiles link', async () => {
     const calls = mockApi({ ...ops, 'GET /purchase-orders': page([]), 'GET /vendors': page([]) });
     renderAt('/purchasing/orders?status=APPROVED');
-    await screen.findByText('No orders yet');
+    await screen.findByText('No orders match');
     await waitFor(() => {
       const get = calls.filter((c) => c.path === '/purchase-orders').at(-1);
       expect(get).toBeDefined();
     });
     expect(screen.getByLabelText('Status')).toHaveValue('APPROVED');
+  });
+
+  it('shows the four figures and the threshold rule, and searches by number or vendor', async () => {
+    const calls = mockApi({
+      ...ops,
+      'GET /purchase-orders': page([]),
+      'GET /vendors': page([]),
+      'GET /purchase-orders/summary': {
+        approvalLimit: '200000.00',
+        open: { count: 11, total: '3412800.00' },
+        approvedNotSent: 2,
+        late: { count: 1, oldest: { vendor: 'VetCare', daysLate: 3 } },
+        payablesDue: { count: 4, total: '1208400.00', weekEnds: '2026-12-13' },
+      },
+    });
+    const user = userEvent.setup();
+    renderAt('/purchasing/orders');
+    expect(await screen.findByText(/POs up to ₦200,000.00/)).toBeInTheDocument();
+    expect(await screen.findByText('₦3,412,800.00 total')).toBeInTheDocument();
+    expect(screen.getByText('VetCare · 3 days late')).toBeInTheDocument();
+    expect(screen.getByText('₦1,208,400.00')).toBeInTheDocument();
+    expect(screen.getByText('4 vendor invoices')).toBeInTheDocument();
+    await user.type(screen.getByRole('searchbox', { name: 'Search PO number or vendor' }), 'agro');
+    await waitFor(() =>
+      expect(calls.some((c) => c.path === '/purchase-orders' && c.search.includes('q=agro'))).toBe(
+        true,
+      ),
+    );
+    await user.click(screen.getByRole('button', { name: 'Sent' }));
+    await waitFor(() =>
+      expect(
+        calls.some((c) => c.path === '/purchase-orders' && c.search.includes('stage=SENT')),
+      ).toBe(true),
+    );
   });
 });
 

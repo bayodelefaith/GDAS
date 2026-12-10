@@ -649,7 +649,7 @@ describe('stock counts, adjustments, batches, stock views', () => {
       expect(by('Tiles Low')).toMatchObject({ level: 'LOW' });
       expect(by('Tiles Out Soon')).toMatchObject({ level: 'OUT_SOON' });
       expect(by('Tiles Sold Out')).toMatchObject({ level: 'OUT', qtyOnHand: '0' });
-      expect(all.body.counts).toEqual({ all: 5, ok: 2, low: 1, outSoon: 2 });
+      expect(all.body.counts).toEqual({ all: 5, ok: 2, low: 1, outSoon: 2, expiring: 0 });
 
       // Each tile filters the list but not the counts, so the tiles keep showing the whole picture.
       const filtered = async (status: string) =>

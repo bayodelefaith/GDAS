@@ -5,6 +5,7 @@ import {
   BadgeCheck,
   Boxes,
   ChevronRight,
+  ListChecks,
   Receipt,
   RotateCcw,
   ShoppingCart,
@@ -12,11 +13,13 @@ import {
   Sprout,
   Stethoscope,
   Tag,
+  TrendingUp,
   Truck,
   Users,
   Wallet,
 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
+import { dec } from '@gdas/shared';
 import { Link } from 'react-router';
 import { Empty, ErrorNote, Loading } from '@/components/common/common';
 import { BulletChart } from '@/components/charts/BulletChart';
@@ -24,7 +27,7 @@ import { ProgressBar } from '@/components/charts/ProgressBar';
 import { TrendChart } from '@/components/charts/TrendChart';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/form';
-import { Kpi, LockedField, NbBadge, NbCard, NbTitle } from '@/components/ui/nb';
+import { Kpi, LockedField, LeafBadge, LeafCard, LeafTitle } from '@/components/ui/leaf';
 import { useAuth } from '@/lib/auth';
 import { clock, date, dateTime, label, naira, qty } from '@/lib/format';
 import { useAction, useGet } from '@/lib/query';
@@ -159,6 +162,7 @@ interface Sections {
     overdueCustomers: number;
     pausedCustomers: number;
     nearLimit: { id: string; name: string; usedPct: number }[];
+    buckets?: Record<string, string | undefined>;
   };
   shifts?: { open: number; waitingForApproval: number };
   reminders?: { waiting: number };
@@ -189,6 +193,16 @@ const PERIODS = [
   ['week', 'This week'],
   ['month', 'This month'],
 ] as const;
+
+const PERIOD_WORD = { today: 'today', week: 'this week', month: 'this month' } as const;
+
+/** Money taken in anything but credit (template "Cash collected"). Exact decimals, never floating point. */
+function collected(byMethod: Record<string, string>): string {
+  return Object.entries(byMethod)
+    .filter(([m]) => m !== 'CREDIT')
+    .reduce((sum, [, v]) => sum.plus(v), dec(0))
+    .toFixed(2);
+}
 
 const severityTone = (s: string) => (s === 'critical' ? 'out' : s === 'warning' ? 'low' : 'info');
 const SEVERITY_WORD: Record<string, string> = {
@@ -266,17 +280,19 @@ function ChangeChip({ pct }: { pct: string | number | null | undefined }) {
   );
 }
 
+/** templates/dashboard.html, top to bottom: KPIs; sales and attention; farms, stock, supply; revenue by unit and
+ * receivables; P&L, payroll and advisory; then the rest. */
 const DEFAULT_ORDER = [
   'sales',
   'salesTrend',
-  'stockAlerts',
-  'byStore',
-  'receivables',
-  'finance',
-  'payroll',
   'farm',
+  'stockAlerts',
   'supply',
+  'finance',
+  'receivables',
+  'payroll',
   'advisory',
+  'byStore',
   'myShift',
   'overdueCredit',
 ] as const;
@@ -328,9 +344,9 @@ function Customise({
     setSeq(next);
   };
   return (
-    <NbCard className="gap-4">
+    <LeafCard className="gap-4">
       <div>
-        <NbTitle>Choose what you see</NbTitle>
+        <LeafTitle>Choose what you see</LeafTitle>
         <p className="card-sub">Tick the cards you want and move them up or down.</p>
       </div>
       <ul className="grid">
@@ -379,7 +395,7 @@ function Customise({
           Cancel
         </Button>
       </div>
-    </NbCard>
+    </LeafCard>
   );
 }
 
@@ -398,7 +414,7 @@ function TileHead({
   return (
     <div className="card-head mb-0">
       <div className="min-w-0">
-        <NbTitle>{children}</NbTitle>
+        <LeafTitle>{children}</LeafTitle>
         {sub && <p className="card-sub">{sub}</p>}
       </div>
       {to && link && (
@@ -429,6 +445,7 @@ export function DashboardPage() {
     ? locations.filter((l) => me.locationIds.includes(l.id))
     : locations;
   const s = data?.sections;
+  const approvals = data?.tiles.find((t) => t.key === 'pendingApprovals');
   const [customising, setCustomising] = useState(false);
   const pref = data?.preference ?? { hidden: [], order: [] };
   const sequence = [...pref.order, ...DEFAULT_ORDER.filter((k) => !pref.order.includes(k))];
@@ -529,9 +546,14 @@ export function DashboardPage() {
                 tone="brand"
                 className="col-span-2 lg:col-span-1"
                 icon={ShoppingCart}
-                label="Money in (after returns)"
+                label={`Revenue ${PERIOD_WORD[period]} (after returns)`}
                 value={naira(s.sales.netRevenue)}
-                caption={<ChangeChip pct={s.sales.changePct} />}
+                caption={
+                  <span className="flex flex-wrap items-center gap-x-1.5">
+                    <ChangeChip pct={s.sales.changePct} />
+                    <span className="text-white/85">· internal transfers excluded</span>
+                  </span>
+                }
               >
                 <ul
                   className="mt-2 flex flex-wrap gap-x-4 gap-y-0.5 border-t border-white/20 pt-2 text-[11.5px] text-white/85"
@@ -547,33 +569,64 @@ export function DashboardPage() {
               <Kpi
                 tone="white"
                 icon={Receipt}
-                label="Sales made"
+                label="Transactions"
                 value={s.sales.sales}
                 unit="sales"
                 caption={
-                  s.sales.avgBasket ? (
-                    <span className="flex flex-wrap gap-1">
-                      <span>Average sale</span>
-                      <span className="font-medium text-ink-2">{naira(s.sales.avgBasket)}</span>
+                  <span className="flex flex-wrap gap-x-1.5">
+                    {s.sales.avgBasket && (
+                      <span>
+                        Average sale{' '}
+                        <span className="font-medium text-ink-2">{naira(s.sales.avgBasket)}</span>
+                      </span>
+                    )}
+                    <span>
+                      Returns {naira(s.sales.returns)} · discounts {naira(s.sales.discounts)}
                     </span>
-                  ) : undefined
+                  </span>
                 }
               />
-              <Kpi tone="white" icon={RotateCcw} label="Returns" value={naira(s.sales.returns)} />
-              <Kpi
-                tone="white"
-                icon={Tag}
-                label="Discounts given"
-                value={naira(s.sales.discounts)}
-              />
+              {s.sales.grossProfit !== undefined ? (
+                <Kpi
+                  tone="white"
+                  icon={TrendingUp}
+                  label="Gross profit"
+                  value={naira(s.sales.grossProfit)}
+                  caption={s.sales.marginPct ? `${s.sales.marginPct}% margin` : undefined}
+                />
+              ) : (
+                <Kpi tone="white" icon={RotateCcw} label="Returns" value={naira(s.sales.returns)} />
+              )}
+              {approvals ? (
+                <Link to={approvals.link} className="kpi white no-underline hover:border-line-2">
+                  <span className="kpi-label">
+                    <span className="kpi-ico">
+                      <ListChecks className="size-3.5" aria-hidden />
+                    </span>
+                    Approvals waiting
+                  </span>
+                  <span className="kpi-value">
+                    {approvals.value}
+                    <span className="kpi-unit"> items</span>
+                  </span>
+                  <span className="kpi-cap inline-flex items-center gap-1">
+                    Open the inbox <ArrowUpRight className="size-3" aria-hidden />
+                  </span>
+                </Link>
+              ) : (
+                <Kpi
+                  tone="white"
+                  icon={Tag}
+                  label="Discounts given"
+                  value={naira(s.sales.discounts)}
+                />
+              )}
             </section>
           )}
 
-          {s?.sales && vis('sales') && s.sales.grossProfit !== undefined && (
-            <NbCard className={cn(HALF, 'md:col-span-1')} style={{ order: pos('sales') }}>
-              <TileHead sub={s.sales.marginMtd ? 'Month to date' : undefined}>
-                {s.sales.marginMtd ? 'Margin this month' : 'Profit'}
-              </TileHead>
+          {s?.sales && vis('sales') && s.sales.marginMtd && (
+            <LeafCard className={cn(HALF, 'md:col-span-1')} style={{ order: pos('byStore') }}>
+              <TileHead sub="Month to date, against the target">Margin this month</TileHead>
               {s.sales.marginMtd && (
                 <>
                   <p className="flex flex-wrap items-baseline gap-x-2">
@@ -595,18 +648,13 @@ export function DashboardPage() {
                   )}
                 </>
               )}
-              <dl>
-                <Stat
-                  term="Gross profit"
-                  value={naira(s.sales.grossProfit)}
-                  hint={s.sales.marginPct ? `${s.sales.marginPct}% margin` : undefined}
-                />
-              </dl>
-            </NbCard>
+            </LeafCard>
           )}
-          {s?.sales && vis('sales') && s.sales.stockValue && (
-            <NbCard className={cn(HALF, 'md:col-span-1')} style={{ order: pos('sales') }}>
-              <TileHead sub="At weighted average cost">Stock value</TileHead>
+          {s?.sales?.stockValue && !s.stockAlerts && vis('sales') && (
+            <LeafCard className={cn(HALF, 'md:col-span-1')} style={{ order: pos('sales') }}>
+              <TileHead sub="At weighted average cost" to="/inventory/valuation" link="Stock value">
+                Stock value
+              </TileHead>
               <p className="text-[26px] font-light tracking-[-0.03em] tabular-nums">
                 {naira(s.sales.stockValue.total)}
               </p>
@@ -618,7 +666,7 @@ export function DashboardPage() {
                   </li>
                 ))}
               </ul>
-            </NbCard>
+            </LeafCard>
           )}
           {s?.sales && vis('sales') && s.sales.grossProfit === undefined && (
             <LockedField className={HALF} style={{ order: pos('sales') }}>
@@ -627,8 +675,23 @@ export function DashboardPage() {
           )}
 
           {s?.salesTrend && vis('salesTrend') && (
-            <NbCard className="md:col-span-2 lg:col-span-8" style={{ order: pos('salesTrend') }}>
-              <TileHead sub="Money in each day, by store">Daily sales · 14 days</TileHead>
+            <LeafCard className="md:col-span-2 lg:col-span-8" style={{ order: pos('salesTrend') }}>
+              <TileHead sub="Money in each day for 14 days, by store, selling prices">
+                Sales
+              </TileHead>
+              {s.sales && (
+                <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                  <Stat
+                    term={`Money in ${PERIOD_WORD[period]}`}
+                    value={naira(s.sales.netRevenue)}
+                  />
+                  <Stat term="Cash collected" value={naira(collected(s.sales.byMethod))} />
+                  <Stat term="On credit" value={naira(s.sales.byMethod.CREDIT ?? '0')} />
+                  {s.sales.grossProfit !== undefined && (
+                    <Stat term="Profit" value={naira(s.sales.grossProfit)} />
+                  )}
+                </dl>
+              )}
               <TrendChart
                 days={s.salesTrend.days}
                 series={s.salesTrend.series.map((x) => ({
@@ -642,18 +705,18 @@ export function DashboardPage() {
                     : ''
                 }.`}
               />
-            </NbCard>
+            </LeafCard>
           )}
 
           {data.attention && data.attention.length > 0 && (
-            <NbCard
+            <LeafCard
               tone="hero"
               aria-label="Needs your attention"
               className={s?.salesTrend ? 'md:col-span-2 lg:col-span-4' : HALF}
               style={{ order: attentionOrder }}
             >
               <div>
-                <NbTitle>Needs your attention</NbTitle>
+                <LeafTitle>Needs your attention</LeafTitle>
                 <p className="card-sub text-white/80">Most urgent first</p>
               </div>
               <ul className="grid gap-2">
@@ -668,9 +731,9 @@ export function DashboardPage() {
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="mb-0.5 block">
-                          <NbBadge tone={severityTone(a.severity)}>
+                          <LeafBadge tone={severityTone(a.severity)}>
                             {SEVERITY_WORD[a.severity] ?? 'Note'}
-                          </NbBadge>
+                          </LeafBadge>
                         </span>
                         <span className="block font-medium">{a.label}</span>
                       </span>
@@ -680,18 +743,34 @@ export function DashboardPage() {
                   </li>
                 ))}
               </ul>
-            </NbCard>
+            </LeafCard>
           )}
 
           {s?.stockAlerts && vis('stockAlerts') && (
-            <NbCard className={HALF} style={{ order: pos('stockAlerts') }}>
+            <LeafCard className="md:col-span-1 lg:col-span-4" style={{ order: pos('stockAlerts') }}>
               <TileHead
                 sub="Worst first"
                 to="/inventory?status=ATTENTION"
                 link={`See all ${s.stockAlerts.total}`}
               >
-                Stock alerts
+                Stock health
               </TileHead>
+              <dl className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    ['Low', 'LOW'],
+                    ['Out soon', 'OUT_SOON'],
+                    ['Out', 'OUT'],
+                  ] as const
+                ).map(([word, level]) => (
+                  <div key={level} className="rounded-[13px] bg-surface-2 px-3.5 py-3">
+                    <dt className="text-[12.5px] text-ink-2">{word}</dt>
+                    <dd className="mt-1 text-2xl font-light tabular-nums">
+                      {s.stockAlerts!.items.filter((i) => i.level === level).length}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
               <ul className="grid">
                 {s.stockAlerts.items.map((i) => (
                   <li key={`${i.productId}-${i.locationName}`} className="list-row">
@@ -702,18 +781,42 @@ export function DashboardPage() {
                       <span className="block text-[13px] font-medium">{i.name}</span>
                       <span className="block text-[11.5px] text-ink-3">{i.locationName}</span>
                     </span>
-                    <NbBadge tone={i.level === 'LOW' ? 'low' : 'out'}>
+                    <LeafBadge tone={i.level === 'LOW' ? 'low' : 'out'}>
                       {i.level === 'OUT' ? 'Out' : i.level === 'OUT_SOON' ? 'Out soon' : 'Low'} ·{' '}
                       {qty(i.qtyOnHand)}
-                    </NbBadge>
+                    </LeafBadge>
                   </li>
                 ))}
               </ul>
-            </NbCard>
+              {s.sales?.stockValue && (
+                <div className="mt-auto border-t border-line pt-3 text-[13px]">
+                  <p className="flex items-center justify-between gap-3">
+                    <Link to="/inventory/valuation" className={linkClass}>
+                      Stock value (at cost)
+                    </Link>
+                    <span className="font-semibold tabular-nums">
+                      {naira(s.sales.stockValue.total)}
+                    </span>
+                  </p>
+                  <p className="text-[11.5px] text-ink-3">At weighted average cost</p>
+                  <ul
+                    className="mt-1.5 grid gap-0.5 text-[12.5px]"
+                    aria-label="Stock value by place"
+                  >
+                    {s.sales.stockValue.byLocation.map((l) => (
+                      <li key={l.locationId} className="flex justify-between gap-3">
+                        <span className="text-ink-2">{l.locationName}</span>
+                        <span className="tabular-nums">{naira(l.value)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </LeafCard>
           )}
 
           {s?.byStore && s.byStore.length > 0 && vis('byStore') && (
-            <NbCard className={HALF} style={{ order: pos('byStore') }}>
+            <LeafCard className={HALF} style={{ order: pos('byStore') }}>
               <TileHead sub={`Money in${rangeText}`}>By store</TileHead>
               <ul className={listClass}>
                 {s.byStore.map((r) => (
@@ -725,11 +828,11 @@ export function DashboardPage() {
                   </li>
                 ))}
               </ul>
-            </NbCard>
+            </LeafCard>
           )}
 
           {s?.receivables && vis('receivables') && (
-            <NbCard className={HALF} style={{ order: pos('receivables') }}>
+            <LeafCard className={HALF} style={{ order: pos('receivables') }}>
               <TileHead sub="Credit customers" to="/customers/receivables" link="See who owes">
                 Money owed to us
               </TileHead>
@@ -747,6 +850,7 @@ export function DashboardPage() {
                 />
                 <Stat term="Credit paused" value={s.receivables.pausedCustomers} hint="customers" />
               </dl>
+              {s.receivables.buckets && <AgingBars buckets={s.receivables.buckets} />}
               {s.receivables.nearLimit.length > 0 && (
                 <p className="text-[12.5px] text-ink-3">
                   <span className="chip warn mr-1.5">
@@ -756,13 +860,13 @@ export function DashboardPage() {
                   {s.receivables.nearLimit.map((c) => `${c.name} (${c.usedPct}%)`).join(', ')}
                 </p>
               )}
-            </NbCard>
+            </LeafCard>
           )}
 
           {s?.farm && vis('farm') && (
-            <NbCard className={HALF} style={{ order: pos('farm') }}>
-              <TileHead sub="All farms" to="/farms" link="Open farms">
-                Farms
+            <LeafCard className="md:col-span-1 lg:col-span-5" style={{ order: pos('farm') }}>
+              <TileHead sub="All farms" to="/farms" link="Open farm">
+                Farms today
               </TileHead>
               <div className="grid grid-cols-3 gap-2.5">
                 <Kpi
@@ -803,13 +907,13 @@ export function DashboardPage() {
                   label="of what was harvested has been shared out"
                 />
               )}
-            </NbCard>
+            </LeafCard>
           )}
 
           {s?.supply && vis('supply') && (
-            <NbCard className={HALF} style={{ order: pos('supply') }}>
+            <LeafCard className="md:col-span-1 lg:col-span-3" style={{ order: pos('supply') }}>
               <TileHead sub="Produce to buyers and our own stores" to="/supply" link="Open supply">
-                Supply
+                Supply {PERIOD_WORD[period]}
               </TileHead>
               <div className="flex flex-wrap items-end gap-6">
                 <div>
@@ -842,11 +946,11 @@ export function DashboardPage() {
                   <Stat term="Delivered, not invoiced" value={s.supply.deliveredNotInvoiced} />
                 )}
               </dl>
-            </NbCard>
+            </LeafCard>
           )}
 
           {s?.advisory && vis('advisory') && (
-            <NbCard className={HALF} style={{ order: pos('advisory') }}>
+            <LeafCard className="md:col-span-1 lg:col-span-4" style={{ order: pos('advisory') }}>
               <TileHead
                 sub={rangeText ? rangeText.slice(3) : undefined}
                 to="/advisory"
@@ -908,76 +1012,95 @@ export function DashboardPage() {
                   ))}
                 </ul>
               )}
-            </NbCard>
+            </LeafCard>
           )}
 
           {s?.finance && vis('finance') && (
-            <NbCard className={FULL} style={{ order: pos('finance') }}>
+            <LeafCard className={HALF} style={{ order: pos('finance') }}>
               <TileHead
                 sub={rangeText ? `Totals only${rangeText}` : 'Totals only'}
                 to="/finance"
                 link="Open finance"
               >
-                Money
+                Revenue by unit
+              </TileHead>
+              <UnitMeters
+                rows={s.finance.revenueByUnit.map((u) => ({
+                  id: u.unitId,
+                  name: u.name,
+                  value: u.revenue,
+                }))}
+              />
+              <p className="text-[11.5px] text-ink-3">
+                Stock moved between GDAS units is valued at cost and left out of revenue (D15).
+              </p>
+            </LeafCard>
+          )}
+          {s?.finance && vis('finance') && (
+            <LeafCard className="md:col-span-1 lg:col-span-4" style={{ order: pos('payroll') }}>
+              <TileHead
+                sub={s.finance.company ? `Admin only${rangeText}` : `By unit${rangeText}`}
+                to="/finance/pnl"
+                link="Open P&L"
+              >
+                {s.finance.company ? 'Consolidated P&L' : 'Result by unit'}
               </TileHead>
               {s.finance.company && (
-                <dl className="grid gap-4 sm:grid-cols-3">
-                  <Stat big term="Revenue (all units)" value={naira(s.finance.company.revenue)} />
-                  <Stat big term="Result (all units)" value={naira(s.finance.company.result)} />
+                <dl className="grid gap-1">
+                  <Stat term="Revenue (all units)" value={naira(s.finance.company.revenue)} />
                   <Stat
                     term="Checks"
                     value={
                       s.finance.company.transfersBalanced ? (
-                        <NbBadge tone="ok">Balanced</NbBadge>
+                        <LeafBadge tone="ok">Balanced</LeafBadge>
                       ) : (
-                        <NbBadge tone="out">Does not balance</NbBadge>
+                        <LeafBadge tone="out">Does not balance</LeafBadge>
                       )
                     }
                     hint="Stock moved between our own units adds up"
                   />
                 </dl>
               )}
-              <div className="grid gap-6 sm:grid-cols-2">
-                <div>
-                  <h3 className="mb-2 text-xs font-medium text-ink-3">Revenue by unit</h3>
-                  <UnitMeters
-                    rows={s.finance.revenueByUnit.map((u) => ({
-                      id: u.unitId,
-                      name: u.name,
-                      value: u.revenue,
-                    }))}
-                  />
-                </div>
-                <div>
-                  <h3 className="mb-2 text-xs font-medium text-ink-3">
-                    Result by unit, best first
-                  </h3>
-                  <ul className={listClass}>
-                    {s.finance.unitResults.map((u) => (
-                      <li key={u.unitId} className={rowClass}>
-                        <span>{u.name}</span>
-                        <span
-                          className={cn(
-                            'font-medium tabular-nums',
-                            Number(u.result) < 0 && 'text-bad-fg',
-                          )}
-                        >
-                          {naira(u.result)}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
-            </NbCard>
+              <ul className={listClass} aria-label="Result by unit, best first">
+                {s.finance.unitResults.map((u) => (
+                  <li key={u.unitId} className={rowClass}>
+                    <span>{u.name}</span>
+                    <span
+                      className={cn(
+                        'font-medium tabular-nums',
+                        Number(u.result) < 0 && 'text-bad-fg',
+                      )}
+                    >
+                      {naira(u.result)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {s.finance.company && (
+                <p className="mt-auto flex items-baseline justify-between gap-3 border-t border-line pt-3">
+                  <span className="text-[13.5px] font-medium">Net result</span>
+                  <span
+                    className={cn(
+                      'text-[22px] font-semibold tracking-[-0.02em] tabular-nums',
+                      Number(s.finance.company.result) < 0 ? 'text-bad-fg' : 'text-brand-text',
+                    )}
+                  >
+                    <span aria-hidden="true">
+                      {Number(s.finance.company.result) < 0 ? '▼ ' : '▲ '}
+                    </span>
+                    {naira(s.finance.company.result)}
+                  </span>
+                </p>
+              )}
+            </LeafCard>
           )}
 
           {s?.payroll && vis('payroll') && (
-            <NbCard className={FULL} style={{ order: pos('payroll') }}>
+            <LeafCard className="md:col-span-1 lg:col-span-4" style={{ order: pos('payroll') }}>
               <TileHead sub="Current runs" to="/payroll" link="Open payroll">
                 Payroll
               </TileHead>
-              <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+              <div className="grid grid-cols-2 gap-2.5">
                 <Kpi
                   icon={Wallet}
                   label="Cost this month"
@@ -1035,12 +1158,12 @@ export function DashboardPage() {
                   </ul>
                 </div>
               )}
-            </NbCard>
+            </LeafCard>
           )}
 
           {(s?.shifts || s?.myShift !== undefined || s?.heldCarts !== undefined) &&
             vis('myShift') && (
-              <NbCard className={HALF} style={{ order: pos('myShift') }}>
+              <LeafCard className={HALF} style={{ order: pos('myShift') }}>
                 <TileHead sub="Shifts and held carts">Tills</TileHead>
                 {s.shifts && (
                   <p className="text-[13.5px] font-medium">
@@ -1069,11 +1192,11 @@ export function DashboardPage() {
                     {s.heldCarts} held carts are waiting to be completed.
                   </p>
                 )}
-              </NbCard>
+              </LeafCard>
             )}
 
           {s?.overdueCredit && s.overdueCredit.length > 0 && vis('overdueCredit') && (
-            <NbCard className={HALF} style={{ order: pos('overdueCredit') }}>
+            <LeafCard className={HALF} style={{ order: pos('overdueCredit') }}>
               <TileHead sub="Credit customers past their due date">
                 Customers at your store who are overdue
               </TileHead>
@@ -1088,7 +1211,7 @@ export function DashboardPage() {
                   </li>
                 ))}
               </ul>
-            </NbCard>
+            </LeafCard>
           )}
 
           {data.tiles.length > 0 && (
@@ -1096,20 +1219,22 @@ export function DashboardPage() {
               className={cn(FULL, 'grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 lg:gap-4')}
               style={{ order: 100 }}
             >
-              {data.tiles.map((t) => (
-                <li key={t.key}>
-                  <Link
-                    to={t.link}
-                    className="kpi white h-full no-underline transition-colors hover:border-line-2"
-                  >
-                    <span className="kpi-label">{t.label}</span>
-                    <span className="kpi-value">{t.value}</span>
-                    <span className="kpi-cap inline-flex items-center gap-1">
-                      Open <ArrowUpRight className="size-3" aria-hidden />
-                    </span>
-                  </Link>
-                </li>
-              ))}
+              {data.tiles
+                .filter((t) => !(approvals && t.key === 'pendingApprovals'))
+                .map((t) => (
+                  <li key={t.key}>
+                    <Link
+                      to={t.link}
+                      className="kpi white h-full no-underline transition-colors hover:border-line-2"
+                    >
+                      <span className="kpi-label">{t.label}</span>
+                      <span className="kpi-value">{t.value}</span>
+                      <span className="kpi-cap inline-flex items-center gap-1">
+                        Open <ArrowUpRight className="size-3" aria-hidden />
+                      </span>
+                    </Link>
+                  </li>
+                ))}
             </ul>
           )}
           {data.placeholder && (
@@ -1146,6 +1271,46 @@ function UnitMeters({ rows }: { rows: { id: string; name: string; value: string 
               <span className="rounded-md" style={{ width: `${pct}%` }} />
             </span>
             <span className="text-right font-medium tabular-nums">{naira(r.value)}</span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** What credit customers owe by how late it is (templates/dashboard.html "Receivables"): one bar per age band. */
+function AgingBars({ buckets }: { buckets: Record<string, string | undefined> }) {
+  const bands = [
+    { key: 'current', label: 'Current', value: dec(buckets.CURRENT ?? '0') },
+    { key: 'd30', label: '1–30 days', value: dec(buckets.D1_30 ?? '0') },
+    { key: 'd60', label: '31–60 days', value: dec(buckets.D31_60 ?? '0') },
+    {
+      key: 'd61',
+      label: '61+ days',
+      value: dec(buckets.D61_90 ?? '0').plus(buckets.D90_PLUS ?? '0'),
+    },
+  ];
+  const max = Math.max(...bands.map((b) => Number(b.value)), 0);
+  return (
+    <ul className="grid grid-cols-4 items-end gap-4" aria-label="Owed by how late it is">
+      {bands.map((b, i) => {
+        const pct = max > 0 ? Math.max(4, Math.round((Number(b.value) / max) * 100)) : 4;
+        return (
+          <li key={b.key} className="grid justify-items-center gap-1.5 text-center">
+            <span className="text-[11px] font-medium tabular-nums">
+              {naira(b.value.toFixed(2))}
+            </span>
+            <span className="flex h-24 w-full max-w-14 items-end">
+              <span
+                aria-hidden="true"
+                className={cn(
+                  'w-full rounded-md',
+                  i === 0 ? 'bg-brand-bright' : i === 1 ? 'bg-brand-lime' : 'bg-yellow',
+                )}
+                style={{ height: `${pct}%` }}
+              />
+            </span>
+            <span className="text-[11.5px] text-ink-3">{b.label}</span>
           </li>
         );
       })}

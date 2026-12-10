@@ -425,6 +425,7 @@ export class DashboardsService {
             openedAt: shift.openedAt,
             openedOn: businessDate(new Date(shift.openedAt)),
             expectedCashNow: shift.expectedCashNow,
+            openingFloat: String(shift.openingFloat),
             // A till left open from an earlier day: the "Close the day" tile turns red.
             fromEarlierDay: shiftFromEarlierDay(shift.openedAt, today),
           }
@@ -475,6 +476,12 @@ export class DashboardsService {
       }),
     ]);
     if (!isManager) {
+      // The store's consultations in the period and how many became a sale: counts only (templates/store-home.html).
+      const conv = await conversionReport(this.prisma, {
+        from: range.from,
+        to: range.to,
+        locationIds,
+      });
       const mine = await this.prisma.prescription.findMany({
         where: { issuedById: user.id, status: 'ISSUED' },
         orderBy: { issuedAt: 'desc' },
@@ -489,6 +496,8 @@ export class DashboardsService {
       return {
         followUpsDueThisWeek: dueThisWeek,
         followUpsOverdue: overdue,
+        consultations: conv.totals?.consultations ?? 0,
+        ledToSale: conv.totals?.withSale ?? 0,
         recentPrescriptions: mine.map((p) => ({
           id: p.id,
           number: p.number,

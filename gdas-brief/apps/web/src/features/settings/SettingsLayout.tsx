@@ -1,6 +1,7 @@
 import {
   ArrowLeftRight,
   Bell,
+  DatabaseBackup,
   Briefcase,
   ClipboardList,
   FileSpreadsheet,
@@ -34,6 +35,7 @@ const ICON: Record<string, LucideIcon> = {
   '/settings/imports': FileSpreadsheet,
   '/settings/messages': Bell,
   '/settings/jobs': RefreshCw,
+  '/settings/backups': DatabaseBackup,
 };
 
 /**
@@ -46,13 +48,13 @@ export function SettingsLayout() {
     <div className="grid items-start gap-4 lg:grid-cols-[250px_minmax(0,1fr)]">
       <nav
         aria-label="Settings sections"
-        className="nb-card -mx-3 flex gap-1 overflow-x-auto rounded-none p-2 [scrollbar-width:none] sm:mx-0 sm:rounded-[18px] lg:sticky lg:top-[76px] lg:flex-col lg:overflow-visible"
+        className="leaf-card -mx-3 flex gap-1 overflow-x-auto rounded-none p-2 [scrollbar-width:none] sm:mx-0 sm:rounded-[18px] lg:sticky lg:top-[76px] lg:flex-col lg:overflow-visible"
       >
         <NavLink to="/settings/account" className={item}>
           <UserRound className="size-4 shrink-0" aria-hidden />
           Account and security
         </NavLink>
-        <NavLink to="/settings" end className={item}>
+        <NavLink to="/settings/overview" className={item}>
           <LayoutGrid className="size-4 shrink-0" aria-hidden />
           Overview
         </NavLink>

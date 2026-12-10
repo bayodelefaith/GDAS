@@ -6,7 +6,7 @@ import { Empty, ErrorNote, Loading, PageHeader, Pagination } from '@/components/
 import { Button } from '@/components/ui/button';
 import { Field, Select, Table, Td, Th } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
-import { LockedField } from '@/components/ui/nb';
+import { LockedField } from '@/components/ui/leaf';
 import { useAuth } from '@/lib/auth';
 import { date, label, naira, qty } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
@@ -14,10 +14,11 @@ import { sentAny } from '@/lib/utils';
 import { ProductPicker, type ProductRow, useLocations } from '../inventory/shared';
 import type { HarvestRow } from './HarvestPanel';
 import { Facts, FarmSelect, Panel, StatusPill } from './shared';
+import { useUrlState } from '@/lib/url-state';
 
 export function HarvestsPage() {
-  const [farmId, setFarmId] = useState('');
-  const [page, setPage] = useState(1);
+  const [farmId, setFarmId] = useUrlState('farmId', '');
+  const [page, setPage] = useUrlState('page', 1);
   const list = useGet<Page<HarvestRow>>('/harvests', { farmId, page, pageSize: 25 });
   return (
     <section>

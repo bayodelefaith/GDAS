@@ -1,5 +1,5 @@
 import { Injectable, type OnModuleInit } from '@nestjs/common';
-import { ErrorCode, businessDate, dec, round2, round3 } from '@gdas/shared';
+import { ErrorCode, businessDate, dec, formatNaira, round2, round3 } from '@gdas/shared';
 import { subject } from '@casl/ability';
 import { AuditService } from '../audit/audit.service';
 import { ApprovalsService } from '../approvals/approvals.service';
@@ -249,7 +249,7 @@ export class AdjustmentsService implements OnModuleInit {
         entityType: 'StockAdjustment',
         entityId: id,
         amount: round2(value.toString()).toFixed(2),
-        summary: `${a.number} (${a.kind.toLowerCase().replace(/_/g, ' ')}): ${a.lines.length} item(s), ₦${round2(value.toString()).toFixed(2)}. ${a.reason}`,
+        summary: `${a.number} (${a.kind.toLowerCase().replace(/_/g, ' ')}): ${a.lines.length} ${a.lines.length === 1 ? 'item' : 'items'}, ${formatNaira(value.toString())}. ${a.reason}`,
         payload: { kind: a.kind },
       },
       user,
@@ -267,8 +267,60 @@ export class AdjustmentsService implements OnModuleInit {
     );
   }
 
-  private async post(tx: Tx, req: ApprovalRequest, by: string) {
-    const a = await this.load(tx, req.entityId);
+  private post(tx: Tx, req: ApprovalRequest, by: string) {
+    return this.apply(tx, req.entityId, by);
+  }
+
+  /**
+   * An adjustment the Admin makes and approves in one step, used when a whole place is reset to zero stock. It goes
+   * through the same posting as an approved adjustment, so the movements, the loss and the audit are the same.
+   */
+  async createApproved(
+    tx: Tx,
+    input: { locationId: string; reason: string; lines: LineIn[]; by: string },
+  ): Promise<{ id: string; number: string }> {
+    const number = await this.sequences.next(tx, 'adjustment');
+    const a = await tx.stockAdjustment.create({
+      data: {
+        number,
+        locationId: input.locationId,
+        kind: 'ADJUSTMENT',
+        reason: input.reason,
+        status: 'PENDING_APPROVAL',
+        requestedById: input.by,
+        photoFileIds: [],
+        lines: {
+          create: input.lines.map((l) => ({
+            productId: l.productId,
+            batchId: l.batchId ?? null,
+            qtyChange: l.qtyChange,
+            note: l.note ?? null,
+          })),
+        },
+      },
+    });
+    await this.audit.record(
+      {
+        action: 'STOCK_ADJUSTMENT_CREATED',
+        entityType: 'StockAdjustment',
+        entityId: a.id,
+        actorId: input.by,
+        after: {
+          number,
+          kind: 'ADJUSTMENT',
+          locationId: input.locationId,
+          lines: input.lines.length,
+        },
+        reason: input.reason,
+      },
+      tx,
+    );
+    await this.apply(tx, a.id, input.by);
+    return { id: a.id, number };
+  }
+
+  private async apply(tx: Tx, id: string, by: string) {
+    const a = await this.load(tx, id);
     if (a.status !== 'PENDING_APPROVAL') return;
     await this.validateLines(
       tx,

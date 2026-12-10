@@ -23,6 +23,13 @@ export interface RequestContext {
   user?: AuthUser;
   /** The Admin's reason for changing something dated in a closed month (header `X-Closed-Month-Reason`). */
   closedMonthReason?: string;
+  /** When an entry sent from a phone that had no signal was really recorded (D37). Set by OfflineEntryInterceptor. */
+  recordedAt?: Date;
+}
+
+/** When the thing being saved happened: the phone's time for an entry recorded without signal, otherwise now. */
+export function entryTime(): Date {
+  return storage.getStore()?.recordedAt ?? new Date();
 }
 
 const storage = new AsyncLocalStorage<RequestContext>();

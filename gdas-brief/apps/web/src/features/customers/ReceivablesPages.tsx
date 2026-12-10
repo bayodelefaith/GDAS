@@ -15,6 +15,7 @@ import { DocumentButton } from '@/features/common/DocumentButton';
 import { useAuth } from '@/lib/auth';
 import { date, label, naira, newIdempotencyKey } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
+import { useUrlState } from '@/lib/url-state';
 
 export interface InvoiceRow {
   id: string;
@@ -383,8 +384,8 @@ const BUCKETS: [keyof AgingTotals, string][] = [
 
 /** Who owes the business money, by how late. */
 export function ReceivablesPage() {
-  const [status, setStatus] = useState('');
-  const [page, setPage] = useState(1);
+  const [status, setStatus] = useUrlState('status', '');
+  const [page, setPage] = useUrlState('page', 1);
   const aging = useGet<AgingReport>('/receivables/aging');
   const invoices = useGet<Page<InvoiceRow>>('/invoices', {
     page,

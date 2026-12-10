@@ -1,23 +1,39 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import {
+  Banknote,
+  Bean,
+  Boxes,
+  Check,
   ChevronDown,
+  ClipboardList,
   FileText,
+  FlaskConical,
+  LogOut,
+  Package,
+  Pill,
+  ShoppingBasket,
+  SprayCan,
+  Sprout,
+  Syringe,
+  Wrench,
   Minus,
   PauseCircle,
+  PlayCircle,
   Plus,
   ScanLine,
   Search,
   Trash2,
   UserRound,
+  XCircle,
 } from 'lucide-react';
 import { dec } from '@gdas/shared';
 import { Button } from '@/components/ui/button';
 import { Badge, Field, Select } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
-import { ErrorNote, Loading, PageHeader, Show } from '@/components/common/common';
+import { ConfirmDialog, ErrorNote, Loading, PageHeader, Show } from '@/components/common/common';
 import { useAuth } from '@/lib/auth';
-import { naira, qty as fmtQty } from '@/lib/format';
+import { clock, naira, qty as fmtQty } from '@/lib/format';
 import { useAction, useGet } from '@/lib/query';
 import { cn } from '@/lib/utils';
 import { useLocations } from '@/features/inventory/shared';
@@ -66,10 +82,14 @@ export function PosPage() {
   const { shift, isLoading: shiftLoading } = useCurrentShift(locationId);
 
   const [sale, setSale] = useState<Sale | null>(null);
-  // The counter screen's "Close the day" tile opens the till straight on closing the shift (`/sales?close=1`).
+  // The counter screen opens the till straight on closing the shift (`/sales?close=1`) or on the held carts (`?held=1`).
   const [params] = useSearchParams();
   const [mode, setMode] = useState<Mode>(
-    params.get('close') === '1' ? { kind: 'close' } : { kind: 'cart' },
+    params.get('close') === '1'
+      ? { kind: 'close' }
+      : params.get('held') === '1'
+        ? { kind: 'held' }
+        : { kind: 'cart' },
   );
   const [search, setSearch] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
@@ -115,6 +135,28 @@ export function PosPage() {
       setMode({ kind: 'cart' });
     },
   });
+  // Closing a cart for good: nothing is sold and no stock moves; the sale is voided with a reason, for the record.
+  const [closing, setClosing] = useState<ClosingCart | null>(null);
+  const [closeReason, setCloseReason] = useState<string>(CLOSE_REASONS[0]);
+  const discard = useAction<Sale, { id: string; reason: string }>(
+    (v) => ({ path: `/sales/${v.id}/void`, body: { reason: v.reason } }),
+    {
+      invalidate: ['/sales/held'],
+      onSuccess: (s) => {
+        if (sale?.id === s.id) setSale(null);
+        setClosing(null);
+      },
+      success: (_s, v) => ({
+        title: 'Cart closed',
+        body: `Nothing was sold and no stock moved. Reason: ${v.reason.toLowerCase()}.`,
+      }),
+    },
+  );
+  const askToClose = (c: ClosingCart) => {
+    discard.reset();
+    setCloseReason(CLOSE_REASONS[0]);
+    setClosing(c);
+  };
 
   const busy = create.isPending || setLines.isPending;
   const error = create.error ?? setLines.error ?? setCustomer.error ?? reprice.error;
@@ -271,27 +313,60 @@ export function PosPage() {
   const needsRestricted =
     sale?.requirements.needsRestrictedApproval && !sale.requirements.restrictedApproved;
 
+  const storeName = locations.find((l) => l.id === locationId)?.name ?? 'Point of sale';
+  const lineCount = sale?.lines.length ?? 0;
+
   return (
     <div>
+      {/* templates/pos.html: the store as the title, the shift and the keys under it. */}
       <PageHeader
-        title="New sale"
+        title={storeName}
+        badge={
+          <span className="chip ok">
+            <Check className="size-3" aria-hidden />
+            Shift open since {clock(shift.openedAt)}
+          </span>
+        }
+        description={
+          <>
+            Cashier: {me?.name ?? ''} · Float {naira(shift.openingFloat)}
+            <span className="hidden md:inline">
+              {' '}
+              · <kbd>F2</kbd> search · <kbd>Enter</kbd> add · <kbd>F9</kbd> pay
+            </span>
+          </>
+        }
         actions={
           <>
             {storeChooser}
-            <Button variant="outline" asChild>
+            <Button variant="outline" size="sm" asChild>
+              <Link to="/advisory/prescriptions">
+                <ClipboardList aria-hidden />
+                Load prescription
+              </Link>
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              aria-label="Held carts"
+              onClick={() => setMode({ kind: 'held' })}
+            >
+              <PauseCircle aria-hidden />
+              Held carts
+              <HeldCount locationId={locationId} />
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => setMode({ kind: 'close' })}>
+              <LogOut aria-hidden />
+              Close shift
+            </Button>
+            <Button variant="outline" size="sm" asChild>
               <Link to="/sales/history">Sales history</Link>
             </Button>
             <Show when={can('approve', 'Shift')}>
-              <Button variant="outline" asChild>
+              <Button variant="outline" size="sm" asChild>
                 <Link to="/sales/shifts">All tills</Link>
               </Button>
             </Show>
-            <Button variant="outline" onClick={() => setMode({ kind: 'held' })}>
-              Held carts
-            </Button>
-            <Button variant="outline" onClick={() => setMode({ kind: 'close' })}>
-              Close shift
-            </Button>
           </>
         }
       />
@@ -308,7 +383,7 @@ export function PosPage() {
                 autoFocus
                 autoComplete="off"
                 placeholder="Search or scan a barcode (F2)"
-                className="nb-bare min-h-11 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-ink-3 md:text-[13.5px] [&::-webkit-search-cancel-button]:appearance-none"
+                className="leaf-bare min-h-11 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-ink-3 md:text-[13.5px] [&::-webkit-search-cancel-button]:appearance-none"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
@@ -345,18 +420,60 @@ export function PosPage() {
 
         <section
           aria-label="Cart"
-          className="nb-card grid content-start gap-3 p-[18px] lg:sticky lg:top-[76px]"
+          className="leaf-card grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-3 p-[18px] lg:sticky lg:top-[76px]"
         >
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="card-title">
-              Basket · {sale?.lines.length ?? 0} {sale?.lines.length === 1 ? 'item' : 'items'}
-            </h2>
-            <Button variant="outline" size="sm" onClick={() => setMode({ kind: 'customer' })}>
-              <UserRound aria-hidden />
-              {sale?.customer ? sale.customer.name : 'Add customer'}
-              <ChevronDown aria-hidden />
-            </Button>
+          {/* templates/pos.html: "Current sale", its count, then hold and close as icon buttons. */}
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h2 className="card-title">Current sale</h2>
+              <p className="card-sub">
+                {lineCount} {lineCount === 1 ? 'item' : 'items'}
+              </p>
+            </div>
+            <div className="flex gap-1.5">
+              <Button
+                variant="outline"
+                size="icon"
+                className="rounded-full"
+                aria-label="Hold"
+                title="Hold this cart"
+                disabled={!sale || lineCount === 0}
+                onClick={() => setMode({ kind: 'hold' })}
+              >
+                <PauseCircle aria-hidden />
+              </Button>
+              <Button
+                variant="outline"
+                size="icon"
+                className="rounded-full"
+                aria-label="Close cart"
+                title="Close this cart"
+                disabled={!sale}
+                onClick={() =>
+                  sale &&
+                  askToClose({
+                    id: sale.id,
+                    label: sale.heldLabel,
+                    total: sale.total,
+                    lines: sale.lines.length,
+                  })
+                }
+              >
+                <Trash2 aria-hidden />
+              </Button>
+            </div>
           </div>
+          {!sale?.customer && (
+            <button
+              type="button"
+              className="flex min-h-12 w-full items-center gap-2.5 rounded-[13px] border border-line bg-surface-2 px-3 py-2.5 text-left text-[13px] font-medium"
+              onClick={() => setMode({ kind: 'customer' })}
+            >
+              <UserRound className="size-4 text-ink-3" aria-hidden />
+              <span className="flex-1">Add customer</span>
+              <ChevronDown className="size-4 text-ink-3" aria-hidden />
+            </button>
+          )}
           {sale?.customer && (
             <div className="flex items-center gap-2.5 rounded-[13px] border border-line bg-surface-2 px-3 py-2.5 text-xs text-ink-3">
               <span className="avatar" aria-hidden="true">
@@ -386,14 +503,25 @@ export function PosPage() {
                   </span>
                 </span>
               </span>
-              <Button
-                variant="link"
-                size="sm"
-                className="h-auto p-0"
-                onClick={() => setCustomer.mutate({ saleId: sale.id, customerId: null })}
-              >
-                Remove customer
-              </Button>
+              <span className="grid justify-items-end gap-0.5">
+                <Button
+                  variant="link"
+                  size="sm"
+                  className="h-auto p-0"
+                  onClick={() => setMode({ kind: 'customer' })}
+                >
+                  Change
+                </Button>
+                <Button
+                  variant="link"
+                  size="sm"
+                  className="h-auto p-0"
+                  disabled={setCustomer.isPending}
+                  onClick={() => setCustomer.mutate({ saleId: sale.id, customerId: null })}
+                >
+                  Remove customer
+                </Button>
+              </span>
             </div>
           )}
 
@@ -487,25 +615,18 @@ export function PosPage() {
             sale.requirements.needsDiscountApproval && <Badge tone="good">Manager approved</Badge>}
 
           <ErrorNote error={error} />
-          <div className="grid grid-cols-[auto_1fr] gap-2">
-            <Button
-              variant="outline"
-              size="xl"
-              disabled={!sale || sale.lines.length === 0}
-              onClick={() => setMode({ kind: 'hold' })}
-            >
-              <PauseCircle aria-hidden /> Hold
-            </Button>
-            {/* The one "do this next" action: green, 60px (templates/pos.html "Pay"). */}
-            <Button
-              variant="cta"
-              size="xl"
-              disabled={!canPay}
-              onClick={() => setMode({ kind: 'pay' })}
-            >
-              Pay {sale ? naira(sale.total) : ''} (F9)
-            </Button>
-          </div>
+          {/* The one "do this next" action: green, 60px, full width (templates/pos.html "Pay"). */}
+          <Button
+            variant="cta"
+            size="xl"
+            className="w-full"
+            disabled={!canPay}
+            onClick={() => setMode({ kind: 'pay' })}
+          >
+            <Banknote aria-hidden />
+            Pay {sale ? naira(sale.total) : ''}
+            <span className="tag ml-1 border-0 bg-white/15 text-white">F9</span>
+          </Button>
           {me?.role === 'STORE_ATTENDANT' && (
             <p className="text-[11.5px] text-ink-3">
               Cost and margin aren&apos;t sent to the cashier role.
@@ -555,9 +676,53 @@ export function PosPage() {
         <HeldList
           locationId={locationId}
           onResume={(id) => resume.mutate(id)}
+          onClose={askToClose}
           error={resume.error}
         />
       </Modal>
+      <ConfirmDialog
+        open={closing !== null}
+        title="Close this cart for good?"
+        body={
+          closing && (
+            <>
+              <p>
+                <strong>{closing.label || 'This cart'}</strong>
+                {closing.lines > 0 && (
+                  <>
+                    {' '}
+                    ({closing.lines} item{closing.lines === 1 ? '' : 's'}, {naira(closing.total)})
+                  </>
+                )}{' '}
+                will be closed and emptied. Nothing is sold and no stock moves.
+              </p>
+              <p className="mt-2">
+                A closed cart cannot be opened again. To keep it for later, use Hold instead.
+              </p>
+            </>
+          )
+        }
+        confirmLabel="Close cart"
+        destructive
+        busy={discard.isPending}
+        onConfirm={() => closing && discard.mutate({ id: closing.id, reason: closeReason })}
+        onCancel={() => setClosing(null)}
+      >
+        <Field label="Why is it being closed?" htmlFor="close-reason">
+          <Select
+            id="close-reason"
+            value={closeReason}
+            onChange={(e) => setCloseReason(e.target.value)}
+          >
+            {CLOSE_REASONS.map((r) => (
+              <option key={r} value={r}>
+                {r}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <ErrorNote error={discard.error} />
+      </ConfirmDialog>
       <Modal
         open={mode.kind === 'hold'}
         title="Hold this cart"
@@ -690,10 +855,7 @@ function ProductResults({
   if (!q.data?.items.length)
     return <p className="text-[13px] text-ink-3">Nothing found for “{term}”.</p>;
   return (
-    <ul
-      className="grid grid-cols-2 gap-2.5 sm:grid-cols-[repeat(auto-fill,minmax(180px,1fr))] sm:gap-3"
-      aria-label="Search results"
-    >
+    <ul className="products" aria-label="Search results">
       {q.data.items.map((p) => (
         <ProductTile key={p.id} p={p} onAdd={onAdd} />
       ))}
@@ -725,9 +887,26 @@ function transferPrefill(p: LookupItem) {
   };
 }
 
+/** The tile's picture for each kind of product (templates/pos.html): an icon on a soft tint. */
+const KIND_LOOK: Record<string, { icon: typeof Package; tint: string }> = {
+  FERTILIZER: { icon: Package, tint: 'tint-green' },
+  SEED: { icon: Bean, tint: 'tint-yellow' },
+  AGROCHEMICAL: { icon: FlaskConical, tint: 'tint-blue' },
+  GROWTH_BOOSTER: { icon: FlaskConical, tint: 'tint-green' },
+  VET_DRUG: { icon: Pill, tint: 'tint-purple' },
+  VACCINE: { icon: Syringe, tint: 'tint-purple' },
+  FEED: { icon: ShoppingBasket, tint: 'tint-brown' },
+  EQUIPMENT: { icon: SprayCan, tint: 'tint-grey' },
+  KIT: { icon: Boxes, tint: 'tint-grey' },
+  PRODUCE: { icon: Sprout, tint: 'tint-red' },
+  SERVICE: { icon: Wrench, tint: 'tint-grey' },
+};
+
 /**
- * One product on the till (ui-handoff.md screen 3): its name, what is left, and a big button per way to sell it. Low stock says
- * so with a symbol and a word; nothing left makes a dashed tile that says where else there is some and offers a transfer.
+ * One product on the till (templates/pos.html): a tinted picture for its kind, the name and how it is sold, then the price
+ * and what is left. Pressing the tile adds it. A product sold in more than one pack lists a button per pack instead. Low
+ * stock and restricted products say so with a symbol and a word; nothing left makes a dashed tile that says where else
+ * there is some and offers a transfer.
  */
 function ProductTile({
   p,
@@ -739,92 +918,146 @@ function ProductTile({
   const here = p.qtyOnHand;
   const out = here !== null && dec(here).lte(0);
   const low = !out && (p.stockLevel === 'LOW' || p.stockLevel === 'OUT_SOON');
+  const byWeight = p.allowDecimalQty;
   const options = [
     ...(p.sellingPrice !== null
       ? [
           {
             key: 'unit',
+            name: byWeight ? `per ${p.baseUom.toLowerCase()}` : p.baseUom.toLowerCase(),
             label: `${p.baseUom.toLowerCase()} · ${naira(p.sellingPrice)}`,
+            price: p.sellingPrice,
             packId: undefined,
           },
         ]
       : []),
     ...p.packs
       .filter((k) => k.sellingPrice !== null && k.isActive !== false)
-      .map((k) => ({ key: k.id, label: `${k.name} · ${naira(k.sellingPrice)}`, packId: k.id })),
+      .map((k) => ({
+        key: k.id,
+        name: k.name,
+        label: `${k.name} · ${naira(k.sellingPrice)}`,
+        price: k.sellingPrice!,
+        packId: k.id,
+      })),
   ];
   const others = (p.otherStores ?? []).slice(0, 2);
+  const look = KIND_LOOK[p.category?.kind ?? ''] ?? { icon: Package, tint: 'tint-grey' };
+  const Icon = look.icon;
+  const first = options[0];
+  const single = !out && options.length === 1 && first;
+
+  const stock =
+    here === null ? null : p.isRestricted ? (
+      <span className="chip bad" title="Needs Admin confirmation">
+        <span aria-hidden="true">⚠</span>Restricted
+      </span>
+    ) : low ? (
+      <span className="chip warn" title={`Low: ${fmtQty(here, p.baseUom)} left`}>
+        <span aria-hidden="true">▼</span>Low · {fmtQty(here, byWeight ? p.baseUom : undefined)}
+        <span className="sr-only"> left</span>
+      </span>
+    ) : (
+      <span className="chip">
+        {fmtQty(here, byWeight ? p.baseUom : undefined)}
+        <span className="sr-only"> in stock</span>
+      </span>
+    );
+
+  const body = (
+    <>
+      <span aria-hidden="true" className={cn('thumb', out ? 'tint-grey opacity-60' : look.tint)}>
+        <Icon className="size-[30px]" strokeWidth={1.6} />
+      </span>
+      <span>
+        <span className="block text-[13px] font-medium leading-snug">{p.name}</span>
+        <span className="block text-[11.5px] text-ink-3">
+          {out
+            ? `Out here · ${
+                others.length > 0
+                  ? others.map((o) => `${fmtQty(o.qtyOnHand)} at ${o.locationName}`).join(', ')
+                  : 'none in the other stores'
+              }`
+            : (first?.name ?? p.baseUom.toLowerCase())}
+        </span>
+      </span>
+    </>
+  );
+
+  if (single) {
+    return (
+      <li className="contents">
+        <button
+          type="button"
+          className="product-tile"
+          aria-label={`Add ${p.name}, ${first.label}`}
+          onClick={() => onAdd(p, first.packId)}
+        >
+          {body}
+          <span className="p-foot">
+            <span className="text-[13.5px] font-semibold tabular-nums">
+              {naira(first.price)}
+              {byWeight && !first.packId && (
+                <span className="text-[11.5px] font-normal text-ink-3">
+                  /{p.baseUom.toLowerCase()}
+                </span>
+              )}
+            </span>
+            {stock}
+          </span>
+        </button>
+      </li>
+    );
+  }
+
   return (
     <li
       className={cn(
-        'flex min-h-[120px] flex-col gap-2 rounded-2xl p-2.5',
-        out
-          ? 'border border-dashed border-line-2 bg-surface-2 text-ink-3'
-          : 'product-tile cursor-default',
+        'product-tile cursor-default',
+        out && 'border-dashed border-line-2 bg-surface-2 text-ink-3',
       )}
     >
-      <span
-        aria-hidden="true"
-        className={cn(
-          'grid h-16 place-items-center rounded-xl text-xl font-semibold',
-          out ? 'bg-surface-3 text-ink-3' : 'bg-brand-soft text-brand-text',
-        )}
-      >
-        {p.name.trim().charAt(0).toUpperCase()}
-      </span>
-      <span className="text-[13px] font-medium leading-snug">{p.name}</span>
-      {here !== null && (
-        <span className="text-[11.5px] text-ink-3">
-          {out ? (
-            <>
-              Out here ·{' '}
-              {others.length > 0
-                ? others.map((o) => `${fmtQty(o.qtyOnHand)} at ${o.locationName}`).join(', ')
-                : 'none in the other stores'}
-            </>
-          ) : low ? (
-            <span className="chip warn">
-              <span aria-hidden="true">▲</span>Low · {fmtQty(here, p.baseUom)} left
-            </span>
-          ) : (
-            `${fmtQty(here, p.baseUom)} in stock`
-          )}
+      {body}
+      {out ? (
+        <div className="mt-auto flex flex-wrap gap-1.5 pt-1">
+          <Link
+            to="/inventory/transfers/new"
+            state={transferPrefill(p)}
+            className="inline-flex min-h-11 items-center text-[13px] font-medium text-brand-text underline underline-offset-4"
+          >
+            Request transfer
+          </Link>
+          {/* Every store and farm, a request or a referral (docs/14 D11). */}
+          <WhereElseButton
+            productId={p.id}
+            productName={p.name}
+            here={p.locationId ?? undefined}
+            label="Where else?"
+          />
+        </div>
+      ) : options.length > 0 ? (
+        <>
+          <div className="mt-auto grid gap-1.5">
+            {options.map((o) => (
+              <Button
+                key={o.key}
+                variant="outline"
+                size="sm"
+                className="min-h-11 w-full justify-between font-semibold tabular-nums"
+                onClick={() => onAdd(p, o.packId)}
+              >
+                {o.label}
+              </Button>
+            ))}
+          </div>
+          <span className="p-foot">{stock}</span>
+        </>
+      ) : (
+        <span className="p-foot">
+          <Badge tone="warn">No price set</Badge>
+          {stock}
         </span>
       )}
-      <div className="mt-auto flex flex-wrap gap-1.5 pt-1">
-        {out ? (
-          <>
-            <Link
-              to="/inventory/transfers/new"
-              state={transferPrefill(p)}
-              className="inline-flex min-h-11 items-center text-[13px] font-medium text-brand-text underline underline-offset-4"
-            >
-              Request transfer
-            </Link>
-            {/* Every store and farm, a request or a referral (docs/14 D11). */}
-            <WhereElseButton
-              productId={p.id}
-              productName={p.name}
-              here={p.locationId ?? undefined}
-              label="Where else?"
-            />
-          </>
-        ) : options.length > 0 ? (
-          options.map((o) => (
-            <Button
-              key={o.key}
-              variant="outline"
-              size="sm"
-              className="min-h-11 w-full justify-between font-semibold tabular-nums"
-              onClick={() => onAdd(p, o.packId)}
-            >
-              {o.label}
-            </Button>
-          ))
-        ) : (
-          <Badge tone="warn">No price set</Badge>
-        )}
-      </div>
     </li>
   );
 }
@@ -992,7 +1225,7 @@ function BillDiscount({
       <Button
         variant="ghost"
         size="sm"
-        className="justify-start"
+        className="-ml-3 w-fit justify-start px-3"
         onClick={() => setOpen((v) => !v)}
       >
         {value
@@ -1013,13 +1246,28 @@ function BillDiscount({
   );
 }
 
+interface ClosingCart {
+  id: string;
+  label: string | null;
+  total: string;
+  lines: number;
+}
+const CLOSE_REASONS: readonly [string, ...string[]] = [
+  'Customer changed their mind',
+  'Customer left without paying',
+  'Started by mistake',
+  'Duplicate cart',
+];
+
 function HeldList({
   locationId,
   onResume,
+  onClose,
   error,
 }: {
   locationId: string;
   onResume: (id: string) => void;
+  onClose: (c: ClosingCart) => void;
   error: unknown;
 }) {
   const q = useGet<{
@@ -1028,6 +1276,7 @@ function HeldList({
       heldLabel: string | null;
       total: string;
       customer: { name: string } | null;
+      _count?: { lines: number };
     }[];
   }>('/sales/held', { locationId });
   if (q.isLoading) return <Loading />;
@@ -1035,22 +1284,58 @@ function HeldList({
   return (
     <div className="grid gap-2">
       {items.length === 0 && <p className="text-[13px] text-ink-3">No carts are on hold.</p>}
-      {items.map((s) => (
-        <button
-          key={s.id}
-          type="button"
-          className="list-row min-h-14 w-full rounded-xl px-2 text-left hover:bg-surface-2"
-          onClick={() => onResume(s.id)}
-        >
-          <span>
-            <span className="font-medium">{s.heldLabel || 'Unnamed cart'}</span>
-            {s.customer && (
-              <span className="block text-[11.5px] text-ink-3">{s.customer.name}</span>
-            )}
-          </span>
-          <span className="ml-auto font-medium tabular-nums">{naira(s.total)}</span>
-        </button>
-      ))}
+      {items.length > 0 && (
+        <ul className="grid gap-2" aria-label="Carts on hold">
+          {items.map((s) => {
+            const name = s.heldLabel || 'Unnamed cart';
+            const count = s._count?.lines;
+            const details = [
+              s.customer?.name,
+              count !== undefined ? `${count} item${count === 1 ? '' : 's'}` : null,
+            ].filter(Boolean);
+            return (
+              <li
+                key={s.id}
+                className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2.5 rounded-[13px] border border-line bg-surface p-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-[13.5px] font-medium">{name}</p>
+                  {details.length > 0 && (
+                    <p className="truncate text-[11.5px] text-ink-3">{details.join(' · ')}</p>
+                  )}
+                </div>
+                <span className="text-right text-[13.5px] font-semibold tabular-nums">
+                  {naira(s.total)}
+                </span>
+                <div className="col-span-2 grid grid-cols-2 gap-2 sm:col-span-1">
+                  <Button
+                    className="min-h-11 w-full"
+                    aria-label={`Resume ${s.heldLabel || 'unnamed cart'}, ${naira(s.total)}`}
+                    onClick={() => onResume(s.id)}
+                  >
+                    <PlayCircle aria-hidden /> Resume
+                  </Button>
+                  <Button
+                    variant="outline"
+                    className="min-h-11 w-full"
+                    aria-label={`Close ${s.heldLabel || 'unnamed cart'}`}
+                    onClick={() =>
+                      onClose({
+                        id: s.id,
+                        label: s.heldLabel,
+                        total: s.total,
+                        lines: s._count?.lines ?? 0,
+                      })
+                    }
+                  >
+                    <XCircle aria-hidden /> Close
+                  </Button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
       <ErrorNote error={error} />
     </div>
   );
@@ -1102,7 +1387,12 @@ function BrowseGrid({
     locationId,
     ...(categoryId ? { categoryId } : { browse: 'true' }),
   });
+  const [showOut, setShowOut] = useState(false);
   if (q.error && cats.error) return null;
+  const items = q.data?.items ?? [];
+  const isOut = (p: LookupItem) => dec(p.qtyOnHand ?? '0').lte(0);
+  const inStock = items.filter((p) => !isOut(p));
+  const outHere = items.filter(isOut);
   return (
     <section aria-label="Products" className="grid gap-3">
       {cats.data && cats.data.items.length > 0 && (
@@ -1131,17 +1421,18 @@ function BrowseGrid({
         </p>
       )}
       {q.data && q.data.items.length > 0 && (
-        <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-[repeat(auto-fill,minmax(180px,1fr))] sm:gap-3">
-          {[...q.data.items]
-            // What can be sold here first; out-of-stock items (with their transfer link) after.
-            .sort(
-              (a, b) =>
-                Number(dec(a.qtyOnHand ?? '0').lte(0)) - Number(dec(b.qtyOnHand ?? '0').lte(0)),
-            )
-            .map((p) => (
-              <ProductTile key={p.id} p={p} onAdd={onAdd} />
-            ))}
+        <ul className="products">
+          {inStock.map((p) => (
+            <ProductTile key={p.id} p={p} onAdd={onAdd} />
+          ))}
+          {showOut && outHere.map((p) => <ProductTile key={p.id} p={p} onAdd={onAdd} />)}
         </ul>
+      )}
+      {/* Out-of-stock products are folded away so the shelf shows what can be sold (templates/pos.html). */}
+      {outHere.length > 0 && (
+        <Button variant="outline" className="w-fit" onClick={() => setShowOut((v) => !v)}>
+          {showOut ? 'Hide the ones not in stock here' : `Show ${outHere.length} not in stock here`}
+        </Button>
       )}
     </section>
   );
@@ -1160,11 +1451,23 @@ function FavouritesGrid({
   return (
     <section aria-label="Quick picks" className="grid gap-2">
       <h2 className="text-xs font-medium text-ink-3">Quick picks</h2>
-      <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-[repeat(auto-fill,minmax(180px,1fr))] sm:gap-3">
+      <ul className="products">
         {q.data.items.map((p) => (
           <ProductTile key={p.id} p={p} onAdd={onAdd} />
         ))}
       </ul>
     </section>
+  );
+}
+
+/** How many carts are on hold at this store, as a dark dot on the "Held carts" button (templates/pos.html). */
+function HeldCount({ locationId }: { locationId: string }) {
+  const q = useGet<{ items: unknown[] }>('/sales/held', { locationId });
+  const n = q.data?.items.length ?? 0;
+  if (n === 0) return null;
+  return (
+    <span className="count-dot bg-dark text-on-dark" aria-hidden="true">
+      {n}
+    </span>
   );
 }

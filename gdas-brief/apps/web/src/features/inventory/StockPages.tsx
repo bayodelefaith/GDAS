@@ -1,6 +1,19 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
-import { Truck } from 'lucide-react';
+import {
+  ArrowDownLeft,
+  ArrowLeftRight,
+  ArrowUpRight,
+  CalendarClock,
+  ClipboardCheck,
+  Download,
+  Lock,
+  Package,
+  RotateCcw,
+  TrendingDown,
+  Truck,
+  Wallet,
+} from 'lucide-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   ConfirmDialog,
@@ -15,14 +28,16 @@ import { Input } from '@/components/ui/input';
 import { ScanButton } from '@/components/common/ScanSheet';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { LockedField, NbBadge } from '@/components/ui/nb';
+import { LockedField, LeafBadge } from '@/components/ui/leaf';
 import { apiFetch } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth';
 import { date, dateTime, label, naira, qty } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
+import { saveCsv } from '@/lib/csv';
 import { cn } from '@/lib/utils';
 import { LocationSelect, useLocations } from './shared';
 import { WhereElseButton } from './WhereElse';
+import { useUrlState } from '@/lib/url-state';
 
 interface StockItem {
   productId: string;
@@ -41,6 +56,9 @@ interface StockItem {
   /** The selling price and what the other stores have. Quantities and selling prices only. */
   sellingPrice?: string | null;
   otherStores?: { locationName: string; qtyOnHand: string }[];
+  /** Sent by a transfer and not yet received: coming here, and leaving here. */
+  onTheWayIn?: string;
+  onTheWayOut?: string;
   expiredBatchCount: number;
   nearExpiryBatchCount: number;
   hasBlockedBatch: boolean;
@@ -55,79 +73,211 @@ interface Counts {
   ok: number;
   low: number;
   outSoon: number;
+  /** Products whose nearest batch expires within 30 days. */
+  expiring?: number;
 }
 
-const TILES: { status: Status; label: string; count: keyof Counts; cap: string }[] = [
-  { status: '', label: 'All items', count: 'all', cap: 'Everything you can see' },
-  { status: 'OK', label: '✓ OK', count: 'ok', cap: 'Above the reorder level' },
-  { status: 'LOW', label: '▲ Low', count: 'low', cap: 'At or below the reorder level' },
-  {
-    status: 'OUT_SOON',
-    label: '● Out or out soon',
-    count: 'outSoon',
-    cap: 'Order or transfer now',
-  },
-];
-
-/** The mark's colour on a tile that is not selected: the status colour (template chips). */
-const TILE_MARK: Record<string, string> = {
-  '': 'text-ink-2',
-  OK: 'text-ok-fg',
-  LOW: 'text-warn-fg',
-  OUT_SOON: 'text-bad-fg',
-};
-
-/** The four status tiles: they filter the list, and their counts do not change with the filter. */
+/**
+ * The four tiles across the top (templates/inventory.html): products in stock, low stock and expiring in 30 days filter the
+ * list, and their counts do not change with the filter; stock value at cost is the green tile, for roles that get cost.
+ */
 function StatusTiles({
   status,
+  expiring,
   counts,
   onPick,
+  onExpiring,
+  value,
 }: {
   status: Status;
+  expiring: boolean;
   counts: Counts | undefined;
   onPick: (s: Status) => void;
+  onExpiring: () => void;
+  /** The stock value at cost; null while it loads. Undefined for a role that does not get cost. */
+  value: string | null | undefined;
 }) {
+  const tile = (pressed: boolean) =>
+    cn(
+      'kpi white min-h-[96px] items-start text-left transition-colors',
+      pressed
+        ? 'border-brand-bright shadow-[0_0_0_3px_rgba(76,174,27,.22)]'
+        : 'hover:border-line-2',
+    );
   return (
-    <div
-      role="group"
-      aria-label="Show items by status"
-      className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4"
-    >
-      {TILES.map((tile) => {
-        const pressed = status === tile.status;
-        return (
-          <button
-            key={tile.label}
-            type="button"
-            aria-pressed={pressed}
-            onClick={() => onPick(tile.status)}
-            className={cn(
-              'kpi min-h-[96px] items-start text-left transition-colors',
-              pressed ? 'brand' : 'white hover:border-line-2',
-            )}
-          >
-            <span className={cn('kpi-label', !pressed && TILE_MARK[tile.status])}>
-              {tile.label}
+    <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+      <div role="group" aria-label="Show items by status" className="contents">
+        <button
+          type="button"
+          aria-pressed={status === '' && !expiring}
+          onClick={() => onPick('')}
+          className={tile(status === '' && !expiring)}
+        >
+          <span className="kpi-label">
+            <span className="kpi-ico">
+              <Package className="size-3.5" aria-hidden />
             </span>
-            <span className="kpi-value my-2.5">{counts ? counts[tile.count] : '—'}</span>
-            <span className="kpi-cap">{pressed ? 'Showing these' : tile.cap}</span>
-          </button>
-        );
-      })}
+            Products in stock
+          </span>
+          <span className="kpi-value my-2.5">{counts ? counts.all : '—'}</span>
+          <span className="kpi-cap">Everything you can see</span>
+        </button>
+        <button
+          type="button"
+          aria-pressed={status === 'ATTENTION' || status === 'LOW' || status === 'OUT_SOON'}
+          onClick={() => onPick('ATTENTION')}
+          className={tile(status === 'ATTENTION' || status === 'LOW' || status === 'OUT_SOON')}
+        >
+          <span className="kpi-label text-warn-fg">
+            <span className="kpi-ico">
+              <TrendingDown className="size-3.5" aria-hidden />
+            </span>
+            ▲ Low stock
+          </span>
+          <span className="kpi-value my-2.5">{counts ? counts.low + counts.outSoon : '—'}</span>
+          <span className="kpi-cap">
+            At or below the reorder level
+            {counts?.outSoon ? ` · ${counts.outSoon} out or out soon` : ''}
+          </span>
+        </button>
+        <button
+          type="button"
+          aria-pressed={expiring}
+          onClick={onExpiring}
+          className={tile(expiring)}
+        >
+          <span className="kpi-label">
+            <span className="kpi-ico">
+              <CalendarClock className="size-3.5" aria-hidden />
+            </span>
+            ! Expiring in 30 days
+          </span>
+          <span className="kpi-value my-2.5">{counts?.expiring ?? '—'}</span>
+          <span className="kpi-cap">Sell first (FEFO)</span>
+        </button>
+      </div>
+      {value !== undefined ? (
+        <Link to="/inventory/valuation" className="kpi brand min-h-[96px] no-underline">
+          <span className="kpi-label">
+            <span className="kpi-ico">
+              <Wallet className="size-3.5" aria-hidden />
+            </span>
+            Stock value at cost
+          </span>
+          <span className="kpi-value my-2.5">{value === null ? '—' : naira(value)}</span>
+          <span className="kpi-cap">Weighted average cost</span>
+        </Link>
+      ) : (
+        <div className="kpi white min-h-[96px]">
+          <span className="kpi-label">
+            <span className="kpi-ico">
+              <Lock className="size-3.5" aria-hidden />
+            </span>
+            Stock value
+          </span>
+          <span className="kpi-cap mt-2.5">
+            Cost and stock value aren&apos;t sent to your role.
+          </span>
+        </div>
+      )}
     </div>
+  );
+}
+
+const SEG: { status: Status; label: string }[] = [
+  { status: '', label: 'All' },
+  { status: 'LOW', label: '▲ Low' },
+  { status: 'OUT_SOON', label: '● Out soon' },
+];
+
+/** The newest stock movements here (templates/inventory.html "Recent movements"): the ledger, append-only. Quantities only. */
+function RecentMovements({ locationId }: { locationId?: string }) {
+  const q = useGet<{
+    items: {
+      id: string;
+      at: string;
+      type: string;
+      qty: string;
+      isReversal: boolean;
+      productId: string;
+      productName: string;
+      baseUom: string;
+      locationName: string;
+      createdByName: string | null;
+    }[];
+  }>('/stock/recent-movements', { locationId: locationId || undefined, limit: 6 });
+  const items = q.data?.items ?? [];
+  return (
+    <section className="leaf-card p-[18px]" aria-labelledby="recent-moves">
+      <div className="card-head mb-2">
+        <div>
+          <h2 id="recent-moves" className="card-title">
+            Recent movements
+          </h2>
+          <p className="card-sub">Ledger · append-only</p>
+        </div>
+      </div>
+      {q.isPending && <Loading />}
+      {q.data && items.length === 0 && (
+        <p className="text-[13px] text-ink-3">Nothing has moved yet.</p>
+      )}
+      <ol className="grid">
+        {items.map((m) => {
+          const up = !m.qty.startsWith('-');
+          return (
+            <li key={m.id} className="flex gap-3 py-2">
+              <span
+                className={cn(
+                  'grid size-8 shrink-0 place-items-center rounded-full',
+                  m.isReversal
+                    ? 'bg-dark text-on-dark'
+                    : up
+                      ? 'bg-brand-bright text-white'
+                      : 'bg-surface-3 text-ink-2',
+                )}
+                aria-hidden="true"
+              >
+                {m.isReversal ? (
+                  <RotateCcw className="size-4" />
+                ) : up ? (
+                  <ArrowDownLeft className="size-4" />
+                ) : (
+                  <ArrowUpRight className="size-4" />
+                )}
+              </span>
+              <span className="min-w-0">
+                <Link
+                  to={`/inventory/products/${m.productId}`}
+                  className="block text-[13px] font-medium text-ink no-underline hover:underline"
+                >
+                  {m.isReversal ? 'Reversal · ' : ''}
+                  {label(m.type)} {up ? '+' : '−'}
+                  {qty(m.qty.replace('-', ''), m.baseUom)} {m.productName}
+                </Link>
+                <span className="block text-[11.5px] text-ink-3">
+                  {m.locationName} · {dateTime(m.at)}
+                  {m.createdByName ? ` · ${m.createdByName}` : ''}
+                </span>
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
   );
 }
 
 const levelBadge = (i: StockItem) => {
   const level = i.level === undefined ? (i.isLow ? 'LOW' : null) : i.level;
-  if (level === 'OUT') return <NbBadge tone="out">Out</NbBadge>;
-  if (level === 'OUT_SOON') return <NbBadge tone="out">Out soon</NbBadge>;
-  if (level === 'LOW') return <NbBadge tone="low">Low</NbBadge>;
-  return <NbBadge tone="ok">OK</NbBadge>;
+  if (level === 'OUT') return <LeafBadge tone="out">Out</LeafBadge>;
+  if (level === 'OUT_SOON') return <LeafBadge tone="out">Out soon</LeafBadge>;
+  if (level === 'LOW') return <LeafBadge tone="low">Low</LeafBadge>;
+  return <LeafBadge tone="ok">OK</LeafBadge>;
 };
 
 /** Transfers on the road now (templates/inventory.html "Transfers in transit"). Hidden when there are none. */
 function TransfersInTransit() {
+  const { can } = useAuth();
   const q = useGet<
     Page<{
       id: string;
@@ -136,11 +286,11 @@ function TransfersInTransit() {
       toLocationName: string;
       lineCount: number;
     }>
-  >('/transfers', { status: 'DISPATCHED', pageSize: 4 });
+  >('/transfers', { status: 'DISPATCHED', pageSize: 4 }, { enabled: can('read', 'Transfer') });
   const items = q.data?.items ?? [];
   if (items.length === 0) return null;
   return (
-    <section className="nb-card mb-4 p-[18px]" aria-labelledby="in-transit">
+    <section className="leaf-card p-[18px]" aria-labelledby="in-transit">
       <div className="card-head mb-1">
         <div>
           <h2 id="in-transit" className="card-title">
@@ -155,7 +305,7 @@ function TransfersInTransit() {
           All transfers
         </Link>
       </div>
-      <ul className="grid gap-x-6 md:grid-cols-2">
+      <ul className="grid">
         {items.map((t) => (
           <li key={t.id} className="list-row">
             <span className="list-ico brand">
@@ -279,7 +429,7 @@ function BulkBar({
     <div
       role="region"
       aria-label="Bulk actions"
-      className="nb-card mb-4 flex flex-wrap items-center gap-2.5 bg-primary px-3.5 py-2.5 text-primary-foreground"
+      className="leaf-card mb-4 flex flex-wrap items-center gap-2.5 bg-primary px-3.5 py-2.5 text-primary-foreground"
     >
       <b>{rows.length} selected</b>
       {can('create', 'PurchaseOrder') && (
@@ -336,7 +486,7 @@ function BulkBar({
   );
 }
 
-/** Stock on hand (ui-handoff.md screen 4). Cost columns appear only when the server sent them (Admin and Ops). */
+/** Stock on hand (templates/inventory.html). Cost columns appear only when the server sent them (Admin and Ops). */
 export function StockPage() {
   const { can } = useAuth();
   const [search] = useSearchParams();
@@ -344,7 +494,7 @@ export function StockPage() {
   const { params, set } = useFilters(
     search.get('status') ?? (search.get('lowOnly') === 'true' ? 'ATTENTION' : ''),
   );
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useUrlState('page', 1);
   const [picked, setPicked] = useState<Record<string, StockItem>>({});
   const { locations } = useLocations();
   const categories = useGet<{ items: { id: string; name: string }[] }>('/categories');
@@ -360,6 +510,12 @@ export function StockPage() {
   });
   const items = list.data?.items ?? [];
   const showCost = items.some((i) => i.avgCost !== undefined);
+  // The green tile: what the stock is worth at cost. Asked for only by roles that may see cost; the server checks again.
+  const value = useGet<Valuation>(
+    '/inventory/valuation',
+    { locationId: params.locationId || undefined },
+    { enabled: showCost },
+  );
   const manyPlaces = new Set(items.map((i) => i.locationId)).size > 1;
   // One other store gets its own column, named after it, as in the design; more than one share an "Other stores" column.
   const otherNames = [
@@ -395,19 +551,41 @@ export function StockPage() {
     <section>
       <PageHeader
         title="Stock on hand"
-        description="What is on the shelves, by location. Counts here come from the movement ledger, never typed in."
+        description="Calculated from the stock movement ledger. Stock is never typed in: corrections are reversing movements."
         actions={
           <>
             {can('create', 'StockCount') && (
-              <Button variant="outline" asChild>
-                <Link to="/inventory/counts/new">Start stock count</Link>
+              <Button variant="outline" size="sm" asChild>
+                <Link to="/inventory/counts/new">
+                  <ClipboardCheck aria-hidden />
+                  Start stock count
+                </Link>
+              </Button>
+            )}
+            {can('create', 'Transfer') && (
+              <Button variant="outline" size="sm" asChild>
+                <Link to="/inventory/transfers/new">
+                  <ArrowLeftRight aria-hidden />
+                  New transfer
+                </Link>
               </Button>
             )}
             {can('read', 'GoodsReceipt') && (
-              <Button asChild>
-                <Link to="/purchasing/receiving">Receive goods</Link>
+              <Button variant="outline" size="sm" asChild>
+                <Link to="/purchasing/receiving">
+                  <Truck aria-hidden />
+                  Receive goods
+                </Link>
               </Button>
             )}
+            <Button
+              size="sm"
+              disabled={items.length === 0}
+              onClick={() => downloadCsv(items, showCost)}
+            >
+              <Download aria-hidden />
+              Export
+            </Button>
           </>
         }
       />
@@ -440,8 +618,20 @@ export function StockPage() {
           ))}
         </nav>
       )}
-      <StatusTiles status={status} counts={list.data?.counts} onPick={pick} />
-      <TransfersInTransit />
+      <StatusTiles
+        status={status}
+        expiring={params.expiring === '30'}
+        counts={list.data?.counts}
+        onPick={(st) => {
+          set({ expiring: '' });
+          pick(st);
+        }}
+        onExpiring={() => {
+          setPage(1);
+          set({ status: '', expiring: '30' });
+        }}
+        value={!showCost ? undefined : (value.data?.valuation.total ?? null)}
+      />
       {status === 'ATTENTION' && (
         <p className="mb-4 flex flex-wrap items-center gap-3 text-sm font-bold">
           Showing everything at or below its reorder level.
@@ -450,204 +640,271 @@ export function StockPage() {
           </Button>
         </p>
       )}
-      <div className="mb-4 flex flex-wrap items-end gap-3">
-        <Field label="Search" htmlFor="stock-q" className="min-w-64 flex-1">
-          <Input
-            id="stock-q"
-            value={params.q ?? ''}
-            onChange={(e) => {
-              setPage(1);
-              set({ q: e.target.value });
-            }}
-            placeholder="Name, SKU or barcode"
-          />
-        </Field>
-        <ScanButton
-          onCode={(code) => {
-            setPage(1);
-            set({ q: code });
-          }}
-        />
-        {locations.length <= 1 && (
-          <Field label="Location" htmlFor="stock-location">
-            <LocationSelect
-              id="stock-location"
-              label="Location"
-              includeAll="All my locations"
-              value={params.locationId ?? ''}
-              onChange={(v) => {
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="min-w-0">
+          <div className="mb-4 flex flex-wrap items-end gap-3">
+            <Field label="Search" htmlFor="stock-q" className="min-w-64 flex-1">
+              <Input
+                id="stock-q"
+                value={params.q ?? ''}
+                onChange={(e) => {
+                  setPage(1);
+                  set({ q: e.target.value });
+                }}
+                placeholder="Name, SKU or barcode"
+              />
+            </Field>
+            <ScanButton
+              onCode={(code) => {
                 setPage(1);
-                set({ locationId: v });
+                set({ q: code });
               }}
             />
-          </Field>
-        )}
-        <Field label="Category" htmlFor="stock-category">
-          <Select
-            id="stock-category"
-            value={params.categoryId ?? ''}
-            onChange={(e) => {
-              setPage(1);
-              set({ categoryId: e.target.value });
-            }}
-          >
-            <option value="">All categories</option>
-            {categories.data?.items.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Expiring within" htmlFor="stock-expiring">
-          <Select
-            id="stock-expiring"
-            value={params.expiring ?? ''}
-            onChange={(e) => {
-              setPage(1);
-              set({ expiring: e.target.value });
-            }}
-          >
-            <option value="">Any time</option>
-            <option value="30">30 days</option>
-            <option value="90">90 days</option>
-            <option value="0">Already expired or today</option>
-          </Select>
-        </Field>
+            {locations.length <= 1 && (
+              <Field label="Location" htmlFor="stock-location">
+                <LocationSelect
+                  id="stock-location"
+                  label="Location"
+                  includeAll="All my locations"
+                  value={params.locationId ?? ''}
+                  onChange={(v) => {
+                    setPage(1);
+                    set({ locationId: v });
+                  }}
+                />
+              </Field>
+            )}
+            <Field label="Category" htmlFor="stock-category">
+              <Select
+                id="stock-category"
+                value={params.categoryId ?? ''}
+                onChange={(e) => {
+                  setPage(1);
+                  set({ categoryId: e.target.value });
+                }}
+              >
+                <option value="">All categories</option>
+                {categories.data?.items.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <div role="group" aria-label="Show" className="seg self-end">
+              {SEG.map((o) => (
+                <button
+                  key={o.label}
+                  type="button"
+                  aria-pressed={status === o.status}
+                  onClick={() => pick(o.status)}
+                >
+                  {o.label}
+                </button>
+              ))}
+            </div>
+            <Field label="Expiring within" htmlFor="stock-expiring">
+              <Select
+                id="stock-expiring"
+                value={params.expiring ?? ''}
+                onChange={(e) => {
+                  setPage(1);
+                  set({ expiring: e.target.value });
+                }}
+              >
+                <option value="">Any time</option>
+                <option value="30">30 days</option>
+                <option value="90">90 days</option>
+                <option value="0">Already expired or today</option>
+              </Select>
+            </Field>
+          </div>
+          {chosen.length > 0 && (
+            <BulkBar rows={chosen} onClear={() => setPicked({})} onDone={() => setPicked({})} />
+          )}
+          {list.isPending && <Loading />}
+          <ErrorNote error={list.error} />
+          {list.data && items.length === 0 && (
+            <Empty
+              title="No stock matches"
+              hint="Try clearing a filter. Stock appears here after opening stock is imported or goods are received."
+            />
+          )}
+          {items.length > 0 && !showCost && (
+            <LockedField className="mb-4">
+              Average cost and stock value aren&apos;t sent to your role.
+            </LockedField>
+          )}
+          {items.length > 0 && (
+            <Table>
+              <caption className="p-3 text-left text-sm font-bold">
+                {place} · stock is calculated from movements, never typed in
+              </caption>
+              <thead>
+                <tr>
+                  <Th className="w-12">
+                    <label className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center">
+                      <input
+                        type="checkbox"
+                        className="size-5 accent-primary"
+                        aria-label="Select all on this page"
+                        checked={allOnPage}
+                        ref={(el) => {
+                          if (el) el.indeterminate = someOnPage && !allOnPage;
+                        }}
+                        onChange={toggleAll}
+                      />
+                    </label>
+                  </Th>
+                  <Th>Product</Th>
+                  <Th className="text-right">On hand</Th>
+                  <Th className="text-right">Reorder at</Th>
+                  <Th>Nearest expiry</Th>
+                  <Th>Status</Th>
+                  <Th className="text-right">{otherHeader}</Th>
+                  {showCost && <Th className="text-right">Average cost</Th>}
+                  {showCost && <Th className="text-right">Value</Th>}
+                  <Th className="text-right">Price</Th>
+                  <Th />
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((i) => (
+                  <tr key={keyOf(i)} className={cn(picked[keyOf(i)] && 'bg-accent/40')}>
+                    <Td>
+                      <label className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center">
+                        <input
+                          type="checkbox"
+                          className="size-5 accent-primary"
+                          aria-label={`Select ${i.name}${manyPlaces ? ` at ${i.locationName}` : ''}`}
+                          checked={Boolean(picked[keyOf(i)])}
+                          onChange={() => toggle(i)}
+                        />
+                      </label>
+                    </Td>
+                    <Td>
+                      <Link
+                        className="font-semibold text-primary underline-offset-4 hover:underline"
+                        to={`/inventory/products/${i.productId}`}
+                      >
+                        {i.name}
+                      </Link>
+                      <div className="text-[11.5px] text-ink-3">
+                        {manyPlaces && (
+                          <span className="font-medium text-ink-2">{i.locationName} · </span>
+                        )}
+                        {i.category} · <span className="tabular-nums">{i.sku}</span>
+                      </div>
+                    </Td>
+                    <Td className="text-right tabular-nums">
+                      <div className="font-semibold">{qty(i.qtyOnHand, i.baseUom)}</div>
+                      {i.packBreakdown &&
+                        i.packBreakdown !== `${i.qtyOnHand} ${i.baseUom.toLowerCase()}` && (
+                          <div className="text-xs text-muted-foreground">{i.packBreakdown}</div>
+                        )}
+                      {i.onTheWayIn && Number(i.onTheWayIn) > 0 && (
+                        <div className="text-xs font-semibold text-info-fg">
+                          +{qty(i.onTheWayIn)} on the way in
+                        </div>
+                      )}
+                      {i.onTheWayOut && Number(i.onTheWayOut) > 0 && (
+                        <div className="text-xs text-muted-foreground">
+                          {qty(i.onTheWayOut)} sent, not yet received
+                        </div>
+                      )}
+                    </Td>
+                    <Td className="text-right tabular-nums">
+                      {i.minLevel ? qty(i.minLevel) : '—'}
+                    </Td>
+                    <Td className="whitespace-nowrap">
+                      {i.nearestExpiry ? date(i.nearestExpiry) : '—'}
+                    </Td>
+                    <Td>
+                      <div className="flex flex-wrap gap-1">
+                        {levelBadge(i)}
+                        {i.expiredBatchCount > 0 && (
+                          <Badge tone="bad">{i.expiredBatchCount} expired</Badge>
+                        )}
+                        {i.nearExpiryBatchCount > 0 && (
+                          <Badge tone="warn">{i.nearExpiryBatchCount} expiring soon</Badge>
+                        )}
+                        {i.hasBlockedBatch && <Badge tone="bad">Blocked batch</Badge>}
+                      </div>
+                    </Td>
+                    <Td className="text-right tabular-nums">
+                      {(i.otherStores ?? []).length === 0
+                        ? '—'
+                        : otherNames.length === 1
+                          ? qty(i.otherStores![0]!.qtyOnHand)
+                          : i
+                              .otherStores!.map((o) => `${o.locationName} ${qty(o.qtyOnHand)}`)
+                              .join(', ')}
+                    </Td>
+                    {showCost && <Td className="text-right tabular-nums">{naira(i.avgCost)}</Td>}
+                    {showCost && <Td className="text-right tabular-nums">{naira(i.stockValue)}</Td>}
+                    <Td className="text-right tabular-nums">
+                      {i.sellingPrice ? naira(i.sellingPrice) : '—'}
+                    </Td>
+                    <Td className="text-right">
+                      <WhereElseButton
+                        productId={i.productId}
+                        productName={i.name}
+                        here={i.locationId}
+                        label="Where else?"
+                      />{' '}
+                      <Link
+                        className="font-bold text-primary underline underline-offset-4"
+                        to={`/inventory/products/${i.productId}`}
+                      >
+                        Ledger
+                        <span className="sr-only"> for {i.name}</span>
+                      </Link>
+                    </Td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          )}
+          {list.data && (
+            <Pagination page={page} pageSize={50} total={list.data.total} onPage={setPage} />
+          )}
+        </div>
+        <aside className="grid gap-4" aria-label="Movements and transfers">
+          <RecentMovements locationId={params.locationId} />
+          <TransfersInTransit />
+        </aside>
       </div>
-      {chosen.length > 0 && (
-        <BulkBar rows={chosen} onClear={() => setPicked({})} onDone={() => setPicked({})} />
-      )}
-      {list.isPending && <Loading />}
-      <ErrorNote error={list.error} />
-      {list.data && items.length === 0 && (
-        <Empty
-          title="No stock matches"
-          hint="Try clearing a filter. Stock appears here after opening stock is imported or goods are received."
-        />
-      )}
-      {items.length > 0 && !showCost && (
-        <LockedField className="mb-4">
-          Average cost and stock value aren&apos;t sent to your role.
-        </LockedField>
-      )}
-      {items.length > 0 && (
-        <Table>
-          <caption className="p-3 text-left text-sm font-bold">
-            {place} · stock is calculated from movements, never typed in
-          </caption>
-          <thead>
-            <tr>
-              <Th className="w-12">
-                <label className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center">
-                  <input
-                    type="checkbox"
-                    className="size-5 accent-primary"
-                    aria-label="Select all on this page"
-                    checked={allOnPage}
-                    ref={(el) => {
-                      if (el) el.indeterminate = someOnPage && !allOnPage;
-                    }}
-                    onChange={toggleAll}
-                  />
-                </label>
-              </Th>
-              <Th>Item</Th>
-              <Th>SKU</Th>
-              {manyPlaces && <Th>Location</Th>}
-              <Th>Status</Th>
-              <Th className="text-right">On hand</Th>
-              <Th className="text-right">Reorder at</Th>
-              <Th className="text-right">{otherHeader}</Th>
-              {showCost && <Th className="text-right">Average cost</Th>}
-              {showCost && <Th className="text-right">Value</Th>}
-              <Th className="text-right">Price</Th>
-              <Th />
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((i) => (
-              <tr key={keyOf(i)} className={cn(picked[keyOf(i)] && 'bg-accent/40')}>
-                <Td>
-                  <label className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center">
-                    <input
-                      type="checkbox"
-                      className="size-5 accent-primary"
-                      aria-label={`Select ${i.name}${manyPlaces ? ` at ${i.locationName}` : ''}`}
-                      checked={Boolean(picked[keyOf(i)])}
-                      onChange={() => toggle(i)}
-                    />
-                  </label>
-                </Td>
-                <Td>
-                  <Link
-                    className="font-semibold text-primary underline-offset-4 hover:underline"
-                    to={`/inventory/products/${i.productId}`}
-                  >
-                    {i.name}
-                  </Link>
-                  <div className="text-xs font-semibold text-subtle">{i.category}</div>
-                </Td>
-                <Td className="whitespace-nowrap tabular-nums">{i.sku}</Td>
-                {manyPlaces && <Td>{i.locationName}</Td>}
-                <Td>
-                  <div className="flex flex-wrap gap-1">
-                    {levelBadge(i)}
-                    {i.expiredBatchCount > 0 && (
-                      <Badge tone="bad">{i.expiredBatchCount} expired</Badge>
-                    )}
-                    {i.nearExpiryBatchCount > 0 && (
-                      <Badge tone="warn">{i.nearExpiryBatchCount} expiring soon</Badge>
-                    )}
-                    {i.hasBlockedBatch && <Badge tone="bad">Blocked batch</Badge>}
-                  </div>
-                </Td>
-                <Td className="text-right tabular-nums">
-                  <div className="font-semibold">{qty(i.qtyOnHand, i.baseUom)}</div>
-                  {i.packBreakdown &&
-                    i.packBreakdown !== `${i.qtyOnHand} ${i.baseUom.toLowerCase()}` && (
-                      <div className="text-xs text-muted-foreground">{i.packBreakdown}</div>
-                    )}
-                </Td>
-                <Td className="text-right tabular-nums">{i.minLevel ? qty(i.minLevel) : '—'}</Td>
-                <Td className="text-right tabular-nums">
-                  {(i.otherStores ?? []).length === 0
-                    ? '—'
-                    : otherNames.length === 1
-                      ? qty(i.otherStores![0]!.qtyOnHand)
-                      : i
-                          .otherStores!.map((o) => `${o.locationName} ${qty(o.qtyOnHand)}`)
-                          .join(', ')}
-                </Td>
-                {showCost && <Td className="text-right tabular-nums">{naira(i.avgCost)}</Td>}
-                {showCost && <Td className="text-right tabular-nums">{naira(i.stockValue)}</Td>}
-                <Td className="text-right tabular-nums">
-                  {i.sellingPrice ? naira(i.sellingPrice) : '—'}
-                </Td>
-                <Td className="text-right">
-                  <WhereElseButton
-                    productId={i.productId}
-                    productName={i.name}
-                    here={i.locationId}
-                    label="Where else?"
-                  />{' '}
-                  <Link
-                    className="font-bold text-primary underline underline-offset-4"
-                    to={`/inventory/products/${i.productId}`}
-                  >
-                    Ledger
-                    <span className="sr-only"> for {i.name}</span>
-                  </Link>
-                </Td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
-      )}
-      {list.data && (
-        <Pagination page={page} pageSize={50} total={list.data.total} onPage={setPage} />
-      )}
     </section>
+  );
+}
+
+/** The rows on screen as a CSV file: quantities always, cost and value only when the server sent them. */
+function downloadCsv(items: StockItem[], withCost: boolean) {
+  const head = [
+    'Product',
+    'SKU',
+    'Category',
+    'Location',
+    'On hand',
+    'Unit',
+    'Reorder at',
+    'Nearest expiry',
+  ];
+  if (withCost) head.push('Average cost', 'Value');
+  saveCsv(
+    'stock-on-hand.csv',
+    head,
+    items.map((i) => [
+      i.name,
+      i.sku,
+      i.category,
+      i.locationName,
+      i.qtyOnHand,
+      i.baseUom.toLowerCase(),
+      i.minLevel ?? null,
+      i.nearestExpiry ? String(i.nearestExpiry).slice(0, 10) : null,
+      ...(withCost ? [i.avgCost ?? null, i.stockValue ?? null] : []),
+    ]),
   );
 }
 
@@ -707,8 +964,8 @@ interface Movement {
 export function ProductStockCardPage() {
   const { productId = '' } = useParams();
   const { can } = useAuth();
-  const [page, setPage] = useState(1);
-  const [locationId, setLocationId] = useState('');
+  const [page, setPage] = useUrlState('page', 1);
+  const [locationId, setLocationId] = useUrlState('locationId', '');
   const card = useGet<StockCardData>(`/stock/${productId}/locations`);
   const moves = useGet<Page<Movement>>(`/stock/${productId}/movements`, {
     locationId,
@@ -913,8 +1170,8 @@ interface BatchRow {
 }
 
 export function BatchesPage() {
-  const [filter, setFilter] = useState('expiring');
-  const [page, setPage] = useState(1);
+  const [filter, setFilter] = useUrlState('filter', 'expiring');
+  const [page, setPage] = useUrlState('page', 1);
   const q = useGet<Page<BatchRow>>('/batches', {
     expiringWithinDays: filter === 'expiring' ? 90 : undefined,
     expired: filter === 'expired' ? true : undefined,

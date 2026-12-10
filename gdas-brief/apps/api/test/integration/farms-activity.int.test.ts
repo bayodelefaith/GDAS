@@ -326,7 +326,7 @@ describe('farm treatments, equipment, tasks and the calendar', () => {
       for (const who of [attendant, supply])
         expect((await who.post(`/crop-cycles/${c}/treatments`, dose(plain.id))).status).toBe(403);
       expect((await t.http().get('/api/v1/treatments')).status).toBe(401);
-      const closed = await akure.post(`/crop-cycles/${c}/status`, {
+      const closed = await ops.post(`/crop-cycles/${c}/status`, {
         version: 1,
         status: 'ABANDONED',
         reason: 'Flooded',

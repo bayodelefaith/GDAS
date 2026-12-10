@@ -13,7 +13,7 @@ import { AuditService } from '../audit/audit.service';
 import { locationScope } from '../authz/abilities';
 import { AppError } from '../common/app-error';
 import { bdToDate, dateToBd } from '../common/business-date';
-import type { AuthUser } from '../common/request-context';
+import { type AuthUser, entryTime } from '../common/request-context';
 import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { assertFarmAccess } from './farm-access';
@@ -262,7 +262,7 @@ export class TasksService {
     return this.prisma.$transaction(async (tx) => {
       const claimed = await tx.farmTask.updateMany({
         where: { id, status: 'OPEN' },
-        data: { status: 'DONE', completedAt: new Date(), completedById: user.id },
+        data: { status: 'DONE', completedAt: entryTime(), completedById: user.id },
       });
       if (claimed.count === 0)
         throw new AppError(ErrorCode.INVALID_STATE, 'This task is already dealt with.');

@@ -19,6 +19,7 @@ import { date, dateTime, naira, qty } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
 import { useUploader } from '@/lib/upload';
 import { isAmount, linkClass, type Named, Status, VendorSelect } from './shared';
+import { useUrlState } from '@/lib/url-state';
 
 export interface InvoiceRow {
   id: string;
@@ -75,11 +76,11 @@ const STATUSES = ['UNPAID', 'PART_PAID', 'OVERDUE', 'PAID', 'CANCELLED', 'WRITTE
 
 export function InvoicesPage() {
   const [params] = useSearchParams();
-  const [vendorId, setVendorId] = useState('');
-  const [status, setStatus] = useState('');
-  const [match, setMatch] = useState(params.get('matchStatus') ?? '');
-  const [openOnly, setOpenOnly] = useState(true);
-  const [page, setPage] = useState(1);
+  const [vendorId, setVendorId] = useUrlState('vendorId', '');
+  const [status, setStatus] = useUrlState('status', '');
+  const [match, setMatch] = useUrlState('match', params.get('matchStatus') ?? '');
+  const [openOnly, setOpenOnly] = useUrlState('openOnly', true);
+  const [page, setPage] = useUrlState('page', 1);
   const list = useGet<Page<InvoiceRow>>('/vendor-invoices', {
     vendorId,
     status,
@@ -224,7 +225,9 @@ let seed = 0;
 export function NewInvoicePage() {
   const navigate = useNavigate();
   const today = businessDate();
-  const [vendorId, setVendorId] = useState('');
+  // Opened from an order's "Enter the vendor's bill" (D41): that vendor, and that order ticked.
+  const [params] = useSearchParams();
+  const [vendorId, setVendorId] = useState(params.get('vendorId') ?? '');
   const [invoiceNo, setInvoiceNo] = useState('');
   const [invoiceDate, setInvoiceDate] = useState(today);
   const [dueDate, setDueDate] = useState('');
@@ -233,7 +236,7 @@ export function NewInvoicePage() {
   const [wht, setWht] = useState('');
   const [notes, setNotes] = useState('');
   const [grnIds, setGrnIds] = useState<string[]>([]);
-  const [poIds, setPoIds] = useState<string[]>([]);
+  const [poIds, setPoIds] = useState<string[]>(params.get('poId') ? [params.get('poId')!] : []);
   const [lines, setLines] = useState<ILine[]>([]);
   const [fileId, setFileId] = useState<{ id: string; name: string } | null>(null);
   const [shown, setShown] = useState(false);

@@ -17,7 +17,10 @@ export type ApprovalTypeName =
   | 'CLOSED_DAY_EDIT'
   | 'CASH_VARIANCE'
   | 'REMINDER_BATCH'
-  | 'BANK_DETAIL_REVIEW';
+  | 'BANK_DETAIL_REVIEW'
+  | 'FARM_STOCK_REQUEST'
+  | 'FARM_PRODUCE_REQUEST'
+  | 'CYCLE_ABANDONMENT';
 
 export interface Thresholds {
   /** purchasing.poApprovalThreshold */
@@ -35,6 +38,9 @@ const ADMIN_ONLY: ReadonlySet<ApprovalTypeName> = new Set([
   'CLOSED_DAY_EDIT',
   'REMINDER_BATCH',
   'BANK_DETAIL_REVIEW',
+  // D31: a store's request of a farm is the Admin's to approve.
+  'FARM_STOCK_REQUEST',
+  'FARM_PRODUCE_REQUEST',
 ]);
 
 /**

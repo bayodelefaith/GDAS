@@ -74,7 +74,7 @@ describe('approvals inbox', () => {
     entityType: 'Transfer',
     entityId: 't1',
     amount: null,
-    payload: { summary: 'Transfer TRF-2026-000001: 2 item(s) from Cathedral store to Oda store' },
+    payload: { summary: 'Transfer TRF-2026-000001: 2 items from Cathedral store to Oda store' },
     requestedByName: 'Ada Attendant',
     decidedByName: null,
     decisionNote: null,
@@ -95,9 +95,10 @@ describe('approvals inbox', () => {
     renderAt('/approvals');
     const items = within(await screen.findByRole('region', { name: 'Approval items' }));
     expect(items.getByText(/Transfer TRF-2026-000001/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Note (required to reject)'), 'Go ahead');
     await user.click(screen.getByRole('button', { name: 'Approve' }));
     const dialog = await screen.findByRole('dialog', { name: 'Approve this request?' });
-    await user.type(within(dialog).getByLabelText('Note (optional)'), 'Go ahead');
+    expect(within(dialog).getByText('Go ahead')).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Approve' }));
     await waitFor(() =>
       expect(calls.find((c) => c.path === '/approvals/a1/approve')?.body).toEqual({
@@ -124,7 +125,30 @@ describe('approvals inbox', () => {
     const mine = items.getByText('My own adjustment').closest('li')!;
     expect(within(mine).queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
     const big = items.getByText('Restricted product sale').closest('li')!;
-    expect(within(big).getByText('Only an Admin can decide this one.')).toBeInTheDocument();
+    expect(big).toHaveTextContent('Decided by Admin');
+    expect(mine).toHaveTextContent('Decided by Ops or Admin');
+  });
+
+  it('has a tab per kind of request with its count, and filters by kind on the server', async () => {
+    const calls = mockApi({
+      'GET /auth/me': meOf('ADMIN'),
+      'GET /approvals': {
+        ...page([item({ type: 'PO', entityType: 'PurchaseOrder', amount: '642000.00' })]),
+        byType: { PO: 2, TRANSFER: 1 },
+        thresholds: { po: '200000.00', expense: '50000.00' },
+      },
+      'GET /approvals/pending-count': { count: 3 },
+    });
+    const user = userEvent.setup();
+    renderAt('/approvals');
+    const tabs = within(await screen.findByRole('navigation', { name: 'Kind of request' }));
+    expect(await tabs.findByRole('button', { name: 'All 3' })).toBeInTheDocument();
+    await user.click(tabs.getByRole('button', { name: 'Purchase orders 2' }));
+    await waitFor(() =>
+      expect(calls.some((c) => c.path === '/approvals' && c.search.includes('type=PO'))).toBe(true),
+    );
+    const pane = within(screen.getByRole('complementary', { name: 'Selected request' }));
+    expect(pane.getByText('₦642,000.00')).toBeInTheDocument();
   });
 
   it('requires a reason to reject (server message is shown)', async () => {
@@ -243,6 +267,55 @@ describe('transfers', () => {
     expect(calls.find((c) => c.path === '/transfers/t1/receive')!.body).toEqual({
       lines: [{ lineId: 'l1', qtyReceived: '18', discrepancyNote: 'Two bags torn' }],
     });
+  });
+
+  it('shows the steps, and what the transfer will do to stock at both stores', async () => {
+    const withStock = (status: string, sent: string | null) =>
+      transfer(status, {
+        lines: [
+          {
+            id: 'l1',
+            productId: 'p1',
+            product: { name: 'Maize seed 5kg', sku: 'S1', baseUom: 'KG' },
+            batchNo: null,
+            qtyRequested: '20',
+            qtySent: sent,
+            qtyReceived: null,
+            discrepancyNote: null,
+            onHandAtSource: sent ? '30' : '50',
+            onHandAtDestination: '10',
+          },
+        ],
+      });
+    mockApi({
+      'GET /auth/me': meOf('OPS_MANAGER'),
+      'GET /transfers/t1': withStock('PENDING_APPROVAL', null),
+      ...common,
+    });
+    const { unmount } = renderAt('/inventory/transfers/t1');
+    const steps = await screen.findByRole('list', { name: 'Transfer progress' });
+    expect(within(steps).getByText('Approved').closest('li')).toHaveAttribute(
+      'aria-current',
+      'step',
+    );
+    expect(screen.getByText(/Waiting for approval. Nothing has moved yet/)).toBeInTheDocument();
+    const table = screen.getByRole('heading', { name: 'What this does to stock' }).parentElement!;
+    expect(within(table).getByText(/50 → 30/)).toBeInTheDocument(); // Cathedral, when sent
+    expect(within(table).getByText(/10 → 30/)).toBeInTheDocument(); // Oda, when received
+    unmount();
+    vi.unstubAllGlobals();
+
+    mockApi({
+      'GET /auth/me': meOf('OPS_MANAGER'),
+      'GET /transfers/t1': withStock('DISPATCHED', '20'),
+      ...common,
+    });
+    renderAt('/inventory/transfers/t1');
+    expect(
+      await screen.findByText(/has left Cathedral store and is on its way/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'On the way' })).toBeInTheDocument();
+    expect(screen.getByText(/20 taken out/)).toBeInTheDocument();
   });
 
   it('cost columns appear only when the server sent them', async () => {

@@ -10,6 +10,7 @@ import { type Page, useAction, useGet } from '@/lib/query';
 import { Facts, Panel } from '../farms/shared';
 import { type Order, useIsManager } from './shared';
 import { PhotoPicker } from '@/components/common/PhotoPicker';
+import { useUrlState } from '@/lib/url-state';
 
 interface Trip {
   id: string;
@@ -35,7 +36,7 @@ interface Trip {
 
 export function TripsPage() {
   const manager = useIsManager();
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useUrlState('page', 1);
   const list = useGet<Page<Trip>>('/delivery-trips', { page, pageSize: 25 });
   return (
     <section>
@@ -131,6 +132,11 @@ export function NewTripPage() {
   const create = useAction<{ id: string }>(() => ({ path: '/delivery-trips', body }), {
     invalidate: ['/delivery-trips', '/supply-orders'],
     onSuccess: (r) => navigate(`/supply/trips/${r.id}`),
+    offline: {
+      label: () =>
+        `Trip on ${date(body.tripDate)}${body.vehicle ? ` in ${body.vehicle}` : ''}: ${body.orders.length} order${body.orders.length === 1 ? '' : 's'}`,
+      onQueued: () => navigate('/supply/trips'),
+    },
   });
   return (
     <section className="max-w-3xl">

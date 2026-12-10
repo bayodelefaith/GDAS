@@ -50,6 +50,7 @@ const TONES: Record<string, Tone> = {
   UNPAID: 'warn',
   PART_PAID: 'warn',
   PAID: 'good',
+  NOT_BILLED: 'neutral',
   OVERDUE: 'bad',
   WRITTEN_OFF: 'neutral',
   // three-way match
@@ -73,6 +74,7 @@ const WORDS: Record<string, string> = {
   MATCHED: 'Matches',
   PENDING_APPROVAL: 'Waiting for approval',
   WRITTEN_OFF: 'Written off',
+  NOT_BILLED: 'Not billed yet',
 };
 
 /** Status is shown as a word, never colour alone (docs/07 §1). */
@@ -167,7 +169,7 @@ export function PurchasableItemPicker({ onPick }: { onPick: (item: PurchasableIt
       </div>
       {text.trim().length >= 2 && (
         <ul
-          className="absolute z-20 mt-1 max-h-64 w-full overflow-auto nb-card"
+          className="absolute z-20 mt-1 max-h-64 w-full overflow-auto leaf-card"
           aria-label="Matching items"
         >
           {q.isPending && <li className="px-3 py-2 text-sm text-muted-foreground">Searching…</li>}
@@ -214,7 +216,7 @@ const TABS: {
   managers?: boolean;
   ability?: [string, string];
 }[] = [
-  { to: '/purchasing', label: 'Overview', end: true },
+  { to: '/purchasing', label: 'Overview', end: true, ability: ['read', 'PurchaseOrder'] },
   { to: '/purchasing/orders', label: 'Orders', ability: ['read', 'PurchaseOrder'] },
   { to: '/purchasing/reorder', label: 'Reorder list', ability: ['create', 'PurchaseOrder'] },
   { to: '/purchasing/receiving', label: 'Receiving', ability: ['read', 'GoodsReceipt'] },

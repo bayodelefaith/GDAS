@@ -1,7 +1,9 @@
 import { OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
-import { Logger } from '@nestjs/common';
+import { Logger, Optional } from '@nestjs/common';
 import { QueueName } from '@gdas/shared';
 import type { Job } from 'bullmq';
+import { BackupsService } from '../system/backups.service';
+import { SystemOperationsService } from '../system/system-operations.service';
 import { backoffStrategy } from './backoff';
 
 export interface PingResult {
@@ -18,7 +20,20 @@ export interface PingResult {
 export class SampleProcessor extends WorkerHost {
   private readonly logger = new Logger(SampleProcessor.name);
 
-  async process(job: Job<{ note?: string }>): Promise<PingResult> {
+  constructor(
+    @Optional() private readonly backups?: BackupsService,
+    @Optional() private readonly systemOps?: SystemOperationsService,
+  ) {
+    super();
+  }
+
+  async process(job: Job<{ note?: string }>): Promise<PingResult | Record<string, number>> {
+    // A restore point asked for on the Backups screen starts at once here; the per-minute job is the safety net.
+    if (job.name === 'system-work' && this.backups && this.systemOps)
+      return {
+        backups: await this.backups.runPending(),
+        operations: await this.systemOps.runDue(),
+      };
     if (job.name !== 'ping') throw new Error(`Unknown system job: ${job.name}`);
     return { pong: true, at: new Date().toISOString() };
   }

@@ -17,6 +17,7 @@ import { date, dateTime, label } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
 import { emptyProtocol, formFromProtocol, ProtocolForm } from './ProtocolForm';
 import { DemoBadge, linkClass, type Protocol, useIsEditor } from './shared';
+import { useUrlState } from '@/lib/url-state';
 
 // ------------------------------------------------------------------------------------------------ list
 
@@ -24,11 +25,11 @@ export function ProtocolsPage() {
   const editor = useIsEditor();
   const [params] = useSearchParams();
   const problemId = params.get('problemId') ?? undefined;
-  const [q, setQ] = useState('');
+  const [q, setQ] = useUrlState('q', '');
   const [subject, setSubject] = useState('');
-  const [active, setActive] = useState('true');
-  const [overdue, setOverdue] = useState(false);
-  const [page, setPage] = useState(1);
+  const [active, setActive] = useUrlState('active', 'true');
+  const [overdue, setOverdue] = useUrlState('overdue', false);
+  const [page, setPage] = useUrlState('page', 1);
   const list = useGet<Page<Protocol>>('/advisory/protocols', {
     q,
     subject,
@@ -280,7 +281,11 @@ export function ProtocolPage() {
                 <Button variant="outline" onClick={() => setReviewing(true)}>
                   Mark as reviewed
                 </Button>
-                <Button variant="outline" onClick={() => toggle.mutate(!p.isActive)}>
+                <Button
+                  variant="outline"
+                  disabled={toggle.isPending}
+                  onClick={() => toggle.mutate(!p.isActive)}
+                >
                   {p.isActive ? 'Switch off' : 'Switch on'}
                 </Button>
               </>

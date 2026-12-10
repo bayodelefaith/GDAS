@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { addBusinessDays, businessDate, dec, startOfBusinessWeek } from '@gdas/shared';
-import { Empty, ErrorNote, Loading, PageHeader } from '@/components/common/common';
+import { ConfirmButton, Empty, ErrorNote, Loading, PageHeader } from '@/components/common/common';
 import { Button } from '@/components/ui/button';
 import { Badge, Field, Select, Table, Td, Th } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
@@ -377,18 +377,29 @@ export function AdvancesPage() {
                 </Td>
                 <Td className="space-x-2 text-right">
                   {a.status === 'PENDING' && (
-                    <Button size="sm" onClick={() => act.mutate({ id: a.id, what: 'approve' })}>
+                    <ConfirmButton
+                      size="sm"
+                      variant="cta"
+                      title={`Approve ${a.number}?`}
+                      body={`${naira(a.amount)} for ${a.employeeName}. It is recovered from their pay as planned.`}
+                      confirmLabel="Approve advance"
+                      onConfirm={() => act.mutateAsync({ id: a.id, what: 'approve' })}
+                    >
                       Approve
-                    </Button>
+                    </ConfirmButton>
                   )}
                   {['PENDING', 'ACTIVE'].includes(a.status) && (
-                    <Button
+                    <ConfirmButton
                       variant="ghost"
                       size="sm"
-                      onClick={() => act.mutate({ id: a.id, what: 'cancel' })}
+                      destructive
+                      title={`Cancel ${a.number}?`}
+                      body={`The advance for ${a.employeeName} stops here. Nothing more is recovered from their pay.`}
+                      confirmLabel="Cancel advance"
+                      onConfirm={() => act.mutateAsync({ id: a.id, what: 'cancel' })}
                     >
                       Cancel
-                    </Button>
+                    </ConfirmButton>
                   )}
                   {a.status === 'ACTIVE' && (
                     <span className="inline-flex items-center gap-1">

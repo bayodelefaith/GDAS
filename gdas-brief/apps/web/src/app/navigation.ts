@@ -6,7 +6,7 @@ import {
   ClipboardList,
   Home,
   LayoutDashboard,
-  LayoutGrid,
+  Store,
   Leaf,
   ListChecks,
   type LucideIcon,
@@ -45,7 +45,7 @@ const STAFF_WITH_STOCK = [
 export const NAV_ITEMS: readonly NavItem[] = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, roles: ALL },
   // The cashier's home on the counter tablet: big tiles for what they do all day.
-  { to: '/counter', label: 'Counter', icon: LayoutGrid, roles: [STORE_ATTENDANT] },
+  { to: '/counter', label: 'Counter', icon: Store, roles: [STORE_ATTENDANT] },
   { to: '/approvals', label: 'Approvals', icon: BadgeCheck, roles: [ADMIN, OPS_MANAGER] },
   {
     to: '/sales',
@@ -101,7 +101,7 @@ export interface TabItem {
  */
 const TABS: Record<Role, readonly TabItem[]> = {
   [STORE_ATTENDANT]: [
-    { to: '/counter', label: 'Counter', icon: LayoutGrid },
+    { to: '/counter', label: 'Counter', icon: Store },
     { to: '/sales', label: 'POS', icon: ShoppingCart },
     { to: '/advisory', label: 'Advisory', icon: Stethoscope },
     { to: '/customers', label: 'Customers', icon: Users },
@@ -136,6 +136,5 @@ const TABS: Record<Role, readonly TabItem[]> = {
 export const primaryTabsFor = (role: Role | undefined): TabItem[] =>
   role ? [...(TABS[role] ?? [])] : [];
 
-/** Where a person lands after signing in: store attendants go straight to the counter; the dashboard is one tap away. */
-export const homeFor = (role: Role | undefined): string =>
-  role === STORE_ATTENDANT ? '/counter' : '/';
+/** Where a person lands after signing in: every role starts on their own dashboard. */
+export const homeFor = (_role?: Role): string => '/';

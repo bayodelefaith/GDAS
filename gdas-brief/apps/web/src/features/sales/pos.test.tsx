@@ -130,7 +130,7 @@ describe('point of sale', () => {
     });
     renderAt('/sales');
     await userEvent.click(await screen.findByRole('button', { name: 'Held carts' }));
-    await userEvent.click(await screen.findByRole('button', { name: /Mr Ade/ }));
+    await userEvent.click(await screen.findByRole('button', { name: /Resume Mr Ade/ }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/manager’s approval/);
     expect(screen.getByRole('button', { name: /Pay/ })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Get manager approval' })).toBeInTheDocument();
@@ -154,7 +154,7 @@ describe('point of sale', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Held carts' }));
     await userEvent.click(
       await within(await screen.findByRole('dialog', { name: 'Held carts' })).findByRole('button', {
-        name: /x/,
+        name: /^Resume x/,
       }),
     );
     await userEvent.click(await screen.findByRole('button', { name: /Pay ₦2,500.00/ }));
@@ -190,7 +190,7 @@ describe('point of sale', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Held carts' }));
     await userEvent.click(
       await within(await screen.findByRole('dialog', { name: 'Held carts' })).findByRole('button', {
-        name: /x/,
+        name: /^Resume x/,
       }),
     );
     await userEvent.click(await screen.findByRole('button', { name: /Pay ₦2,500.00/ }));
@@ -217,7 +217,7 @@ describe('point of sale', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Held carts' }));
     await userEvent.click(
       await within(await screen.findByRole('dialog', { name: 'Held carts' })).findByRole('button', {
-        name: /x/,
+        name: /^Resume x/,
       }),
     );
     await userEvent.click(await screen.findByRole('button', { name: /Pay ₦2,500.00/ }));
@@ -229,5 +229,72 @@ describe('point of sale', () => {
     const alert = await screen.findByRole('alert');
     expect(within(alert).getByText('Over the limit.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Ask a manager to approve' })).toBeInTheDocument();
+  });
+
+  describe('closing a cart for good', () => {
+    it('a held cart can be closed from the list, after confirming, with a reason for the record', async () => {
+      let held = [
+        { id: 's1', heldLabel: 'Mr Ade', total: '2500.00', customer: null, _count: { lines: 1 } },
+      ];
+      const calls = mockApi({
+        ...base,
+        'GET /shifts/current': { items: [shift] },
+        'GET /sales/held': () => ({ items: held }),
+        'POST /sales/:id/void': () => {
+          held = [];
+          return sale({ status: 'VOIDED' });
+        },
+      });
+      renderAt('/sales');
+      await userEvent.click(await screen.findByRole('button', { name: 'Held carts' }));
+      await userEvent.click(await screen.findByRole('button', { name: 'Close Mr Ade' }));
+      const confirm = await screen.findByRole('dialog', { name: 'Close this cart for good?' });
+      expect(confirm).toHaveTextContent('Mr Ade (1 item, ₦2,500.00) will be closed and emptied.');
+      expect(confirm).toHaveTextContent('Nothing is sold and no stock moves.');
+      // Nothing happens until it is confirmed.
+      expect(calls.some((c) => c.path === '/sales/s1/void')).toBe(false);
+      await userEvent.selectOptions(
+        within(confirm).getByLabelText('Why is it being closed?'),
+        'Started by mistake',
+      );
+      await userEvent.click(within(confirm).getByRole('button', { name: 'Close cart' }));
+      await waitFor(() =>
+        expect(calls.find((c) => c.path === '/sales/s1/void')?.body).toEqual({
+          reason: 'Started by mistake',
+        }),
+      );
+      expect(await screen.findByText('Cart closed')).toBeInTheDocument();
+      expect(await screen.findByText('No carts are on hold.')).toBeInTheDocument();
+    });
+
+    it('the cart on screen can be closed too, and cancelling keeps it', async () => {
+      const calls = mockApi({
+        ...base,
+        'GET /shifts/current': { items: [shift] },
+        'GET /products/lookup': { items: [product] },
+        'POST /sales': sale({ lines: [] }),
+        'PUT /sales/:id/lines': sale(),
+        'POST /sales/:id/void': sale({ status: 'VOIDED' }),
+      });
+      renderAt('/sales');
+      await userEvent.type(await screen.findByLabelText(/Search product/), 'maize');
+      await userEvent.click(await screen.findByRole('button', { name: /bag · ₦2,500.00/ }));
+      await screen.findByLabelText('Quantity of Maize seed 5kg');
+      await userEvent.click(screen.getByRole('button', { name: 'Close cart' }));
+      let confirm = await screen.findByRole('dialog', { name: 'Close this cart for good?' });
+      await userEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }));
+      expect(screen.getByLabelText('Quantity of Maize seed 5kg')).toBeInTheDocument();
+      expect(calls.some((c) => c.path === '/sales/s1/void')).toBe(false);
+
+      await userEvent.click(screen.getByRole('button', { name: 'Close cart' }));
+      confirm = await screen.findByRole('dialog', { name: 'Close this cart for good?' });
+      await userEvent.click(within(confirm).getByRole('button', { name: 'Close cart' }));
+      await waitFor(() =>
+        expect(screen.queryByLabelText('Quantity of Maize seed 5kg')).not.toBeInTheDocument(),
+      );
+      expect(calls.find((c) => c.path === '/sales/s1/void')?.body).toEqual({
+        reason: 'Customer changed their mind',
+      });
+    });
   });
 });

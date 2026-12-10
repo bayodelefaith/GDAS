@@ -76,6 +76,145 @@ describe('customers', () => {
     expect(table.getByText('₦5,000.00')).toBeInTheDocument();
   });
 
+  it('shows the last visit, who joined this month, the oldest debt and the selected customer’s activity', async () => {
+    const user = userEvent.setup();
+    const calls = mockApi({
+      'GET /auth/me': meOf('STORE_ATTENDANT'),
+      'GET /customers': {
+        items: [
+          customer({ lastVisitAt: new Date().toISOString(), createdAt: '2024-03-02T09:00:00Z' }),
+          customer({ id: 'c2', name: 'Mr Ade', lastVisitAt: null, outstanding: '0.00' }),
+        ],
+        page: 1,
+        pageSize: 25,
+        total: 2,
+      },
+      'GET /invoices': {
+        items: [invoice('i1', 'INV-000001', '30000.00')],
+        page: 1,
+        pageSize: 100,
+        total: 1,
+      },
+      'GET /sales': {
+        items: [
+          {
+            id: 's1',
+            number: 'RCT-CTH-2026-000412',
+            total: '85200.00',
+            completedAt: '2026-11-15T10:00:00Z',
+          },
+        ],
+        page: 1,
+        pageSize: 5,
+        total: 1,
+      },
+      'GET /advisory/prescriptions': {
+        items: [
+          {
+            id: 'p1',
+            number: 'RX-000007',
+            status: 'ISSUED',
+            problemName: 'Leaf blight',
+            issuedAt: '2026-11-14T10:00:00Z',
+          },
+        ],
+        page: 1,
+        pageSize: 5,
+        total: 1,
+      },
+      'GET /customers/c1/payments': [],
+    });
+    renderAt('/customers');
+    const table = within(await screen.findByRole('table'));
+    const rows = table.getAllByRole('row');
+    expect(rows[1]).toHaveTextContent('Today');
+    // nothing owed and never bought: dashes, not ₦0.00
+    expect(rows[2]).toHaveTextContent('Mr Ade');
+    expect(within(rows[2]!).getAllByText('—')).toHaveLength(2);
+    expect(await screen.findByText('▲ 2 this month')).toBeInTheDocument();
+    expect(
+      calls.some((c) => c.path === '/customers' && /createdFrom=\d{4}-\d{2}-01/.test(c.search)),
+    ).toBe(true);
+
+    const aside = within(screen.getByRole('complementary', { name: 'Selected customer' }));
+    expect(aside.getByText(/Customer since Mar 2024 · Farmer/)).toBeInTheDocument();
+    // an attendant cannot read invoices, so the age of the debt is not asked for
+    expect(aside.queryByText(/overdue/)).not.toBeInTheDocument();
+    expect(calls.some((c) => c.path === '/invoices')).toBe(false);
+
+    const activity = within(screen.getByRole('region', { name: 'Customer activity' }));
+    expect(await activity.findByText('RCT-CTH-2026-000412')).toBeInTheDocument();
+    expect(activity.getByText('₦85,200.00')).toBeInTheDocument();
+    await user.click(activity.getByRole('tab', { name: 'Prescriptions' }));
+    expect(await activity.findByText('RX-000007')).toBeInTheDocument();
+    expect(activity.getByText(/Leaf blight · Issued/)).toBeInTheDocument();
+    await user.click(activity.getByRole('tab', { name: 'Payments' }));
+    expect(await activity.findByText('Nothing recorded yet.')).toBeInTheDocument();
+  });
+
+  it('tells the Operations Manager how long the oldest invoice has been overdue', async () => {
+    mockApi({
+      'GET /auth/me': meOf('OPS_MANAGER'),
+      'GET /customers': { items: [customer()], page: 1, pageSize: 25, total: 1 },
+      'GET /receivables/aging': { totals: { CURRENT: '0.00', total: '30000.00' } },
+      'GET /invoices': {
+        items: [
+          invoice('i1', 'INV-000001', '20000.00'),
+          invoice('i2', 'INV-000002', '10000.00', { daysPastDue: 4 }),
+        ],
+        page: 1,
+        pageSize: 100,
+        total: 2,
+      },
+      'GET /sales': { items: [], page: 1, pageSize: 5, total: 0 },
+    });
+    renderAt('/customers');
+    const aside = within(await screen.findByRole('complementary', { name: 'Selected customer' }));
+    expect(await aside.findByText('Oldest 21 days overdue')).toBeInTheDocument();
+  });
+
+  it('gives the supply officer a buyer directory, not a crash, when the server sends contact details only', async () => {
+    // CustomersService.view sends the supply officer name, contacts and type only: no credit, balance or consent.
+    const buyer = {
+      id: 'c9',
+      name: 'Greenfield Hotel',
+      phone: '+2348020000004',
+      email: 'kitchen@greenfield.example.com',
+      address: '4 Airport Road',
+      type: 'INSTITUTION',
+      isSupplyBuyer: true,
+    };
+    mockApi({
+      // The server lets the supply officer read buyers (docs/03); the shared test rules leave Customer out.
+      'GET /auth/me': meOf('SUPPLY_OFFICER', {
+        abilityRules: [{ action: 'read', subject: 'Customer' }],
+      }),
+      'GET /customers': { items: [buyer], page: 1, pageSize: 25, total: 1 },
+      'GET /customers/c9': buyer,
+    });
+    const { unmount } = renderAt('/customers');
+    expect(await screen.findByRole('link', { name: 'Greenfield Hotel' })).toBeInTheDocument();
+    const table = within(screen.getByRole('table'));
+    expect(table.getByText('Institution')).toBeInTheDocument();
+    expect(table.queryByText('Balance due')).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Credit' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Approved for credit')).not.toBeInTheDocument();
+    expect(screen.getByText('4 Airport Road')).toBeInTheDocument();
+    expect(
+      screen.getByText('Credit and balances are for the Admin and Operations Manager.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('SMS consent')).not.toBeInTheDocument();
+    unmount();
+
+    renderAt('/customers/c9');
+    expect(await screen.findByRole('heading', { name: 'Greenfield Hotel' })).toBeInTheDocument();
+    expect(
+      screen.getByText('Credit and balances are for the Admin and Operations Manager.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Owes now')).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Messages' })).not.toBeInTheDocument();
+  });
+
   it('shows credit controls to the Admin and not to an attendant', async () => {
     mockApi(profile(meOf('ADMIN')));
     const admin = renderAt('/customers/c1');

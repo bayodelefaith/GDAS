@@ -10,6 +10,7 @@ import {
   addBusinessDays,
   changePct,
   consolidate,
+  businessDate,
   dec,
   monthWeeks,
   revenueGrid,
@@ -17,7 +18,7 @@ import {
   unitPnl,
 } from '@gdas/shared';
 import { AppError } from '../common/app-error';
-import { bdToDate } from '../common/business-date';
+import { bdToDate, dateToBd } from '../common/business-date';
 import type { AuthUser } from '../common/request-context';
 import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -387,7 +388,7 @@ export class FinanceFiguresService {
   }
 
   async unitPnls(r: Range): Promise<(UnitPnl & { code: string; name: string; type: string })[]> {
-    const [units, revenue, cos, exp, payroll, transfers, inputs] = await Promise.all([
+    const [units, revenue, cos, exp, payroll, transfers, inputs, trueUps] = await Promise.all([
       this.units(),
       this.revenueRows(r),
       this.costOfSales(r),
@@ -395,7 +396,18 @@ export class FinanceFiguresService {
       this.payrollCost(r),
       this.internalTransfers(r),
       this.farmInputsUsed(r),
+      // D32: cycle close true-ups in the period, the farm's side and the receiver's.
+      this.prisma.cycleTrueUp.findMany({
+        where: { date: { gte: bdToDate(r.from), lte: bdToDate(r.to) } },
+        select: { fromUnitId: true, toUnitId: true, amount: true },
+      }),
     ]);
+    const tuOut = new Map<string, ReturnType<typeof dec>>();
+    const tuIn = new Map<string, ReturnType<typeof dec>>();
+    for (const x of trueUps) {
+      tuOut.set(x.fromUnitId, (tuOut.get(x.fromUnitId) ?? dec(0)).plus(m(x.amount)));
+      tuIn.set(x.toUnitId, (tuIn.get(x.toUnitId) ?? dec(0)).plus(m(x.amount)));
+    }
     const rev = new Map<string, ReturnType<typeof dec>>();
     for (const x of revenue) rev.set(x.unitId, (rev.get(x.unitId) ?? dec(0)).plus(dec(x.amount)));
     return units.map((u) => {
@@ -409,6 +421,8 @@ export class FinanceFiguresService {
         internalTransfersInAtCost: transfers.into.get(u.id) ?? '0',
         inputsUsed: inputs.get(u.id)?.total ?? '0',
         inputsNotLinkedToCycle: inputs.get(u.id)?.unlinked ?? '0',
+        trueUpOut: toMoneyString(tuOut.get(u.id) ?? dec(0)),
+        trueUpIn: toMoneyString(tuIn.get(u.id) ?? dec(0)),
       };
       return { ...unitPnl(input), code: u.code, name: u.name, type: u.type };
     });
@@ -442,6 +456,232 @@ export class FinanceFiguresService {
             : {}),
         };
       }),
+    };
+  }
+
+  /**
+   * Money flow (docs/13 C6), the Admin only (D30): for a period, each unit's outside revenue and costs and its result, the
+   * flows between units at cost (inputs sent to farms, unused inputs sent back, produce from farms with its cycle-close
+   * true-ups, supply sent to stores), and the stock losses and bad debt booked in each unit. Every figure comes with the
+   * documents behind it, so the Admin can drill down.
+   */
+  async moneyFlow(q: FinancePeriodQuery, user: AuthUser) {
+    assertAdmin(user, 'Money flow');
+    const range = rangeOf(q);
+    const from = bdToDate(range.from);
+    const to = bdToDate(range.to);
+    const [pnls, units] = await Promise.all([this.unitPnls(range), this.units()]);
+    const unitName = new Map(units.map((u) => [u.id, u.name]));
+    type Doc = { type: string; id: string; number: string; date: string; amount: string };
+    type Flow = {
+      kind: 'INPUTS_TO_FARM' | 'RETURNS_TO_STORE' | 'PRODUCE_FROM_FARM' | 'SUPPLY_TO_STORE';
+      fromUnitId: string;
+      toUnitId: string;
+      amount: ReturnType<typeof dec>;
+      documents: Doc[];
+    };
+    const flows = new Map<string, Flow>();
+    const add = (kind: Flow['kind'], fromUnitId: string, toUnitId: string, doc: Doc) => {
+      const k = `${kind}|${fromUnitId}|${toUnitId}`;
+      const f = flows.get(k) ?? { kind, fromUnitId, toUnitId, amount: dec(0), documents: [] };
+      f.amount = f.amount.plus(doc.amount);
+      if (f.documents.length < 100) f.documents.push(doc);
+      flows.set(k, f);
+    };
+
+    // Stock sent between places by transfer, at the cost it left at.
+    const moved = await this.prisma.$queryRaw<
+      {
+        id: string;
+        number: string;
+        kind: string;
+        fromUnit: string;
+        toUnit: string;
+        toType: string;
+        fromType: string;
+        day: Date;
+        v: string;
+      }[]
+    >(Prisma.sql`
+      SELECT t.id, t.number, t.kind::text AS kind, lf."unitId" AS "fromUnit", lt."unitId" AS "toUnit",
+             lt.type::text AS "toType", lf.type::text AS "fromType", MIN(m."businessDate") AS day,
+             SUM(m."totalCost")::text AS v
+      FROM stock_movements m
+        JOIN transfers t ON m."refType" = 'Transfer' AND m."refId" = t.id
+        JOIN locations lf ON lf.id = t."fromLocationId"
+        JOIN locations lt ON lt.id = t."toLocationId"
+      WHERE m.type = 'TRANSFER_OUT' AND m."businessDate" BETWEEN ${from} AND ${to}
+        AND lf."unitId" <> lt."unitId"
+      GROUP BY 1, 2, 3, 4, 5, 6, 7`);
+    for (const x of moved) {
+      const doc = {
+        type: 'Transfer',
+        id: x.id,
+        number: x.number,
+        date: dateToBd(x.day),
+        amount: toMoneyString(m(x.v)),
+      };
+      if (x.kind === 'REQUISITION_RETURN') add('RETURNS_TO_STORE', x.fromUnit, x.toUnit, doc);
+      else if (x.toType === 'FARM' && x.fromType !== 'FARM')
+        add('INPUTS_TO_FARM', x.fromUnit, x.toUnit, doc);
+    }
+
+    // Produce from the farms at cost, dated when it was shared out, and the true-ups at cycle close (D32).
+    const supplyUnit = units.find((u) => u.type === 'SUPPLY');
+    const locUnit = new Map(
+      (await this.prisma.location.findMany({ select: { id: true, unitId: true } })).map((l) => [
+        l.id,
+        l.unitId,
+      ]),
+    );
+    const allocations = await this.prisma.harvestAllocation.findMany({
+      where: { destination: { in: ['STORE', 'SUPPLY'] }, date: { gte: from, lte: to } },
+      select: {
+        id: true,
+        qty: true,
+        unitCost: true,
+        destination: true,
+        locationId: true,
+        date: true,
+        harvest: {
+          select: { number: true, cropCycle: { select: { farm: { select: { unitId: true } } } } },
+        },
+      },
+    });
+    for (const a of allocations) {
+      const toUnit =
+        a.destination === 'SUPPLY'
+          ? supplyUnit?.id
+          : a.locationId
+            ? locUnit.get(a.locationId)
+            : undefined;
+      if (!toUnit) continue;
+      add('PRODUCE_FROM_FARM', a.harvest.cropCycle.farm.unitId, toUnit, {
+        type: 'Harvest',
+        id: a.id,
+        number: a.harvest.number,
+        date: dateToBd(a.date),
+        amount: toMoneyString(m(a.qty).times(m(a.unitCost)).toDecimalPlaces(2)),
+      });
+    }
+    const trueUps = await this.prisma.cycleTrueUp.findMany({
+      where: { date: { gte: from, lte: to } },
+      select: {
+        id: true,
+        cropCycleId: true,
+        fromUnitId: true,
+        toUnitId: true,
+        date: true,
+        amount: true,
+      },
+    });
+    const cycleNumbers = new Map(
+      (
+        await this.prisma.cropCycle.findMany({
+          where: { id: { in: [...new Set(trueUps.map((x) => x.cropCycleId))] } },
+          select: { id: true, number: true },
+        })
+      ).map((c) => [c.id, c.number]),
+    );
+    for (const x of trueUps)
+      add('PRODUCE_FROM_FARM', x.fromUnitId, x.toUnitId, {
+        type: 'CropCycleTrueUp',
+        id: x.cropCycleId,
+        number: `${cycleNumbers.get(x.cropCycleId) ?? 'Cycle'} true-up`,
+        date: dateToBd(x.date),
+        amount: toMoneyString(m(x.amount)),
+      });
+
+    // Supply sent to an own store, at the order's cost.
+    const orders = await this.prisma.supplyOrder.findMany({
+      where: {
+        destinationType: 'OWN_STORE',
+        acceptance: { is: { deliveredAt: { gte: from, lt: new Date(to.getTime() + 86_400_000) } } },
+      },
+      include: {
+        lines: { include: { sourcings: true } },
+        trips: true,
+        waste: true,
+        acceptance: true,
+      },
+    });
+    for (const o of orders) {
+      const toUnit = o.destinationLocationId ? locUnit.get(o.destinationLocationId) : undefined;
+      if (!supplyUnit || !toUnit) continue;
+      add('SUPPLY_TO_STORE', supplyUnit.id, toUnit, {
+        type: 'SupplyOrder',
+        id: o.id,
+        number: o.number,
+        date: o.acceptance ? businessDate(o.acceptance.deliveredAt) : range.to,
+        amount: toMoneyString(orderResult(o).totalCost),
+      });
+    }
+
+    // Stock losses and bad debt the system booked in each unit (docs/13 #3, #4).
+    const booked = await this.prisma.expense.findMany({
+      where: {
+        status: 'APPROVED',
+        date: { gte: from, lte: to },
+        OR: [
+          { source: 'AUTO_BAD_DEBT' },
+          { source: 'AUTO_STOCK', category: { name: { startsWith: 'Stock loss' } } },
+        ],
+      },
+      select: { id: true, number: true, unitId: true, date: true, amount: true, source: true },
+      orderBy: { date: 'asc' },
+    });
+    const perUnit = (source: string) => {
+      const out = new Map<string, { amount: ReturnType<typeof dec>; documents: Doc[] }>();
+      for (const e of booked.filter((x) => x.source === source)) {
+        const cur = out.get(e.unitId) ?? { amount: dec(0), documents: [] };
+        cur.amount = cur.amount.plus(m(e.amount));
+        if (cur.documents.length < 100)
+          cur.documents.push({
+            type: 'Expense',
+            id: e.id,
+            number: e.number,
+            date: dateToBd(e.date),
+            amount: toMoneyString(m(e.amount)),
+          });
+        out.set(e.unitId, cur);
+      }
+      return [...out].map(([unitId, v]) => ({
+        unitId,
+        unitName: unitName.get(unitId) ?? unitId,
+        amount: toMoneyString(v.amount),
+        documents: v.documents,
+      }));
+    };
+
+    return {
+      period: range,
+      units: pnls.map((u) => ({
+        unitId: u.unitId,
+        name: u.name,
+        revenue: u.revenue,
+        costOfSales: u.costOfSales,
+        expensesTotal: u.expensesTotal,
+        payrollCost: u.payrollCost,
+        inputsUsed: u.inputsUsed,
+        operatingResult: u.operatingResult,
+      })),
+      flows: [...flows.values()]
+        .map((f) => ({
+          kind: f.kind,
+          fromUnitId: f.fromUnitId,
+          fromUnitName: unitName.get(f.fromUnitId) ?? f.fromUnitId,
+          toUnitId: f.toUnitId,
+          toUnitName: unitName.get(f.toUnitId) ?? f.toUnitId,
+          amount: toMoneyString(f.amount),
+          documents: f.documents,
+        }))
+        .sort(
+          (a, b) =>
+            a.kind.localeCompare(b.kind) ||
+            b.amount.localeCompare(a.amount, undefined, { numeric: true }),
+        ),
+      stockLosses: perUnit('AUTO_STOCK'),
+      badDebt: perUnit('AUTO_BAD_DEBT'),
     };
   }
 

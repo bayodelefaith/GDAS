@@ -23,7 +23,7 @@ export function CounterLayout() {
     <div className="flex flex-col gap-4">
       <section
         aria-label="Store and till"
-        className="nb-card flex flex-wrap items-center gap-2 px-3 py-2"
+        className="leaf-card flex flex-wrap items-center gap-2 px-3 py-2"
       >
         {!onHome && (
           <Link

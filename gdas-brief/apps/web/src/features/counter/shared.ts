@@ -11,6 +11,8 @@ export interface CounterData {
     openedAt: string;
     openedOn: string;
     expectedCashNow: string;
+    /** The cash the till started with (templates/store-home.html "float"). */
+    openingFloat?: string;
     /** A till left open from an earlier business day: the "Close the day" tile turns red. */
     fromEarlierDay: boolean;
   } | null;

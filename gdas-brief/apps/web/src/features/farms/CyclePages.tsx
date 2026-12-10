@@ -14,8 +14,16 @@ import { Button } from '@/components/ui/button';
 import { Field, Select, Table, Td, Textarea, Th } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/lib/auth';
-import { date, label, naira, qty } from '@/lib/format';
+import { date, dateTime, label, naira } from '@/lib/format';
+import { celebrate } from '@/lib/success';
 import { type Page, useAction, useGet } from '@/lib/query';
+import {
+  type CycleDetail,
+  CycleActions,
+  CycleSpotlight,
+  cycleLine,
+  cycleTitle,
+} from './CycleSpotlight';
 import { HarvestPanel } from './HarvestPanel';
 import {
   type CycleRow,
@@ -24,16 +32,18 @@ import {
   Panel,
   PlotSelect,
   StatusPill,
-  useCrops,
+  CropPicker,
 } from './shared';
 import { TreatmentPanel } from './TreatmentPanel';
 import { PhotoPicker } from '@/components/common/PhotoPicker';
+import { type PendingFile, pendingFiles } from '@/offline/queue';
+import { useUrlState } from '@/lib/url-state';
 
 export function CyclesPage() {
-  const [status, setStatus] = useState('');
-  const [farmId, setFarmId] = useState('');
-  const [active, setActive] = useState('true');
-  const [page, setPage] = useState(1);
+  const [status, setStatus] = useUrlState('status', '');
+  const [farmId, setFarmId] = useUrlState('farmId', '');
+  const [active, setActive] = useUrlState('active', 'true');
+  const [page, setPage] = useUrlState('page', 1);
   const list = useGet<Page<CycleRow>>('/crop-cycles', {
     status,
     farmId,
@@ -133,7 +143,6 @@ export function CyclesPage() {
 
 export function NewCyclePage() {
   const navigate = useNavigate();
-  const { crops } = useCrops();
   const [farmId, setFarmId] = useState('');
   const [plotId, setPlotId] = useState('');
   const [cropId, setCropId] = useState('');
@@ -176,14 +185,7 @@ export function NewCyclePage() {
           <PlotSelect farmId={farmId} value={plotId} onChange={setPlotId} />
         </Field>
         <Field label="Crop" htmlFor="crop">
-          <Select id="crop" value={cropId} onChange={(e) => setCropId(e.target.value)}>
-            <option value="">Choose a crop…</option>
-            {crops.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </Select>
+          <CropPicker id="crop" value={cropId} onChange={setCropId} />
         </Field>
         <Field label="Variety" htmlFor="variety">
           <Input id="variety" value={variety} onChange={(e) => setVariety(e.target.value)} />
@@ -221,17 +223,6 @@ export function NewCyclePage() {
   );
 }
 
-interface CycleDetail extends CycleRow {
-  plotAreaM2: string;
-  notes: string | null;
-  counts: { nurseries: number; transplantings: number; treatments: number; harvests: number };
-  yield: {
-    totalMarketable: string;
-    totalWaste: string;
-    perHectare: string | null;
-    wastePct: string | null;
-  };
-}
 interface Money {
   cost: { expenses: string; stockUse: string; total: string };
   income: { salesNet: string; transferredAtCost: string; total: string };
@@ -249,7 +240,6 @@ interface Transplanting {
 
 export function CycleDetailPage() {
   const { id = '' } = useParams();
-  const navigate = useNavigate();
   const { me } = useAuth();
   const manager = me?.role === 'ADMIN' || me?.role === 'OPS_MANAGER';
   const q = useGet<CycleDetail>(`/crop-cycles/${id}`);
@@ -262,7 +252,7 @@ export function CycleDetailPage() {
   const [perBed, setPerBed] = useState('');
 
   const c = q.data;
-  const status = useAction<unknown, CropCycleStatusName>(
+  const status = useAction<{ pendingAbandonment?: CycleDetail['pendingAbandonment'] }, CropCycleStatusName>(
     (to) => ({
       path: `/crop-cycles/${id}/status`,
       body: {
@@ -272,20 +262,26 @@ export function CycleDetailPage() {
       },
     }),
     {
-      invalidate: ['/crop-cycles'],
-      onSuccess: () => {
+      invalidate: ['/crop-cycles', '/approvals'],
+      onSuccess: (r) => {
         setMove(null);
         setReason('');
+        if (r?.pendingAbandonment)
+          celebrate({
+            title: 'Sent for approval',
+            body: 'The Admin or Operations Manager will decide. The cycle carries on until then.',
+          });
       },
     },
   );
-  const advice = useAction<{ id: string }>(
-    () => ({ path: `/crop-cycles/${id}/advice`, body: {} }),
-    {
-      onSuccess: (r) => navigate(`/advisory/consultations/${r.id}`),
-    },
-  );
   const [tPhotos, setTPhotos] = useState<string[]>([]);
+  const [tKept, setTKept] = useState<PendingFile[]>([]);
+  const clearTransplant = () => {
+    setBeds('');
+    setPerBed('');
+    setTPhotos([]);
+    setTKept([]);
+  };
   const transplant = useAction(
     () => ({
       path: `/crop-cycles/${id}/transplanting`,
@@ -297,10 +293,12 @@ export function CycleDetailPage() {
     }),
     {
       invalidate: ['/crop-cycles'],
-      onSuccess: () => {
-        setBeds('');
-        setPerBed('');
-        setTPhotos([]);
+      onSuccess: clearTransplant,
+      offline: {
+        label: () =>
+          `Transplanting${c ? ` of ${c.number} ${c.cropName}` : ''} on ${date(tDate)}${beds ? `, ${beds} beds` : ''}`,
+        files: () => pendingFiles('photoFileIds', 'farm-photo', tKept),
+        onQueued: clearTransplant,
       },
     },
   );
@@ -309,57 +307,53 @@ export function CycleDetailPage() {
   if (!c) return <ErrorNote error={q.error} />;
   const next = CROP_CYCLE_STATUSES.filter((s) => canMoveCycle(c.status as CropCycleStatusName, s));
   const finished = c.status === 'CLOSED' || c.status === 'ABANDONED';
+  const asking = c.pendingAbandonment ?? null;
   return (
     <section>
       <PageHeader
-        title={`${c.number}: ${c.cropName}`}
-        description={`${c.farmName}, plot ${c.plotCode}`}
+        title={cycleTitle(c)}
+        badge={<StatusPill status={c.status} />}
+        description={cycleLine(c)}
         back={{ to: '/farms/cycles', label: 'Crop cycles' }}
         actions={
           <>
-            <StatusPill status={c.status} />
-            {!finished && (
-              <Button variant="outline" onClick={() => advice.mutate()} disabled={advice.isPending}>
-                Get advice
-              </Button>
-            )}
-            {next.map((s) => (
-              <Button
-                key={s}
-                variant={s === 'ABANDONED' ? 'destructive' : 'outline'}
-                onClick={() => setMove(s)}
-              >
-                Move to {label(s).toLowerCase()}
-              </Button>
-            ))}
+            <CycleActions c={c} />
+            {next
+              .filter((s) => !(s === 'ABANDONED' && asking && !manager))
+              .map((s) => (
+                <Button
+                  key={s}
+                  variant={s === 'ABANDONED' ? 'destructive' : 'outline'}
+                  onClick={() => setMove(s)}
+                >
+                  {s === 'ABANDONED' && !manager
+                    ? 'Ask to abandon'
+                    : `Move to ${label(s).toLowerCase()}`}
+                </Button>
+              ))}
           </>
         }
       />
-      <ErrorNote error={advice.error} />
-      <Panel title="About this crop cycle">
-        <Facts
-          items={[
-            ['Variety', c.varietyText],
-            ['Started', date(c.startDate)],
-            ['Expected harvest', c.expectedHarvestDate ? date(c.expectedHarvestDate) : null],
-            ['Plot area', `${qty(c.plotAreaM2)} m²`],
-            ['Treatments done', c.counts.treatments],
-            ['Nursery sowings', c.counts.nurseries],
-          ]}
-        />
-        {c.notes && <p className="mt-3 text-sm text-muted-foreground">{c.notes}</p>}
-      </Panel>
-
-      <Panel title="Yield so far">
-        <Facts
-          items={[
-            ['Marketable', `${qty(c.yield.totalMarketable)} kg`],
-            ['Waste', `${qty(c.yield.totalWaste)} kg`],
-            ['Per hectare', c.yield.perHectare ? `${qty(c.yield.perHectare)} kg` : null],
-            ['Waste share', c.yield.wastePct ? `${c.yield.wastePct}%` : null],
-          ]}
-        />
-      </Panel>
+      {asking && !finished && (
+        <div role="status" className="banner warn mb-4 grid gap-1 text-[13px]">
+          <p className="font-medium">Waiting for approval to abandon this cycle</p>
+          <p>
+            {asking.requestedByName ?? 'The farm manager'} asked on {dateTime(asking.requestedAt)}
+            {asking.reason ? `: ${asking.reason}` : '.'}
+          </p>
+          {manager ? (
+            <p>
+              <Link to={`/approvals?id=${asking.id}`} className="underline underline-offset-4">
+                Approve or reject it
+              </Link>
+            </p>
+          ) : (
+            <p>The cycle carries on as normal until the Admin or Operations Manager decides.</p>
+          )}
+        </div>
+      )}
+      <CycleSpotlight c={c} />
+      {c.notes && <p className="mb-4 text-[13px] text-ink-2">{c.notes}</p>}
 
       {manager && money.data && (
         <Panel title="Cost, income and profit">
@@ -388,8 +382,12 @@ export function CycleDetailPage() {
         </Panel>
       )}
 
-      <TreatmentPanel cycleId={c.id} active={!finished} />
-      <HarvestPanel cycleId={c.id} status={c.status} />
+      <div id="treatments" className="scroll-mt-24">
+        <TreatmentPanel cycleId={c.id} active={!finished} />
+      </div>
+      <div id="harvests" className="scroll-mt-24">
+        <HarvestPanel cycleId={c.id} status={c.status} cycle={`${c.number} ${c.cropName}`} />
+      </div>
 
       <Panel title="Transplanting">
         {transplants.data?.items.length === 0 && (
@@ -459,21 +457,31 @@ export function CycleDetailPage() {
           label="Photos of the transplanting (optional)"
           value={tPhotos}
           onChange={setTPhotos}
+          pending={tKept}
+          onPending={setTKept}
         />
         <ErrorNote error={transplant.error} />
       </Panel>
 
       <ConfirmDialog
         open={move !== null}
-        title={move ? `Move to ${label(move).toLowerCase()}?` : ''}
-        body={
-          move === 'ABANDONED'
-            ? 'The crop cycle ends and cannot be reopened. Say why.'
-            : move === 'CLOSED'
-              ? 'The crop cycle is finished and can no longer be changed.'
-              : 'The crop cycle moves to the next stage.'
+        title={
+          move === 'ABANDONED' && !manager
+            ? 'Ask to abandon this cycle?'
+            : move
+              ? `Move to ${label(move).toLowerCase()}?`
+              : ''
         }
-        confirmLabel="Move"
+        body={
+          move === 'ABANDONED' && !manager
+            ? 'The Admin or Operations Manager must approve this. Once approved, the crop cycle ends and cannot be reopened. Say why.'
+            : move === 'ABANDONED'
+              ? 'The crop cycle ends and cannot be reopened. Say why.'
+              : move === 'CLOSED'
+                ? 'The crop cycle is finished and can no longer be changed.'
+                : 'The crop cycle moves to the next stage.'
+        }
+        confirmLabel={move === 'ABANDONED' && !manager ? 'Ask for approval' : 'Move'}
         destructive={move === 'ABANDONED'}
         busy={status.isPending}
         onConfirm={() => move && status.mutate(move)}

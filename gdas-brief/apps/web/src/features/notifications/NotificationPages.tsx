@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Bell } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
@@ -9,6 +8,7 @@ import { apiFetch } from '@/lib/api-client';
 import { dateTime } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
 import { cn } from '@/lib/utils';
+import { useUrlState } from '@/lib/url-state';
 
 /** The bell in the header: a link to the inbox with the unread count, refreshed every minute. */
 export function NotificationBell({ className }: { className?: string } = {}) {
@@ -50,8 +50,8 @@ const tone = (s: Notice['severity']) =>
 const SEVERITY_WORD = { INFO: 'Info', WARNING: 'Warning', CRITICAL: 'Urgent' } as const;
 
 export function NotificationsPage() {
-  const [page, setPage] = useState(1);
-  const [unreadOnly, setUnreadOnly] = useState(false);
+  const [page, setPage] = useUrlState('page', 1);
+  const [unreadOnly, setUnreadOnly] = useUrlState('unreadOnly', false);
   const navigate = useNavigate();
   const list = useGet<Page<Notice> & { unread: number }>('/notifications', {
     page,
@@ -148,11 +148,6 @@ interface Pref {
 
 /** Choose how each kind of alert reaches you. Some cannot be switched off for your role. */
 export function NotificationPreferencesPage() {
-  const q = useGet<{ items: Pref[] }>('/notifications/preferences');
-  const save = useAction<unknown, { type: string; email?: boolean; inApp?: boolean }>(
-    (v) => ({ path: '/notifications/preferences', method: 'PUT', body: v }),
-    { invalidate: ['/notifications/preferences'] },
-  );
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader
@@ -160,6 +155,20 @@ export function NotificationPreferencesPage() {
         back={{ to: '/notifications', label: 'Notifications' }}
         description="Choose how you hear about each thing. In the app is always the quickest."
       />
+      <NotificationPreferencesList />
+    </div>
+  );
+}
+
+/** The list of alert kinds with their channels: on its own page and in Account and security. */
+export function NotificationPreferencesList() {
+  const q = useGet<{ items: Pref[] }>('/notifications/preferences');
+  const save = useAction<unknown, { type: string; email?: boolean; inApp?: boolean }>(
+    (v) => ({ path: '/notifications/preferences', method: 'PUT', body: v }),
+    { invalidate: ['/notifications/preferences'] },
+  );
+  return (
+    <>
       <ErrorNote error={q.error ?? save.error} />
       {q.isLoading ? (
         <Loading />
@@ -208,6 +217,6 @@ export function NotificationPreferencesPage() {
           ))}
         </ul>
       )}
-    </div>
+    </>
   );
 }

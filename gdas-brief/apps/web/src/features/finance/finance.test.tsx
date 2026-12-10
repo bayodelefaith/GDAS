@@ -34,10 +34,91 @@ const revenue = {
   cashCollected: { byUnit: { u1: '65000.00' }, unattributed: '0.00', total: '65000.00' },
 };
 
+describe('finance overview (templates/finance.html)', () => {
+  const overview = {
+    'GET /finance/revenue': revenue,
+    'GET /finance/pnl/units': {
+      period: { from: '2026-11-01', to: '2026-11-30' },
+      comparison: null,
+      units: [
+        {
+          unitId: 'u1',
+          name: 'Cathedral store',
+          revenue: '21400000.00',
+          costOfSales: '16264000.00',
+          expensesTotal: '1320500.00',
+          payrollCost: '0.00',
+          operatingResult: '3815500.00',
+          internalTransfersOutAtCost: '0.00',
+          grossProfit: '5136000.00',
+          grossMarginPct: '24.0',
+          expenses: [{ category: 'Generator fuel', amount: '1320500.00' }],
+        },
+      ],
+    },
+    'GET /expenses': { items: [], page: 1, pageSize: 6, total: 0 },
+    'GET /notifications': { items: [], page: 1, pageSize: 4, total: 0, unread: 0 },
+    'GET /vendor-invoices': {
+      items: [
+        {
+          id: 'vi1',
+          vendor: { id: 'v1', name: 'Harvest Inputs Nig. Ltd' },
+          invoiceNo: 'INV-9',
+          dueDate: '2026-11-20',
+          balance: '726600.00',
+          daysPastDue: 4,
+        },
+      ],
+      page: 1,
+      pageSize: 3,
+      total: 1,
+    },
+    'GET /piggery/summary': {
+      pnl: { revenue: '0', expensesTotal: '0', payrollCost: '0', operatingResult: '0' },
+      sales: { count: 0, pigs: 0, weightKg: null, amount: '2190000.00' },
+      headcount: { month: '2026-11', count: 146, note: null },
+      feedAndDrugs: [],
+    },
+    'GET /finance/cash-position': {
+      cashIn: { collected: '20000000.00' },
+      cashOut: {
+        vendorPayments: '0',
+        sourcePayments: '0',
+        payrollPayments: '0',
+        total: '1659784.60',
+      },
+      net: '18340215.40',
+      note: '',
+    },
+  };
+
+  it('the Operations Manager sees revenue, unit results, payables and the piggery, but no cash or month-end pack', async () => {
+    const calls = mockApi({ ...ops, ...overview });
+    renderAt('/finance?month=2026-11');
+    expect(await screen.findByText('₦350,000.50')).toBeInTheDocument();
+    const units = within(await screen.findByRole('region', { name: 'Unit results' }));
+    expect(units.getByText('Cathedral store')).toBeInTheDocument();
+    expect(units.getByText(/₦3,815,500.00/)).toBeInTheDocument();
+    expect(await screen.findByText('Overdue 4 days')).toBeInTheDocument();
+    expect(await screen.findByText('₦2,190,000.00')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Cash position' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Month-end pack/ })).not.toBeInTheDocument();
+    expect(calls.some((c) => c.path === '/finance/cash-position')).toBe(false);
+  });
+
+  it('the Admin also sees the cash position and the month-end pack', async () => {
+    mockApi({ ...admin, ...overview });
+    renderAt('/finance?month=2026-11');
+    const cash = within(await screen.findByRole('region', { name: 'Cash position' }));
+    expect(await cash.findByText('₦18,340,215.40')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Month-end pack/ })).toBeInTheDocument();
+  });
+});
+
 describe('finance', () => {
   it('shows the revenue sheet with cash collected beside it', async () => {
     mockApi({ ...ops, 'GET /finance/revenue': revenue });
-    renderAt('/finance');
+    renderAt('/finance/revenue');
     const table = within(await screen.findByRole('table'));
     expect(table.getByText('Cathedral store')).toBeInTheDocument();
     expect(table.getByText('₦350,000.50')).toBeInTheDocument();
@@ -48,7 +129,7 @@ describe('finance', () => {
 
   it('the Operations Manager does not see the Admin-only tabs; the Admin does', async () => {
     mockApi({ ...ops, 'GET /finance/revenue': revenue });
-    const { unmount } = renderAt('/finance');
+    const { unmount } = renderAt('/finance/revenue');
     await screen.findByText('Cathedral store');
     expect(screen.getByRole('link', { name: 'Profit and loss' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Cash position' })).not.toBeInTheDocument();
@@ -104,6 +185,9 @@ describe('finance', () => {
     renderAt('/finance/pnl');
     expect(await screen.findByText('Checks out')).toBeInTheDocument();
     expect(screen.getAllByText('-₦83,600.00').length).toBeGreaterThan(0);
+    // The month as PDFs: the units for both managers, all units together for the Admin only (docs/11 D20).
+    expect(screen.getByRole('button', { name: 'Download PDF' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'All units PDF' })).toBeEnabled();
   });
 
   it('the Admin closes a month, and reopening needs a reason', async () => {

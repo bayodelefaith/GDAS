@@ -25,6 +25,7 @@ import { useAuth } from '@/lib/auth';
 import { date, label, naira } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
 import { LocationSelect } from '@/features/inventory/shared';
+import { useUrlState } from '@/lib/url-state';
 
 interface Pack {
   id: string;
@@ -65,10 +66,10 @@ interface Product {
 
 export function ProductsPage() {
   const { can } = useAuth();
-  const [q, setQ] = useState('');
-  const [categoryId, setCategoryId] = useState('');
-  const [active, setActive] = useState('true');
-  const [page, setPage] = useState(1);
+  const [q, setQ] = useUrlState('q', '');
+  const [categoryId, setCategoryId] = useUrlState('categoryId', '');
+  const [active, setActive] = useUrlState('active', 'true');
+  const [page, setPage] = useUrlState('page', 1);
   const categories = useGet<{ items: { id: string; name: string }[] }>('/categories');
   const list = useGet<Page<Product>>('/products', { q, categoryId, active, page, pageSize: 25 });
   const showPrice =
@@ -464,7 +465,18 @@ export function NewProductPage() {
         ...(form.sellingPrice ? { sellingPrice: form.sellingPrice } : {}),
       },
     }),
-    { invalidate: ['/products'], onSuccess: (p) => void navigate(`/catalogue/${p.id}`) },
+    {
+      invalidate: ['/products'],
+      onSuccess: (p) => void navigate(`/catalogue/${p.id}`),
+      success: {
+        title: `${form.name.trim()} is in the catalogue`,
+        body: 'Next, give it a selling price, then bring stock in with a purchase order or a transfer.',
+        next: [
+          { label: 'Add another product', to: '/catalogue/new' },
+          { label: 'New purchase order', to: '/purchasing/orders/new' },
+        ],
+      },
+    },
   );
   return (
     <section className="mx-auto max-w-3xl">
@@ -800,6 +812,7 @@ function PacksCard({
                         <Button
                           size="sm"
                           variant="outline"
+                          disabled={makeDefault.isPending}
                           onClick={() => makeDefault.mutate(k.id)}
                         >
                           Make default
@@ -1024,6 +1037,7 @@ function ReorderCard({ productId }: { productId: string }) {
                     <Button
                       size="sm"
                       variant="ghost"
+                      disabled={save.isPending}
                       onClick={() => save.mutate(rows.filter((x) => x.locationId !== r.locationId))}
                     >
                       Remove
@@ -1156,7 +1170,12 @@ function IngredientsCard({ product, editable }: { product: Product; editable: bo
                   <span className="chip ml-2">{ingredientGroup(i.name)}</span>
                 </span>
                 {editable && (
-                  <Button size="sm" variant="ghost" onClick={() => remove.mutate(i.id)}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={remove.isPending}
+                    onClick={() => remove.mutate(i.id)}
+                  >
                     Remove
                   </Button>
                 )}

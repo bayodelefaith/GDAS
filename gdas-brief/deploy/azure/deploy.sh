@@ -51,6 +51,11 @@ EOF
 fi
 # shellcheck disable=SC1090
 source "$STATE"
+# Added later than the first setup, so an existing state file gets it here (kept from then on).
+if [ -z "${API_GATEWAY_SECRET:-}" ]; then
+  API_GATEWAY_SECRET=$(hex 24)
+  printf 'API_GATEWAY_SECRET=%s\n' "$API_GATEWAY_SECRET" >> "$STATE"
+fi
 
 ACR_SERVER="$ACR.azurecr.io"
 ST="${ACR}st" # storage account for the build results (3-24 lower-case letters and digits)
@@ -168,9 +173,9 @@ build_settings() {
     "session-secret=$SESSION_SECRET" "csrf-secret=$CSRF_SECRET" "field-key=$FIELD_ENCRYPTION_KEY"
     "s3-key=$S3_ACCESS_KEY_ID" "s3-secret=$S3_SECRET_ACCESS_KEY"
     "admin-password=$SEED_ADMIN_PASSWORD" "demo-password=$DEMO_USER_PASSWORD"
-    "artifact-url=$API_ARTIFACT_URL")
+    "artifact-url=$API_ARTIFACT_URL" "gateway-secret=$API_GATEWAY_SECRET")
   ENVV=("NODE_ENV=test" "TZ=Africa/Lagos" "APP_URL=$WEB" "API_URL=$WEB" "API_PORT=3000" "LOG_LEVEL=info"
-    "ARTIFACT_URL=secretref:artifact-url"
+    "ARTIFACT_URL=secretref:artifact-url" "API_GATEWAY_SECRET=secretref:gateway-secret"
     "DATABASE_URL=secretref:database-url" "REDIS_URL=redis://127.0.0.1:6379"
     "SESSION_SECRET=secretref:session-secret" "CSRF_SECRET=secretref:csrf-secret" "FIELD_ENCRYPTION_KEY=secretref:field-key"
     "TOTP_ISSUER=GDAS-test"
@@ -180,6 +185,23 @@ build_settings() {
     "S3_ACCESS_KEY_ID=secretref:s3-key" "S3_SECRET_ACCESS_KEY=secretref:s3-secret" "S3_FORCE_PATH_STYLE=true"
     "EMAIL_PROVIDER=smtp" "SMTP_HOST=127.0.0.1" "SMTP_PORT=1025" "EMAIL_FROM=GDAS test <notifications@gdas-test.example>"
     "SMS_PROVIDER=log" "QPDF_PATH=qpdf")
+  # Real email through Brevo, once .azure/test.env has BREVO_API_KEY, BREVO_FROM (a verified sender) and EMAIL_ALLOWLIST.
+  # The allowlist is required here: the test site is full of made-up addresses that must never be mailed.
+  if [ -n "${BREVO_API_KEY:-}" ]; then
+    : "${BREVO_FROM:?set BREVO_FROM in $STATE}" "${EMAIL_ALLOWLIST:?set EMAIL_ALLOWLIST in $STATE}"
+    SECRETS+=("brevo-key=$BREVO_API_KEY")
+    ENVV+=("EMAIL_PROVIDER=brevo" "BREVO_API_KEY=secretref:brevo-key" "EMAIL_FROM=$BREVO_FROM" "EMAIL_ALLOWLIST=$EMAIL_ALLOWLIST")
+    if [ -n "${BREVO_WEBHOOK_SECRET:-}" ]; then
+      SECRETS+=("brevo-hook=$BREVO_WEBHOOK_SECRET")
+      ENVV+=("BREVO_WEBHOOK_SECRET=secretref:brevo-hook")
+    fi
+    # the later settings win over the mail-catcher ones above
+    local kept=() v
+    for v in "${ENVV[@]}"; do
+      case "$v" in "EMAIL_PROVIDER=smtp"|"EMAIL_FROM=GDAS test <notifications@gdas-test.example>") ;; *) kept+=("$v") ;; esac
+    done
+    ENVV=("${kept[@]}")
+  fi
 }
 
 FETCH_API='mkdir -p /repo && curl -fsSL "$ARTIFACT_URL" | tar xz -C /repo'
@@ -202,8 +224,8 @@ stage_apps() {
   # Web: serves the screens and passes /api to the api.
   # shellcheck disable=SC1090
   source "$ARTIFACTS"
-  APP_SECRETS=("artifact-url=$WEB_ARTIFACT_URL")
-  APP_ENV=("ARTIFACT_URL=secretref:artifact-url" "API_UPSTREAM_URL=https://gdas-api.$D" "API_HOST=gdas-api.$D" "S3_PUBLIC_HOST=gdas-minio.$D")
+  APP_SECRETS=("artifact-url=$WEB_ARTIFACT_URL" "gateway-secret=$API_GATEWAY_SECRET")
+  APP_ENV=("ARTIFACT_URL=secretref:artifact-url" "API_GATEWAY_SECRET=secretref:gateway-secret" "API_UPSTREAM_URL=https://gdas-api.$D" "API_HOST=gdas-api.$D" "S3_PUBLIC_HOST=gdas-minio.$D")
   put_spec app gdas-web --image "$NODE_IMG" --cpu 0.5 --memory 1Gi --ingress external --port 80     --script 'mkdir -p /web && curl -fsSL "$ARTIFACT_URL" | tar xz -C /web && exec bash /web/run-web.sh'
   echo "apps ready: https://gdas-web.$D (they take a few minutes to download and start)"
 }
@@ -211,7 +233,7 @@ stage_apps() {
 stage_migrate() {
   build_settings
   APP_SECRETS=("${SECRETS[@]}"); APP_ENV=("${ENVV[@]}")
-  put_spec app gdas-migrate --image "$NODE_IMG" --cpu 1 --memory 2Gi     --script "$FETCH_API && sed -i '/^exec > >/d' /repo/deploy/azure/run-migrate.sh && exec bash /repo/deploy/azure/run-migrate.sh"
+  put_spec app gdas-migrate --image "$NODE_IMG" --cpu 2 --memory 4Gi     --script "export NODE_OPTIONS=--max-old-space-size=3072 && $FETCH_API && sed -i '/^exec > >/d' /repo/deploy/azure/run-migrate.sh && exec bash /repo/deploy/azure/run-migrate.sh"
   local ok=0
   wait_logs gdas-migrate "MIGRATE FINISHED" "MIGRATE FAILED" 30 || ok=1
   az containerapp delete -g "$RG" -n gdas-migrate --yes -o none

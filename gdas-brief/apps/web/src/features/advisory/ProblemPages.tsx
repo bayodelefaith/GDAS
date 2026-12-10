@@ -18,15 +18,16 @@ import {
   linkClass,
   useIsEditor,
 } from './shared';
+import { useUrlState } from '@/lib/url-state';
 
 // ------------------------------------------------------------------------------------------------ list
 
 export function ProblemsPage() {
   const editor = useIsEditor();
-  const [q, setQ] = useState('');
+  const [q, setQ] = useUrlState('q', '');
   const [subject, setSubject] = useState('');
-  const [active, setActive] = useState('true');
-  const [page, setPage] = useState(1);
+  const [active, setActive] = useUrlState('active', 'true');
+  const [page, setPage] = useUrlState('page', 1);
   const list = useGet<Page<Problem>>('/advisory/problems', {
     q,
     subject,
@@ -349,7 +350,11 @@ function ProblemEditor({ id, p }: { id: string; p: Problem }) {
               </Link>
             </Button>
             {editor && (
-              <Button variant="outline" onClick={() => toggle.mutate(!p.isActive)}>
+              <Button
+                variant="outline"
+                disabled={toggle.isPending}
+                onClick={() => toggle.mutate(!p.isActive)}
+              >
                 {p.isActive ? 'Switch off' : 'Switch on'}
               </Button>
             )}

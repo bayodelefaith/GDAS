@@ -1,8 +1,10 @@
 import { Camera, FileText, X } from 'lucide-react';
-import { type PointerEvent, useEffect, useId, useRef, useState } from 'react';
+import { type PointerEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { ApiError } from '@/lib/api-client';
 import { useGet } from '@/lib/query';
-import { type UploadedFile, useUploader } from '@/lib/upload';
+import { type UploadedFile, uploadFile, useUploader } from '@/lib/upload';
+import type { PendingFile } from '@/offline/queue';
 
 type Purpose =
   | 'advisory-photo'
@@ -64,6 +66,39 @@ export function FileThumb({
   );
 }
 
+/** A photo kept on the phone (no signal yet), shown from the phone itself. */
+function PendingThumb({ file, onRemove }: { file: File; onRemove: () => void }) {
+  const url = useMemo(
+    () =>
+      file.type.startsWith('image/') && typeof URL.createObjectURL === 'function'
+        ? URL.createObjectURL(file)
+        : null,
+    [file],
+  );
+  useEffect(() => () => void (url && URL.revokeObjectURL(url)), [url]);
+  return (
+    <li className="relative size-20 overflow-hidden rounded-[10px] border border-dashed border-line-2 bg-surface-2">
+      {url ? (
+        <img src={url} alt={`${file.name}, on this phone`} className="size-full object-cover" />
+      ) : (
+        <span className="grid size-full place-items-center">
+          <FileText className="size-7 text-ink-3" aria-label={`${file.name}, on this phone`} />
+        </span>
+      )}
+      <button
+        type="button"
+        onClick={onRemove}
+        aria-label={`Remove ${file.name}`}
+        className="absolute right-0 top-0 grid size-11 place-items-start justify-end p-1"
+      >
+        <span className="grid size-6 place-items-center rounded-full bg-dark text-on-dark">
+          <X className="size-3.5" aria-hidden />
+        </span>
+      </button>
+    </li>
+  );
+}
+
 /** The photos or files on a saved record (docs/14 A2). */
 export function PhotoStrip({
   ids,
@@ -97,6 +132,8 @@ export function PhotoPicker({
   label = 'Photos',
   max = 10,
   documents = false,
+  pending = [],
+  onPending,
 }: {
   purpose: Purpose;
   value: string[];
@@ -105,19 +142,51 @@ export function PhotoPicker({
   max?: number;
   /** Also accept PDFs (test results, receipts); the camera is then offered, not forced. */
   documents?: boolean;
+  /**
+   * Field mode (D37): photos taken without signal are kept on the phone here, and the form hands them to the save, which
+   * uploads them when there is signal. Without `onPending` a photo that cannot be uploaded is simply refused.
+   */
+  pending?: PendingFile[];
+  onPending?: (files: PendingFile[]) => void;
 }) {
   const id = useId();
-  const { upload, busy, error } = useUploader(purpose);
+  const { upload, busy: uploading, error } = useUploader(purpose);
+  const [keeping, setKeeping] = useState(false);
+  const [pickError, setPickError] = useState<string | null>(null);
+  const busy = uploading || keeping;
   const [names, setNames] = useState<Record<string, string>>({});
-  const left = max - value.length;
+  const left = max - value.length - pending.length;
   const add = async (files: FileList | null) => {
     if (!files) return;
     const picked = Array.from(files).slice(0, left);
     const done: UploadedFile[] = [];
-    for (const f of picked) {
-      const u = await upload(f);
-      if (u) done.push(u);
-    }
+    const kept: PendingFile[] = [];
+    if (onPending) {
+      setKeeping(true);
+      setPickError(null);
+      for (const f of picked) {
+        if (!navigator.onLine) {
+          kept.push({ key: `${Date.now()}-${kept.length}-${f.name}`, file: f });
+          continue;
+        }
+        try {
+          done.push(await uploadFile(f, purpose));
+        } catch (e) {
+          // No signal: keep it on the phone. Any other refusal (wrong type, too big) is shown.
+          if (e instanceof ApiError && !e.isNetwork) {
+            setPickError(e.message);
+            continue;
+          }
+          kept.push({ key: `${Date.now()}-${kept.length}-${f.name}`, file: f });
+        }
+      }
+      setKeeping(false);
+      if (kept.length) onPending([...pending, ...kept]);
+    } else
+      for (const f of picked) {
+        const u = await upload(f);
+        if (u) done.push(u);
+      }
     if (done.length) {
       setNames((n) => ({
         ...n,
@@ -131,7 +200,7 @@ export function PhotoPicker({
       <label htmlFor={id} className="text-[13px] font-medium">
         {label}
       </label>
-      {value.length > 0 && (
+      {value.length + pending.length > 0 && (
         <ul className="flex flex-wrap gap-2" aria-label={`${label} added`}>
           {value.map((v) => (
             <FileThumb
@@ -141,7 +210,20 @@ export function PhotoPicker({
               onRemove={() => onChange(value.filter((x) => x !== v))}
             />
           ))}
+          {pending.map((p) => (
+            <PendingThumb
+              key={p.key}
+              file={p.file}
+              onRemove={() => onPending?.(pending.filter((x) => x.key !== p.key))}
+            />
+          ))}
         </ul>
+      )}
+      {pending.length > 0 && (
+        <p className="text-[12px] text-ink-3">
+          {pending.length === 1 ? 'One is' : `${pending.length} are`} kept on this phone and sent
+          with the record when there is signal.
+        </p>
       )}
       {left > 0 && (
         <span className="relative inline-flex w-fit">
@@ -169,9 +251,9 @@ export function PhotoPicker({
           ? `Up to ${max}. JPEG, PNG or WebP${documents ? ', or PDF' : ''}.`
           : `The most is ${max}.`}
       </p>
-      {error && (
+      {(error ?? pickError) && (
         <p role="alert" className="text-sm text-bad-fg">
-          {error}
+          {error ?? pickError}
         </p>
       )}
     </div>
@@ -184,15 +266,19 @@ export function PhotoPicker({
  */
 export function SignaturePad({
   onChange,
+  onPending,
   label = 'Receiver’s signature',
 }: {
   onChange: (fileId: string | null) => void;
+  /** Field mode (D37): without signal the signature is kept on the phone and sent with the delivery. */
+  onPending?: (file: File | null) => void;
   label?: string;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const drawing = useRef(false);
   const [signed, setSigned] = useState(false);
   const [savedId, setSavedId] = useState<string | null>(null);
+  const [keptHere, setKeptHere] = useState(false);
   const { upload, busy, error } = useUploader('signature');
 
   useEffect(() => {
@@ -218,14 +304,33 @@ export function SignaturePad({
     c?.getContext('2d')?.clearRect(0, 0, c.width, c.height);
     setSigned(false);
     setSavedId(null);
+    setKeptHere(false);
     onChange(null);
+    onPending?.(null);
   };
   const save = () => {
     const c = canvas.current;
     if (!c) return;
     c.toBlob(async (blob) => {
       if (!blob) return;
-      const u = await upload(new File([blob], 'signature.png', { type: 'image/png' }));
+      const file = new File([blob], 'signature.png', { type: 'image/png' });
+      const keep = () => {
+        setKeptHere(true);
+        setSavedId('kept');
+        onPending?.(file);
+      };
+      if (onPending && !navigator.onLine) return keep();
+      if (onPending) {
+        try {
+          const u = await uploadFile(file, 'signature');
+          setSavedId(u.id);
+          onChange(u.id);
+        } catch (e) {
+          if (!(e instanceof ApiError) || e.isNetwork) keep();
+        }
+        return;
+      }
+      const u = await upload(file);
       if (u) {
         setSavedId(u.id);
         onChange(u.id);
@@ -258,7 +363,9 @@ export function SignaturePad({
           setSigned(true);
           if (savedId) {
             setSavedId(null);
+            setKeptHere(false);
             onChange(null);
+            onPending?.(null);
           }
         }}
         onPointerUp={() => {
@@ -275,7 +382,13 @@ export function SignaturePad({
           onClick={save}
           disabled={!signed || busy || Boolean(savedId)}
         >
-          {busy ? 'Saving…' : savedId ? 'Signature saved' : 'Save signature'}
+          {busy
+            ? 'Saving…'
+            : keptHere
+              ? 'Signature kept on this phone'
+              : savedId
+                ? 'Signature saved'
+                : 'Save signature'}
         </Button>
       </div>
       {error && (

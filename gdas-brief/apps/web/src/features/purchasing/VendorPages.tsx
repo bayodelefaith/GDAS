@@ -17,6 +17,7 @@ import { useAuth } from '@/lib/auth';
 import { date, label, naira, qty } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
 import { isAmount, linkClass, PurchasableItemPicker, type PurchasableItem } from './shared';
+import { useUrlState } from '@/lib/url-state';
 
 export interface Vendor {
   id: string;
@@ -70,9 +71,9 @@ const issuesOf = (r: {
 // ------------------------------------------------------------------------------------------------ list
 
 export function VendorsPage() {
-  const [q, setQ] = useState('');
-  const [active, setActive] = useState('true');
-  const [page, setPage] = useState(1);
+  const [q, setQ] = useUrlState('q', '');
+  const [active, setActive] = useUrlState('active', 'true');
+  const [page, setPage] = useUrlState('page', 1);
   const list = useGet<Page<Vendor>>('/vendors', { q, active, page, pageSize: 25 });
   return (
     <section>

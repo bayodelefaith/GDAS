@@ -3,6 +3,7 @@ import { type ReactNode, useState } from 'react';
 import { ApiError } from '@/lib/api-client';
 import { AuthProvider } from '@/lib/auth';
 import { ThemeProvider } from '@/lib/theme';
+import { FieldModeProvider } from '@/offline/FieldMode';
 
 export function makeQueryClient(): QueryClient {
   return new QueryClient({
@@ -22,7 +23,9 @@ export function Providers({ children, client }: { children: ReactNode; client?: 
   return (
     <ThemeProvider>
       <QueryClientProvider client={queryClient}>
-        <AuthProvider>{children}</AuthProvider>
+        <AuthProvider>
+          <FieldModeProvider>{children}</FieldModeProvider>
+        </AuthProvider>
       </QueryClientProvider>
     </ThemeProvider>
   );

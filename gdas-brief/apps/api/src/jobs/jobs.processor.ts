@@ -17,6 +17,8 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { SmsBalanceService } from '../notifications/sms-balance.service';
 import { PurchasingAlertsService } from '../purchasing/purchasing-alerts.service';
 import { CreditJobsService } from '../receivables/credit-jobs.service';
+import { BackupsService } from '../system/backups.service';
+import { SystemOperationsService } from '../system/system-operations.service';
 import { backoffStrategy } from '../queues/backoff';
 import { JOB_DEFINITIONS, jobDefinition } from './job-definitions';
 import { JobRunsService } from './job-runs.service';
@@ -58,6 +60,8 @@ export class JobsProcessor extends WorkerHost implements OnApplicationBootstrap 
     private readonly payrollJobs: PayrollJobsService,
     private readonly summaries: SummaryDeliveryService,
     private readonly runs: JobRunsService,
+    private readonly backups: BackupsService,
+    private readonly systemOps: SystemOperationsService,
   ) {
     super();
   }
@@ -152,6 +156,20 @@ export class JobsProcessor extends WorkerHost implements OnApplicationBootstrap 
         return this.summaries.endOfDay();
       case 'notifications-sms-balance':
         return this.smsBalance.check();
+      case 'system-backup-nightly': {
+        const point = await this.backups.makeNow('NIGHTLY', null, 'Nightly');
+        if (point.status !== 'READY') throw new Error(point.error ?? 'The restore point failed.');
+        return {
+          backupId: point.id,
+          rows: point.rowCount,
+          removed: await this.backups.pruneNightly(),
+        };
+      }
+      case 'system-work':
+        return {
+          backups: await this.backups.runPending(),
+          operations: await this.systemOps.runDue(),
+        };
       default:
         throw new Error(`Unknown alerts job: ${name}`);
     }

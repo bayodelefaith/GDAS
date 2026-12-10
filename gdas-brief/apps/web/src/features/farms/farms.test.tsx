@@ -50,8 +50,10 @@ describe('crop cycle page', () => {
   it('a farm manager sees yield in kilograms and no money', async () => {
     const calls = mockApi({ ...farmer, ...cycleRoutes() });
     renderAt('/farms/cycles/cy1');
-    expect(await screen.findByRole('heading', { name: /CC-2026-000001/ })).toBeInTheDocument();
-    expect(screen.getByText('Yield so far')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /^Plot / })).toBeInTheDocument();
+    expect(screen.getByText(/cycle CC-2026-000001/)).toBeInTheDocument();
+    expect(screen.getByText('Harvest to date')).toBeInTheDocument();
+    expect(screen.getByText('Farm costs and profit not shown for your role')).toBeInTheDocument();
     expect(screen.queryByText('Cost, income and profit')).not.toBeInTheDocument();
     expect(calls.some((c) => c.path.endsWith('/money'))).toBe(false);
   });
@@ -70,7 +72,10 @@ describe('crop cycle page', () => {
     });
     renderAt('/farms/cycles/cy1');
     expect(await screen.findByText('Cost, income and profit')).toBeInTheDocument();
-    expect(screen.getByText('₦5,000.00')).toBeInTheDocument();
+    expect(screen.getAllByText('₦5,000.00').length).toBeGreaterThanOrEqual(1);
+    expect(
+      screen.queryByText('Farm costs and profit not shown for your role'),
+    ).not.toBeInTheDocument();
     expect(screen.getAllByText('₦2,900.00').length).toBeGreaterThanOrEqual(1);
   });
 
@@ -134,11 +139,11 @@ describe('crop cycle page', () => {
     });
   });
 
-  it('a stage change asks for a reason when the cycle is abandoned', async () => {
+  it('the Operations Manager abandons a cycle directly, giving a reason', async () => {
     const user = userEvent.setup();
     const calls = mockApi({
-      ...farmer,
-      ...cycleRoutes(),
+      ...ops,
+      ...cycleRoutes({ 'GET /crop-cycles/cy1/money': apiError(403, 'FORBIDDEN', 'No.') }),
       'POST /crop-cycles/cy1/status': cycle({ status: 'ABANDONED' }),
     });
     renderAt('/farms/cycles/cy1');
@@ -491,5 +496,169 @@ describe('errors', () => {
     const row = within(await screen.findByRole('row', { name: /Weed/ }));
     await user.click(row.getByRole('button', { name: 'Done' }));
     expect(await screen.findByText('This task is already dealt with.')).toBeInTheDocument();
+  });
+});
+
+describe('farm task board (templates/farm-tasks.html)', () => {
+  it('shows the main cycle’s progress, this week’s harvest and the week, and exports the tasks', async () => {
+    const today = businessDate();
+    const shift = (n: number) => {
+      const d = new Date(`${today}T00:00:00Z`);
+      d.setUTCDate(d.getUTCDate() + n);
+      return d.toISOString().slice(0, 10);
+    };
+    mockApi({
+      ...farmer,
+      'GET /farm-tasks': page([]),
+      'GET /farms': { items: [{ id: 'f1', name: 'Akure farm', locationId: 'loc-akr' }] },
+      'GET /crop-cycles': page([
+        {
+          id: 'cy1',
+          number: 'CC-2026-000001',
+          status: 'GROWING',
+          version: 1,
+          farmId: 'f1',
+          farmName: 'Akure farm',
+          plotId: 'p1',
+          plotCode: 'A3',
+          cropId: 'c1',
+          cropName: 'Tomato',
+          varietyText: null,
+          startDate: shift(-9),
+          expectedHarvestDate: shift(90),
+        },
+      ]),
+      'GET /harvests': page([
+        {
+          id: 'h1',
+          number: 'HV-1',
+          date: today,
+          cycleNumber: 'CC-2026-000001',
+          cropName: 'Tomato',
+          farmName: 'Akure farm',
+          plotCode: 'A3',
+          marketableQty: '214.5',
+          wasteQty: '0',
+          allocated: '0',
+          remaining: '214.5',
+        },
+      ]),
+    });
+    const created = vi.fn(() => 'blob:x');
+    vi.stubGlobal(
+      'URL',
+      Object.assign(URL, { createObjectURL: created, revokeObjectURL: vi.fn() }),
+    );
+    const user = userEvent.setup();
+    renderAt('/farms/tasks');
+    const aside = within(
+      await screen.findByRole('complementary', { name: 'This week on the farm' }),
+    );
+    expect(await aside.findByText('Day 10 of about 99')).toBeInTheDocument();
+    expect(aside.getByText('Plot A3 · Tomato')).toBeInTheDocument();
+    expect(await aside.findByText(/214.5 kg in all/)).toBeInTheDocument();
+    expect(screen.getByText(/^Week \d+ · /)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Export' }));
+    expect(created).toHaveBeenCalled();
+  });
+});
+
+describe('adding a crop from the cycle form', () => {
+  const farmRoutes = {
+    'GET /farms': { items: [{ id: 'f1', name: 'Akure farm', locationId: 'loc-akr' }] },
+    'GET /farms/:id/plots': page([]),
+  };
+
+  it('the Operations Manager adds a crop by name and it is chosen', async () => {
+    const user = userEvent.setup();
+    let crops: { id: string; name: string }[] = [];
+    const calls = mockApi({
+      ...ops,
+      ...farmRoutes,
+      'GET /farm-crops': () => ({ items: crops }),
+      'POST /farm-crops': () => {
+        crops = [{ id: 'c9', name: 'Okra' }];
+        return crops[0];
+      },
+    });
+    renderAt('/farms/cycles/new');
+    const picker = await screen.findByLabelText('Crop');
+    await waitFor(() => expect(within(picker).getByText('No crops yet')).toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: 'Add a crop' }));
+    await user.type(screen.getByLabelText('New crop name'), 'Okra{Enter}');
+    await waitFor(() => expect(picker).toHaveValue('c9'));
+    expect(calls.find((c) => c.path === '/farm-crops' && c.method === 'POST')?.body).toEqual({
+      name: 'Okra',
+    });
+    expect(calls.some((c) => c.path === '/crop-cycles')).toBe(false);
+  });
+
+  it('a farm manager cannot add one, and is told who can', async () => {
+    mockApi({ ...farmer, ...farmRoutes, 'GET /farm-crops': { items: [] } });
+    renderAt('/farms/cycles/new');
+    expect(
+      await screen.findByText(/Ask the Admin or Operations Manager to add one\./),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add a crop' })).not.toBeInTheDocument();
+  });
+});
+
+describe('abandoning a crop cycle', () => {
+  const pending = {
+    id: 'ap1',
+    reason: 'Flooded',
+    requestedByName: 'Bisi',
+    requestedAt: '2026-12-05T09:00:00.000Z',
+  };
+
+  it('a farm manager asks for approval instead of abandoning it', async () => {
+    const user = userEvent.setup();
+    let asked = false;
+    const calls = mockApi({
+      ...farmer,
+      ...cycleRoutes({
+        'GET /crop-cycles/cy1': () => cycle(asked ? { pendingAbandonment: pending } : {}),
+        'POST /crop-cycles/:id/status': () => {
+          asked = true;
+          return cycle({ pendingAbandonment: pending });
+        },
+      }),
+    });
+    renderAt('/farms/cycles/cy1');
+    await user.click(await screen.findByRole('button', { name: 'Ask to abandon' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Ask to abandon this cycle?' });
+    expect(within(dialog).getByText(/must approve this/)).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText('Why'), 'Flooded');
+    await user.click(within(dialog).getByRole('button', { name: 'Ask for approval' }));
+    expect(await screen.findByText('Sent for approval')).toBeInTheDocument();
+    expect(calls.find((c) => c.path === '/crop-cycles/cy1/status')?.body).toMatchObject({
+      status: 'ABANDONED',
+      reason: 'Flooded',
+    });
+    expect(
+      await screen.findByText('Waiting for approval to abandon this cycle'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Ask to abandon' })).not.toBeInTheDocument();
+  });
+
+  it('the Operations Manager sees the request with a link to decide it', async () => {
+    mockApi({
+      ...ops,
+      ...cycleRoutes({
+        'GET /crop-cycles/cy1': cycle({ pendingAbandonment: pending }),
+        'GET /crop-cycles/cy1/money': {
+          cost: { expenses: '0.00', stockUse: '0.00', total: '0.00' },
+          income: { salesNet: '0.00', transferredAtCost: '0.00', total: '0.00' },
+          productionCostPerKg: null,
+          result: { profit: '0.00', costPerHectare: null, profitPerHectare: null },
+        },
+      }),
+    });
+    renderAt('/farms/cycles/cy1');
+    expect(await screen.findByRole('link', { name: 'Approve or reject it' })).toHaveAttribute(
+      'href',
+      '/approvals?id=ap1',
+    );
+    expect(screen.getByRole('button', { name: 'Move to abandoned' })).toBeInTheDocument();
   });
 });

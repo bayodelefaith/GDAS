@@ -48,7 +48,7 @@ export function UnusedInputsCard({ compact = false }: { compact?: boolean }) {
       </p>
     );
   return (
-    <section aria-label="Inputs to use or send back" className="nb-card mt-4 p-[18px]">
+    <section aria-label="Inputs to use or send back" className="leaf-card mt-4 p-[18px]">
       <div className="card-head">
         <div>
           <h2 className="card-title">Inputs to use or send back</h2>
