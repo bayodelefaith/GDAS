@@ -1182,6 +1182,28 @@
     background: var(--dark);
     color: var(--on-dark);
   }
+  /* ---------- Cycle progress gauge (farm tasks) ---------- */
+  .gauge-tick {
+    stroke: var(--surface-3);
+  }
+  .gauge-tick.done {
+    stroke: var(--brand);
+  }
+  .gauge-tick.week {
+    stroke: var(--brand-bright);
+  }
+  .gauge-key {
+    width: 9px;
+    height: 9px;
+    border-radius: 3px;
+    background: var(--surface-3);
+  }
+  .gauge-key.done {
+    background: var(--brand);
+  }
+  .gauge-key.week {
+    background: var(--brand-bright);
+  }
   /* ---------- Weekly bars (harvest by week) ---------- */
   .week-bars {
     display: grid;

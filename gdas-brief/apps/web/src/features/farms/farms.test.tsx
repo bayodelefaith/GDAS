@@ -499,6 +499,70 @@ describe('errors', () => {
   });
 });
 
+describe('farm task board (templates/farm-tasks.html)', () => {
+  it('shows the main cycle’s progress, this week’s harvest and the week, and exports the tasks', async () => {
+    const today = businessDate();
+    const shift = (n: number) => {
+      const d = new Date(`${today}T00:00:00Z`);
+      d.setUTCDate(d.getUTCDate() + n);
+      return d.toISOString().slice(0, 10);
+    };
+    mockApi({
+      ...farmer,
+      'GET /farm-tasks': page([]),
+      'GET /farms': { items: [{ id: 'f1', name: 'Akure farm', locationId: 'loc-akr' }] },
+      'GET /crop-cycles': page([
+        {
+          id: 'cy1',
+          number: 'CC-2026-000001',
+          status: 'GROWING',
+          version: 1,
+          farmId: 'f1',
+          farmName: 'Akure farm',
+          plotId: 'p1',
+          plotCode: 'A3',
+          cropId: 'c1',
+          cropName: 'Tomato',
+          varietyText: null,
+          startDate: shift(-9),
+          expectedHarvestDate: shift(90),
+        },
+      ]),
+      'GET /harvests': page([
+        {
+          id: 'h1',
+          number: 'HV-1',
+          date: today,
+          cycleNumber: 'CC-2026-000001',
+          cropName: 'Tomato',
+          farmName: 'Akure farm',
+          plotCode: 'A3',
+          marketableQty: '214.5',
+          wasteQty: '0',
+          allocated: '0',
+          remaining: '214.5',
+        },
+      ]),
+    });
+    const created = vi.fn(() => 'blob:x');
+    vi.stubGlobal(
+      'URL',
+      Object.assign(URL, { createObjectURL: created, revokeObjectURL: vi.fn() }),
+    );
+    const user = userEvent.setup();
+    renderAt('/farms/tasks');
+    const aside = within(
+      await screen.findByRole('complementary', { name: 'This week on the farm' }),
+    );
+    expect(await aside.findByText('Day 10 of about 99')).toBeInTheDocument();
+    expect(aside.getByText('Plot A3 · Tomato')).toBeInTheDocument();
+    expect(await aside.findByText(/214.5 kg in all/)).toBeInTheDocument();
+    expect(screen.getByText(/^Week \d+ · /)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Export' }));
+    expect(created).toHaveBeenCalled();
+  });
+});
+
 describe('adding a crop from the cycle form', () => {
   const farmRoutes = {
     'GET /farms': { items: [{ id: 'f1', name: 'Akure farm', locationId: 'loc-akr' }] },

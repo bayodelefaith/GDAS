@@ -5,11 +5,12 @@ import {
   CalendarDays,
   CheckCircle2,
   ClipboardList,
+  Download,
   Plus,
   Repeat,
   User,
 } from 'lucide-react';
-import { FARM_TASK_TYPES } from '@gdas/shared';
+import { FARM_TASK_TYPES, businessDate } from '@gdas/shared';
 import {
   ConfirmButton,
   Empty,
@@ -25,7 +26,9 @@ import { Kpi } from '@/components/ui/nb';
 import { date, label } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { type Page, useAction, useGet } from '@/lib/query';
+import { saveCsv } from '@/lib/csv';
 import { FarmSelect, Panel, StatusPill, useFarms } from './shared';
+import { TasksAside, weekOf } from './TasksAside';
 import { useWaitingPaths } from '@/offline/outbox';
 import { useUrlState } from '@/lib/url-state';
 
@@ -119,229 +122,288 @@ export function TasksPage() {
   return (
     <section>
       <PageHeader
-        title="Tasks"
+        title="Farm tasks"
         description="What is to be done on the farm, with who and by when. Planned treatments appear here too."
-        actions={
-          !adding && (
-            <Button onClick={() => setAdding(true)}>
-              <Plus aria-hidden /> Add a task
-            </Button>
-          )
-        }
       />
-      {adding && (
-        <Panel title="New task">
-          <form
-            className="grid gap-3 sm:grid-cols-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              create.mutate();
-            }}
-          >
-            <Field label="What is to be done" htmlFor="k-title" className="sm:col-span-3">
-              <Input id="k-title" value={title} onChange={(e) => setTitle(e.target.value)} />
-            </Field>
-            {farms.length > 1 && (
-              <Field label="Farm" htmlFor="farm">
-                <FarmSelect value={farm} onChange={setNewFarm} />
-              </Field>
-            )}
-            <Field label="Kind" htmlFor="k-type">
-              <Select id="k-type" value={type} onChange={(e) => setType(e.target.value)}>
-                {FARM_TASK_TYPES.map((k) => (
-                  <option key={k} value={k}>
-                    {label(k)}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Due" htmlFor="k-due">
-              <Input id="k-due" type="date" value={due} onChange={(e) => setDue(e.target.value)} />
-            </Field>
-            <Field label="Done by" htmlFor="k-who" hint="A name.">
-              <Input id="k-who" value={who} onChange={(e) => setWho(e.target.value)} />
-            </Field>
-            <Field
-              label="Repeat every (days)"
-              htmlFor="k-every"
-              hint="Leave empty for a one-off task."
-            >
-              <Input
-                id="k-every"
-                inputMode="numeric"
-                value={every}
-                onChange={(e) => setEvery(e.target.value)}
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="min-w-0">
+          {adding && (
+            <Panel title="New task">
+              <form
+                className="grid gap-3 sm:grid-cols-3"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  create.mutate();
+                }}
+              >
+                <Field label="What is to be done" htmlFor="k-title" className="sm:col-span-3">
+                  <Input id="k-title" value={title} onChange={(e) => setTitle(e.target.value)} />
+                </Field>
+                {farms.length > 1 && (
+                  <Field label="Farm" htmlFor="farm">
+                    <FarmSelect value={farm} onChange={setNewFarm} />
+                  </Field>
+                )}
+                <Field label="Kind" htmlFor="k-type">
+                  <Select id="k-type" value={type} onChange={(e) => setType(e.target.value)}>
+                    {FARM_TASK_TYPES.map((k) => (
+                      <option key={k} value={k}>
+                        {label(k)}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label="Due" htmlFor="k-due">
+                  <Input
+                    id="k-due"
+                    type="date"
+                    value={due}
+                    onChange={(e) => setDue(e.target.value)}
+                  />
+                </Field>
+                <Field label="Done by" htmlFor="k-who" hint="A name.">
+                  <Input id="k-who" value={who} onChange={(e) => setWho(e.target.value)} />
+                </Field>
+                <Field
+                  label="Repeat every (days)"
+                  htmlFor="k-every"
+                  hint="Leave empty for a one-off task."
+                >
+                  <Input
+                    id="k-every"
+                    inputMode="numeric"
+                    value={every}
+                    onChange={(e) => setEvery(e.target.value)}
+                  />
+                </Field>
+                <div className="sm:col-span-3">
+                  <ErrorNote error={create.error} />
+                </div>
+                <div className="flex gap-2 sm:col-span-3">
+                  <Button type="submit" disabled={!title.trim() || !farm || create.isPending}>
+                    Save task
+                  </Button>
+                  <Button type="button" variant="ghost" onClick={() => setAdding(false)}>
+                    Cancel
+                  </Button>
+                </div>
+              </form>
+            </Panel>
+          )}
+          <section className="nb-card mb-4 p-[18px]" aria-label="Task overview">
+            <div className="card-head">
+              <div>
+                <h2 className="card-title">Overview</h2>
+                <p className="card-sub">
+                  {farmId
+                    ? (farms.find((f) => f.id === farmId)?.name ?? 'Farm')
+                    : farms.length === 1
+                      ? farms[0]!.name
+                      : 'Every farm'}{' '}
+                  · tasks, treatments and nursery work
+                </p>
+              </div>
+              <Button
+                size="sm"
+                disabled={!open.data}
+                onClick={() =>
+                  saveCsv(
+                    'farm-tasks.csv',
+                    ['Due', 'Task', 'Kind', 'Farm', 'Done by', 'Status', 'Late'],
+                    [...(open.data?.items ?? []), ...(doneList.data?.items ?? [])].map((t) => [
+                      t.dueDate,
+                      t.title,
+                      label(t.type),
+                      t.farmName,
+                      t.assignedToName,
+                      label(t.status),
+                      t.overdue && t.status === 'OPEN' ? 'Yes' : 'No',
+                    ]),
+                  )
+                }
+              >
+                <Download aria-hidden /> Export
+              </Button>
+            </div>
+            <div className="grid grid-cols-3 gap-2.5">
+              <Kpi
+                icon={ClipboardList}
+                label="Task overview"
+                value={open.data?.total ?? '…'}
+                caption="Still to do"
               />
-            </Field>
-            <div className="sm:col-span-3">
-              <ErrorNote error={create.error} />
+              <Kpi
+                icon={CheckCircle2}
+                label="Completed"
+                value={doneList.data?.total ?? '…'}
+                caption="Done and confirmed"
+              />
+              <Kpi
+                icon={AlertTriangle}
+                label="Overdue"
+                value={
+                  <span className={late.length > 0 ? 'text-bad-fg' : ''}>
+                    {open.data ? late.length : '…'}
+                  </span>
+                }
+                caption="Needs attention today"
+              />
             </div>
-            <div className="flex gap-2 sm:col-span-3">
-              <Button type="submit" disabled={!title.trim() || !farm || create.isPending}>
-                Save task
-              </Button>
-              <Button type="button" variant="ghost" onClick={() => setAdding(false)}>
-                Cancel
-              </Button>
+          </section>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div role="group" aria-label="View" className="seg">
+              <button
+                type="button"
+                aria-pressed={view === 'board'}
+                onClick={() => setView('board')}
+              >
+                Board
+              </button>
+              <button type="button" aria-pressed={view === 'list'} onClick={() => setView('list')}>
+                List
+              </button>
             </div>
-          </form>
-        </Panel>
-      )}
-      <section className="nb-card mb-4 p-[18px]" aria-label="Task overview">
-        <div className="card-head">
-          <div>
-            <h2 className="card-title">Overview</h2>
-            <p className="card-sub">Tasks, treatments and nursery work</p>
-          </div>
-        </div>
-        <div className="grid grid-cols-3 gap-2.5">
-          <Kpi
-            icon={ClipboardList}
-            label="Still to do"
-            value={open.data?.total ?? '…'}
-            caption="Open tasks"
-          />
-          <Kpi
-            icon={CheckCircle2}
-            label="Done"
-            value={doneList.data?.total ?? '…'}
-            caption="Done and confirmed"
-          />
-          <Kpi
-            icon={AlertTriangle}
-            label="Late"
-            value={
-              <span className={late.length > 0 ? 'text-bad-fg' : ''}>
-                {open.data ? late.length : '…'}
+            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+              <span className="inline-flex min-h-10 items-center gap-1.5 rounded-[10px] border border-line-2 bg-surface px-3 text-[12.5px] font-medium">
+                <CalendarDays className="size-3.5" aria-hidden /> {weekOf(businessDate())}
               </span>
-            }
-            caption="Needs attention today"
-          />
-        </div>
-      </section>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div role="group" aria-label="View" className="seg">
-          <button type="button" aria-pressed={view === 'board'} onClick={() => setView('board')}>
-            Board
-          </button>
-          <button type="button" aria-pressed={view === 'list'} onClick={() => setView('list')}>
-            List
-          </button>
-        </div>
-        <div className="grid w-full gap-3 sm:w-auto sm:grid-cols-2">
-          <FarmSelect value={farmId} onChange={setFarmId} includeAll="Every farm" />
-          {view === 'list' && (
-            <Select
-              aria-label="Status"
-              value={status}
-              onChange={(e) => {
-                setPage(1);
-                setStatus(e.target.value);
-              }}
-            >
-              <option value="OPEN">Still to do</option>
-              <option value="DONE">Done</option>
-              <option value="CANCELLED">Cancelled</option>
-              <option value="">All</option>
-            </Select>
+              {farms.length > 1 && (
+                <FarmSelect value={farmId} onChange={setFarmId} includeAll="Every farm" />
+              )}
+              {view === 'list' && (
+                <Select
+                  aria-label="Status"
+                  value={status}
+                  onChange={(e) => {
+                    setPage(1);
+                    setStatus(e.target.value);
+                  }}
+                >
+                  <option value="OPEN">Still to do</option>
+                  <option value="DONE">Done</option>
+                  <option value="CANCELLED">Cancelled</option>
+                  <option value="">All</option>
+                </Select>
+              )}
+              {!adding && (
+                <Button onClick={() => setAdding(true)}>
+                  <Plus aria-hidden /> Add task
+                </Button>
+              )}
+            </div>
+          </div>
+          {view === 'board' && (
+            <>
+              {open.isPending && <Loading />}
+              <ErrorNote error={open.error ?? doneList.error} />
+              <ErrorNote error={done.error ?? cancel.error} />
+              <div className="board">
+                <BoardColumn title="Late" tasks={late} empty="Nothing is late.">
+                  {(t) => (
+                    <TaskCard
+                      key={t.id}
+                      t={t}
+                      sending={sending(t)}
+                      onDone={() => done.mutate(t.id)}
+                    />
+                  )}
+                </BoardColumn>
+                <BoardColumn title="To do" tasks={toDo} empty="Nothing else to do.">
+                  {(t) => (
+                    <TaskCard
+                      key={t.id}
+                      t={t}
+                      sending={sending(t)}
+                      onDone={() => done.mutate(t.id)}
+                    />
+                  )}
+                </BoardColumn>
+                <BoardColumn
+                  title="Done"
+                  tasks={doneList.data?.items ?? []}
+                  empty="Nothing done yet."
+                >
+                  {(t) => <TaskCard key={t.id} t={t} />}
+                </BoardColumn>
+              </div>
+            </>
+          )}
+          {view === 'list' && list.isPending && <Loading />}
+          <ErrorNote error={list.error} />
+          <ErrorNote error={done.error ?? cancel.error} />
+          {view === 'list' && list.data?.items.length === 0 && <Empty title="No tasks here" />}
+          {view === 'list' && list.data && list.data.items.length > 0 && (
+            <Table>
+              <thead>
+                <tr>
+                  <Th>Due</Th>
+                  <Th>Task</Th>
+                  <Th>Farm</Th>
+                  <Th>Done by</Th>
+                  <Th>Status</Th>
+                  <Th />
+                </tr>
+              </thead>
+              <tbody>
+                {list.data.items.map((t) => (
+                  <tr key={t.id}>
+                    <Td className="whitespace-nowrap">
+                      {date(t.dueDate)} {t.overdue && <Badge tone="bad">Late</Badge>}
+                    </Td>
+                    <Td>
+                      {t.title}
+                      <div className="text-xs text-muted-foreground">
+                        {label(t.type)}
+                        {t.recurrence ? `, every ${t.recurrence.everyDays} days` : ''}
+                        {t.sourceType === 'Treatment' ? ', from a planned treatment' : ''}
+                      </div>
+                    </Td>
+                    <Td>{t.farmName}</Td>
+                    <Td>{t.assignedToName ?? '—'}</Td>
+                    <Td>
+                      <StatusPill status={t.status} />
+                    </Td>
+                    <Td className="whitespace-nowrap text-right">
+                      {sending(t) ? (
+                        <Badge tone="info">Done · waiting to send</Badge>
+                      ) : (
+                        t.status === 'OPEN' &&
+                        t.sourceType !== 'Treatment' && (
+                          <>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={done.isPending}
+                              onClick={() => done.mutate(t.id)}
+                            >
+                              Done
+                            </Button>{' '}
+                            <ConfirmButton
+                              size="sm"
+                              variant="ghost"
+                              title={`Cancel "${t.title}"?`}
+                              body="The task is closed without being done. It stays on record."
+                              confirmLabel="Cancel task"
+                              destructive
+                              onConfirm={() => cancel.mutateAsync(t.id)}
+                            >
+                              Cancel
+                            </ConfirmButton>
+                          </>
+                        )
+                      )}
+                    </Td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          )}
+          {view === 'list' && list.data && (
+            <Pagination page={page} pageSize={25} total={list.data.total} onPage={setPage} />
           )}
         </div>
+        <TasksAside farmId={farmId} />
       </div>
-      {view === 'board' && (
-        <>
-          {open.isPending && <Loading />}
-          <ErrorNote error={open.error ?? doneList.error} />
-          <ErrorNote error={done.error ?? cancel.error} />
-          <div className="board">
-            <BoardColumn title="Late" tasks={late} empty="Nothing is late.">
-              {(t) => (
-                <TaskCard key={t.id} t={t} sending={sending(t)} onDone={() => done.mutate(t.id)} />
-              )}
-            </BoardColumn>
-            <BoardColumn title="To do" tasks={toDo} empty="Nothing else to do.">
-              {(t) => (
-                <TaskCard key={t.id} t={t} sending={sending(t)} onDone={() => done.mutate(t.id)} />
-              )}
-            </BoardColumn>
-            <BoardColumn title="Done" tasks={doneList.data?.items ?? []} empty="Nothing done yet.">
-              {(t) => <TaskCard key={t.id} t={t} />}
-            </BoardColumn>
-          </div>
-        </>
-      )}
-      {view === 'list' && list.isPending && <Loading />}
-      <ErrorNote error={list.error} />
-      <ErrorNote error={done.error ?? cancel.error} />
-      {view === 'list' && list.data?.items.length === 0 && <Empty title="No tasks here" />}
-      {view === 'list' && list.data && list.data.items.length > 0 && (
-        <Table>
-          <thead>
-            <tr>
-              <Th>Due</Th>
-              <Th>Task</Th>
-              <Th>Farm</Th>
-              <Th>Done by</Th>
-              <Th>Status</Th>
-              <Th />
-            </tr>
-          </thead>
-          <tbody>
-            {list.data.items.map((t) => (
-              <tr key={t.id}>
-                <Td className="whitespace-nowrap">
-                  {date(t.dueDate)} {t.overdue && <Badge tone="bad">Late</Badge>}
-                </Td>
-                <Td>
-                  {t.title}
-                  <div className="text-xs text-muted-foreground">
-                    {label(t.type)}
-                    {t.recurrence ? `, every ${t.recurrence.everyDays} days` : ''}
-                    {t.sourceType === 'Treatment' ? ', from a planned treatment' : ''}
-                  </div>
-                </Td>
-                <Td>{t.farmName}</Td>
-                <Td>{t.assignedToName ?? '—'}</Td>
-                <Td>
-                  <StatusPill status={t.status} />
-                </Td>
-                <Td className="whitespace-nowrap text-right">
-                  {sending(t) ? (
-                    <Badge tone="info">Done · waiting to send</Badge>
-                  ) : (
-                    t.status === 'OPEN' &&
-                    t.sourceType !== 'Treatment' && (
-                      <>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={done.isPending}
-                          onClick={() => done.mutate(t.id)}
-                        >
-                          Done
-                        </Button>{' '}
-                        <ConfirmButton
-                          size="sm"
-                          variant="ghost"
-                          title={`Cancel "${t.title}"?`}
-                          body="The task is closed without being done. It stays on record."
-                          confirmLabel="Cancel task"
-                          destructive
-                          onConfirm={() => cancel.mutateAsync(t.id)}
-                        >
-                          Cancel
-                        </ConfirmButton>
-                      </>
-                    )
-                  )}
-                </Td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
-      )}
-      {view === 'list' && list.data && (
-        <Pagination page={page} pageSize={25} total={list.data.total} onPage={setPage} />
-      )}
     </section>
   );
 }
