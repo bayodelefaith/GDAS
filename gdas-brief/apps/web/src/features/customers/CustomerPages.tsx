@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { businessDate, dec, looksLikeEmail, normalizePhone } from '@gdas/shared';
 import { Button } from '@/components/ui/button';
-import { Kpi } from '@/components/ui/leaf';
+import { Kpi, LockNote, LockedField } from '@/components/ui/leaf';
 import { Badge, Field, Select, Table, Td, Textarea, Th } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import {
@@ -47,10 +47,12 @@ export interface CustomerRow {
   consentEmail: boolean;
   optedOutSmsAt: string | null;
   optedOutEmailAt: string | null;
-  creditStatus: 'CASH_ONLY' | 'APPROVED' | 'PAUSED';
+  /** Absent for the supply officer, who gets buyers' name and contact details only (CustomersService.view). */
+  creditStatus?: 'CASH_ONLY' | 'APPROVED' | 'PAUSED';
   creditLimit?: string;
-  outstanding: string;
-  availableCredit: string | null;
+  /** Removed by the server for roles that may not see money (supply officer, farm manager). */
+  outstanding?: string;
+  availableCredit?: string | null;
   notes: string | null;
   createdAt?: string;
   /** When they last bought something (completed sales only). */
@@ -58,7 +60,13 @@ export interface CustomerRow {
 }
 
 const CUSTOMER_TYPES = ['FARMER', 'TRADER', 'INSTITUTION', 'HOTEL_RESTAURANT', 'RETAIL', 'OTHER'];
-const creditTone = (s: string) => (s === 'APPROVED' ? 'good' : s === 'PAUSED' ? 'warn' : 'neutral');
+/**
+ * The supply officer sees a directory of buyers: name, contact details and type, nothing about credit, balances, consent
+ * or visits. This mirrors CustomersService.view on the server, which is what actually removes those fields.
+ */
+const isBuyersOnly = (role: string | undefined) => role === 'SUPPLY_OFFICER';
+const creditTone = (s: string | undefined) =>
+  s === 'APPROVED' ? 'good' : s === 'PAUSED' ? 'warn' : 'neutral';
 const MONEY = /^\d{1,16}(\.\d{1,2})?$/;
 
 const CREDIT_TABS = [
@@ -88,7 +96,8 @@ function useCount(creditStatus?: string, createdFrom?: string) {
 }
 
 export function CustomersPage() {
-  const { can } = useAuth();
+  const { can, me } = useAuth();
+  const buyersOnly = isBuyersOnly(me?.role);
   const [q, setQ] = useUrlState('q', '');
   const [credit, setCredit] = useUrlState('credit', '');
   const [page, setPage] = useUrlState('page', 1);
@@ -141,43 +150,47 @@ export function CustomersPage() {
         <Kpi
           tone="white"
           icon={Users}
-          label="Customers"
+          label={buyersOnly ? 'Buyers' : 'Customers'}
           value={all ?? '…'}
           caption={newThisMonth !== undefined ? `▲ ${newThisMonth} this month` : undefined}
         />
-        <Kpi
-          tone="white"
-          icon={BadgeCheck}
-          label="Approved for credit"
-          value={approved ?? '…'}
-          caption="Approved by the Admin"
-        />
-        <Kpi
-          tone="white"
-          icon={PauseCircle}
-          label="Credit paused"
-          value={<span className={paused ? 'text-bad-fg' : ''}>{paused ?? '…'}</span>}
-          caption="Overdue payments"
-        />
-        {seesOwed ? (
-          <Kpi
-            tone="brand"
-            icon={Wallet}
-            label="Owed to GDAS"
-            value={aging.data ? naira(aging.data.totals.total) : '…'}
-            caption={overdue ? `${naira(overdue)} overdue` : undefined}
-          />
-        ) : (
-          <Kpi
-            tone="white"
-            icon={Wallet}
-            label="Cash only"
-            value={
-              all !== undefined && approved !== undefined && paused !== undefined
-                ? all - approved - paused
-                : '…'
-            }
-          />
+        {!buyersOnly && (
+          <>
+            <Kpi
+              tone="white"
+              icon={BadgeCheck}
+              label="Approved for credit"
+              value={approved ?? '…'}
+              caption="Approved by the Admin"
+            />
+            <Kpi
+              tone="white"
+              icon={PauseCircle}
+              label="Credit paused"
+              value={<span className={paused ? 'text-bad-fg' : ''}>{paused ?? '…'}</span>}
+              caption="Overdue payments"
+            />
+            {seesOwed ? (
+              <Kpi
+                tone="brand"
+                icon={Wallet}
+                label="Owed to GDAS"
+                value={aging.data ? naira(aging.data.totals.total) : '…'}
+                caption={overdue ? `${naira(overdue)} overdue` : undefined}
+              />
+            ) : (
+              <Kpi
+                tone="white"
+                icon={Wallet}
+                label="Cash only"
+                value={
+                  all !== undefined && approved !== undefined && paused !== undefined
+                    ? all - approved - paused
+                    : '…'
+                }
+              />
+            )}
+          </>
         )}
       </div>
 
@@ -201,21 +214,23 @@ export function CustomersPage() {
                 }}
               />
             </div>
-            <div role="group" aria-label="Credit" className="seg">
-              {CREDIT_TABS.map(([v, text]) => (
-                <button
-                  key={v}
-                  type="button"
-                  aria-pressed={credit === v}
-                  onClick={() => {
-                    setCredit(v);
-                    setPage(1);
-                  }}
-                >
-                  {text}
-                </button>
-              ))}
-            </div>
+            {!buyersOnly && (
+              <div role="group" aria-label="Credit" className="seg">
+                {CREDIT_TABS.map(([v, text]) => (
+                  <button
+                    key={v}
+                    type="button"
+                    aria-pressed={credit === v}
+                    onClick={() => {
+                      setCredit(v);
+                      setPage(1);
+                    }}
+                  >
+                    {text}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
           <ErrorNote error={list.error} />
           {list.isLoading ? (
@@ -229,11 +244,20 @@ export function CustomersPage() {
               <thead>
                 <tr>
                   <th scope="col">Customer</th>
-                  <th scope="col">Credit</th>
-                  <th scope="col" className="text-right">
-                    Balance due
-                  </th>
-                  <th scope="col">Last visit</th>
+                  {buyersOnly ? (
+                    <>
+                      <th scope="col">Type</th>
+                      <th scope="col">Email</th>
+                    </>
+                  ) : (
+                    <>
+                      <th scope="col">Credit</th>
+                      <th scope="col" className="text-right">
+                        Balance due
+                      </th>
+                      <th scope="col">Last visit</th>
+                    </>
+                  )}
                 </tr>
               </thead>
               <tbody>
@@ -262,13 +286,28 @@ export function CustomersPage() {
                         </span>
                       </span>
                     </td>
-                    <td>
-                      <Badge tone={creditTone(c.creditStatus)}>{label(c.creditStatus)}</Badge>
-                    </td>
-                    <td className="text-right tabular-nums">
-                      {dec(c.outstanding).isZero() ? '—' : naira(c.outstanding)}
-                    </td>
-                    <td className="whitespace-nowrap">{lastVisit(c.lastVisitAt)}</td>
+                    {buyersOnly ? (
+                      <>
+                        <td>{label(c.type)}</td>
+                        <td className="break-all">{c.email ?? '—'}</td>
+                      </>
+                    ) : (
+                      <>
+                        <td>
+                          <Badge tone={creditTone(c.creditStatus)}>{label(c.creditStatus)}</Badge>
+                        </td>
+                        <td className="text-right tabular-nums">
+                          {c.outstanding === undefined ? (
+                            <LockNote />
+                          ) : dec(c.outstanding).isZero() ? (
+                            '—'
+                          ) : (
+                            naira(c.outstanding)
+                          )}
+                        </td>
+                        <td className="whitespace-nowrap">{lastVisit(c.lastVisitAt)}</td>
+                      </>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -303,45 +342,64 @@ export function CustomersPage() {
                   <Pencil className="size-4" aria-hidden />
                 </Link>
               </div>
-              <div className="mt-4 grid grid-cols-2 gap-2.5">
-                <Kpi
-                  label="Balance due"
-                  value={naira(selected.outstanding)}
-                  caption={<OldestOwed customerId={selected.id} enabled={seesOwed} />}
-                  className="[&_.kpi-value]:my-2 [&_.kpi-value]:text-2xl"
-                />
-                <Kpi
-                  label="Available credit"
-                  value={selected.availableCredit ? naira(selected.availableCredit) : '—'}
-                  caption={
-                    selected.creditLimit
-                      ? `Limit ${naira(selected.creditLimit)}`
-                      : label(selected.creditStatus)
-                  }
-                  className="[&_.kpi-value]:my-2 [&_.kpi-value]:text-2xl"
-                />
-              </div>
+              {buyersOnly ? (
+                <LockedField className="mt-4">
+                  Credit and balances are for the Admin and Operations Manager.
+                </LockedField>
+              ) : (
+                <div className="mt-4 grid grid-cols-2 gap-2.5">
+                  <Kpi
+                    label="Balance due"
+                    value={naira(selected.outstanding)}
+                    caption={<OldestOwed customerId={selected.id} enabled={seesOwed} />}
+                    className="[&_.kpi-value]:my-2 [&_.kpi-value]:text-2xl"
+                  />
+                  <Kpi
+                    label="Available credit"
+                    value={selected.availableCredit ? naira(selected.availableCredit) : '—'}
+                    caption={
+                      selected.creditLimit
+                        ? `Limit ${naira(selected.creditLimit)}`
+                        : label(selected.creditStatus)
+                    }
+                    className="[&_.kpi-value]:my-2 [&_.kpi-value]:text-2xl"
+                  />
+                </div>
+              )}
               <dl className="kv mt-4">
                 <dt>Phone</dt>
                 <dd>{selected.phone ?? '—'}</dd>
                 <dt>Email</dt>
                 <dd className="break-all">{selected.email ?? '—'}</dd>
-                <dt>Farm</dt>
-                <dd>{selected.farmLocation ?? '—'}</dd>
-                <dt>SMS consent</dt>
-                <dd>
-                  <Badge tone={selected.consentSms && !selected.optedOutSmsAt ? 'good' : 'neutral'}>
-                    {selected.consentSms && !selected.optedOutSmsAt ? 'Yes' : 'No'}
-                  </Badge>
-                </dd>
-                <dt>Email consent</dt>
-                <dd>
-                  <Badge
-                    tone={selected.consentEmail && !selected.optedOutEmailAt ? 'good' : 'neutral'}
-                  >
-                    {selected.consentEmail && !selected.optedOutEmailAt ? 'Yes' : 'No'}
-                  </Badge>
-                </dd>
+                {buyersOnly ? (
+                  <>
+                    <dt>Address</dt>
+                    <dd>{selected.address ?? '—'}</dd>
+                  </>
+                ) : (
+                  <>
+                    <dt>Farm</dt>
+                    <dd>{selected.farmLocation ?? '—'}</dd>
+                    <dt>SMS consent</dt>
+                    <dd>
+                      <Badge
+                        tone={selected.consentSms && !selected.optedOutSmsAt ? 'good' : 'neutral'}
+                      >
+                        {selected.consentSms && !selected.optedOutSmsAt ? 'Yes' : 'No'}
+                      </Badge>
+                    </dd>
+                    <dt>Email consent</dt>
+                    <dd>
+                      <Badge
+                        tone={
+                          selected.consentEmail && !selected.optedOutEmailAt ? 'good' : 'neutral'
+                        }
+                      >
+                        {selected.consentEmail && !selected.optedOutEmailAt ? 'Yes' : 'No'}
+                      </Badge>
+                    </dd>
+                  </>
+                )}
               </dl>
               <div className="mt-4 flex flex-wrap gap-2 [&>*]:flex-auto">
                 <Button variant="outline" asChild>
@@ -664,7 +722,8 @@ interface PaymentRow {
 
 export function CustomerPage() {
   const { id = '' } = useParams();
-  const { can } = useAuth();
+  const { can, me } = useAuth();
+  const buyersOnly = isBuyersOnly(me?.role);
   const c = useGet<CustomerRow>(`/customers/${id}`);
   const invoices = useGet<Page<InvoiceRow>>(
     '/invoices',
@@ -706,40 +765,46 @@ export function CustomerPage() {
         }
       />
 
-      <section aria-label="Credit" className="grid gap-3 rounded-lg border bg-card p-4">
-        <div className="flex items-center gap-2">
-          <h2 className="font-semibold">Credit</h2>
-          <Badge tone={creditTone(cu.creditStatus)}>{label(cu.creditStatus)}</Badge>
-        </div>
-        <dl className="grid gap-1 text-sm sm:grid-cols-3">
-          <div>
-            <dt className="text-muted-foreground">Owes now</dt>
-            <dd className="text-lg font-semibold">{naira(cu.outstanding)}</dd>
+      {buyersOnly ? (
+        <LockedField>Credit and balances are for the Admin and Operations Manager.</LockedField>
+      ) : (
+        <section aria-label="Credit" className="grid gap-3 rounded-lg border bg-card p-4">
+          <div className="flex items-center gap-2">
+            <h2 className="font-semibold">Credit</h2>
+            <Badge tone={creditTone(cu.creditStatus)}>{label(cu.creditStatus)}</Badge>
           </div>
-          {cu.creditStatus !== 'CASH_ONLY' && (
-            <>
-              <div>
-                <dt className="text-muted-foreground">Credit limit</dt>
-                <dd className="text-lg font-semibold">{naira(cu.creditLimit)}</dd>
-              </div>
-              <div>
-                <dt className="text-muted-foreground">Still available</dt>
-                <dd className="text-lg font-semibold">{naira(cu.availableCredit)}</dd>
-              </div>
-            </>
-          )}
-        </dl>
-        <Show when={can('approve', 'Credit')}>
-          <CreditControl customer={cu} />
-        </Show>
-      </section>
+          <dl className="grid gap-1 text-sm sm:grid-cols-3">
+            <div>
+              <dt className="text-muted-foreground">Owes now</dt>
+              <dd className="text-lg font-semibold">{naira(cu.outstanding)}</dd>
+            </div>
+            {cu.creditStatus !== 'CASH_ONLY' && (
+              <>
+                <div>
+                  <dt className="text-muted-foreground">Credit limit</dt>
+                  <dd className="text-lg font-semibold">{naira(cu.creditLimit)}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">Still available</dt>
+                  <dd className="text-lg font-semibold">{naira(cu.availableCredit)}</dd>
+                </div>
+              </>
+            )}
+          </dl>
+          <Show when={can('approve', 'Credit')}>
+            <CreditControl customer={cu} />
+          </Show>
+        </section>
+      )}
 
       {editing && <EditCustomer customer={cu} onDone={() => setEditing(false)} />}
 
-      <section aria-label="Messages" className="grid gap-1 text-sm">
-        <h2 className="font-semibold">Messages</h2>
-        <ConsentBox customer={cu} />
-      </section>
+      {!buyersOnly && (
+        <section aria-label="Messages" className="grid gap-1 text-sm">
+          <h2 className="font-semibold">Messages</h2>
+          <ConsentBox customer={cu} />
+        </section>
+      )}
 
       <Show when={can('read', 'Invoice')}>
         <section aria-label="Open invoices" className="grid gap-2">

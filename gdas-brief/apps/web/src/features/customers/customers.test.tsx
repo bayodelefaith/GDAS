@@ -173,6 +173,48 @@ describe('customers', () => {
     expect(await aside.findByText('Oldest 21 days overdue')).toBeInTheDocument();
   });
 
+  it('gives the supply officer a buyer directory, not a crash, when the server sends contact details only', async () => {
+    // CustomersService.view sends the supply officer name, contacts and type only: no credit, balance or consent.
+    const buyer = {
+      id: 'c9',
+      name: 'Greenfield Hotel',
+      phone: '+2348020000004',
+      email: 'kitchen@greenfield.example.com',
+      address: '4 Airport Road',
+      type: 'INSTITUTION',
+      isSupplyBuyer: true,
+    };
+    mockApi({
+      // The server lets the supply officer read buyers (docs/03); the shared test rules leave Customer out.
+      'GET /auth/me': meOf('SUPPLY_OFFICER', {
+        abilityRules: [{ action: 'read', subject: 'Customer' }],
+      }),
+      'GET /customers': { items: [buyer], page: 1, pageSize: 25, total: 1 },
+      'GET /customers/c9': buyer,
+    });
+    const { unmount } = renderAt('/customers');
+    expect(await screen.findByRole('link', { name: 'Greenfield Hotel' })).toBeInTheDocument();
+    const table = within(screen.getByRole('table'));
+    expect(table.getByText('Institution')).toBeInTheDocument();
+    expect(table.queryByText('Balance due')).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Credit' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Approved for credit')).not.toBeInTheDocument();
+    expect(screen.getByText('4 Airport Road')).toBeInTheDocument();
+    expect(
+      screen.getByText('Credit and balances are for the Admin and Operations Manager.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('SMS consent')).not.toBeInTheDocument();
+    unmount();
+
+    renderAt('/customers/c9');
+    expect(await screen.findByRole('heading', { name: 'Greenfield Hotel' })).toBeInTheDocument();
+    expect(
+      screen.getByText('Credit and balances are for the Admin and Operations Manager.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Owes now')).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Messages' })).not.toBeInTheDocument();
+  });
+
   it('shows credit controls to the Admin and not to an attendant', async () => {
     mockApi(profile(meOf('ADMIN')));
     const admin = renderAt('/customers/c1');
