@@ -928,7 +928,7 @@ async function seed(app: App): Promise<void> {
       `  ${p.role.padEnd(15)} ${p.email}${p.pin ? `   (PIN ${DEMO_PIN})` : ''}\n`,
     );
   process.stdout.write(
-    '  Admin and Operations Manager need a two-step code: run `pnpm --filter @gdas/api demo:code`.\n',
+    '  No two-step code is needed while two-step is off (D38); with TWO_FACTOR=required, Admin and Operations Manager get theirs from `pnpm --filter @gdas/api demo:code`.\n',
   );
 }
 
