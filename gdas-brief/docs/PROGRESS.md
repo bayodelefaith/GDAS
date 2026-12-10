@@ -19,12 +19,13 @@ exception at the owner's request. If GDAS finds problems in an earlier phase, fi
 | GDAS feedback (docs/15 stages 1 to 7, feedback stages A to C, D29 to D41) | Done (session log, 2026-12-02 to 2026-12-09) |
 | 7 Hardening | Not started |
 
-**Where the numbers are** (2026-12-10): shared unit 441, API unit 244 (+2 skipped), web 463; lint and typecheck clean.
+**Where the numbers are** (2026-12-10): shared unit 441, API unit 244 (+2 skipped), web 464; lint and typecheck clean.
 **The API integration suite has not been run since the D40/D41 changes** (no Docker on this machine): run `pnpm test:int`
 before relying on them. CI has never run (see "Not yet verified").
 **Branch:** `feat/stage-7` was merged into `main` on 2026-12-10 (merge commit `067a203`, done locally without a pull request); work continues from `main`.
-**Azure test site:** the subscription is enabled again; `feat/stage-7` at `b77232e` was deployed by hand on 2026-12-10 with
-`deploy/azure/deploy.sh build`, `migrate`, `apps` (sign-in details: `deploy.sh info`). The migrate job now gets 4 GB: with 2 GB
+**Azure test site:** the subscription is enabled again; `main` at `3ff5a95` (the customers fix) was deployed by hand on 2026-12-10
+with `deploy/azure/deploy.sh build` and `apps` (the last `migrate` run was for `b77232e`; sign-in details: `deploy.sh info`).
+In Git Bash `az` is not on the PATH: add `/c/Program Files/Microsoft SDKs/Azure/CLI2/wbin` first. The migrate job now gets 4 GB: with 2 GB
 Node ran out of memory compiling the demo seed. The GitHub deploy on pushes to `main` is still off (`AZURE_CLIENT_ID` not set).
 **Running it** (Windows, no Docker): double-click `start-gdas.bat` (stop with `stop-gdas.bat`). The app is at
 http://localhost:5173 and emails land in Mailpit at http://localhost:8025. Demo accounts (all with the password
@@ -374,6 +375,21 @@ The tests create and drop their own databases; the dev database holds two throwa
 ## Session log
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
+
+### 2026-12-10 — Supply officer's Customers page no longer crashes
+
+The supply officer's `/customers` showed "This screen stopped working". The API sends that role buyers' name, contacts,
+address and type only (`CustomersService.view`), and the page read the missing balance with `dec(undefined)`.
+
+- `CustomerPages.tsx`: for the supply officer (`isBuyersOnly`, mirroring the server) the list shows a Buyers count tile and
+  Customer / Type / Email columns, with no credit filter; the selected buyer shows phone, email and address. Where credit
+  and balances would be, the list panel and the customer page show a lock note ("Credit and balances are for the Admin and
+  Operations Manager"). The consent section is hidden because the API does not send it. Other roles are unchanged. The server
+  filtering is unchanged; the page only stops expecting fields it never receives.
+- `CustomerRow.creditStatus`, `outstanding` and `availableCredit` are now optional in the web type.
+- Test: `customers.test.tsx` loads the list and a customer page as the supply officer with the reduced response (web 464).
+- Commit `3ff5a95`, fast-forwarded onto `main`; deployed to Azure (build and apps) and checked there as the supply officer.
+- Found while writing the role user manuals (Word files kept outside the repository, in the Optify folder).
 
 ### 2026-12-10 — Every screen follows its Leaf template
 
