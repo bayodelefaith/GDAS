@@ -233,7 +233,7 @@ stage_apps() {
 stage_migrate() {
   build_settings
   APP_SECRETS=("${SECRETS[@]}"); APP_ENV=("${ENVV[@]}")
-  put_spec app gdas-migrate --image "$NODE_IMG" --cpu 1 --memory 2Gi     --script "$FETCH_API && sed -i '/^exec > >/d' /repo/deploy/azure/run-migrate.sh && exec bash /repo/deploy/azure/run-migrate.sh"
+  put_spec app gdas-migrate --image "$NODE_IMG" --cpu 2 --memory 4Gi     --script "export NODE_OPTIONS=--max-old-space-size=3072 && $FETCH_API && sed -i '/^exec > >/d' /repo/deploy/azure/run-migrate.sh && exec bash /repo/deploy/azure/run-migrate.sh"
   local ok=0
   wait_logs gdas-migrate "MIGRATE FINISHED" "MIGRATE FAILED" 30 || ok=1
   az containerapp delete -g "$RG" -n gdas-migrate --yes -o none
