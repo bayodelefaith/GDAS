@@ -336,8 +336,11 @@ describe('payroll: employees, runs, approval, payment and carry-forward', () => 
         joined: 0,
         left: 0,
       });
+      expect(run.preparedByName).toEqual(expect.any(String));
       const l = run.lines[0];
       expect(l.hasBankDetails).toBe(true);
+      // no advance yet, so nothing owed
+      expect(l.advanceBalance).toBe('0.00');
       // new bank details and the Operations Manager's own pay: both for the Admin to look at
       expect(l.checks).toEqual([
         { code: 'NEW_BANK', text: 'New bank details' },
@@ -698,6 +701,10 @@ describe('payroll: employees, runs, approval, payment and carry-forward', () => 
       const adv = await o.get(`/payroll/advances/${advanceId}`);
       expect(adv.body.balance).toBe('40000');
       expect(adv.body.repayments).toHaveLength(1);
+      // the run screen shows what is still owed on the advance
+      expect((await o.get(`/payroll/runs/${decRun}`)).body.lines[0].advanceBalance).toBe(
+        '40000.00',
+      );
     });
 
     it('locks a run with the Admin only, and a locked run takes no more payments', async () => {

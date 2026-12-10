@@ -18,6 +18,9 @@ const line = (over: object = {}) => ({
   version: 1,
   employee: { id: 'e1', fullName: 'Monthly Manager', staffCode: 'M1' },
   unitName: 'Cathedral store',
+  basic: '250000.00',
+  allowances: '50000.00',
+  overtime: '0.00',
   gross: '300000.00',
   pensionEmployee: '24000.00',
   paye: '29030.00',
@@ -180,7 +183,7 @@ describe('payroll runs', () => {
     expect(
       await screen.findByText('Waiting for the Admin to approve this run.'),
     ).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Approve this run' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Approve payroll run' })).not.toBeInTheDocument();
     expect(
       await screen.findByRole('link', { name: /New bank details · Monthly Manager/ }),
     ).toBeInTheDocument();
@@ -191,7 +194,7 @@ describe('payroll runs', () => {
       'GET /payroll/runs/r1/review': review,
     });
     renderAt('/payroll/runs/r1');
-    expect(await screen.findByRole('button', { name: 'Approve this run' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Approve payroll run' })).toBeInTheDocument();
   });
 
   it('approving with unconfirmed tax rules needs the box ticked, and sends that choice', async () => {
@@ -211,12 +214,14 @@ describe('payroll runs', () => {
       'POST /payroll/runs/r1/approve': { status: 'APPROVED' },
     });
     renderAt('/payroll/runs/r1');
-    const approve = await screen.findByRole('button', { name: 'Approve this run' });
+    const approve = await screen.findByRole('button', { name: 'Approve payroll run' });
     expect(approve).toBeDisabled();
     await user.click(screen.getByLabelText('Approve although the tax rules are not confirmed'));
     await user.click(approve);
     await user.click(
-      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Approve this run' }),
+      within(await screen.findByRole('dialog')).getByRole('button', {
+        name: 'Approve payroll run',
+      }),
     );
     await waitFor(() => expect(posted(calls, '/payroll/runs/r1/approve')).toHaveLength(1));
     expect(posted(calls, '/payroll/runs/r1/approve')[0]?.body).toEqual({

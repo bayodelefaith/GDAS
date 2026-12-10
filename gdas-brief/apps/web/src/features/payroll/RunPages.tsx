@@ -1,18 +1,31 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { Plus, TriangleAlert } from 'lucide-react';
+import {
+  Banknote,
+  Check,
+  Download,
+  FileText,
+  Landmark,
+  Minus,
+  Plus,
+  RefreshCw,
+  Search,
+  TriangleAlert,
+  Users,
+} from 'lucide-react';
 import { addBusinessDays, businessDate, dec } from '@gdas/shared';
 import { ConfirmDialog, Empty, ErrorNote, Loading, PageHeader } from '@/components/common/common';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { SendButton } from '@/components/ui/send-button';
 import { Badge, Field, Select, Table, Td, Th } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
-import { NbBadge, NbCard, NbTitle } from '@/components/ui/nb';
+import { Banner, Kpi, NbBadge, NbCard, NbTitle } from '@/components/ui/nb';
 import { StepIndicator } from '@/components/ui/step-indicator';
 import { apiFetch } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth';
 import { date, label, naira } from '@/lib/format';
 import { useAction, useGet } from '@/lib/query';
+import { cn } from '@/lib/utils';
 import { RUN_TONE } from './shared';
 
 /** A titled card, in the same look as the rest of the screen. */
@@ -210,8 +223,11 @@ function fixFor(code: string, employeeId: string): { to: string; label: string }
 interface Line {
   id: string;
   version: number;
-  employee: { id: string; fullName: string; staffCode: string };
+  employee: { id: string; fullName: string; staffCode: string; designation?: string | null };
   unitName: string;
+  basic: string;
+  allowances: string;
+  overtime: string;
   gross: string;
   pensionEmployee: string;
   paye: string;
@@ -228,6 +244,9 @@ interface Line {
   flags: string[];
   highlightForAdmin: boolean;
   bankDetailsChanged: boolean;
+  hasBankDetails?: boolean;
+  /** What the person still owes on their advances. */
+  advanceBalance?: string;
   manuallyAdjusted: boolean;
   /** Things the Admin should look at on this line, in plain words (the server decides; the limits are settings). */
   checks?: { code: string; text: string }[];
@@ -248,6 +267,7 @@ interface Run {
   periodEnd: string;
   payDate: string;
   rejectedNote: string | null;
+  preparedByName?: string | null;
   taxRuleSetName: string | null;
   taxRulesSignedOff: boolean;
   taxRuleEffectiveFrom?: string | null;
@@ -292,8 +312,8 @@ const monthYear = (d: string) =>
   });
 const runTitle = (r: Run) =>
   r.frequency === 'MONTHLY'
-    ? `${monthYear(r.periodStart)} payroll`
-    : `Week of ${date(r.periodStart)} payroll`;
+    ? `${monthYear(r.periodStart)} · monthly`
+    : `Week of ${date(r.periodStart)} · weekly`;
 
 /** What sits under the gross figure: the change since the last paid run, in words and a symbol. */
 function grossChange(c: Run['comparison']): string {
@@ -304,39 +324,40 @@ function grossChange(c: Run['comparison']): string {
   return `${v.gt(0) ? '▲ +' : '▼ −'}${v.abs().toFixed(1)}% vs ${c.previousNumber}`;
 }
 
-function Tile({
+/** ₦4,860,000.00 as the big figure and its kobo, the way the template's KPI tiles show money. */
+function MoneyKpi({
   title,
+  icon,
   value,
-  note,
-  tone,
+  caption,
+  tone = 'white',
 }: {
   title: string;
+  icon: React.ComponentType<{ className?: string; 'aria-hidden'?: boolean }>;
   value: string;
-  note?: string;
-  tone?: 'hero';
+  caption?: string;
+  tone?: 'white' | 'brand';
 }) {
+  const text = naira(value);
+  const dot = text.lastIndexOf('.');
   return (
-    <NbCard tone={tone} aria-label={title} className="gap-0 rounded-[14px] p-3.5">
-      <p
-        className={
-          tone === 'hero'
-            ? 'text-[12.5px] font-medium text-white/85'
-            : 'text-[12.5px] font-medium text-ink-2'
-        }
-      >
-        {title}
-      </p>
-      <p className="mb-1.5 mt-3 break-words text-[26px] font-light tracking-[-0.03em] tabular-nums">
-        {value}
-      </p>
-      {note && (
-        <p className={tone === 'hero' ? 'text-[11.5px] text-white/85' : 'text-[11.5px] text-ink-3'}>
-          {note}
-        </p>
-      )}
-    </NbCard>
+    <div role="group" aria-label={title}>
+      <Kpi
+        tone={tone}
+        icon={icon}
+        label={title}
+        value={dot > 0 ? text.slice(0, dot) : text}
+        unit={dot > 0 ? text.slice(dot) : undefined}
+        caption={caption}
+        className="h-full"
+      />
+    </div>
   );
 }
+
+const sum = (lines: Line[], pick: (l: Line) => (string | null | undefined)[]) =>
+  lines.reduce((a, l) => pick(l).reduce((b, v) => b.plus(v ?? 0), a), dec(0)).toFixed(2);
+const blank = (v: string) => (dec(v).isZero() ? '—' : naira(v));
 
 export function RunDetailPage() {
   const { id = '' } = useParams();
@@ -368,6 +389,8 @@ export function RunDetailPage() {
     (adjId: string) => ({ path: `/payroll/runs/${id}/adjustments/${adjId}`, method: 'DELETE' }),
     { invalidate: refresh },
   );
+  const [search, setSearch] = useState('');
+  const [place, setPlace] = useState('');
   if (q.isPending) return <Loading />;
   if (!r) return <ErrorNote error={q.error} />;
   const nameOf = (empId: string) =>
@@ -382,6 +405,8 @@ export function RunDetailPage() {
     removeAdj.error,
   ];
   const step = RUN_STEP_OF[r.status];
+  const open = ['DRAFT', 'IN_REVIEW'].includes(r.status);
+  const approved = ['APPROVED', 'PARTIALLY_PAID', 'PAID', 'LOCKED'].includes(r.status);
   const inReview = r.status === 'IN_REVIEW';
   const decide = inReview && admin;
   const checks = r.lines.flatMap((l) =>
@@ -392,124 +417,178 @@ export function RunDetailPage() {
       ...c,
     })),
   );
-  const goToRow = (e: React.MouseEvent, lineId: string) => {
+  const goTo = (e: React.MouseEvent, elementId: string) => {
     e.preventDefault();
-    const row = document.getElementById(`line-${lineId}`);
-    row?.scrollIntoView({ block: 'center' });
-    row?.focus();
+    const el = document.getElementById(elementId);
+    el?.scrollIntoView({ block: 'center' });
+    const field = el?.querySelector<HTMLElement>('select, input');
+    (field ?? el)?.focus();
   };
   const t = r.totals;
-  const staffNote = r.comparison?.previousNumber
-    ? `${r.comparison.joined} joined · ${r.comparison.left} left`
-    : 'First run: nothing to compare with';
-  const sendBackLabel = reject.isPending
-    ? 'Sending back…'
-    : !rejectNote.trim()
-      ? 'Send back · write why'
-      : 'Send back';
+  const deductions = sum(r.lines, (l) => [
+    l.paye,
+    l.pensionEmployee,
+    l.nhf,
+    l.advanceRecovery,
+    l.otherDeductionsTotal,
+  ]);
+  const banked = r.lines.filter((l) => l.hasBankDetails).length;
+  const staffCount = `${r.lines.length} ${r.lines.length === 1 ? 'person' : 'staff'}`;
+  const movement = r.comparison?.previousNumber
+    ? ` (${r.comparison.joined} joined · ${r.comparison.left} left)`
+    : '';
+  const meta = [
+    r.number,
+    label(r.frequency),
+    `${date(r.periodStart)} to ${date(r.periodEnd)}`,
+    `pay date ${date(r.payDate)}`,
+    `${staffCount}${movement}`,
+    r.preparedByName ? `prepared by ${r.preparedByName}` : null,
+    r.taxRuleEffectiveFrom ? `tax rule set effective ${date(r.taxRuleEffectiveFrom)}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const places = [...new Set(r.lines.map((l) => l.unitName))].sort();
+  const needle = search.trim().toLowerCase();
+  const shown = r.lines.filter(
+    (l) =>
+      (!place || l.unitName === place) &&
+      (!needle ||
+        `${l.employee.fullName} ${l.employee.staffCode} ${l.employee.designation ?? ''}`
+          .toLowerCase()
+          .includes(needle)),
+  );
+  const slips = `${r.lines.length} ${r.lines.length === 1 ? 'payslip' : 'payslips'}`;
 
   return (
-    <section className="grid gap-5">
+    <section className="grid gap-4">
       <PageHeader
         title={runTitle(r)}
-        description={`Payroll · restricted · ${r.number} · ${label(r.frequency)} · ${date(r.periodStart)} to ${date(r.periodEnd)}`}
+        description={`Payroll · restricted · ${meta}`}
         back={{ to: '/payroll', label: 'Payroll runs' }}
         actions={
-          decide ? (
-            <NbBadge tone="low">Awaiting your approval</NbBadge>
-          ) : (
-            <Badge tone={RUN_TONE[r.status] ?? 'neutral'}>{label(r.status)}</Badge>
-          )
+          <div className="flex flex-wrap items-center gap-2">
+            {decide ? (
+              <NbBadge tone="low">Awaiting your approval</NbBadge>
+            ) : (
+              <Badge tone={RUN_TONE[r.status] ?? 'neutral'}>{label(r.status)}</Badge>
+            )}
+            {r.status === 'DRAFT' && (
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={recalc.isPending}
+                  onClick={() => recalc.mutate()}
+                >
+                  <RefreshCw className="size-4" aria-hidden />
+                  Recalculate
+                </Button>
+                <a
+                  href="#adjustments"
+                  onClick={(e) => goTo(e, 'adjustments')}
+                  className={buttonVariants({ variant: 'outline', size: 'sm' })}
+                >
+                  <Plus className="size-4" aria-hidden />
+                  Add adjustment
+                </a>
+              </>
+            )}
+          </div>
         }
       />
       {step !== undefined && (
         <StepIndicator label="Payroll progress" steps={RUN_STEPS} current={step} />
       )}
-      {!r.taxRulesSignedOff && (
-        <div role="note" className="banner">
-          <TriangleAlert className="mt-0.5 size-6 shrink-0 text-warning" aria-hidden />
-          <p>
-            The tax rules for this run ({r.taxRuleSetName}) have not been confirmed by the
-            accountant yet.
-          </p>
-        </div>
-      )}
-      {r.rejectedNote && r.status === 'DRAFT' && (
-        <div role="note" className="banner">
-          <TriangleAlert className="mt-0.5 size-6 shrink-0 text-warning" aria-hidden />
-          <p>
-            <b>Sent back by the Admin:</b> {r.rejectedNote}
-          </p>
-        </div>
-      )}
       {errors.map((e, i) => (
         <ErrorNote key={i} error={e} />
       ))}
       {t && (
-        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-          <Tile title="Staff paid" value={String(r.lines.length)} note={staffNote} />
-          <Tile title="Gross pay" value={naira(t.gross)} note={grossChange(r.comparison)} />
-          <Tile
-            title="PAYE · pension"
-            value={naira(
-              dec(t.remittances.paye)
-                .plus(t.remittances.pensionEmployee ?? 0)
-                .toFixed(2),
-            )}
-            note={
-              r.taxRuleEffectiveFrom
-                ? `Bands effective ${date(r.taxRuleEffectiveFrom)}`
-                : (r.taxRuleSetName ?? undefined)
-            }
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <MoneyKpi
+            title="Gross pay"
+            icon={Banknote}
+            value={t.gross}
+            caption={grossChange(r.comparison)}
           />
-          <Tile
-            tone="hero"
-            title="Net to pay"
-            value={naira(t.netPay)}
-            note={`Pay date ${date(r.payDate)}`}
+          <MoneyKpi
+            title="Deductions"
+            icon={Minus}
+            value={deductions}
+            caption="Tax, pension, NHF, advance recovery and other deductions"
+          />
+          <MoneyKpi
+            title="Net pay"
+            icon={Landmark}
+            tone="brand"
+            value={t.netPay}
+            caption={`To ${banked} bank ${banked === 1 ? 'account' : 'accounts'} · pay date ${date(r.payDate)}`}
+          />
+          <MoneyKpi
+            title="Employer costs"
+            icon={Users}
+            value={dec(t.employerCost).minus(t.gross).toFixed(2)}
+            caption={`Employer pension and NSITF · cost to GDAS ${naira(t.employerCost)}`}
           />
         </div>
       )}
-      {t && (
-        <p className="-mt-2 text-sm font-semibold">
-          Cost to GDAS, with the employer&apos;s pension and NSITF: {naira(t.employerCost)}
-        </p>
-      )}
 
-      {['DRAFT', 'IN_REVIEW'].includes(r.status) && (
-        <NbCard tone="cta" aria-label="Checks to clear" className="gap-2 px-4 py-3.5 text-[15px]">
-          <div className="flex flex-wrap items-center gap-3">
-            <b className="uppercase">
+      {!r.taxRulesSignedOff && (
+        <Banner tone="warn" icon={TriangleAlert} role="note">
+          The tax rules for this run ({r.taxRuleSetName}) have not been confirmed by the accountant
+          yet.
+        </Banner>
+      )}
+      {r.rejectedNote && r.status === 'DRAFT' && (
+        <Banner tone="warn" icon={TriangleAlert} role="note">
+          <b>Sent back by the Admin:</b> {r.rejectedNote}
+        </Banner>
+      )}
+      {open && (
+        <section aria-label="Checks to clear">
+          <Banner
+            tone={checks.length === 0 ? 'ok' : 'warn'}
+            icon={checks.length === 0 ? Check : TriangleAlert}
+          >
+            <b>
               {checks.length === 0
                 ? 'No checks to clear'
                 : `${checks.length} ${checks.length === 1 ? 'check' : 'checks'} to clear`}
             </b>
-            {checks.map((c) => (
-              <a
-                key={c.key}
-                href={`#line-${c.lineId}`}
-                onClick={(e) => goToRow(e, c.lineId)}
-                className="inline-flex min-h-11 items-center gap-1 border border-line bg-card px-3 font-bold text-card-foreground underline-offset-4 hover:underline"
-              >
-                <span aria-hidden="true">
-                  {c.code === 'MISSING_BANK' || c.code === 'NO_PAY' ? '●' : '▲'}{' '}
-                </span>
-                {c.text} · {c.who}
-              </a>
-            ))}
-          </div>
-          {checks.length === 0 && (
-            <p className="text-sm font-semibold">
-              Nothing on this run needs a second look: no pay moved much, nobody is missing bank
-              details or attendance.
-            </p>
-          )}
-        </NbCard>
+            {checks.length === 0 ? (
+              <span>
+                {' '}
+                · nothing on this run needs a second look: no pay moved much, nobody is missing bank
+                details or attendance.
+              </span>
+            ) : (
+              <>
+                <span> before {inReview ? 'approving' : 'sending'}: </span>
+                {checks.map((c, i) => (
+                  <span key={c.key}>
+                    {i > 0 && ' · '}
+                    <a
+                      href={`#line-${c.lineId}`}
+                      onClick={(e) => goTo(e, `line-${c.lineId}`)}
+                      className="font-semibold underline underline-offset-2"
+                    >
+                      <span aria-hidden="true">
+                        {c.code === 'MISSING_BANK' || c.code === 'NO_PAY' ? '● ' : '▲ '}
+                      </span>
+                      {c.text} · {c.who}
+                    </a>
+                  </span>
+                ))}
+                . Rows that need a look are highlighted below.
+              </>
+            )}
+          </Banner>
+        </section>
       )}
       {r.status === 'DRAFT' && (
-        <p className="text-sm text-muted-foreground">
+        <p className="text-[12.5px] text-ink-3">
           Pay comes from each person's record under{' '}
-          <Link className="font-medium text-foreground underline" to="/payroll/employees">
+          <Link className="font-medium text-ink underline" to="/payroll/employees">
             Employees
           </Link>
           . Changed someone's pay or added a person? Press Recalculate so this run picks it up.
@@ -517,207 +596,317 @@ export function RunDetailPage() {
       )}
       {inReview && <ReviewPanel runId={id} />}
 
-      {decide && (
-        <NbCard aria-label="Your decision" className="gap-3">
-          <NbTitle>Your decision</NbTitle>
-          {!r.taxRulesSignedOff && (
-            <label className="flex min-h-11 items-center gap-2 text-sm font-bold">
-              <input
-                type="checkbox"
-                className="size-5 accent-primary"
-                checked={ack}
-                onChange={(e) => setAck(e.target.checked)}
+      <section className="nb-card overflow-hidden p-0" aria-label="Staff on this run">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 px-4 py-3.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <label className="relative block w-[260px] max-w-full">
+              <span className="sr-only">Search staff</span>
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3"
+                aria-hidden
               />
-              Approve although the tax rules are not confirmed
-            </label>
-          )}
-          <div className="flex flex-wrap items-end gap-3">
-            <Button
-              disabled={approve.isPending || (!r.taxRulesSignedOff && !ack)}
-              onClick={() => setAsk('approve')}
-            >
-              Approve this run
-            </Button>
-            <Field label="Or send it back, saying why" htmlFor="rej-note" className="w-72">
               <Input
-                id="rej-note"
-                value={rejectNote}
-                onChange={(e) => setRejectNote(e.target.value)}
+                className="pl-9"
+                placeholder="Search staff"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
               />
-            </Field>
+            </label>
+            <label className="flex items-center gap-2">
+              <span className="sr-only">Location</span>
+              <Select value={place} onChange={(e) => setPlace(e.target.value)} className="w-44">
+                <option value="">All locations</option>
+                {places.map((p) => (
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
+                ))}
+              </Select>
+            </label>
+            <span className="flex items-center gap-1.5 text-[11.5px] text-ink-3">
+              <span className="size-[7px] rounded-full bg-warn-fg" aria-hidden />
+              edited this run
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {approved ? (
+              <a
+                className={buttonVariants({ variant: 'outline', size: 'sm' })}
+                href={`/api/v1/payroll/runs/${id}/bank-schedule.csv`}
+              >
+                <Download className="size-4" aria-hidden />
+                Bank schedule
+              </a>
+            ) : (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled
+                title="Available after the Admin approves"
+              >
+                <Download className="size-4" aria-hidden />
+                Bank schedule
+              </Button>
+            )}
+            {approved ? (
+              <a
+                href="#payslips"
+                onClick={(e) => goTo(e, 'payslips')}
+                className={buttonVariants({ variant: 'outline', size: 'sm' })}
+              >
+                <FileText className="size-4" aria-hidden />
+                Generate and send payslips
+              </a>
+            ) : (
+              <SendButton
+                size="sm"
+                label={`Send ${slips}`}
+                ready={false}
+                notReady="approve first"
+              />
+            )}
+          </div>
+        </div>
+        <Table className="text-[12.5px]">
+          <thead>
+            <tr>
+              <Th>Staff</Th>
+              <Th>Designation</Th>
+              <Th className="text-right">Basic + allowances</Th>
+              <Th className="text-right">Overtime</Th>
+              <Th className="text-right">Tax</Th>
+              <Th className="text-right">Pension</Th>
+              <Th className="text-right">Advance recovery</Th>
+              <Th className="text-right">Net pay</Th>
+              <Th className="text-right">Salary due</Th>
+              <Th className="text-right">Amount paid</Th>
+              <Th className="text-right">Balance retained</Th>
+              <Th className="text-right">Advance balance</Th>
+              <Th>Comment</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map((l) => {
+              const other = dec(l.nhf).plus(l.otherDeductionsTotal);
+              const edited =
+                l.manuallyAdjusted || r.adjustments.some((a) => a.employeeId === l.employee.id);
+              return (
+                <tr
+                  key={l.id}
+                  id={`line-${l.id}`}
+                  tabIndex={-1}
+                  className={cn('scroll-mt-24', (l.checks ?? []).length > 0 && 'flagged')}
+                >
+                  <Td className="min-w-[180px]">
+                    <div className="flex items-center gap-1.5 font-semibold">
+                      {l.employee.fullName}
+                      {edited && (
+                        <span
+                          className="size-[7px] rounded-full bg-warn-fg"
+                          title="Edited this run"
+                        >
+                          <span className="sr-only">(edited this run)</span>
+                        </span>
+                      )}
+                    </div>
+                    {l.highlightForAdmin && (
+                      <div className="text-[11.5px] font-medium text-warn-fg">
+                        <span aria-hidden="true">⚑ </span>Own line changed
+                      </div>
+                    )}
+                    {l.manuallyAdjusted && (
+                      <div className="text-[11.5px] text-ink-3">Adjusted by hand</div>
+                    )}
+                    <div className="text-[11.5px] text-ink-3">{l.employee.staffCode}</div>
+                    {(l.checks ?? []).length > 0 && (
+                      <ul className="mt-1">
+                        {(l.checks ?? []).map((c) => {
+                          const fix = fixFor(c.code, l.employee.id);
+                          return (
+                            <li
+                              key={c.code}
+                              className="flex flex-wrap items-center gap-x-2 text-[11.5px]"
+                            >
+                              <span className="font-semibold">
+                                <span aria-hidden="true">
+                                  {c.code === 'MISSING_BANK' || c.code === 'NO_PAY' ? '● ' : '▲ '}
+                                </span>
+                                {c.text}
+                              </span>
+                              <Link
+                                to={fix.to}
+                                className="inline-flex min-h-11 items-center font-medium text-brand-text underline underline-offset-4"
+                                aria-label={`${fix.label} for ${l.employee.fullName}`}
+                              >
+                                {fix.label}
+                              </Link>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </Td>
+                  <Td className="min-w-[120px]">
+                    {[l.employee.designation, l.unitName].filter(Boolean).join(' · ')}
+                  </Td>
+                  <Td className="text-right tabular-nums">
+                    {naira(dec(l.basic).plus(l.allowances).toFixed(2))}
+                  </Td>
+                  <Td className="text-right tabular-nums">{blank(l.overtime)}</Td>
+                  <Td className="text-right tabular-nums">{blank(l.paye)}</Td>
+                  <Td className="text-right tabular-nums">{blank(l.pensionEmployee)}</Td>
+                  <Td className="text-right tabular-nums">
+                    {blank(l.advanceRecovery)}
+                    {!other.isZero() && (
+                      <div className="text-[11.5px] text-ink-3">
+                        + {naira(other.toFixed(2))} other
+                      </div>
+                    )}
+                  </Td>
+                  <Td className="text-right tabular-nums">{naira(l.netPay)}</Td>
+                  <Td className="text-right font-semibold tabular-nums">
+                    {naira(l.salaryDue)}
+                    {!dec(l.broughtForward).isZero() && (
+                      <div className="text-[11.5px] font-normal text-ink-3">
+                        incl. {naira(l.broughtForward)} brought forward
+                      </div>
+                    )}
+                  </Td>
+                  <Td className="text-right tabular-nums">{naira(l.amountPaid)}</Td>
+                  <Td className="text-right tabular-nums">{blank(l.balanceRetained)}</Td>
+                  <Td className="text-right tabular-nums">{blank(l.advanceBalance ?? '0')}</Td>
+                  <Td className="min-w-[140px] text-[11.5px] text-ink-2">
+                    {[l.comment, l.adminComment && `Admin: ${l.adminComment}`]
+                      .filter(Boolean)
+                      .join(' · ') || null}
+                  </Td>
+                </tr>
+              );
+            })}
+          </tbody>
+          <tfoot>
+            <tr>
+              <td colSpan={13} className="text-[12px] font-normal text-ink-3">
+                Showing {shown.length} of {r.lines.length} staff
+              </td>
+            </tr>
+          </tfoot>
+        </Table>
+      </section>
+
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <p className="max-w-xl text-[12.5px] text-ink-3">
+          Payslips · {r.lines.length} password-protected {r.lines.length === 1 ? 'PDF' : 'PDFs'},
+          emailed to each staff member only after approval and only when someone presses Send.
+          Nothing goes out by itself.
+        </p>
+        {decide && (
+          <section aria-label="Your decision" className="grid justify-items-end gap-2">
+            {!r.taxRulesSignedOff && (
+              <label className="flex min-h-11 items-center gap-2 text-[13px] font-medium">
+                <input
+                  type="checkbox"
+                  className="size-5 accent-primary"
+                  checked={ack}
+                  onChange={(e) => setAck(e.target.checked)}
+                />
+                Approve although the tax rules are not confirmed
+              </label>
+            )}
+            <div className="flex flex-wrap items-end justify-end gap-2">
+              <Field label="Note (required to reject)" htmlFor="rej-note" className="w-64">
+                <Input
+                  id="rej-note"
+                  value={rejectNote}
+                  onChange={(e) => setRejectNote(e.target.value)}
+                />
+              </Field>
+              <Button
+                variant="destructive-outline"
+                disabled={!rejectNote.trim() || reject.isPending}
+                onClick={() => reject.mutate()}
+              >
+                {reject.isPending ? 'Sending back…' : 'Reject with note'}
+              </Button>
+              <Button
+                disabled={approve.isPending || (!r.taxRulesSignedOff && !ack)}
+                onClick={() => setAsk('approve')}
+              >
+                <Check className="size-4" aria-hidden />
+                Approve payroll run
+              </Button>
+            </div>
+          </section>
+        )}
+        <div className="flex flex-wrap items-center justify-end gap-2 empty:hidden">
+          {inReview && !admin && (
+            <p className="text-[13px] font-medium">Waiting for the Admin to approve this run.</p>
+          )}
+          {open && (
             <Button
               variant="destructive-outline"
-              disabled={!rejectNote.trim() || reject.isPending}
-              onClick={() => reject.mutate()}
+              disabled={cancel.isPending}
+              onClick={() => setAsk('cancel')}
             >
-              {sendBackLabel}
+              Cancel this run
             </Button>
-          </div>
-          <p className="text-sm font-semibold">
-            Approving lets the payslips be made and sent. Nothing goes out by itself.
-          </p>
-        </NbCard>
-      )}
-      {inReview && !admin && (
-        <p className="text-sm font-semibold">Waiting for the Admin to approve this run.</p>
-      )}
-
-      <div className="flex flex-wrap gap-3 empty:hidden">
-        {r.status === 'DRAFT' && (
-          <>
-            <Button variant="outline" disabled={recalc.isPending} onClick={() => recalc.mutate()}>
-              Recalculate
-            </Button>
+          )}
+          {r.status === 'DRAFT' && (
             <Button disabled={submit.isPending} onClick={() => submit.mutate()}>
               Send for the Admin's approval
             </Button>
-          </>
-        )}
-        {['DRAFT', 'IN_REVIEW'].includes(r.status) && (
-          <Button
-            variant="destructive-outline"
-            disabled={cancel.isPending}
-            onClick={() => setAsk('cancel')}
-          >
-            Cancel this run
-          </Button>
-        )}
-        <ConfirmDialog
-          open={ask === 'approve'}
-          title={`Approve ${r.number}?`}
-          body={
-            <>
-              {r.lines.length} {r.lines.length === 1 ? 'person' : 'people'}
-              {r.totals ? (
-                <>
-                  , <b>{naira(r.totals.netPay)}</b> net pay
-                </>
-              ) : null}
-              , paid on {date(r.payDate)}. Approving lets the payslips be made and the payments
-              recorded. Nothing is paid or emailed by itself.
-            </>
-          }
-          confirmLabel="Approve this run"
-          busy={approve.isPending}
-          onCancel={() => setAsk(null)}
-          onConfirm={() => approve.mutate(undefined, done)}
-        />
-        <ConfirmDialog
-          open={ask === 'cancel'}
-          title={`Cancel ${r.number}?`}
-          body="The run and everything worked out on it are set aside. Attendance and adjustments stay, so a new run can pick them up. This cannot be undone."
-          confirmLabel="Cancel this run"
-          destructive
-          busy={cancel.isPending}
-          onCancel={() => setAsk(null)}
-          onConfirm={() => cancel.mutate(undefined, done)}
-        />
-        {admin && ['PAID', 'PARTIALLY_PAID'].includes(r.status) && (
-          <Button variant="outline" disabled={lock.isPending} onClick={() => lock.mutate()}>
-            Lock the run
-          </Button>
-        )}
+          )}
+          {admin && ['PAID', 'PARTIALLY_PAID'].includes(r.status) && (
+            <Button variant="outline" disabled={lock.isPending} onClick={() => lock.mutate()}>
+              Lock the run
+            </Button>
+          )}
+        </div>
       </div>
-
-      <Table>
-        <caption className="nb-heading p-3 text-left text-[13px]">Staff · {r.lines.length}</caption>
-        <thead>
-          <tr>
-            <Th>Name</Th>
-            <Th>Location</Th>
-            <Th className="text-right">Gross</Th>
-            <Th className="text-right">PAYE</Th>
-            <Th className="text-right">Pension</Th>
-            <Th className="text-right">Other</Th>
-            <Th className="text-right">Net pay</Th>
-            <Th>Check</Th>
-            <Th className="text-right">Brought forward</Th>
-            <Th className="text-right">Due</Th>
-            <Th className="text-right">Paid</Th>
-            <Th className="text-right">Balance</Th>
-          </tr>
-        </thead>
-        <tbody>
-          {r.lines.map((l) => (
-            <tr key={l.id} id={`line-${l.id}`} tabIndex={-1} className="scroll-mt-24">
-              <Td className="whitespace-nowrap font-bold">
-                {l.employee.fullName}
-                {l.manuallyAdjusted && (
-                  <div className="text-xs font-semibold text-subtle">Adjusted by hand</div>
-                )}
-              </Td>
-              <Td className="whitespace-nowrap">{l.unitName}</Td>
-              <Td className="text-right tabular-nums">{naira(l.gross)}</Td>
-              <Td className="text-right tabular-nums">{naira(l.paye)}</Td>
-              <Td className="text-right tabular-nums">{naira(l.pensionEmployee)}</Td>
-              <Td className="text-right tabular-nums">
-                {naira(dec(l.nhf).plus(l.advanceRecovery).plus(l.otherDeductionsTotal).toFixed(2))}
-              </Td>
-              <Td className="text-right font-semibold tabular-nums">{naira(l.netPay)}</Td>
-              <Td className="whitespace-nowrap">
-                {(l.checks ?? []).length === 0 ? (
-                  <span>
-                    <span aria-hidden="true">✓ </span>OK
-                  </span>
-                ) : (
-                  <ul>
-                    {(l.checks ?? []).map((c) => {
-                      const fix = fixFor(c.code, l.employee.id);
-                      return (
-                        <li key={c.code} className="flex flex-wrap items-center gap-x-2 font-bold">
-                          <span>
-                            <span aria-hidden="true">
-                              {c.code === 'MISSING_BANK' || c.code === 'NO_PAY' ? '● ' : '▲ '}
-                            </span>
-                            {c.text}
-                          </span>
-                          <Link
-                            to={fix.to}
-                            className="inline-flex min-h-11 items-center font-medium text-brand-text underline underline-offset-4"
-                            aria-label={`${fix.label} for ${l.employee.fullName}`}
-                          >
-                            {fix.label}
-                          </Link>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </Td>
-              <Td className="text-right tabular-nums">{naira(l.broughtForward)}</Td>
-              <Td className="text-right tabular-nums">{naira(l.salaryDue)}</Td>
-              <Td className="text-right tabular-nums">{naira(l.amountPaid)}</Td>
-              <Td className="text-right tabular-nums">{naira(l.balanceRetained)}</Td>
-            </tr>
-          ))}
-        </tbody>
-      </Table>
+      <ConfirmDialog
+        open={ask === 'approve'}
+        title={`Approve ${r.number}?`}
+        body={
+          <>
+            {r.lines.length} {r.lines.length === 1 ? 'person' : 'people'}
+            {r.totals ? (
+              <>
+                , <b>{naira(r.totals.netPay)}</b> net pay
+              </>
+            ) : null}
+            , paid on {date(r.payDate)}. Approving lets the payslips be made and the payments
+            recorded. Nothing is paid or emailed by itself.
+          </>
+        }
+        confirmLabel="Approve payroll run"
+        busy={approve.isPending}
+        onCancel={() => setAsk(null)}
+        onConfirm={() => approve.mutate(undefined, done)}
+      />
+      <ConfirmDialog
+        open={ask === 'cancel'}
+        title={`Cancel ${r.number}?`}
+        body="The run and everything worked out on it are set aside. Attendance and adjustments stay, so a new run can pick them up. This cannot be undone."
+        confirmLabel="Cancel this run"
+        destructive
+        busy={cancel.isPending}
+        onCancel={() => setAsk(null)}
+        onConfirm={() => cancel.mutate(undefined, done)}
+      />
 
       {r.status === 'DRAFT' && (
-        <AdjustmentPanel run={r} nameOf={nameOf} onRemove={(adjId) => removeAdj.mutate(adjId)} />
+        <div id="adjustments" className="scroll-mt-24">
+          <AdjustmentPanel run={r} nameOf={nameOf} onRemove={(adjId) => removeAdj.mutate(adjId)} />
+        </div>
       )}
       {['APPROVED', 'PARTIALLY_PAID'].includes(r.status) && <PaymentsPanel run={r} />}
-      {['APPROVED', 'PARTIALLY_PAID', 'PAID', 'LOCKED'].includes(r.status) && (
+      {approved && (
         <>
           <BankPanel runId={id} />
-          <PayslipsPanel runId={id} />
-        </>
-      )}
-      {['DRAFT', 'IN_REVIEW'].includes(r.status) && (
-        <NbCard aria-label="Payslips" className="gap-3">
-          <p className="text-[15px]">
-            <b>Payslips</b> · {r.lines.length} password-protected{' '}
-            {r.lines.length === 1 ? 'PDF' : 'PDFs'}, emailed to each staff member. You will press
-            Send after approval; nothing goes out by itself.
-          </p>
-          <div>
-            <SendButton
-              label={`Send ${r.lines.length} ${r.lines.length === 1 ? 'payslip' : 'payslips'}`}
-              ready={false}
-              notReady="approve first"
-            />
+          <div id="payslips" className="scroll-mt-24">
+            <PayslipsPanel runId={id} />
           </div>
-        </NbCard>
+        </>
       )}
     </section>
   );
