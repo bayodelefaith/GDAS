@@ -146,41 +146,41 @@ function CredentialsStep({ onDone }: { onDone: (r: LoginResult) => void }) {
               />
             </div>
           </Field>
-          <Field label="Password" htmlFor="password" error={errors.password?.message}>
-            <div className="relative">
-              <LockKeyhole
-                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3"
-                aria-hidden
-              />
-              <Input
-                id="password"
-                type={showPassword ? 'text' : 'password'}
-                autoComplete="current-password"
-                className="pl-[38px] pr-12"
-                aria-invalid={!!errors.password}
-                {...register('password')}
-              />
-              <button
-                type="button"
-                className="absolute right-1 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-full text-ink-2 hover:bg-surface-3"
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                onClick={() => setShowPassword((s) => !s)}
-              >
-                {showPassword ? (
-                  <EyeOff className="size-4" aria-hidden />
-                ) : (
-                  <Eye className="size-4" aria-hidden />
-                )}
-              </button>
-            </div>
-          </Field>
-          <div className="-mt-1 flex justify-end">
+          <div className="relative">
             <Link
               to="/forgot-password"
-              className="text-[12.5px] font-medium text-brand-text underline-offset-4 hover:underline"
+              className="absolute right-0 top-0 z-10 text-[12.5px] font-medium text-brand-text underline-offset-4 hover:underline"
             >
-              Forgot your password?
+              Forgot password?
             </Link>
+            <Field label="Password" htmlFor="password" error={errors.password?.message}>
+              <div className="relative">
+                <LockKeyhole
+                  className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3"
+                  aria-hidden
+                />
+                <Input
+                  id="password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  className="pl-[38px] pr-12"
+                  aria-invalid={!!errors.password}
+                  {...register('password')}
+                />
+                <button
+                  type="button"
+                  className="absolute right-1 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-full text-ink-2 hover:bg-surface-3"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  onClick={() => setShowPassword((s) => !s)}
+                >
+                  {showPassword ? (
+                    <EyeOff className="size-4" aria-hidden />
+                  ) : (
+                    <Eye className="size-4" aria-hidden />
+                  )}
+                </button>
+              </div>
+            </Field>
           </div>
           <ErrorNote error={login.error} />
           <Button type="submit" size="lg" className="w-full" disabled={login.isPending}>
