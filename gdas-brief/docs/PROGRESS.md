@@ -24,8 +24,11 @@ exception at the owner's request. If GDAS finds problems in an earlier phase, fi
 file passed except `files-s3`, which needs Docker (the counts were not written down). Since then only the files for changed
 endpoints have been run. CI has never run (see "Not yet verified").
 **Branch:** `feat/stage-7` was merged into `main` on 2026-12-10 (merge commit `067a203`, done locally without a pull request); work continues from `main`.
-**Azure test site:** the subscription is enabled again; `main` at `4829f2f` (the likely problems restyle) was deployed by hand on
-2026-12-14 with `deploy/azure/deploy.sh build` and `apps` (the last `migrate` run was for `b77232e`; sign-in details: `deploy.sh info`).
+**Azure test site:** `main` at `454457d` (the Sales Manager role, D42) was deployed by hand on 2026-12-14 with
+`deploy/azure/deploy.sh build`, `migrate` (applied `20261218000000_sales_manager` and loaded `sales@demo.gdas.test`) and `apps`
+(sign-in details: `deploy.sh info`; the demo accounts use `Demo-Pass-2026!`, not `DEMO_USER_PASSWORD`). On a flaky connection `apps`
+can stop between deleting an app and creating it again, leaving it missing (it did, for `gdas-api`, and a late re-run did it to `gdas-minio`): never leave a second `apps` run going, and check `az containerapp list`
+afterwards and re-run. Interrupted runs also leave `.azure/<app>.json`, `secrets.txt` and `env.txt` holding secrets; delete them.
 In Git Bash `az` is not on the PATH: add `/c/Program Files/Microsoft SDKs/Azure/CLI2/wbin` first. The migrate job now gets 4 GB: with 2 GB
 Node ran out of memory compiling the demo seed. The GitHub deploy on pushes to `main` is still off (`AZURE_CLIENT_ID` not set).
 **Running it** (Windows, no Docker): double-click `start-gdas.bat` (stop with `stop-gdas.bat`). The app is at
@@ -407,6 +410,11 @@ The tests create and drop their own databases; the dev database holds two throwa
   statements, invoices and sending them stay Admin and Operations Manager (credit control); sign-in treats the Sales Manager
   like the Operations Manager (idle time-out, new-device alerts, two-step when switched on); stock-alert notices go to the
   Sales Manager for their stores; the till PIN never switches to a Sales Manager account, as for Ops.
+- Checked: typecheck, lint, unit tests (shared 441, api 253, web 466) and the integration files the change touches (sales-manager,
+  approvals, purchase orders, PO sending, goods receipts, transfers, stock, inventory, returns, shifts, sales, catalogue,
+  customers, reports and dashboards: 349 tests) pass on the local services. Commit `454457d`, fast-forwarded onto `main` and
+  deployed to Azure (build, migrate, apps). There, `sales@demo.gdas.test` signs in, opens the dashboard and approvals, and is
+  refused payroll and vendor invoices (403).
 
 ### 2026-12-14 — Consultation "Likely problems" step follows its Leaf template
 
