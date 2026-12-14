@@ -45,6 +45,7 @@ import { runBaseSeed } from './base';
 import { seedDemoAdvisory } from './demo-advisory';
 import { seedDemoPayroll } from './demo-payroll';
 import { seedDemoSupply } from './demo-supply';
+import { seedDemoSalesManager } from './demo-sales-manager';
 import { DEMO_PASSWORD, DEMO_PIN, DEMO_TOTP } from './demo-constants';
 
 const MARKER_EMAIL = 'admin@demo.gdas.test';
@@ -920,6 +921,7 @@ async function seed(app: App): Promise<void> {
   await seedDemoAdvisory(app);
   await seedDemoPayroll(app);
   await seedDemoSupply(app);
+  await seedDemoSalesManager(app);
 
   process.stdout.write('\nDemo data is in.\n');
   process.stdout.write(`  Password for every demo account: ${DEMO_PASSWORD}\n`);

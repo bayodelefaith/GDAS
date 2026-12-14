@@ -124,6 +124,13 @@ export function RequireAbility({ action, subject }: { action: string; subject: s
   return <Outlet />;
 }
 
+/** For pages a role check guards on the server (`@Roles`), not an ability: vendor bills, payments, returns (D42). */
+export function RequireRole({ roles }: { roles: readonly string[] }) {
+  const { me } = useAuth();
+  if (!me || !roles.includes(me.role)) return <PermissionDenied />;
+  return <Outlet />;
+}
+
 /** `useQuery` with the pending-approvals count for the nav badge. */
 export function usePendingApprovals(enabled: boolean) {
   return useQuery({

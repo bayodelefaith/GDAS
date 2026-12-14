@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { ErrorCode, type Role } from '@gdas/shared';
+import { ErrorCode, Role } from '@gdas/shared';
 import { AuditService, type Db } from '../audit/audit.service';
 import { AuthService } from '../auth/auth.service';
 import { AbilityService } from '../authz/ability.service';
@@ -14,7 +14,9 @@ import {
   type ApprovalTypeName,
   canDecide,
   requiredApprover,
+  SALES_MANAGER_TYPES,
   type Thresholds,
+  withinPlaces,
 } from './approval-rules';
 
 /** A domain module (transfers, adjustments, ...) reacts to the decision inside the same transaction. */
@@ -39,6 +41,12 @@ export interface RequestApprovalInput {
   amount?: string | null;
   payload?: Record<string, unknown>;
   summary: string;
+  /**
+   * D42: the place the request concerns (a sale's or count's store, an order's delivery place, a transfer's source) and,
+   * for a transfer, its destination. A Sales Manager sees and decides only requests whose places are all theirs.
+   */
+  locationId?: string | null;
+  toLocationId?: string | null;
 }
 
 export interface DecideInput {
@@ -97,6 +105,8 @@ export class ApprovalsService {
         requestedById: requestedBy.id,
         amount: input.amount ?? null,
         payload: { ...(input.payload ?? {}), summary: input.summary } as Prisma.InputJsonValue,
+        locationId: input.locationId ?? null,
+        toLocationId: input.toLocationId ?? null,
       },
     });
     await this.audit.record(
@@ -114,7 +124,7 @@ export class ApprovalsService {
     );
 
     const needs = requiredApprover(input.type, input.amount ?? null, thresholds);
-    const approvers = await tx.user.findMany({
+    const managers = await tx.user.findMany({
       where: {
         status: 'ACTIVE',
         id: { not: requestedBy.id },
@@ -122,6 +132,23 @@ export class ApprovalsService {
       },
       select: { id: true },
     });
+    // D42: Sales Managers whose stores the request is about, for the kinds they decide.
+    const places = { locationId: row.locationId, toLocationId: row.toLocationId };
+    const sales =
+      needs === 'ADMIN' || !SALES_MANAGER_TYPES.has(input.type) || !places.locationId
+        ? []
+        : (
+            await tx.user.findMany({
+              where: { status: 'ACTIVE', role: 'SALES_MANAGER', id: { not: requestedBy.id } },
+              select: { id: true, locations: { select: { locationId: true } } },
+            })
+          ).filter((u) =>
+            withinPlaces(
+              places,
+              u.locations.map((l) => l.locationId),
+            ),
+          );
+    const approvers = [...managers, ...sales];
     for (const a of approvers) {
       await this.notifications.inApp(
         {
@@ -149,7 +176,11 @@ export class ApprovalsService {
     const canApprove = ability.can('approve', 'Approval');
     const scope: Prisma.ApprovalRequestWhereInput = {
       ...(q.status ? { status: q.status as ApprovalRequest['status'] } : {}),
-      ...(!canApprove || q.mine ? { requestedById: user.id } : {}),
+      ...(!canApprove || q.mine
+        ? { requestedById: user.id }
+        : user.role === Role.SALES_MANAGER
+          ? { OR: [this.salesManagerScope(user), { requestedById: user.id }] }
+          : {}),
     };
     const where: Prisma.ApprovalRequestWhereInput = {
       ...scope,
@@ -197,11 +228,28 @@ export class ApprovalsService {
     };
   }
 
+  /**
+   * D42: the requests a Sales Manager sees in the inbox: the kinds they decide, about their own stores only. Requests from
+   * before D42 have no place and stay with the Admin and Operations Manager.
+   */
+  private salesManagerScope(user: AuthUser): Prisma.ApprovalRequestWhereInput {
+    return {
+      type: { in: [...SALES_MANAGER_TYPES] as ApprovalRequest['type'][] },
+      locationId: { in: user.locationIds },
+      OR: [{ toLocationId: null }, { toLocationId: { in: user.locationIds } }],
+    };
+  }
+
   async get(user: AuthUser, id: string) {
     const r = await this.prisma.approvalRequest.findUnique({ where: { id } });
     if (!r) throw new AppError(ErrorCode.NOT_FOUND, 'Approval request not found.');
     const ability = await this.abilities.forUser(user);
-    if (r.requestedById !== user.id && !ability.can('approve', 'Approval'))
+    const seesAll = ability.can('approve', 'Approval') && user.role !== Role.SALES_MANAGER;
+    const seesAsSales =
+      user.role === Role.SALES_MANAGER &&
+      SALES_MANAGER_TYPES.has(r.type as ApprovalTypeName) &&
+      withinPlaces(r, user.locationIds);
+    if (r.requestedById !== user.id && !seesAll && !seesAsSales)
       throw new AppError(ErrorCode.FORBIDDEN, 'You do not have permission to see this request.');
     return r;
   }
@@ -210,8 +258,14 @@ export class ApprovalsService {
   private async resolveApprover(
     session: AuthUser,
     input: DecideInput,
-  ): Promise<{ id: string; role: Role; name: string }> {
-    if (!input.approver) return { id: session.id, role: session.role, name: session.name };
+  ): Promise<{ id: string; role: Role; name: string; locationIds: string[] }> {
+    if (!input.approver)
+      return {
+        id: session.id,
+        role: session.role,
+        name: session.name,
+        locationIds: session.locationIds,
+      };
     const target = await this.prisma.user.findFirst({
       where: {
         status: 'ACTIVE',
@@ -220,11 +274,17 @@ export class ApprovalsService {
           { phone: input.approver.identifier.trim() },
         ],
       },
+      include: { locations: { where: { location: { isActive: true } }, select: { locationId: true } } },
     });
     const bad = new AppError(ErrorCode.UNAUTHENTICATED, 'Wrong approver or PIN.');
     if (!target) throw bad;
     if (!(await this.auth.verifyUserPin(target.id, input.approver.pin))) throw bad;
-    return { id: target.id, role: target.role as Role, name: target.name };
+    return {
+      id: target.id,
+      role: target.role as Role,
+      name: target.name,
+      locationIds: target.locations.map((l) => l.locationId),
+    };
   }
 
   async decide(
@@ -251,6 +311,7 @@ export class ApprovalsService {
         amount: req.amount ? req.amount.toString() : null,
         requestedById: req.requestedById,
         approver,
+        places: { locationId: req.locationId, toLocationId: req.toLocationId },
         delegation: delegations[0]
           ? { fromUserId: delegations[0].fromUserId, poLimit: delegations[0].poLimit }
           : null,

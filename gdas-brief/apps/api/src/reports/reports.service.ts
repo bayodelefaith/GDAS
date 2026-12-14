@@ -79,7 +79,14 @@ const MANAGERS: readonly Role[] = [Role.ADMIN, Role.OPS_MANAGER];
 const ADMIN_ONLY: readonly Role[] = [Role.ADMIN];
 const FARMERS: readonly Role[] = [Role.ADMIN, Role.OPS_MANAGER, Role.FARM_MANAGER];
 const SUPPLIERS: readonly Role[] = [Role.ADMIN, Role.OPS_MANAGER, Role.SUPPLY_OFFICER];
-const SELLERS: readonly Role[] = [Role.ADMIN, Role.OPS_MANAGER, Role.STORE_ATTENDANT];
+const SELLERS: readonly Role[] = [
+  Role.ADMIN,
+  Role.OPS_MANAGER,
+  Role.SALES_MANAGER,
+  Role.STORE_ATTENDANT,
+];
+/** D42: the managers' store reports (profit, voids, cash differences, advisory outcomes), for their own stores. */
+const STORE_LEADS: readonly Role[] = [Role.ADMIN, Role.OPS_MANAGER, Role.SALES_MANAGER];
 const MAX_DAYS = 366;
 
 interface ReportDef {
@@ -228,7 +235,7 @@ const CATALOGUE: readonly ReportDef[] = [
     key: 'sales.profit',
     title: 'Profit and margin',
     module: 'Sales',
-    roles: MANAGERS,
+    roles: STORE_LEADS,
     filters: ['period', 'store', 'cashier', 'groupBy'],
     groups: ['product', 'category', 'store', 'cashier'],
     defaultGroup: 'product',
@@ -237,7 +244,7 @@ const CATALOGUE: readonly ReportDef[] = [
     key: 'sales.discounts-voids-returns',
     title: 'Discounts, voids and returns',
     module: 'Sales',
-    roles: MANAGERS,
+    roles: STORE_LEADS,
     filters: ['period', 'store', 'cashier'],
   },
   {
@@ -258,7 +265,7 @@ const CATALOGUE: readonly ReportDef[] = [
     key: 'sales.cash-variance-by-cashier',
     title: 'Till differences by cashier',
     module: 'Sales',
-    roles: MANAGERS,
+    roles: STORE_LEADS,
     filters: ['period', 'store'],
   },
   {
@@ -300,14 +307,14 @@ const CATALOGUE: readonly ReportDef[] = [
     key: 'advisory.outcomes',
     title: 'How each protocol worked out',
     module: 'Advisory',
-    roles: MANAGERS,
+    roles: STORE_LEADS,
     filters: ['period', 'store', 'limit'],
   },
   {
     key: 'advisory.review',
     title: 'Protocols overdue for review',
     module: 'Advisory',
-    roles: MANAGERS,
+    roles: STORE_LEADS,
     filters: [],
   },
   {

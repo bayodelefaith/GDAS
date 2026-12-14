@@ -53,6 +53,27 @@ export function mapUnique(e: unknown): never {
   throw e;
 }
 
+/**
+ * D42: the Sales Manager edits the catalogue and store selling prices, but farm produce prices stay with the Admin and
+ * Operations Manager (D12, D29), and whether a product is restricted stays with them too (D24).
+ */
+function salesManagerLimits(
+  user: Pick<AuthUser, 'role'>,
+  touches: { restricted?: boolean; produce?: boolean },
+): void {
+  if (user.role !== Role.SALES_MANAGER) return;
+  if (touches.produce)
+    throw new AppError(
+      ErrorCode.FORBIDDEN,
+      'Farm produce prices are set by the Admin or Operations Manager.',
+    );
+  if (touches.restricted)
+    throw new AppError(
+      ErrorCode.FORBIDDEN,
+      'Only the Admin or Operations Manager marks a product as restricted.',
+    );
+}
+
 @Injectable()
 export class CatalogueService {
   constructor(
@@ -204,6 +225,10 @@ export class CatalogueService {
   }
 
   async createProduct(input: CreateProductInput, user: AuthUser) {
+    salesManagerLimits(user, {
+      restricted: input.isRestricted === true,
+      produce: input.type === 'PRODUCE' && input.sellingPrice !== undefined,
+    });
     const category = await this.prisma.category.findUnique({ where: { id: input.categoryId } });
     if (!category || !category.isActive)
       throw new AppError(ErrorCode.VALIDATION_FAILED, 'Choose an active category.');
@@ -264,12 +289,17 @@ export class CatalogueService {
     return this.getProduct(id, user);
   }
 
-  async updateProduct(id: string, input: UpdateProductInput) {
+  async updateProduct(id: string, input: UpdateProductInput, user?: AuthUser) {
     const { version, ...patch } = input;
     await this.prisma
       .$transaction(async (tx) => {
         const before = await tx.product.findUnique({ where: { id }, include: { category: true } });
         if (!before) throw new AppError(ErrorCode.NOT_FOUND, 'Product not found.');
+        if (user)
+          salesManagerLimits(user, {
+            restricted:
+              input.isRestricted !== undefined && input.isRestricted !== before.isRestricted,
+          });
         const moved = await this.hasMovements(id, tx);
 
         // Fields that change what existing stock means are frozen once stock has moved.
@@ -637,6 +667,7 @@ export class CatalogueService {
   ) {
     const run = async (tx: Tx) => {
       const product = await this.requireProduct(productId, tx);
+      salesManagerLimits(user, { produce: product.type === 'PRODUCE' });
       if (product.type === 'SERVICE' && input.packId)
         throw new AppError(ErrorCode.VALIDATION_FAILED, 'A service has no packs.');
       if (input.packId) {
@@ -700,6 +731,7 @@ export class CatalogueService {
   }
 
   async saveProduceDailyPrices(items: { productId: string; pricePerKg: string }[], user: AuthUser) {
+    salesManagerLimits(user, { produce: true });
     return this.prisma.$transaction(async (tx) => {
       const products = await tx.product.findMany({
         where: { id: { in: items.map((i) => i.productId) } },

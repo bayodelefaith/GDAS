@@ -220,7 +220,8 @@ const TABS: {
 /** Section layout: a tab strip above whichever inventory page is open. */
 export function InventoryLayout() {
   const { me, can } = useAuth();
-  const sees = me?.role === Role.ADMIN || me?.role === Role.OPS_MANAGER;
+  const sees =
+    me?.role === Role.ADMIN || me?.role === Role.OPS_MANAGER || me?.role === Role.SALES_MANAGER;
   return (
     <div>
       <nav aria-label="Inventory sections" className="tabs mb-[18px]">

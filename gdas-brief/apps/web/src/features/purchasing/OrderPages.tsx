@@ -43,6 +43,7 @@ import {
   type PurchasableItem,
   Status,
   useIsManager,
+  usePaysVendors,
   VendorSelect,
 } from './shared';
 import { useUrlState } from '@/lib/url-state';
@@ -159,11 +160,13 @@ interface OrdersSummary {
   open: { count: number; total?: string };
   approvedNotSent: number;
   late: { count: number; oldest: { vendor: string; daysLate: number } | null };
-  payablesDue: { count: number; total?: string; weekEnds: string };
+  /** Admin and Operations Manager only (D42). */
+  payablesDue?: { count: number; total?: string; weekEnds: string };
 }
 
 export function OrdersPage() {
   const manager = useIsManager();
+  const payer = usePaysVendors();
   const { can } = useAuth();
   const [params] = useSearchParams();
   const [status, setStatus] = useUrlState('status', params.get('status') ?? '');
@@ -178,7 +181,7 @@ export function OrdersPage() {
     stage,
     vendorId,
     q: q || undefined,
-    ...(manager && payment ? { payment } : {}),
+    ...(payer && payment ? { payment } : {}),
     page,
     pageSize: 25,
   });
@@ -305,7 +308,7 @@ export function OrdersPage() {
                       }}
                     />
                   )}
-                  {manager && (
+                  {payer && (
                     <Select
                       aria-label="Payment"
                       value={payment}
@@ -435,7 +438,7 @@ function OrderPane({ id, row }: { id: string; row: OrderRow }) {
   const o = po.data;
   const at = SUMMARY_STEP[row.status] ?? -1;
   const showPrices = (o ?? row).total !== undefined;
-  const overLimit = me?.role === Role.OPS_MANAGER && o?.needsAdmin === true;
+  const overLimit = me?.role !== Role.ADMIN && o?.needsAdmin === true;
   const canSend = manager && row.status === 'APPROVED' && !overLimit;
   return (
     <div className="grid min-w-0 gap-4 xl:col-span-7">
@@ -668,20 +671,28 @@ function OrderTiles({
           className="h-full"
         />
       </button>
-      <Link to="/purchasing/payables" className="text-left">
-        <Kpi
-          icon={Wallet}
-          tone="white"
-          label="Payables due this week"
-          value={s ? (s.payablesDue.total !== undefined ? naira(s.payablesDue.total) : '—') : '…'}
-          caption={
-            s
-              ? `${s.payablesDue.count} vendor ${s.payablesDue.count === 1 ? 'invoice' : 'invoices'}`
-              : undefined
-          }
-          className="h-full"
-        />
-      </Link>
+      {(!s || s.payablesDue) && (
+        <Link to="/purchasing/payables" className="text-left">
+          <Kpi
+            icon={Wallet}
+            tone="white"
+            label="Payables due this week"
+            value={
+              s?.payablesDue
+                ? s.payablesDue.total !== undefined
+                  ? naira(s.payablesDue.total)
+                  : '—'
+                : '…'
+            }
+            caption={
+              s?.payablesDue
+                ? `${s.payablesDue.count} vendor ${s.payablesDue.count === 1 ? 'invoice' : 'invoices'}`
+                : undefined
+            }
+            className="h-full"
+          />
+        </Link>
+      )}
     </div>
   );
 }
@@ -835,6 +846,7 @@ const linesProblem = (ls: EditorLine[], showPrices: boolean): string | null => {
 export function NewOrderPage() {
   const navigate = useNavigate();
   const manager = useIsManager();
+  const payer = usePaysVendors();
   const [vendorId, setVendorId] = useState('');
   const [place, setPlace] = useState('');
   const [piggery, setPiggery] = useState(false);
@@ -848,7 +860,7 @@ export function NewOrderPage() {
 
   const body = {
     vendorId,
-    ...(manager && lpos.length ? { lpoFileIds: lpos.map((f) => f.id) } : {}),
+    ...(payer && lpos.length ? { lpoFileIds: lpos.map((f) => f.id) } : {}),
     ...(piggery ? { deliverToPiggery: true } : { deliveryLocationId: place || undefined }),
     expectedDate: expected || undefined,
     notes: notes.trim() || undefined,
@@ -902,7 +914,7 @@ export function NewOrderPage() {
         <Field label="Notes for the order" htmlFor="po-notes">
           <Textarea id="po-notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
         </Field>
-        {manager && (
+        {payer && (
           <div className="grid gap-2">
             <p className="text-[13px] font-medium">Signed LPO (optional)</p>
             <p className="text-sm text-muted-foreground">
@@ -1388,7 +1400,7 @@ export function OrderDetailPage() {
   const showPrices = o.total !== undefined;
   const mine = me?.id === o.createdById;
   // Above the Operations Manager's limit only an Admin may approve or send (docs/11 D21).
-  const overLimit = manager && me?.role === Role.OPS_MANAGER && o.needsAdmin === true;
+  const overLimit = manager && me?.role !== Role.ADMIN && o.needsAdmin === true;
   const out = ['SENT', 'CONFIRMED', 'PARTIALLY_RECEIVED'].includes(o.status);
   const unpriced = o.lines.filter(
     (l) => showPrices && (l.unitPrice === null || l.unitPrice === undefined),

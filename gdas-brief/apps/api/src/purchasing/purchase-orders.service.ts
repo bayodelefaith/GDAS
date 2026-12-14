@@ -22,6 +22,7 @@ import { locationScope } from '../authz/abilities';
 import { AppError } from '../common/app-error';
 import { bdToDate, dateToBd } from '../common/business-date';
 import type { AuthUser } from '../common/request-context';
+import { inPoScope, isBuyer, isPoManager } from './po-scope';
 import { Prisma } from '../generated/prisma/client';
 import { FilesService } from '../files/files.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -34,7 +35,6 @@ import { lastPaid, maskPhone, orderTrail, priceHasRisen } from './po-detail';
 type Tx = Prisma.TransactionClient;
 type Db = Tx | PrismaService;
 
-const MANAGERS: readonly string[] = [Role.ADMIN, Role.OPS_MANAGER];
 /** Orders that are commitments to a vendor and not yet delivered: they count as stock "on order". */
 export const OPEN_PO_STATUSES = [
   'PENDING_APPROVAL',
@@ -65,7 +65,7 @@ interface LineInput {
   note?: string | undefined;
 }
 
-const isManager = (u: Pick<AuthUser, 'role'>) => MANAGERS.includes(u.role);
+const isManager = isPoManager;
 const plusDays = (bd: string, days: number): string =>
   new Date(Date.parse(`${bd}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 
@@ -133,9 +133,11 @@ export class PurchaseOrdersService implements OnModuleInit {
       throw new AppError(ErrorCode.INVALID_STATE, refusal(action, po.status as PoStatusName));
   }
 
-  private assertMine(user: AuthUser, po: { createdById: string }): void {
-    if (!isManager(user) && po.createdById !== user.id)
-      throw new AppError(ErrorCode.NOT_FOUND, 'Purchase order not found.');
+  private assertMine(
+    user: AuthUser,
+    po: { createdById: string; deliveryLocationId: string | null; deliverToPiggery: boolean },
+  ): void {
+    if (!inPoScope(user, po)) throw new AppError(ErrorCode.NOT_FOUND, 'Purchase order not found.');
   }
 
   private async lock(tx: Tx, id: string): Promise<PoFull> {
@@ -191,7 +193,9 @@ export class PurchaseOrdersService implements OnModuleInit {
   }
 
   private async view(po: PoFull, user: AuthUser) {
-    const manager = isManager(user);
+    // A buyer (Admin, Operations or Sales Manager) gets the limit, last prices, recipients and history; payment and LPOs
+    // (D41) only the Admin and Operations Manager.
+    const manager = isBuyer(user);
     const threshold = manager ? await this.threshold() : null;
     const extras = manager ? await this.managerExtras(po) : null;
     const creator = await this.prisma.user.findUnique({
@@ -204,7 +208,7 @@ export class PurchaseOrdersService implements OnModuleInit {
           select: { id: true },
         })
       : null;
-    const money = manager ? await this.paymentAndLpos(po) : null;
+    const money = isManager(user) ? await this.paymentAndLpos(po) : null;
     return {
       id: po.id,
       number: po.number,
@@ -265,8 +269,7 @@ export class PurchaseOrdersService implements OnModuleInit {
             approvalLimit: extras!.approvalLimit,
             trail: extras!.trail,
             sendTo: extras!.sendTo,
-            lpos: money!.lpos,
-            payment: money!.payment,
+            ...(money ? { lpos: money.lpos, payment: money.payment } : {}),
           }
         : {}),
     };
@@ -541,7 +544,17 @@ export class PurchaseOrdersService implements OnModuleInit {
         'Only the Admin or Operations Manager can filter orders by payment.',
       );
     const where: Prisma.PurchaseOrderWhereInput = {
-      ...(isManager(user) ? {} : { createdById: user.id }),
+      ...(isManager(user)
+        ? {}
+        : user.role === Role.SALES_MANAGER
+          ? // D42: orders to their stores, and their own.
+            {
+              OR: [
+                { deliveryLocationId: { in: user.locationIds }, deliverToPiggery: false },
+                { createdById: user.id },
+              ],
+            }
+          : { createdById: user.id }),
       // Under AND so a status filter narrows the payment filter instead of replacing its "committed orders" condition.
       AND: [
         ...(q.payment ? [await this.paymentWhere(q.payment)] : []),
@@ -609,11 +622,21 @@ export class PurchaseOrdersService implements OnModuleInit {
    * orders and their value, approved orders nobody has sent, deliveries past their expected date, and vendor bills
    * falling due by the end of this business week (overdue ones included).
    */
-  async summary() {
+  async summary(user: AuthUser) {
     const today = businessDate();
     const weekEnd = addBusinessDays(startOfBusinessWeek(today), 6);
-    const open = { status: { in: [...OPEN_STATUSES] } };
-    const withVendor = { status: { in: [...STAGES.SENT] } };
+    // A Sales Manager sees the figures for orders to their own stores, and no vendor bills (payables stay Admin/Ops, D42).
+    const manager = isPoManager(user);
+    const mine: Prisma.PurchaseOrderWhereInput = manager
+      ? {}
+      : {
+          OR: [
+            { deliverToPiggery: false, deliveryLocationId: { in: user.locationIds } },
+            { createdById: user.id },
+          ],
+        };
+    const open = { ...mine, status: { in: [...OPEN_STATUSES] } };
+    const withVendor = { ...mine, status: { in: [...STAGES.SENT] } };
     const [limit, openAgg, approved, late, bills] = await Promise.all([
       this.threshold(),
       this.prisma.purchaseOrder.aggregate({
@@ -621,19 +644,21 @@ export class PurchaseOrdersService implements OnModuleInit {
         _count: { _all: true },
         _sum: { total: true },
       }),
-      this.prisma.purchaseOrder.count({ where: { status: 'APPROVED' } }),
+      this.prisma.purchaseOrder.count({ where: { ...mine, status: 'APPROVED' } }),
       this.prisma.purchaseOrder.findMany({
         where: { ...withVendor, expectedDate: { lt: bdToDate(today) } },
         orderBy: { expectedDate: 'asc' },
         select: { expectedDate: true, vendor: { select: { name: true } } },
       }),
-      this.prisma.vendorInvoice.findMany({
-        where: {
-          status: { in: ['UNPAID', 'PART_PAID', 'OVERDUE'] },
-          dueDate: { lte: bdToDate(weekEnd) },
-        },
-        select: { amount: true, amountPaid: true, writtenOffAmount: true },
-      }),
+      manager
+        ? this.prisma.vendorInvoice.findMany({
+            where: {
+              status: { in: ['UNPAID', 'PART_PAID', 'OVERDUE'] },
+              dueDate: { lte: bdToDate(weekEnd) },
+            },
+            select: { amount: true, amountPaid: true, writtenOffAmount: true },
+          })
+        : Promise.resolve([]),
     ]);
     const oldest = late[0];
     const daysLate = oldest?.expectedDate
@@ -660,7 +685,15 @@ export class PurchaseOrdersService implements OnModuleInit {
         count: late.length,
         oldest: oldest ? { vendor: oldest.vendor.name, daysLate } : null,
       },
-      payablesDue: { count: bills.length, total: toMoneyString(due.toString()), weekEnds: weekEnd },
+      ...(manager
+        ? {
+            payablesDue: {
+              count: bills.length,
+              total: toMoneyString(due.toString()),
+              weekEnds: weekEnd,
+            },
+          }
+        : {}),
     };
   }
 
@@ -774,12 +807,15 @@ export class PurchaseOrdersService implements OnModuleInit {
       lpoFileIds?: string[] | undefined;
     },
   ) {
-    const manager = isManager(user);
+    const manager = isBuyer(user);
     if (!manager && input.lines.some((l) => l.unitPrice !== undefined))
-      throw new AppError(ErrorCode.FORBIDDEN, 'Only an Admin or Operations Manager sets prices.');
+      throw new AppError(
+        ErrorCode.FORBIDDEN,
+        'Only an Admin, Operations or Sales Manager sets prices.',
+      );
     const lpoIds = [...new Set(input.lpoFileIds ?? [])];
     if (lpoIds.length) {
-      if (!manager)
+      if (!isManager(user))
         throw new AppError(
           ErrorCode.FORBIDDEN,
           'Only an Admin or Operations Manager keeps an LPO on an order.',
@@ -875,9 +911,12 @@ export class PurchaseOrdersService implements OnModuleInit {
       lines?: LineInput[] | undefined;
     },
   ) {
-    const manager = isManager(user);
+    const manager = isBuyer(user);
     if (!manager && input.lines?.some((l) => l.unitPrice !== undefined))
-      throw new AppError(ErrorCode.FORBIDDEN, 'Only an Admin or Operations Manager sets prices.');
+      throw new AppError(
+        ErrorCode.FORBIDDEN,
+        'Only an Admin, Operations or Sales Manager sets prices.',
+      );
     await this.prisma.$transaction(async (tx) => {
       const po = await this.lock(tx, id);
       this.assertMine(user, po);
@@ -1010,6 +1049,8 @@ export class PurchaseOrdersService implements OnModuleInit {
           amount: priced ? po.total.toString() : null,
           payload: { poNumber: po.number, vendor: po.vendor.name },
           summary: `Purchase order ${po.number} to ${po.vendor.name}`,
+          // Null for the piggery: those stay with the Admin and Operations Manager.
+          locationId: po.deliverToPiggery ? null : po.deliveryLocationId,
         },
         user,
         tx,
@@ -1046,6 +1087,13 @@ export class PurchaseOrdersService implements OnModuleInit {
   async approve(user: AuthUser, id: string) {
     const delegations = await this.abilities.activeDelegations(user.id);
     await this.prisma.$transaction(async (tx) => {
+      // A Sales Manager approves only orders for their own stores (D42); the inbox path checks the same through its places.
+      const scoped = await tx.purchaseOrder.findUnique({
+        where: { id },
+        select: { createdById: true, deliveryLocationId: true, deliverToPiggery: true },
+      });
+      if (!scoped) throw new AppError(ErrorCode.NOT_FOUND, 'Purchase order not found.');
+      this.assertMine(user, scoped);
       await this.approveCore(tx, id, user, delegations);
       await this.approvals.cancelForEntity(tx, 'PurchaseOrder', id);
     });
@@ -1199,7 +1247,7 @@ export class PurchaseOrdersService implements OnModuleInit {
     if (delegated) return;
     throw new AppError(
       ErrorCode.THRESHOLD_EXCEEDED,
-      `This order is ${formatNaira(total)}, which is above the ${formatNaira(threshold)} an Operations Manager can ${what}. An Admin must do it.`,
+      `This order is ${formatNaira(total)}, which is above the ${formatNaira(threshold)} an Operations or Sales Manager can ${what}. An Admin must do it.`,
       { total, threshold },
     );
   }
@@ -1241,10 +1289,10 @@ export class PurchaseOrdersService implements OnModuleInit {
           user,
           delegations,
         );
-      if (!isManager(user) && po.status !== 'DRAFT' && po.status !== 'PENDING_APPROVAL')
+      if (!isBuyer(user) && po.status !== 'DRAFT' && po.status !== 'PENDING_APPROVAL')
         throw new AppError(
           ErrorCode.FORBIDDEN,
-          'Only an Admin or Operations Manager can cancel an order that has been approved.',
+          'Only an Admin, Operations or Sales Manager can cancel an order that has been approved.',
         );
       await tx.purchaseOrder.update({
         where: { id },
@@ -1434,6 +1482,7 @@ export class PurchaseOrdersService implements OnModuleInit {
             amount: priced.total,
             payload: { poNumber: po.number, vendor: po.vendor.name, revision: po.revision + 1 },
             summary: `Amended purchase order ${po.number}/R${po.revision + 1} to ${po.vendor.name}`,
+            locationId: po.deliverToPiggery ? null : po.deliveryLocationId,
           },
           user,
           tx,

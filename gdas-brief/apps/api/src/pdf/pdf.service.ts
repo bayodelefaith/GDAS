@@ -6,6 +6,7 @@ import type { Queue } from 'bullmq';
 import { AuditService } from '../audit/audit.service';
 import { loadAuthUser } from '../auth/auth-user.loader';
 import { locationScope } from '../authz/abilities';
+import { inPoScope, isBuyer } from '../purchasing/po-scope';
 import { AppError } from '../common/app-error';
 import { APP_ENV } from '../config/app-config.module';
 import type { Env } from '../config/env';
@@ -167,17 +168,17 @@ export class PdfService {
       }
       case 'PURCHASE_ORDER': {
         // The order carries the agreed prices, so only the people who may see vendor prices may make it.
-        if (!MANAGERS.includes(user.role))
+        // D42: the Sales Manager too, for orders to their own stores.
+        if (!isBuyer(user))
           throw new AppError(
             ErrorCode.FORBIDDEN,
-            'Purchase orders are for the Operations Manager and Admin.',
+            'Purchase orders are for the Admin, Operations and Sales Managers.',
           );
-        if (
-          !(await this.prisma.purchaseOrder.findUnique({
-            where: { id: req.entityId },
-            select: { id: true },
-          }))
-        ) {
+        const po = await this.prisma.purchaseOrder.findUnique({
+          where: { id: req.entityId },
+          select: { id: true, createdById: true, deliveryLocationId: true, deliverToPiggery: true },
+        });
+        if (!po || !inPoScope(user, po)) {
           throw new AppError(ErrorCode.NOT_FOUND, 'Purchase order not found.');
         }
         return;

@@ -126,8 +126,15 @@ interface UserRow {
   locationIds: string[];
   version: number;
 }
-const ROLE_OPTIONS = ['ADMIN', 'OPS_MANAGER', 'STORE_ATTENDANT', 'SUPPLY_OFFICER', 'FARM_MANAGER'];
-const SCOPED = ['STORE_ATTENDANT', 'SUPPLY_OFFICER', 'FARM_MANAGER'];
+const ROLE_OPTIONS = [
+  'ADMIN',
+  'OPS_MANAGER',
+  'SALES_MANAGER',
+  'STORE_ATTENDANT',
+  'SUPPLY_OFFICER',
+  'FARM_MANAGER',
+];
+const SCOPED = ['SALES_MANAGER', 'STORE_ATTENDANT', 'SUPPLY_OFFICER', 'FARM_MANAGER'];
 const STATUS_TONE: Record<string, 'good' | 'warn' | 'bad' | 'neutral'> = {
   ACTIVE: 'good',
   INVITED: 'warn',
@@ -404,7 +411,7 @@ function AddUser({
   );
   const scoped = SCOPED.includes(f.role);
   const fits = (t: string) =>
-    f.role === 'STORE_ATTENDANT'
+    f.role === 'STORE_ATTENDANT' || f.role === 'SALES_MANAGER'
       ? t === 'STORE'
       : f.role === 'FARM_MANAGER'
         ? t === 'FARM'

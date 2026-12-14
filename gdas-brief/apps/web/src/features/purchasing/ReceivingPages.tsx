@@ -27,6 +27,7 @@ import {
   type PurchasableItem,
   Status,
   useIsManager,
+  usePaysVendors,
   VendorSelect,
 } from './shared';
 import { useUrlState } from '@/lib/url-state';
@@ -602,6 +603,7 @@ export function ReceiveGoodsPage() {
 export function GrnDetailPage() {
   const { id = '' } = useParams();
   const manager = useIsManager();
+  const payer = usePaysVendors();
   const g = useGet<Grn>(`/goods-receipts/${id}`);
   const [dialog, setDialog] = useState<null | 'cancel' | 'cost'>(null);
   const [reason, setReason] = useState('');
@@ -765,7 +767,7 @@ export function GrnDetailPage() {
             Confirm the cost
           </Button>
         )}
-        {manager && r.status === 'POSTED' && (
+        {payer && r.status === 'POSTED' && (
           <Button variant="outline" asChild>
             <Link to={`/purchasing/returns/new?grnId=${id}`}>Return goods to the vendor</Link>
           </Button>

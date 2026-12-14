@@ -8,10 +8,12 @@ import { type Page, useGet } from '@/lib/query';
 
 export const linkClass = 'font-medium text-primary underline-offset-4 hover:underline';
 
-/** Admin and Operations Manager edit the knowledge base; advisors read it and can raise a flag. */
+/** Admin, Operations and (D42) Sales Manager edit the knowledge base; advisors read it and can raise a flag. */
 export const useIsEditor = (): boolean => {
   const { me } = useAuth();
-  return me?.role === Role.ADMIN || me?.role === Role.OPS_MANAGER;
+  return (
+    me?.role === Role.ADMIN || me?.role === Role.OPS_MANAGER || me?.role === Role.SALES_MANAGER
+  );
 };
 
 // ------------------------------------------------------------------------------------------------ shapes the API returns

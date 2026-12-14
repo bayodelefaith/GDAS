@@ -93,31 +93,35 @@ const row = (
   attendant: FieldVisibility,
   supply: FieldVisibility,
   farm: FieldVisibility,
+  sales: FieldVisibility,
 ): Row => ({
   ADMIN: admin,
   OPS_MANAGER: ops,
   STORE_ATTENDANT: attendant,
   SUPPLY_OFFICER: supply,
   FARM_MANAGER: farm,
+  SALES_MANAGER: sales,
 });
 
 /**
  * Which roles may see which field classes. Transcribed from docs/03 §4; the field-filter
  * interceptor (Phase 1) is driven by this table, and a test pins it.
- * Column order: ADMIN, OPS_MANAGER, STORE_ATTENDANT, SUPPLY_OFFICER, FARM_MANAGER.
+ * Column order: ADMIN, OPS_MANAGER, STORE_ATTENDANT, SUPPLY_OFFICER, FARM_MANAGER, SALES_MANAGER.
+ * The Sales Manager (D42) sees store prices, cost, profit and vendor prices; no supply, farm, finance or payroll money;
+ * customer credit as attendants do (status and available credit, never the limit).
  */
 export const FIELD_CLASS_VISIBILITY: Record<FieldClass, Row> = {
-  SELLING_PRICE_STORE: row(F, F, F, N, N),
-  COST: row(F, F, N, N, N),
-  PROFIT: row(F, F, N, N, N),
-  VENDOR_PRICE: row(F, F, N, N, N),
-  SUPPLY_MONEY: row(F, F, N, N, N),
-  FARM_MONEY: row(F, F, N, N, N),
-  FINANCE_UNIT: row(F, F, N, N, N),
-  FINANCE_CONSOLIDATED: row(F, N, N, N, N),
-  PAYROLL: row(F, F, N, N, N),
-  BANK_DETAILS: row(F, F, N, N, N),
-  CREDIT_CONTROL: row(F, F, L, N, N),
+  SELLING_PRICE_STORE: row(F, F, F, N, N, F),
+  COST: row(F, F, N, N, N, F),
+  PROFIT: row(F, F, N, N, N, F),
+  VENDOR_PRICE: row(F, F, N, N, N, F),
+  SUPPLY_MONEY: row(F, F, N, N, N, N),
+  FARM_MONEY: row(F, F, N, N, N, N),
+  FINANCE_UNIT: row(F, F, N, N, N, N),
+  FINANCE_CONSOLIDATED: row(F, N, N, N, N, N),
+  PAYROLL: row(F, F, N, N, N, N),
+  BANK_DETAILS: row(F, F, N, N, N, N),
+  CREDIT_CONTROL: row(F, F, L, N, N, L),
 };
 
 export function fieldVisibility(role: Role, fieldClass: FieldClass): FieldVisibility {

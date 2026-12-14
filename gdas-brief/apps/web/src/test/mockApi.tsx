@@ -44,8 +44,7 @@ export function mockApi(given: Routes) {
     search: string;
     body: unknown;
     headers: Record<string, string>;
-  }[] =
-    [];
+  }[] = [];
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -112,6 +111,26 @@ export function meOf(role: Me['role'], over: Partial<Me> = {}): Me {
         inverted: true,
         subject: ['User', 'Setting', 'AuditLog', 'Delegation', 'Template', 'Sequence'],
       },
+    ],
+    // D42, the same shape as apps/api/src/authz/abilities.ts.
+    SALES_MANAGER: [
+      { action: ['create', 'read', 'update'], subject: ['Product', 'Category'] },
+      { action: ['read', 'update'], subject: ['Price', 'Batch'] },
+      { action: 'read', subject: ['Stock', 'Dashboard', 'Report', 'Alert', 'Location', 'Credit'] },
+      { action: ['create', 'read', 'update'], subject: ['Transfer', 'StockCount', 'Vendor'] },
+      { action: ['create', 'read'], subject: 'StockAdjustment' },
+      {
+        action: ['create', 'read', 'update', 'approve'],
+        subject: ['PurchaseOrder', 'GoodsReceipt'],
+      },
+      { action: ['create', 'read', 'update', 'void'], subject: 'Sale' },
+      { action: ['create', 'read', 'update', 'approve'], subject: ['Shift', 'SaleReturn'] },
+      {
+        action: ['create', 'read', 'update'],
+        subject: ['Customer', 'Consultation', 'KnowledgeBase'],
+      },
+      { action: ['create', 'read'], subject: 'CustomerPayment' },
+      { action: ['create', 'read', 'approve'], subject: 'Approval' },
     ],
     STORE_ATTENDANT: [
       { action: ['read'], subject: ['Product', 'Category', 'Price'] },

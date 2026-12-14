@@ -34,6 +34,7 @@ enum Role {
   STORE_ATTENDANT
   SUPPLY_OFFICER
   FARM_MANAGER
+  SALES_MANAGER // D42
 }
 
 enum UserStatus {
@@ -293,6 +294,10 @@ model ApprovalRequest {
   decidedAt     DateTime?
   decisionNote  String?
   onBehalfOfId  String?
+  /// D42: the place the request concerns (the store of a sale, count or order), and the other end of a transfer.
+  /// A Sales Manager decides a request only when every place set here is one of theirs. Null for older requests.
+  locationId    String?
+  toLocationId  String?
   version       Int            @default(1)
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
@@ -300,6 +305,7 @@ model ApprovalRequest {
   @@index([status, type])
   @@index([entityType, entityId])
   @@index([requestedById])
+  @@index([status, locationId])
   @@map("approval_requests")
 }
 

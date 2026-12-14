@@ -29,7 +29,8 @@ import { ClosedPeriodService } from '../finance/closed-period.service';
 
 type Tx = Prisma.TransactionClient;
 
-const MANAGERS: readonly string[] = [Role.ADMIN, Role.OPS_MANAGER];
+// D42: the Sales Manager steps in at their own stores like an Operations Manager (every path checks the store too).
+const MANAGERS: readonly string[] = [Role.ADMIN, Role.OPS_MANAGER, Role.SALES_MANAGER];
 
 const returnInclude = {
   sale: {
@@ -309,6 +310,7 @@ export class ReturnsService implements OnModuleInit {
                 saleNumber: ret.sale.number,
                 locationId: ret.locationId,
               },
+              locationId: ret.locationId,
               summary:
                 `Refund of ₦${toMoneyString(ret.refundAmount.toString())} on receipt ${ret.sale.number ?? ''}`.trim(),
             },

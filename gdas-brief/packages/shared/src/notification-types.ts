@@ -12,7 +12,7 @@ export interface NotificationTypeDef {
   mandatoryFor?: readonly Role[] | 'ALL';
 }
 
-const APPROVERS = [Role.ADMIN, Role.OPS_MANAGER] as const;
+const APPROVERS = [Role.ADMIN, Role.OPS_MANAGER, Role.SALES_MANAGER] as const;
 
 export const NOTIFICATION_TYPES: readonly NotificationTypeDef[] = [
   {

@@ -91,6 +91,33 @@ export function buildAbility(
       }
       break;
 
+    case Role.SALES_MANAGER:
+      // D42: the two stores' sales, stock, catalogue and prices, purchasing within the PO threshold, and advisory.
+      // Place limits: stock, sales and documents by location here; orders and approvals in their services.
+      can([A.Create, A.Read, A.Update], [S.Product, S.Category]);
+      can([A.Read, A.Update], S.Price); // store selling prices; produce prices stay with Admin/Ops (the service checks)
+      can([A.Read, A.Update], S.Batch);
+      can(A.Read, S.Stock, loc);
+      can([A.Create, A.Read, A.Update], S.Transfer, transferFrom);
+      can([A.Create, A.Read, A.Update], S.Transfer, transferTo);
+      can([A.Create, A.Read, A.Update], S.StockCount, loc);
+      can([A.Create, A.Read], S.StockAdjustment, loc);
+      can([A.Create, A.Read, A.Update, A.Approve], S.PurchaseOrder);
+      can([A.Create, A.Read, A.Update, A.Approve], S.GoodsReceipt, loc);
+      // Vendors and their prices. Bills, payments and vendor returns stay with Admin/Ops (guarded on their controllers).
+      can([A.Create, A.Read, A.Update], S.Vendor);
+      can([A.Create, A.Read, A.Update, A.Void], S.Sale, loc);
+      can([A.Create, A.Read, A.Update, A.Approve], S.Shift, loc);
+      can([A.Create, A.Read, A.Update, A.Approve], S.SaleReturn, loc);
+      can([A.Create, A.Read, A.Update], S.Customer);
+      can(A.Read, S.Credit);
+      can([A.Create, A.Read], S.CustomerPayment, loc);
+      can([A.Create, A.Read, A.Update], S.Consultation);
+      can([A.Create, A.Read, A.Update], S.KnowledgeBase);
+      can(A.Read, [S.Dashboard, S.Report, S.Alert]);
+      can(A.Read, S.Location);
+      break;
+
     case Role.FARM_MANAGER:
       can(A.Read, [S.Product, S.Category]);
       can(A.Read, S.Stock, loc);
@@ -129,7 +156,13 @@ export function buildAbility(
   can([A.Read, A.Update], S.Notification);
 
   // Approval rights come from the role (docs/03 §3) ...
-  if (user.role === Role.ADMIN || user.role === Role.OPS_MANAGER) can(A.Approve, S.Approval);
+  // A Sales Manager approves only store kinds for their own stores; the approvals service applies that (D42).
+  if (
+    user.role === Role.ADMIN ||
+    user.role === Role.OPS_MANAGER ||
+    user.role === Role.SALES_MANAGER
+  )
+    can(A.Approve, S.Approval);
   // ... and ADMIN's rights can be lent to a named user for a date range, never more than ADMIN has.
   if (delegations.some((d) => d.fromRole === Role.ADMIN)) can(A.Approve, S.Approval);
 

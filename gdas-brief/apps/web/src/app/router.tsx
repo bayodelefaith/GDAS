@@ -155,7 +155,7 @@ import { NewTripPage, TripDetailPage, TripsPage } from '@/features/supply/TripPa
 import { CounterPage } from '@/features/counter/CounterPage';
 import { AppLayout } from './AppLayout';
 import { CounterLayout } from './CounterLayout';
-import { RequireAbility, RequireAuth } from './guards';
+import { RequireAbility, RequireAuth, RequireRole } from './guards';
 import { MoneyFlowPage } from '@/features/finance/MoneyFlowPage';
 import { FieldEntriesPage } from '@/features/notifications/FieldEntriesPage';
 
@@ -316,7 +316,10 @@ export const routes: RouteObject[] = [
             children: [
               { path: 'catalogue', element: <ProductsPage /> },
               { path: 'catalogue/new', element: <NewProductPage /> },
-              { path: 'catalogue/produce-prices', element: <ProducePricesPage /> },
+              {
+                element: <RequireRole roles={['ADMIN', 'OPS_MANAGER']} />,
+                children: [{ path: 'catalogue/produce-prices', element: <ProducePricesPage /> }],
+              },
               { path: 'catalogue/:id', element: <ProductPage /> },
             ],
           },
@@ -399,17 +402,23 @@ export const routes: RouteObject[] = [
                   { path: 'vendors', element: <VendorsPage /> },
                   { path: 'vendors/new', element: <NewVendorPage /> },
                   { path: 'vendors/:id', element: <VendorPage /> },
-                  { path: 'vendors/:id/statement', element: <VendorStatementPage /> },
-                  { path: 'returns', element: <ReturnsPage /> },
-                  { path: 'returns/new', element: <NewReturnPage /> },
-                  { path: 'returns/:id', element: <ReturnDetailPage /> },
-                  { path: 'invoices', element: <InvoicesPage /> },
-                  { path: 'invoices/new', element: <NewInvoicePage /> },
-                  { path: 'invoices/:id', element: <InvoiceDetailPage /> },
-                  { path: 'payments', element: <PaymentsPage /> },
-                  { path: 'payments/new', element: <NewPaymentPage /> },
-                  { path: 'payments/:id', element: <PaymentDetailPage /> },
-                  { path: 'payables', element: <AgingPage /> },
+                  {
+                    // Vendor bills, payments, returns and balances: Admin and Operations Manager only (D41, D42).
+                    element: <RequireRole roles={['ADMIN', 'OPS_MANAGER']} />,
+                    children: [
+                      { path: 'vendors/:id/statement', element: <VendorStatementPage /> },
+                      { path: 'returns', element: <ReturnsPage /> },
+                      { path: 'returns/new', element: <NewReturnPage /> },
+                      { path: 'returns/:id', element: <ReturnDetailPage /> },
+                      { path: 'invoices', element: <InvoicesPage /> },
+                      { path: 'invoices/new', element: <NewInvoicePage /> },
+                      { path: 'invoices/:id', element: <InvoiceDetailPage /> },
+                      { path: 'payments', element: <PaymentsPage /> },
+                      { path: 'payments/new', element: <NewPaymentPage /> },
+                      { path: 'payments/:id', element: <PaymentDetailPage /> },
+                      { path: 'payables', element: <AgingPage /> },
+                    ],
+                  },
                 ],
               },
             ],

@@ -158,7 +158,7 @@ export class StockAlertsService {
 
   // ------------------------------------------------------------------------------------------------ telling people
 
-  /** Everyone who should hear about stock at a place: Admin and Operations Manager, and the staff who work there. */
+  /** Everyone who should hear about stock at a place: Admin and Operations Manager, and the staff (and Sales Manager) who work there. */
   private async recipientsFor(locationId: string): Promise<string[]> {
     const users = await this.prisma.user.findMany({
       where: {
@@ -166,7 +166,7 @@ export class StockAlertsService {
         OR: [
           { role: { in: ['ADMIN', 'OPS_MANAGER'] } },
           {
-            role: { in: ['STORE_ATTENDANT', 'FARM_MANAGER'] },
+            role: { in: ['STORE_ATTENDANT', 'FARM_MANAGER', 'SALES_MANAGER'] },
             locations: { some: { locationId } },
           },
         ],

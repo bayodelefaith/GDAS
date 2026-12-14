@@ -65,7 +65,7 @@ interface Product {
 }
 
 export function ProductsPage() {
-  const { can } = useAuth();
+  const { can, me } = useAuth();
   const [q, setQ] = useUrlState('q', '');
   const [categoryId, setCategoryId] = useUrlState('categoryId', '');
   const [active, setActive] = useUrlState('active', 'true');
@@ -84,9 +84,12 @@ export function ProductsPage() {
         actions={
           can('create', 'Product') && (
             <>
-              <Button asChild variant="outline">
-                <Link to="/catalogue/produce-prices">Daily produce prices</Link>
-              </Button>
+              {/* D42: produce prices stay with the Admin and Operations Manager. */}
+              {me?.role !== 'SALES_MANAGER' && (
+                <Button asChild variant="outline">
+                  <Link to="/catalogue/produce-prices">Daily produce prices</Link>
+                </Button>
+              )}
               <Button asChild>
                 <Link to="/catalogue/new">
                   <Plus aria-hidden /> New product
@@ -281,6 +284,9 @@ function Details({
     setForm({ ...form, [k]: v });
   const cat = categories.data?.items.find((c) => c.id === form.categoryId);
   const mustBatch = BATCH_TRACKED_KINDS.includes(cat?.kind ?? kind ?? '');
+  // D42: whether a product is restricted stays with the Admin and Operations Manager (the server refuses a change).
+  const { me } = useAuth();
+  const salesManager = me?.role === 'SALES_MANAGER';
   const check = (k: keyof ProductForm, text: string) => (
     <label className="flex items-center gap-2 text-sm">
       <input
@@ -288,7 +294,8 @@ function Details({
         checked={form[k] as boolean}
         disabled={
           (k === 'tracksBatch' && (mustBatch || frozen)) ||
-          (k === 'allowDecimalQty' && form.type === 'PRODUCE')
+          (k === 'allowDecimalQty' && form.type === 'PRODUCE') ||
+          (k === 'isRestricted' && salesManager)
         }
         onChange={(e) => set(k, e.target.checked as never)}
       />

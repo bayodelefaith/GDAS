@@ -101,8 +101,8 @@ export class CatalogueController {
 
   @Patch('products/:id')
   @CheckAbility(Action.Update, Subject.Product)
-  update(@Param('id') id: string, @Body() body: UpdateProductDto) {
-    return this.catalogue.updateProduct(id, body);
+  update(@Param('id') id: string, @Body() body: UpdateProductDto, @Req() req: AuthedRequest) {
+    return this.catalogue.updateProduct(id, body, req.user!);
   }
 
   @Post('products/:id/activate')

@@ -21,7 +21,8 @@ import { type PendingStep, type SessionData, SessionService } from './session.se
 const MAX_FAILED = 5;
 const LOCK_MINUTES = 15;
 const MAX_PIN_FAILS = 5;
-const ROLES_REQUIRING_2FA: readonly string[] = [Role.ADMIN, Role.OPS_MANAGER];
+// D42: the Sales Manager handles money and approvals, so is treated like the Operations Manager here.
+const ROLES_REQUIRING_2FA: readonly string[] = [Role.ADMIN, Role.OPS_MANAGER, Role.SALES_MANAGER];
 
 export interface ClientInfo {
   ip?: string;

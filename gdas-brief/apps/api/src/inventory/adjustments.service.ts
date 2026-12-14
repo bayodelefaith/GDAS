@@ -251,6 +251,7 @@ export class AdjustmentsService implements OnModuleInit {
         amount: round2(value.toString()).toFixed(2),
         summary: `${a.number} (${a.kind.toLowerCase().replace(/_/g, ' ')}): ${a.lines.length} ${a.lines.length === 1 ? 'item' : 'items'}, ${formatNaira(value.toString())}. ${a.reason}`,
         payload: { kind: a.kind },
+        locationId: a.locationId,
       },
       user,
       tx,

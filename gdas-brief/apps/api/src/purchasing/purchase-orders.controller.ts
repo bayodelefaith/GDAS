@@ -80,8 +80,8 @@ export class PurchaseOrdersController {
   /** The figures above the list. Admin and Operations Manager only (Approve), money stripped by the field filter. */
   @Get('summary')
   @CheckAbility(Action.Approve, Subject.PurchaseOrder)
-  summary() {
-    return this.orders.summary();
+  summary(@Req() req: AuthedRequest) {
+    return this.orders.summary(req.user!);
   }
 
   @Post()
@@ -126,8 +126,8 @@ export class PurchaseOrdersController {
 
   @Get(':id/messages')
   @CheckAbility(Action.Approve, Subject.PurchaseOrder)
-  messages(@Param('id') id: string) {
-    return this.sender.messages(id);
+  messages(@Param('id') id: string, @Req() req: AuthedRequest) {
+    return this.sender.messages(req.user!, id);
   }
 
   @Patch(':id')

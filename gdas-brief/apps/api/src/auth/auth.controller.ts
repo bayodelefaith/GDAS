@@ -211,7 +211,9 @@ export class AuthController {
       pending: session.pending,
       requiresTwoFactor:
         this.env.TWO_FACTOR === 'required' &&
-        (row.role === Role.ADMIN || row.role === Role.OPS_MANAGER),
+        (row.role === Role.ADMIN ||
+          row.role === Role.OPS_MANAGER ||
+          row.role === Role.SALES_MANAGER),
       twoFactorOn: this.env.TWO_FACTOR === 'required',
       abilityRules: ability.rules,
     };

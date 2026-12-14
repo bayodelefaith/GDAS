@@ -109,3 +109,85 @@ describe('canDecide', () => {
     expect(r.allowed).toBe(false);
   });
 });
+
+describe('canDecide for the Sales Manager (D42)', () => {
+  const base = { amount: null, requestedById: 'req', thresholds: T } as const;
+  const sales = { id: 'sm', role: Role.SALES_MANAGER, locationIds: ['CAT', 'ODA'] };
+  const at = (locationId: string | null, toLocationId: string | null = null) => ({
+    places: { locationId, toLocationId },
+  });
+
+  it('decides store requests at their own stores', () => {
+    for (const type of [
+      'DISCOUNT',
+      'REFUND',
+      'CASH_VARIANCE',
+      'STOCK_ADJUSTMENT',
+      'WRITE_OFF',
+      'COUNT_VARIANCE',
+    ] as const)
+      expect(canDecide({ ...base, type, approver: sales, ...at('CAT') }).allowed).toBe(true);
+    expect(
+      canDecide({ ...base, type: 'TRANSFER', approver: sales, ...at('CAT', 'ODA') }).allowed,
+    ).toBe(true);
+  });
+
+  it('not at another place, nor a transfer leaving their stores, nor a request with no place', () => {
+    expect(canDecide({ ...base, type: 'DISCOUNT', approver: sales, ...at('AKURE') }).allowed).toBe(
+      false,
+    );
+    expect(
+      canDecide({ ...base, type: 'TRANSFER', approver: sales, ...at('CAT', 'AKURE') }).allowed,
+    ).toBe(false);
+    expect(
+      canDecide({ ...base, type: 'TRANSFER', approver: sales, ...at('AKURE', 'CAT') }).allowed,
+    ).toBe(false);
+    expect(canDecide({ ...base, type: 'DISCOUNT', approver: sales }).allowed).toBe(false);
+  });
+
+  it('purchase orders for their stores up to the threshold only', () => {
+    expect(
+      canDecide({ ...base, type: 'PO', amount: '200000.00', approver: sales, ...at('ODA') })
+        .allowed,
+    ).toBe(true);
+    expect(
+      canDecide({ ...base, type: 'PO', amount: '200000.01', approver: sales, ...at('ODA') })
+        .allowed,
+    ).toBe(false);
+  });
+
+  it('never the kinds that stay with the Admin or Operations Manager', () => {
+    for (const type of [
+      'EXPENSE',
+      'RESTRICTED_PRODUCT',
+      'CREDIT_EXCEPTION',
+      'CLOSED_DAY_EDIT',
+      'PAYROLL_RUN',
+    ] as const)
+      expect(
+        canDecide({ ...base, type, amount: '1.00', approver: sales, ...at('CAT') }).allowed,
+      ).toBe(false);
+  });
+
+  it('may approve their own order within the threshold, but no other request of their own', () => {
+    expect(
+      canDecide({
+        ...base,
+        type: 'PO',
+        amount: '1000.00',
+        requestedById: 'sm',
+        approver: sales,
+        ...at('CAT'),
+      }).allowed,
+    ).toBe(true);
+    expect(
+      canDecide({
+        ...base,
+        type: 'TRANSFER',
+        requestedById: 'sm',
+        approver: sales,
+        ...at('CAT', 'ODA'),
+      }).allowed,
+    ).toBe(false);
+  });
+});

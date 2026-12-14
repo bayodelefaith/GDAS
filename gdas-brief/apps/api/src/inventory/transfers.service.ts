@@ -194,7 +194,12 @@ export class TransfersService implements OnModuleInit {
     await this.prisma.$transaction(async (tx) => {
       const t = await this.load(tx, id);
       await this.assertCan(user, 'update', t);
-      if (t.requestedById !== user.id && user.role !== Role.ADMIN && user.role !== Role.OPS_MANAGER)
+      if (
+        t.requestedById !== user.id &&
+        user.role !== Role.ADMIN &&
+        user.role !== Role.OPS_MANAGER &&
+        user.role !== Role.SALES_MANAGER // D42; assertCan has already checked their stores
+      )
         throw new AppError(
           ErrorCode.FORBIDDEN,
           'Only the person who created this transfer can edit it.',
@@ -283,7 +288,14 @@ export class TransfersService implements OnModuleInit {
         farmRequest ||
         ((await this.settings.getBoolean('inventory.transferRequiresApproval', undefined, tx)) &&
           user.role !== Role.ADMIN &&
-          user.role !== Role.OPS_MANAGER);
+          user.role !== Role.OPS_MANAGER &&
+          // D42: a Sales Manager moving stock between their own stores is the approver already.
+          !(
+            user.role === Role.SALES_MANAGER &&
+            !!scope &&
+            scope.includes(t.fromLocationId) &&
+            scope.includes(t.toLocationId)
+          ));
       if (!needsApproval) {
         await tx.transfer.update({
           where: { id },
@@ -319,6 +331,8 @@ export class TransfersService implements OnModuleInit {
             ? `${to.name} asks ${from.name} for ${t.lines.length} ${t.lines.length === 1 ? 'item' : 'items'} (transfer ${t.number})`
             : `Transfer ${t.number}: ${t.lines.length} ${t.lines.length === 1 ? 'item' : 'items'} from ${from.name} to ${to.name}`,
           payload: { purpose: 'TRANSFER_APPROVAL' },
+          locationId: t.fromLocationId,
+          toLocationId: t.toLocationId,
         },
         user,
         tx,
@@ -604,6 +618,8 @@ export class TransfersService implements OnModuleInit {
             entityId: id,
             summary: `Transit loss on transfer ${t.number}`,
             payload: { purpose: 'TRANSIT_LOSS' },
+            locationId: t.fromLocationId,
+            toLocationId: t.toLocationId,
           },
           user,
           tx,

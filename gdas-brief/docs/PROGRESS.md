@@ -2,7 +2,7 @@
 
 ## Current phase
 
-**Phases 0 to 6 are built; GDAS feedback and decisions D29 to D41 have been worked through (updated 2026-12-09).** None of
+**Phases 0 to 6 are built; GDAS feedback and decisions D29 to D42 have been worked through (updated 2026-12-14).** None of
 Phases 1 to 6 has been accepted by GDAS yet (acceptance is a people decision: someone at GDAS has to try each one). `CLAUDE.md`
 says not to start a phase before the previous one's acceptance passes; Phases 2 to 6 were each started as a deliberate
 exception at the owner's request. If GDAS finds problems in an earlier phase, fix those first. Phase 7 (hardening) waits.
@@ -32,7 +32,7 @@ Node ran out of memory compiling the demo seed. The GitHub deploy on pushes to `
 http://localhost:5173 and emails land in Mailpit at http://localhost:8025. Demo accounts (all with the password
 `Demo-Pass-2026!`): `admin@demo.gdas.test`, `ops@demo.gdas.test` (no code needed while two-step is off, D38),
 `attendant.cathedral@demo.gdas.test`, `attendant.oda@demo.gdas.test` (till PIN 1234), `farm.akure@demo.gdas.test`,
-`supply@demo.gdas.test`. `pnpm db:seed:demo` loads the demo data (once per database).
+`supply@demo.gdas.test`, `sales@demo.gdas.test` (Sales Manager, D42). `pnpm db:seed:demo` loads the demo data (once per database).
 
 ### Phase 6 — Finance, payroll, piggery, dashboards
 
@@ -377,6 +377,37 @@ The tests create and drop their own databases; the dev database holds two throwa
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
 
+### 2026-12-14 — Sales Manager role (D42)
+
+- New role `SALES_MANAGER` (owner's decision D42, docs/11; access set out in docs/03 §2a, §3 and §4). Works at Cathedral and
+  Oda only (user places: stores). Sees cost, profit, margin, stock value and vendor prices there.
+- Migration `20261218000000_sales_manager`: the role, and `locationId` / `toLocationId` on `approval_requests` (index with
+  status). Every store-side approval request now records its place (adjustments, counts, transfers both ends, returns,
+  discounts, shifts, purchase orders unless for the piggery). A Sales Manager sees, is told about and decides only requests
+  whose places are all theirs (`approval-rules.ts` `SALES_MANAGER_TYPES`, `withinPlaces`); older requests have no place and
+  stay with the Admin and Operations Manager.
+- API: CASL abilities for the role; sales, returns, shifts (force-close now checks the store for everyone), counts,
+  transfers (no extra approval between their own stores), goods receipts (prices, no-order receipts, over-receipts, not the
+  piggery), reorder list, PO PDFs and reports open to them within their stores. Purchase orders: `po-scope.ts` decides who
+  sees which order; a Sales Manager sees orders for their stores and their own, prices, approves and Sends up to ₦200,000,
+  never LPOs or payment (D41). The PO summary leaves out vendor bills for them. Vendor invoices, payments, payables and
+  vendor returns are now guarded `@Roles(ADMIN, OPS_MANAGER)` (they share the `Vendor` subject with vendor prices).
+  Catalogue: store selling prices yes; produce prices and the restricted flag refused. Customers: no credit limit field.
+  Dashboard: "Sales dashboard" with sales, margin, stock value, store sales, shifts, advisory and overdue invoices at their
+  stores; no receivables totals, finance, payroll, farm or supply.
+- Web: navigation and phone tabs, Approvals, Purchasing (buyer vs vendor payer: `usePaysVendors`), stock value tab, knowledge
+  base editing, role pickers (Settings and the user editor; stores only).
+- Demo account `sales@demo.gdas.test` (Femi, Sales Manager, Cathedral and Oda, advisor, `Demo-Pass-2026!`):
+  `prisma/seed/demo-sales-manager.ts`, run at the end of the demo seed, by `pnpm --filter api db:seed:demo:sales-manager`,
+  and by the Azure migrate job (skips itself when present).
+- Tests: approval-rules and abilities unit tests for the role (snapshot added); `sales-manager.int.test.ts` (11 tests:
+  inbox scope, POs within and above the threshold, other places' orders, no payables, stock scope, prices, finance and
+  payroll refused, no credit limit, the dashboard).
+- Assumptions made (D42 did not say): imports (vendors, knowledge base, farms) stay Admin and Operations Manager; customer
+  statements, invoices and sending them stay Admin and Operations Manager (credit control); sign-in treats the Sales Manager
+  like the Operations Manager (idle time-out, new-device alerts, two-step when switched on); stock-alert notices go to the
+  Sales Manager for their stores; the till PIN never switches to a Sales Manager account, as for Ops.
+
 ### 2026-12-14 — Consultation "Likely problems" step follows its Leaf template
 
 - `ConsultationPages.tsx` `ProblemStep` now matches `templates/advisory.html` (step "Likely problems"): a Leaf card ranking
@@ -391,7 +422,10 @@ The tests create and drop their own databases; the dev database holds two throwa
   `consultations.int.test.ts` checks `isDemo` on suggestions (advisory integration files, 24 tests, pass on the local
   services). Checked in the browser as the Cathedral attendant, light, dark and phone width.
 - Commit `4829f2f`, fast-forwarded onto `main`; deployed to Azure (build and apps). The served web app has the new step.
-  It could not be walked through there: the Azure database has no crops or other advisory knowledge base loaded.
+  It could not be walked through there at first: the Azure database had no crops or other advisory knowledge base. The demo
+  load there had been cut short (out of memory, 2026-12-10) before its advisory part, and the re-run skipped it. Fixed the same
+  day: `deploy/azure/run-migrate.sh` now also runs `demo-advisory.js` on its own (it skips itself when present), and a migrate
+  run loaded it; the Azure site now has the demo crops and problems.
 - Considered and not done: the `transitions-ui-generation` agent skill (installed globally for Claude Code). Its effect is
   for AI-generated output, which GDAS version 1 does not have (advisory matching is rule-based, D28), and it hides the
   element for about 2.6s, which its own guidance rules out for repeated work like consultations. A fit for the version 2
