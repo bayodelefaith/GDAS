@@ -644,52 +644,90 @@ function ProblemStep({ c, onConfirmed }: { c: Consultation; onConfirmed: () => v
   });
   const suggestions: Match[] = c.suggestedProblems ?? [];
   return (
-    <div className="grid max-w-3xl gap-5">
+    <div className="grid max-w-3xl gap-4">
       {photos}
       {c.confirmedProblemName && (
-        <p className="rounded-md border border-primary/30 bg-primary/10 px-3 py-2 text-sm">
-          Confirmed: <strong>{c.confirmedProblemName}</strong>.{' '}
-          <Button variant="link" className="h-auto p-0" onClick={onConfirmed}>
+        <p className="flex flex-wrap items-center gap-x-2 rounded-xl bg-ok-bg px-3 py-2 text-sm text-ok-fg">
+          <Check className="size-4" aria-hidden />
+          <span>
+            Confirmed: <strong>{c.confirmedProblemName}</strong>.
+          </span>
+          <Button variant="link" className="h-auto min-h-0 p-0" onClick={onConfirmed}>
             Continue to the options
           </Button>
         </p>
       )}
-      <div>
-        <h2 className="mb-2 font-semibold">Likely problems</h2>
+      {/* templates/advisory.html step "Likely problems": ranked rows with the match in large type and a bar. */}
+      <section className="leaf-card p-[18px]" aria-labelledby="likely-title">
+        <div className="card-head">
+          <div>
+            <h2 id="likely-title" className="card-title">
+              Likely problems
+            </h2>
+            <p className="card-sub">
+              Ranked by match with the symptoms. Confirm one, or choose another below.
+            </p>
+          </div>
+        </div>
         {suggestions.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            Nothing suggested. Choose the problem below.
-          </p>
+          <p className="text-sm text-ink-3">Nothing suggested. Choose the problem below.</p>
         ) : (
           <ul className="grid gap-2" aria-label="Likely problems">
-            {suggestions.map((m) => (
+            {suggestions.map((m, i) => (
               <li
                 key={m.problemId}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3"
+                className="grid grid-cols-[56px_1fr] items-center gap-x-3.5 gap-y-3 rounded-2xl border border-line bg-surface p-3.5 sm:grid-cols-[64px_1fr_auto]"
               >
                 <div>
+                  <div className="text-[22px] font-light leading-none tracking-[-0.02em] tabular-nums">
+                    {m.percent}%
+                  </div>
+                  <div className="mt-1 text-xs text-ink-3">match</div>
+                </div>
+                <div className="min-w-0">
                   <p className="font-medium">
-                    {m.name}{' '}
-                    <span className="ml-1 text-sm text-muted-foreground">{m.percent}% match</span>
+                    {m.name} <DemoBadge show={m.isDemo} />
                   </p>
-                  <p className="text-sm text-muted-foreground">
+                  <p className="mt-1 text-sm text-ink-3">
                     {label(m.kind)} · {m.matched} symptom{m.matched === 1 ? '' : 's'} matched
                     {m.description ? ` · ${m.description}` : ''}
                   </p>
+                  <span className="progress mt-2 block" aria-hidden>
+                    <span
+                      style={{
+                        width: `${Math.max(0, Math.min(100, m.percent))}%`,
+                        ...(i === 0 ? {} : { background: 'var(--brand-lime)' }),
+                      }}
+                    />
+                  </span>
                 </div>
-                <Button onClick={() => confirm.mutate(m.problemId)} disabled={confirm.isPending}>
-                  Confirm this one
+                <Button
+                  variant={i === 0 ? 'default' : 'outline'}
+                  className="col-span-2 sm:col-span-1"
+                  aria-label={`Confirm ${m.name}`}
+                  onClick={() => confirm.mutate(m.problemId)}
+                  disabled={confirm.isPending}
+                >
+                  {i === 0 && <Check aria-hidden />}
+                  Confirm
                 </Button>
               </li>
             ))}
           </ul>
         )}
-        <p className="mt-2 text-xs text-muted-foreground">
+        <p className="mt-3 text-xs text-ink-3">
           These are suggestions. You decide what the problem is.
         </p>
-      </div>
-      <div>
-        <h2 className="mb-2 font-semibold">Or choose it yourself</h2>
+      </section>
+      <section className="leaf-card p-[18px]" aria-labelledby="choose-title">
+        <div className="card-head">
+          <div>
+            <h2 id="choose-title" className="card-title">
+              Or choose it yourself
+            </h2>
+            <p className="card-sub">Every problem listed for this crop or animal.</p>
+          </div>
+        </div>
         <Input
           aria-label="Search problems for this crop or animal"
           placeholder="Search by name"
@@ -697,7 +735,7 @@ function ProblemStep({ c, onConfirmed }: { c: Consultation; onConfirmed: () => v
           onChange={(e) => setText(e.target.value)}
         />
         {found.data?.items.length === 0 && (
-          <p className="mt-2 text-sm text-muted-foreground">
+          <p className="mt-2 text-sm text-ink-3">
             No problems are listed for this {c.subject === 'CROP' ? 'crop' : 'animal'}.
           </p>
         )}
@@ -705,15 +743,15 @@ function ProblemStep({ c, onConfirmed }: { c: Consultation; onConfirmed: () => v
           {found.data?.items.map((p) => (
             <li
               key={p.id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-3.5"
             >
               <p className="text-sm">
                 <span className="font-medium">{p.name}</span>{' '}
-                <span className="text-muted-foreground">· {label(p.kind)}</span>{' '}
-                <DemoBadge show={p.isDemo} />
+                <span className="text-ink-3">· {label(p.kind)}</span> <DemoBadge show={p.isDemo} />
               </p>
               <Button
                 variant="outline"
+                aria-label={`Choose ${p.name}`}
                 onClick={() => confirm.mutate(p.id)}
                 disabled={confirm.isPending}
               >
@@ -722,7 +760,7 @@ function ProblemStep({ c, onConfirmed }: { c: Consultation; onConfirmed: () => v
             </li>
           ))}
         </ul>
-      </div>
+      </section>
       <ErrorNote error={confirm.error} />
     </div>
   );

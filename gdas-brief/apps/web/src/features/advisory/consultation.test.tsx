@@ -111,6 +111,7 @@ describe('the consultation stepper', () => {
               matched: 1,
               kind: 'PEST',
               description: 'Eats leaves',
+              isDemo: true,
             },
           ],
         });
@@ -182,9 +183,14 @@ describe('the consultation stepper', () => {
     );
 
     // problem
-    expect(await screen.findByText(/80% match/)).toBeInTheDocument();
+    // Ranked as in templates/advisory.html: the match in large type, the demo badge, one Confirm per problem.
+    const likely = await screen.findByRole('list', { name: 'Likely problems' });
+    const top = within(likely).getAllByRole('listitem')[0]!;
+    expect(within(top).getByText('80%')).toBeInTheDocument();
+    expect(within(top).getByText('DEMO: not for use')).toBeInTheDocument();
+    expect(within(top).getByText(/1 symptom matched · Eats leaves/)).toBeInTheDocument();
     expect(screen.getByText(/These are suggestions\. You decide/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Confirm this one' }));
+    await user.click(within(top).getByRole('button', { name: 'Confirm Armyworm' }));
 
     // options
     const options = await screen.findByRole('list', { name: 'Options' });

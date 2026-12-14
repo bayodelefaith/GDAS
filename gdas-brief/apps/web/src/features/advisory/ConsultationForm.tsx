@@ -59,6 +59,8 @@ export interface Match {
   matched: number;
   kind: string;
   description: string | null;
+  /** A demo knowledge-base problem (rule 8). Absent on suggestions saved before 2026-12-14. */
+  isDemo?: boolean;
 }
 
 interface FormState {

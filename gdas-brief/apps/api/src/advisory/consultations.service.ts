@@ -459,7 +459,7 @@ export class ConsultationsService {
       );
       const suggested = matches.map((m) => {
         const p = problems.find((x) => x.id === m.problemId)!;
-        return { ...m, kind: p.kind, description: p.description };
+        return { ...m, kind: p.kind, description: p.description, isDemo: p.isDemo };
       });
       await tx.consultation.update({
         where: { id },
