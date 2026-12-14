@@ -19,12 +19,13 @@ exception at the owner's request. If GDAS finds problems in an earlier phase, fi
 | GDAS feedback (docs/15 stages 1 to 7, feedback stages A to C, D29 to D41) | Done (session log, 2026-12-02 to 2026-12-09) |
 | 7 Hardening | Not started |
 
-**Where the numbers are** (2026-12-10): shared unit 441, API unit 244 (+2 skipped), web 464; lint and typecheck clean.
-**The API integration suite has not been run since the D40/D41 changes** (no Docker on this machine): run `pnpm test:int`
-before relying on them. CI has never run (see "Not yet verified").
+**Where the numbers are** (2026-12-14): shared unit 441, API unit 244 (+2 skipped), web 464; lint and typecheck clean.
+**API integration suite:** last run in full on 2026-12-10 on the local services (`TEST_PG_ADMIN_URL`, Redis database 5): every
+file passed except `files-s3`, which needs Docker (the counts were not written down). Since then only the files for changed
+endpoints have been run. CI has never run (see "Not yet verified").
 **Branch:** `feat/stage-7` was merged into `main` on 2026-12-10 (merge commit `067a203`, done locally without a pull request); work continues from `main`.
-**Azure test site:** the subscription is enabled again; `main` at `3ff5a95` (the customers fix) was deployed by hand on 2026-12-10
-with `deploy/azure/deploy.sh build` and `apps` (the last `migrate` run was for `b77232e`; sign-in details: `deploy.sh info`).
+**Azure test site:** the subscription is enabled again; `main` at `4829f2f` (the likely problems restyle) was deployed by hand on
+2026-12-14 with `deploy/azure/deploy.sh build` and `apps` (the last `migrate` run was for `b77232e`; sign-in details: `deploy.sh info`).
 In Git Bash `az` is not on the PATH: add `/c/Program Files/Microsoft SDKs/Azure/CLI2/wbin` first. The migrate job now gets 4 GB: with 2 GB
 Node ran out of memory compiling the demo seed. The GitHub deploy on pushes to `main` is still off (`AZURE_CLIENT_ID` not set).
 **Running it** (Windows, no Docker): double-click `start-gdas.bat` (stop with `stop-gdas.bat`). The app is at
@@ -375,6 +376,26 @@ The tests create and drop their own databases; the dev database holds two throwa
 ## Session log
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
+
+### 2026-12-14 — Consultation "Likely problems" step follows its Leaf template
+
+- `ConsultationPages.tsx` `ProblemStep` now matches `templates/advisory.html` (step "Likely problems"): a Leaf card ranking
+  each suggestion with its match in large type, the symptoms matched, a match bar and a Confirm button (the top one dark
+  with a tick, the rest outlined), then a second Leaf card "Or choose it yourself". Buttons are named for their problem
+  ("Confirm <problem>", "Choose <problem>"); on a phone each row stacks with a full-width 44px button.
+- API: each saved suggestion now carries `isDemo` (`consultations.service.ts`), so demo knowledge-base problems get the
+  DEMO badge here as well as in the search list (rule 8). Suggestions saved before this change have no flag and show no
+  badge. No migration: `suggestedProblems` is JSON.
+- No skeleton loader: the suggestions come with the consultation, so the step has no loading moment.
+- Tests: `consultation.test.tsx` checks the ranked row, demo badge and Confirm button (advisory web 35 pass);
+  `consultations.int.test.ts` checks `isDemo` on suggestions (advisory integration files, 24 tests, pass on the local
+  services). Checked in the browser as the Cathedral attendant, light, dark and phone width.
+- Commit `4829f2f`, fast-forwarded onto `main`; deployed to Azure (build and apps). The served web app has the new step.
+  It could not be walked through there: the Azure database has no crops or other advisory knowledge base loaded.
+- Considered and not done: the `transitions-ui-generation` agent skill (installed globally for Claude Code). Its effect is
+  for AI-generated output, which GDAS version 1 does not have (advisory matching is rule-based, D28), and it hides the
+  element for about 2.6s, which its own guidance rules out for repeated work like consultations. A fit for the version 2
+  AI diagnosis.
 
 ### 2026-12-10 — Supply officer's Customers page no longer crashes
 
