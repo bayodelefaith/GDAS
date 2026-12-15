@@ -320,7 +320,7 @@ describe('supply sources, orders and sourcing', () => {
       const held = await officer.post('/supply-orders', ext(smallBuyer));
       expect(held.status).toBe(409);
       expect(JSON.stringify(held.body)).toMatch(/credit hold/i);
-      expect(JSON.stringify(held.body)).not.toMatch(/60000|₦/);
+      expect(JSON.stringify(held.body)).not.toMatch(/[":]60000|₦/);
       const asOps = await ops.post('/supply-orders', ext(smallBuyer));
       expect(asOps.status).toBe(409);
       expect(JSON.stringify(asOps.body)).toContain('60000.00');

@@ -221,7 +221,8 @@ describe('goods received notes, cost confirmation and vendor returns', () => {
       expect(d.status, JSON.stringify(d.body)).toBe(201);
       const p = await post(att, d.body.id);
       expect(p.status, JSON.stringify(p.body)).toBe(201);
-      expect(JSON.stringify(p.body)).not.toMatch(/unitCost|2500|price/i);
+      // A leaked price follows a quote or a colon; ids (letters first) can hold "2500" by chance.
+      expect(JSON.stringify(p.body)).not.toMatch(/unitCost|[":]2500|price/i);
       const stored = await t.prisma.goodsReceiptLine.findFirstOrThrow({
         where: { grnId: d.body.id },
       });

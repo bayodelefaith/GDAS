@@ -357,7 +357,7 @@ describe('supply invoices and paying sources', () => {
       expect(html).toContain('Chef');
       expect(html).toContain('48'); // accepted
       expect(html).toContain('Bus'); // vehicle named on the trip
-      expect(JSON.stringify(data)).not.toMatch(/777|₦|price|cost/i);
+      expect(JSON.stringify(data)).not.toMatch(/[":]777|₦|price|cost/i);
     });
 
     it('the supply order PDF: items and kilograms for everyone who may ask, price and amount for the managers only', async () => {
@@ -379,7 +379,7 @@ describe('supply invoices and paying sources', () => {
       expect(managers.total).toBe('₦7,500.00');
       expect(renderTemplate('SUPPLY_ORDER', managers)).toContain('Price per kg');
       const officers = await docs.supplyOrder(o.id, false);
-      expect(JSON.stringify(officers.lines)).not.toMatch(/500|₦|perKg|amount/i);
+      expect(JSON.stringify(officers.lines)).not.toMatch(/[":]500|₦|perKg|amount/i);
       expect(officers.total).toBeNull();
       expect(officers).not.toHaveProperty('priceHead');
       expect(renderTemplate('SUPPLY_ORDER', officers)).not.toContain('₦');
