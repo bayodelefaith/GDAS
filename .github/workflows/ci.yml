@@ -59,6 +59,12 @@ jobs:
         run: sudo apt-get update -q && sudo apt-get install -y --no-install-recommends qpdf
       - name: Unit tests
         run: pnpm test
+      - name: TEMP qpdf diagnosis
+        if: failure()
+        run: |
+          qpdf --version | head -1
+          out=$(cd apps/api && npx vitest run --project unit src/pdf/qpdf.test.ts 2>&1 | grep -v node_modules | tail -70)
+          echo "::error::${out//$'\n'/%0A}"
       - name: Chromium for PDF rendering (payslips, receipts, purchase orders)
         run: pnpm exec playwright install --with-deps chromium
       - name: File storage bucket
