@@ -26,6 +26,19 @@ jobs:
     name: Lint, types, tests, build
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    # The integration tests use .env.example: file storage on :9000 and email to Mailpit on :1025, as on a developer's
+    # machine. Postgres and Redis come from Testcontainers.
+    services:
+      s3:
+        image: rustfs/rustfs:latest
+        env:
+          RUSTFS_ACCESS_KEY: minioadmin
+          RUSTFS_SECRET_KEY: minioadmin
+          RUSTFS_ADDRESS: ':9000'
+        ports: ['9000:9000']
+      mailpit:
+        image: axllent/mailpit:latest
+        ports: ['1025:1025', '8025:8025']
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4 # version comes from "packageManager" in package.json
@@ -46,6 +59,18 @@ jobs:
         run: pnpm test
       - name: Chromium for PDF rendering (payslips, receipts, purchase orders)
         run: pnpm exec playwright install --with-deps chromium
+      - name: qpdf (payslip passwords)
+        run: sudo apt-get update -q && sudo apt-get install -y --no-install-recommends qpdf
+      - name: File storage bucket
+        working-directory: gdas-brief/apps/api
+        env:
+          S3_ENDPOINT: http://localhost:9000
+          S3_BUCKET: gdas-files
+          S3_ACCESS_KEY_ID: minioadmin
+          S3_SECRET_ACCESS_KEY: minioadmin
+        run: |
+          for i in $(seq 1 30); do node -e "$(cat ../../deploy/azure/make-bucket.js)" && exit 0; sleep 2; done
+          exit 1
       - name: Integration tests (Testcontainers needs Docker, available on the runner)
         run: pnpm test:int
       - run: pnpm build
