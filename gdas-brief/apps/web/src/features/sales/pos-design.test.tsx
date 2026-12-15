@@ -88,9 +88,10 @@ describe('product tiles on the till', () => {
     mockApi({ ...base, 'GET /products/lookup': { items: [product()] } });
     renderAt('/sales');
     await search('maize');
-    const tile = within(await screen.findByRole('listitem'));
+    const item = await screen.findByRole('listitem');
+    const tile = within(item);
     expect(tile.getByText('Maize seed 5kg')).toBeInTheDocument();
-    expect(tile.getByText('40 bag in stock')).toBeInTheDocument();
+    expect(item).toHaveTextContent('40 in stock');
     expect(tile.getByRole('button', { name: /bag · ₦2,500.00/ })).toBeInTheDocument();
   });
 
@@ -101,7 +102,7 @@ describe('product tiles on the till', () => {
     });
     renderAt('/sales');
     await search('maize');
-    expect(await screen.findByText(/Low · 2 bag left/)).toBeInTheDocument();
+    expect(await screen.findByText(/Low · 2/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /bag · ₦2,500.00/ })).toBeEnabled();
   });
 
@@ -112,7 +113,7 @@ describe('product tiles on the till', () => {
     });
     renderAt('/sales');
     await search('maize');
-    expect(await screen.findByText(/Low · 4 bag left/)).toBeInTheDocument();
+    expect(await screen.findByText(/Low · 4/)).toBeInTheDocument();
   });
 
   it('makes a dashed tile when there is none here: where else there is some, and a way to ask for a transfer, but nothing to sell', async () => {
@@ -238,11 +239,12 @@ describe('the basket and the till around it', () => {
     expect(screen.queryByLabelText('Advisory slip')).not.toBeInTheDocument();
   });
 
-  it('titles the basket with its item count and makes the quantity buttons 48px', async () => {
+  it('titles the cart "Current sale" with its item count and makes the quantity buttons 48px', async () => {
     mockApi(withCart());
     renderAt('/sales');
     await fill();
-    expect(screen.getByRole('heading', { name: 'Basket · 1 item' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Current sale' })).toBeInTheDocument();
+    expect(screen.getByText('1 item')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Less Maize seed 5kg' }).className).toContain(
       'size-12',
     );
@@ -287,6 +289,8 @@ describe('the basket and the till around it', () => {
     await search('maize');
     expect(screen.getByRole('navigation', { name: 'Main navigation' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', '/counter');
-    expect(screen.getByRole('heading', { level: 1, name: 'New sale' })).toBeInTheDocument();
+    // templates/pos.html: the store is the page title, with the shift beside it.
+    expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
+    expect(screen.getByText(/Shift open since/)).toBeInTheDocument();
   });
 });

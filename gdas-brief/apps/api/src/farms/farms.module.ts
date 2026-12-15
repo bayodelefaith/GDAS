@@ -14,6 +14,7 @@ import { TasksService } from './tasks.service';
 import { TreatmentsService } from './treatments.service';
 import { UnusedInputsService } from './unused-inputs.service';
 import { FarmAttendanceService } from './farm-attendance.service';
+import { WaterService } from './water.service';
 
 @Module({
   imports: [AdvisoryModule, ReceivablesModule],
@@ -30,6 +31,7 @@ import { FarmAttendanceService } from './farm-attendance.service';
     HarvestsService,
     UnusedInputsService,
     FarmAttendanceService,
+    WaterService,
   ],
   exports: [
     FarmsService,

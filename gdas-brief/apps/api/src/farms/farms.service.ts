@@ -48,6 +48,48 @@ export class FarmsService {
     };
   }
 
+  /** Active crops by name, for picking a crop on a cycle or nursery batch. */
+  async crops() {
+    const items = await this.prisma.crop.findMany({
+      where: { isActive: true },
+      orderBy: { name: 'asc' },
+      select: { id: true, name: true },
+    });
+    return { items };
+  }
+
+  /**
+   * Adds a crop by name (Admin or Operations Manager). It is the same crop record Advisory uses, so its stages and advice
+   * can be filled in there later; a crop that was switched off comes back on instead of failing as a duplicate.
+   */
+  async addCrop(input: { name: string; botanicalName?: string | undefined }, user: AuthUser) {
+    requireOverseer(user, 'add a crop');
+    const name = input.name.trim();
+    return this.prisma.$transaction(async (tx) => {
+      const existing = await tx.crop.findFirst({
+        where: { name: { equals: name, mode: 'insensitive' } },
+      });
+      if (existing?.isActive)
+        throw new AppError(ErrorCode.DUPLICATE, `A crop called "${existing.name}" already exists.`);
+      const row = existing
+        ? await tx.crop.update({ where: { id: existing.id }, data: { isActive: true } })
+        : await tx.crop.create({
+            data: { name, botanicalName: input.botanicalName?.trim() || null },
+          });
+      await this.audit.record(
+        {
+          action: existing ? 'CROP_REACTIVATED' : 'CROP_CREATED',
+          entityType: 'Crop',
+          entityId: row.id,
+          before: existing ?? null,
+          after: row,
+        },
+        tx,
+      );
+      return { id: row.id, name: row.name };
+    });
+  }
+
   async list(user: AuthUser) {
     const scope = locationScope(user);
     const rows = await this.prisma.farm.findMany({
@@ -268,11 +310,17 @@ export class FarmsService {
   // ------------------------------------------------------------------------------------------------ soil
 
   async soilRecords(
-    q: { plotId?: string | undefined; page: number; pageSize: number },
+    q: {
+      farmId?: string | undefined;
+      plotId?: string | undefined;
+      page: number;
+      pageSize: number;
+    },
     user: AuthUser,
   ) {
     const scope = locationScope(user);
     const where: Prisma.SoilRecordWhereInput = {
+      ...(q.farmId ? { farmId: q.farmId } : {}),
       ...(q.plotId ? { plotId: q.plotId } : {}),
       ...(scope ? { farm: { locationId: { in: scope } } } : {}),
     };

@@ -16,6 +16,7 @@ import { useAuth } from '@/lib/auth';
 import { dateTime, label, naira, qty } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
 import { LocationSelect, ProductPicker, type ProductRow } from './shared';
+import { useUrlState } from '@/lib/url-state';
 
 const TONE: Record<string, 'neutral' | 'good' | 'warn' | 'bad' | 'info'> = {
   DRAFT: 'neutral',
@@ -54,8 +55,8 @@ interface Issue extends IssueRow {
 export function PiggeryIssuesPage() {
   const { me, can } = useAuth();
   const manager = me?.role === 'ADMIN' || me?.role === 'OPS_MANAGER';
-  const [status, setStatus] = useState('');
-  const [page, setPage] = useState(1);
+  const [status, setStatus] = useUrlState('status', '');
+  const [page, setPage] = useUrlState('page', 1);
   const list = useGet<Page<IssueRow>>('/piggery-issues', { status, page, pageSize: 25 });
   return (
     <section>

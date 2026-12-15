@@ -13,13 +13,14 @@ import {
 import { Button } from '@/components/ui/button';
 import { Field, Select, Table, Td, Textarea, Th } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
-import { LockedField } from '@/components/ui/nb';
+import { LockedField } from '@/components/ui/leaf';
 import { useAuth } from '@/lib/auth';
 import { date, label, naira, qty } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
 import { sentAny } from '@/lib/utils';
 import type { HarvestRow } from './HarvestPanel';
-import { FarmSelect, Panel, StatusPill, useFarms } from './shared';
+import { FarmFilter, FarmSelect, Panel, StatusPill, useFarms } from './shared';
+import { useUrlState } from '@/lib/url-state';
 
 interface FarmSale {
   id: string;
@@ -101,9 +102,19 @@ export function FarmSalesPage() {
   const { farms } = useFarms();
   // The dashboard links here with ?status=RECORDED (sales waiting for a price, docs/14 D5).
   const [params] = useSearchParams();
-  const [status, setStatus] = useState(params.get('status') ?? '');
-  const [page, setPage] = useState(1);
-  const list = useGet<Page<FarmSale>>('/farm-sales', { status, page, pageSize: 25 });
+  const [status, setStatus] = useUrlState('status', params.get('status') ?? '');
+  const [page, setPage] = useUrlState('page', 1);
+  const [farmFilter, setFarmFilter] = useUrlState('farmFilter', '');
+  const [from, setFrom] = useUrlState('from', '');
+  const [to, setTo] = useUrlState('to', '');
+  const list = useGet<Page<FarmSale>>('/farm-sales', {
+    status,
+    farmId: farmFilter || undefined,
+    from: from || undefined,
+    to: to || undefined,
+    page,
+    pageSize: 25,
+  });
   // Prices come from the API only for roles that may see them: follow what arrived, not the role.
   const showMoney = sentAny(list.data?.items ?? [], 'unitPrice', 'total', 'net');
   const [adding, setAdding] = useState(false);
@@ -134,6 +145,15 @@ export function FarmSalesPage() {
   const harvest = open.find((h) => h.id === harvestId);
   const loose = harvestId === 'NONE';
 
+  const clearSale = () => {
+    setAdding(false);
+    setKg('');
+    setHarvestId('');
+    setWhy('');
+    setBuyer('');
+    setMarket('');
+    setAgent('');
+  };
   const create = useAction(
     () => ({
       path: '/farm-sales',
@@ -149,14 +169,10 @@ export function FarmSalesPage() {
     }),
     {
       invalidate: ['/farm-sales'],
-      onSuccess: () => {
-        setAdding(false);
-        setKg('');
-        setHarvestId('');
-        setWhy('');
-        setBuyer('');
-        setMarket('');
-        setAgent('');
+      onSuccess: () => clearSale(),
+      offline: {
+        label: () => `Farm sale: ${qty(kg)} to ${buyer.trim()} on ${date(day)}`,
+        onQueued: () => clearSale(),
       },
     },
   );
@@ -291,21 +307,52 @@ export function FarmSalesPage() {
           </form>
         </Panel>
       )}
-      <div className="mb-4 max-w-xs">
-        <Select
-          aria-label="Status"
-          value={status}
-          onChange={(e) => {
-            setPage(1);
-            setStatus(e.target.value);
-          }}
-        >
-          <option value="">All sales</option>
-          <option value="RECORDED">Waiting for a price</option>
-          <option value="PRICED">Priced</option>
-          <option value="CANCELLED">Cancelled</option>
-        </Select>
-      </div>
+      <FarmFilter
+        value={farmFilter}
+        onChange={(v) => {
+          setPage(1);
+          setFarmFilter(v);
+        }}
+      >
+        <Field label="Status" htmlFor="fs-status" className="w-56">
+          <Select
+            id="fs-status"
+            aria-label="Status"
+            value={status}
+            onChange={(e) => {
+              setPage(1);
+              setStatus(e.target.value);
+            }}
+          >
+            <option value="">All sales</option>
+            <option value="RECORDED">Waiting for a price</option>
+            <option value="PRICED">Priced</option>
+            <option value="CANCELLED">Cancelled</option>
+          </Select>
+        </Field>
+        <Field label="From" htmlFor="fs-from" className="w-44">
+          <Input
+            id="fs-from"
+            type="date"
+            value={from}
+            onChange={(e) => {
+              setPage(1);
+              setFrom(e.target.value);
+            }}
+          />
+        </Field>
+        <Field label="To" htmlFor="fs-to" className="w-44">
+          <Input
+            id="fs-to"
+            type="date"
+            value={to}
+            onChange={(e) => {
+              setPage(1);
+              setTo(e.target.value);
+            }}
+          />
+        </Field>
+      </FarmFilter>
       {list.isPending && <Loading />}
       <ErrorNote error={list.error} />
       {list.data?.items.length === 0 && <Empty title="No farm sales" />}

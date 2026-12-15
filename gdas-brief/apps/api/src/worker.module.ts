@@ -19,6 +19,8 @@ import { PurchasingAlertsService } from './purchasing/purchasing-alerts.service'
 import { ClosedPeriodModule } from './finance/closed-period.module';
 import { FinanceFiguresService } from './finance/finance-figures.service';
 import { SummaryBuilderService } from './reports/summary-builder.service';
+import { ReportsService } from './reports/reports.service';
+import { CycleCostService } from './farms/cycle-cost.service';
 import { SummaryDeliveryService } from './reports/summary-delivery.service';
 import { RecurringExpensesService } from './finance/recurring-expenses.service';
 import { PayrollJobsService } from './payroll/payroll-jobs.service';
@@ -35,6 +37,7 @@ import { PdfModule } from './pdf/pdf.module';
 import { PdfProcessor } from './pdf/pdf.processor';
 import { RedisModule } from './redis/redis.module';
 import { ReceivablesModule } from './receivables/receivables.module';
+import { SystemCoreModule } from './system/system-core.module';
 
 /** The worker process: BullMQ processors and schedules. No HTTP server. */
 @Module({
@@ -56,6 +59,7 @@ import { ReceivablesModule } from './receivables/receivables.module';
     ReceivablesModule,
     CustomersModule, // the credit job pauses customers
     PdfModule,
+    SystemCoreModule,
   ],
   providers: [
     SampleProcessor,
@@ -76,6 +80,9 @@ import { ReceivablesModule } from './receivables/receivables.module';
     SupplyDigestService,
     FinanceFiguresService,
     SummaryBuilderService,
+    // Reports as PDFs: the worker runs the report as the person who asked.
+    ReportsService,
+    CycleCostService,
     SummaryDeliveryService,
     RecurringExpensesService,
     PayrollJobsService,

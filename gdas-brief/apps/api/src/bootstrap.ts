@@ -4,6 +4,7 @@ import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { Logger } from 'nestjs-pino';
 import { csrfMiddleware } from './common/csrf';
+import { gatewayMiddleware } from './common/gateway';
 import { AllExceptionsFilter } from './common/http-exception.filter';
 import { requestIdMiddleware } from './common/logging';
 import { requestContextMiddleware } from './common/request-context';
@@ -22,6 +23,7 @@ export function configureApp(app: NestExpressApplication, env: Env): void {
   // Behind nginx: trust the first proxy so req.ip and secure cookies are correct.
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
+  app.use(gatewayMiddleware(env.API_GATEWAY_SECRET));
   app.use(requestIdMiddleware);
   app.use(requestContextMiddleware);
 

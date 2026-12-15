@@ -10,6 +10,7 @@ import { date, label, naira, newIdempotencyKey } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
 import type { InvoiceRow } from './InvoicePages';
 import { isAmount, linkClass, type Named, Status, VendorSelect } from './shared';
+import { useUrlState } from '@/lib/url-state';
 
 interface PaymentRow {
   id: string;
@@ -91,8 +92,8 @@ export function AcknowledgePanel({
 // ------------------------------------------------------------------------------------------------ list
 
 export function PaymentsPage() {
-  const [vendorId, setVendorId] = useState('');
-  const [page, setPage] = useState(1);
+  const [vendorId, setVendorId] = useUrlState('vendorId', '');
+  const [page, setPage] = useUrlState('page', 1);
   const list = useGet<Page<PaymentRow>>('/vendor-payments', { vendorId, page, pageSize: 25 });
   return (
     <section>

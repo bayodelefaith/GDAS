@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Check, Plus } from 'lucide-react';
 import {
@@ -11,22 +11,23 @@ import {
 } from '@/components/common/common';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Field, Select, Table, Td, Textarea, Th } from '@/components/ui/form';
+import { Badge, Field, Select, Table, Td, Textarea, Th } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
-import { date, dateTime, label } from '@/lib/format';
+import { date, dateTime, initials, label } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
 import { cn } from '@/lib/utils';
 import { type Consultation, ConsultationForm, type Match } from './ConsultationForm';
 import { OptionsStep, PrescriptionStep, type Chosen } from './PrescribeSteps';
 import { DemoBadge, linkClass, type Problem, Status, type Symptom } from './shared';
 import { PhotoPicker, PhotoStrip } from '@/components/common/PhotoPicker';
+import { useUrlState } from '@/lib/url-state';
 
 // ------------------------------------------------------------------------------------------------ list
 
 export function ConsultationsPage() {
-  const [status, setStatus] = useState('');
-  const [mine, setMine] = useState(false);
-  const [page, setPage] = useState(1);
+  const [status, setStatus] = useUrlState('status', '');
+  const [mine, setMine] = useUrlState('mine', false);
+  const [page, setPage] = useUrlState('page', 1);
   const list = useGet<Page<Consultation>>('/advisory/consultations', {
     status,
     mine: mine ? 'true' : undefined,
@@ -196,14 +197,19 @@ export function ConsultationPage() {
     Math.max(1, Number(params.get('step')) || (c.confirmedProblemId ? 4 : 2)),
   );
   const go = (n: number) => setParams({ step: String(n) }, { replace: true });
-  const about = c.cropName ?? c.speciesName ?? '';
 
   return (
     <section>
       <PageHeader
         title={`Consultation ${c.number}`}
         back={{ to: '/advisory/consultations', label: 'Consultations' }}
-        description={`${c.customerName ?? 'No customer'} · ${about} · ${c.locationName} · ${dateTime(c.createdAt)}`}
+        description={[
+          c.locationName,
+          c.advisorName ? `advisor ${c.advisorName}` : null,
+          `started ${dateTime(c.createdAt)}`,
+        ]
+          .filter(Boolean)
+          .join(' · ')}
         actions={
           open && (
             <>
@@ -293,33 +299,17 @@ export function ConsultationPage() {
           </ol>
 
           <div className="grid items-start gap-4 lg:grid-cols-12">
-            <aside
-              className="nb-card p-[18px] lg:sticky lg:top-[76px] lg:col-span-3"
-              aria-label="Consultation summary"
-            >
-              <div className="flex items-center gap-2.5">
-                <span className="avatar">
-                  {(c.customerName ?? 'F').trim().charAt(0).toUpperCase()}
-                </span>
-                <div className="min-w-0">
-                  <p className="truncate font-medium">{c.customerName ?? 'No customer'}</p>
-                  <p className="text-[11.5px] text-ink-3">
-                    {c.mode === 'FARM' ? 'Farm consultation' : 'Store consultation'}
-                  </p>
-                </div>
-              </div>
-              <hr className="my-3.5 border-line" />
-              <dl className="kv [&_dd]:text-left">
-                <dt>About</dt>
-                <dd>{about || '—'}</dd>
-                <dt>Where</dt>
-                <dd>{c.locationName}</dd>
-                <dt>Started</dt>
-                <dd>{dateTime(c.createdAt)}</dd>
-                <dt>Problem</dt>
-                <dd>{c.confirmedProblemName ?? 'Not confirmed yet'}</dd>
-              </dl>
-            </aside>
+            <div className="grid gap-4 lg:sticky lg:top-[76px] lg:col-span-3">
+              <ConsultationSummary c={c} />
+              {(c.photoFileIds ?? []).length > 0 && (
+                <section className="leaf-card p-[18px]" aria-label="Photos">
+                  <PhotoStrip
+                    ids={c.photoFileIds}
+                    label={`Photos (${(c.photoFileIds ?? []).length})`}
+                  />
+                </section>
+              )}
+            </div>
             <div className="min-w-0 lg:col-span-9">
               {step === 1 && <DetailsStep c={c} onSaved={() => go(2)} />}
               {step === 2 && <SymptomsStep c={c} onMatched={() => go(3)} />}
@@ -353,6 +343,114 @@ export function ConsultationPage() {
         <ErrorNote error={finish.error} />
       </ConfirmDialog>
     </section>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ the summary
+
+const SEVERITY_TONE: Record<string, 'good' | 'warn' | 'bad' | 'neutral'> = {
+  LOW: 'good',
+  MEDIUM: 'warn',
+  HIGH: 'bad',
+};
+
+/** Who and what this consultation is about, beside every step (templates/advisory.html). */
+function ConsultationSummary({ c }: { c: Consultation }) {
+  const symptoms = useGet<Page<Symptom>>(
+    '/advisory/symptoms',
+    { subject: c.subject, pageSize: 200 },
+    { enabled: c.symptomIds.length > 0 },
+  );
+  const names = (symptoms.data?.items ?? [])
+    .filter((s) => c.symptomIds.includes(s.id))
+    .map((s) => s.description);
+  const crop = c.subject === 'CROP';
+  const rows: [string, string | null][] = [
+    ['Subject', crop ? 'Crop' : 'Animals'],
+    crop
+      ? [
+          'Crop',
+          [c.cropName, c.varietyText && `(${c.varietyText})`].filter(Boolean).join(' ') || null,
+        ]
+      : ['Animals', [c.speciesName, c.animalClassName].filter(Boolean).join(' · ') || null],
+    crop ? ['Stage', c.stageName] : ['Age', c.ageText],
+    crop
+      ? [
+          'Farm size',
+          c.farmSize
+            ? `${c.farmSize} ${c.farmSizeUom ? label(c.farmSizeUom).toLowerCase() : ''}`.trim()
+            : null,
+        ]
+      : ['How many', c.animalCount === null ? null : String(c.animalCount)],
+    crop
+      ? ['Harvest', c.plannedHarvestDate ? `from ${date(c.plannedHarvestDate)}` : null]
+      : ['Weight', c.avgWeightKg ? `${c.avgWeightKg} kg on average` : null],
+    ['Previous', c.previousTreatmentsText],
+    ['Problem', c.confirmedProblemName ?? 'Not confirmed yet'],
+  ];
+  return (
+    <aside className="leaf-card p-[18px]" aria-label="Consultation summary">
+      <div className="flex items-center gap-2.5">
+        <span className="avatar" aria-hidden="true">
+          {initials(c.customerName ?? 'Farm')}
+        </span>
+        <div className="min-w-0">
+          <p className="truncate font-medium">{c.customerName ?? 'No customer'}</p>
+          <p className="text-[11.5px] text-ink-3">
+            {c.mode === 'FARM'
+              ? 'Farm consultation'
+              : [c.customerPhone, 'store consultation'].filter(Boolean).join(' · ')}
+          </p>
+        </div>
+      </div>
+      <hr className="my-3.5 border-line" />
+      <dl className="kv [&_dd]:text-left">
+        {rows
+          .filter(([, v]) => v)
+          .map(([k, v]) => (
+            <Fragment key={k}>
+              <dt>{k}</dt>
+              <dd>{v}</dd>
+            </Fragment>
+          ))}
+      </dl>
+      {(names.length > 0 || c.extraSymptomsText || c.severity || c.spreadPct !== null) && (
+        <>
+          <hr className="my-3.5 border-line" />
+          {(names.length > 0 || c.extraSymptomsText) && (
+            <>
+              <p className="mb-1.5 text-[12px] text-ink-3">Symptoms</p>
+              <ul className="mb-3 flex flex-wrap gap-1.5" aria-label="Symptoms">
+                {names.map((n) => (
+                  <li key={n} className="chip outline">
+                    {n}
+                  </li>
+                ))}
+                {c.extraSymptomsText && <li className="chip outline">{c.extraSymptomsText}</li>}
+              </ul>
+            </>
+          )}
+          <dl className="kv">
+            {c.severity && (
+              <>
+                <dt>Severity</dt>
+                <dd>
+                  <Badge tone={SEVERITY_TONE[c.severity] ?? 'neutral'}>{label(c.severity)}</Badge>
+                </dd>
+              </>
+            )}
+            {c.spreadPct !== null && (
+              <>
+                <dt>Spread</dt>
+                <dd>
+                  ~{c.spreadPct}% of {crop ? 'plants' : 'animals'}
+                </dd>
+              </>
+            )}
+          </dl>
+        </>
+      )}
+    </aside>
   );
 }
 
@@ -546,52 +644,90 @@ function ProblemStep({ c, onConfirmed }: { c: Consultation; onConfirmed: () => v
   });
   const suggestions: Match[] = c.suggestedProblems ?? [];
   return (
-    <div className="grid max-w-3xl gap-5">
+    <div className="grid max-w-3xl gap-4">
       {photos}
       {c.confirmedProblemName && (
-        <p className="rounded-md border border-primary/30 bg-primary/10 px-3 py-2 text-sm">
-          Confirmed: <strong>{c.confirmedProblemName}</strong>.{' '}
-          <Button variant="link" className="h-auto p-0" onClick={onConfirmed}>
+        <p className="flex flex-wrap items-center gap-x-2 rounded-xl bg-ok-bg px-3 py-2 text-sm text-ok-fg">
+          <Check className="size-4" aria-hidden />
+          <span>
+            Confirmed: <strong>{c.confirmedProblemName}</strong>.
+          </span>
+          <Button variant="link" className="h-auto min-h-0 p-0" onClick={onConfirmed}>
             Continue to the options
           </Button>
         </p>
       )}
-      <div>
-        <h2 className="mb-2 font-semibold">Likely problems</h2>
+      {/* templates/advisory.html step "Likely problems": ranked rows with the match in large type and a bar. */}
+      <section className="leaf-card p-[18px]" aria-labelledby="likely-title">
+        <div className="card-head">
+          <div>
+            <h2 id="likely-title" className="card-title">
+              Likely problems
+            </h2>
+            <p className="card-sub">
+              Ranked by match with the symptoms. Confirm one, or choose another below.
+            </p>
+          </div>
+        </div>
         {suggestions.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            Nothing suggested. Choose the problem below.
-          </p>
+          <p className="text-sm text-ink-3">Nothing suggested. Choose the problem below.</p>
         ) : (
           <ul className="grid gap-2" aria-label="Likely problems">
-            {suggestions.map((m) => (
+            {suggestions.map((m, i) => (
               <li
                 key={m.problemId}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3"
+                className="grid grid-cols-[56px_1fr] items-center gap-x-3.5 gap-y-3 rounded-2xl border border-line bg-surface p-3.5 sm:grid-cols-[64px_1fr_auto]"
               >
                 <div>
+                  <div className="text-[22px] font-light leading-none tracking-[-0.02em] tabular-nums">
+                    {m.percent}%
+                  </div>
+                  <div className="mt-1 text-xs text-ink-3">match</div>
+                </div>
+                <div className="min-w-0">
                   <p className="font-medium">
-                    {m.name}{' '}
-                    <span className="ml-1 text-sm text-muted-foreground">{m.percent}% match</span>
+                    {m.name} <DemoBadge show={m.isDemo} />
                   </p>
-                  <p className="text-sm text-muted-foreground">
+                  <p className="mt-1 text-sm text-ink-3">
                     {label(m.kind)} · {m.matched} symptom{m.matched === 1 ? '' : 's'} matched
                     {m.description ? ` · ${m.description}` : ''}
                   </p>
+                  <span className="progress mt-2 block" aria-hidden>
+                    <span
+                      style={{
+                        width: `${Math.max(0, Math.min(100, m.percent))}%`,
+                        ...(i === 0 ? {} : { background: 'var(--brand-lime)' }),
+                      }}
+                    />
+                  </span>
                 </div>
-                <Button onClick={() => confirm.mutate(m.problemId)} disabled={confirm.isPending}>
-                  Confirm this one
+                <Button
+                  variant={i === 0 ? 'default' : 'outline'}
+                  className="col-span-2 sm:col-span-1"
+                  aria-label={`Confirm ${m.name}`}
+                  onClick={() => confirm.mutate(m.problemId)}
+                  disabled={confirm.isPending}
+                >
+                  {i === 0 && <Check aria-hidden />}
+                  Confirm
                 </Button>
               </li>
             ))}
           </ul>
         )}
-        <p className="mt-2 text-xs text-muted-foreground">
+        <p className="mt-3 text-xs text-ink-3">
           These are suggestions. You decide what the problem is.
         </p>
-      </div>
-      <div>
-        <h2 className="mb-2 font-semibold">Or choose it yourself</h2>
+      </section>
+      <section className="leaf-card p-[18px]" aria-labelledby="choose-title">
+        <div className="card-head">
+          <div>
+            <h2 id="choose-title" className="card-title">
+              Or choose it yourself
+            </h2>
+            <p className="card-sub">Every problem listed for this crop or animal.</p>
+          </div>
+        </div>
         <Input
           aria-label="Search problems for this crop or animal"
           placeholder="Search by name"
@@ -599,7 +735,7 @@ function ProblemStep({ c, onConfirmed }: { c: Consultation; onConfirmed: () => v
           onChange={(e) => setText(e.target.value)}
         />
         {found.data?.items.length === 0 && (
-          <p className="mt-2 text-sm text-muted-foreground">
+          <p className="mt-2 text-sm text-ink-3">
             No problems are listed for this {c.subject === 'CROP' ? 'crop' : 'animal'}.
           </p>
         )}
@@ -607,15 +743,15 @@ function ProblemStep({ c, onConfirmed }: { c: Consultation; onConfirmed: () => v
           {found.data?.items.map((p) => (
             <li
               key={p.id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-3.5"
             >
               <p className="text-sm">
                 <span className="font-medium">{p.name}</span>{' '}
-                <span className="text-muted-foreground">· {label(p.kind)}</span>{' '}
-                <DemoBadge show={p.isDemo} />
+                <span className="text-ink-3">· {label(p.kind)}</span> <DemoBadge show={p.isDemo} />
               </p>
               <Button
                 variant="outline"
+                aria-label={`Choose ${p.name}`}
                 onClick={() => confirm.mutate(p.id)}
                 disabled={confirm.isPending}
               >
@@ -624,7 +760,7 @@ function ProblemStep({ c, onConfirmed }: { c: Consultation; onConfirmed: () => v
             </li>
           ))}
         </ul>
-      </div>
+      </section>
       <ErrorNote error={confirm.error} />
     </div>
   );

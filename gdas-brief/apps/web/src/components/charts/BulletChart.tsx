@@ -1,7 +1,7 @@
 import { bulletScale } from '@gdas/shared';
 
 /**
- * A number against a target (MASTER.md): a green bar for the value, a 4px black tick for the target, and the figures written
+ * A number against a target (docs/design/screen-behaviour.md): a green bar for the value, a 4px black tick for the target, and the figures written
  * out as text so nothing depends on seeing the chart. The scale runs from 0 to one and a half times the target.
  */
 export function BulletChart({

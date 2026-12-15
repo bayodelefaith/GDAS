@@ -50,6 +50,46 @@ const option = (over: object = {}) => ({
 });
 
 describe('the consultation stepper', () => {
+  it('keeps who and what it is about beside every step, with symptoms, severity and spread', async () => {
+    mockApi({
+      ...attendant,
+      'GET /advisory/consultations/c1': consultation({
+        customerName: 'Olawale Adeyemi',
+        customerPhone: '+2348031234567',
+        advisorName: 'Bisi Adeyemi',
+        cropName: 'Tomato',
+        varietyText: 'Roma VF',
+        stageName: 'Fruiting',
+        farmSize: '0.5',
+        farmSizeUom: 'HECTARE',
+        plannedHarvestDate: '2026-12-18',
+        previousTreatmentsText: 'Fungicide, 2 weeks ago',
+        symptomIds: ['s1'],
+        severity: 'MEDIUM',
+        spreadPct: 30,
+      }),
+      'GET /advisory/symptoms': page([
+        { id: 's1', description: 'Leaf mines', subject: 'CROP', isActive: true },
+        { id: 's2', description: 'Not this one', subject: 'CROP', isActive: true },
+      ]),
+    });
+    renderAt('/advisory/consultations/c1');
+    const aside = within(
+      await screen.findByRole('complementary', { name: 'Consultation summary' }),
+    );
+    expect(aside.getByText('Olawale Adeyemi')).toBeInTheDocument();
+    expect(aside.getByText('Tomato (Roma VF)')).toBeInTheDocument();
+    expect(aside.getByText('Fruiting')).toBeInTheDocument();
+    expect(aside.getByText('from 18 Dec 2026')).toBeInTheDocument();
+    expect(aside.getByText('Fungicide, 2 weeks ago')).toBeInTheDocument();
+    const symptoms = within(await aside.findByRole('list', { name: 'Symptoms' }));
+    expect(symptoms.getByText('Leaf mines')).toBeInTheDocument();
+    expect(symptoms.queryByText('Not this one')).not.toBeInTheDocument();
+    expect(aside.getByText('Medium')).toBeInTheDocument();
+    expect(aside.getByText('~30% of plants')).toBeInTheDocument();
+    expect(screen.getByText(/advisor Bisi Adeyemi · started/)).toBeInTheDocument();
+  });
+
   it('finds likely problems, confirms one, shows ranked options, and saves the prescription with every warning ticked', async () => {
     let c = consultation();
     const calls = mockApi({
@@ -71,6 +111,7 @@ describe('the consultation stepper', () => {
               matched: 1,
               kind: 'PEST',
               description: 'Eats leaves',
+              isDemo: true,
             },
           ],
         });
@@ -142,9 +183,14 @@ describe('the consultation stepper', () => {
     );
 
     // problem
-    expect(await screen.findByText(/80% match/)).toBeInTheDocument();
+    // Ranked as in templates/advisory.html: the match in large type, the demo badge, one Confirm per problem.
+    const likely = await screen.findByRole('list', { name: 'Likely problems' });
+    const top = within(likely).getAllByRole('listitem')[0]!;
+    expect(within(top).getByText('80%')).toBeInTheDocument();
+    expect(within(top).getByText('DEMO: not for use')).toBeInTheDocument();
+    expect(within(top).getByText(/1 symptom matched · Eats leaves/)).toBeInTheDocument();
     expect(screen.getByText(/These are suggestions\. You decide/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Confirm this one' }));
+    await user.click(within(top).getByRole('button', { name: 'Confirm Armyworm' }));
 
     // options
     const options = await screen.findByRole('list', { name: 'Options' });

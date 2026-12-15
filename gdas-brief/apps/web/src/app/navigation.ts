@@ -6,7 +6,7 @@ import {
   ClipboardList,
   Home,
   LayoutDashboard,
-  LayoutGrid,
+  Store,
   Leaf,
   ListChecks,
   type LucideIcon,
@@ -32,11 +32,19 @@ export interface NavItem {
   roles: readonly Role[];
 }
 
-const { ADMIN, OPS_MANAGER, STORE_ATTENDANT, SUPPLY_OFFICER, FARM_MANAGER } = Role;
-const ALL = [ADMIN, OPS_MANAGER, STORE_ATTENDANT, SUPPLY_OFFICER, FARM_MANAGER] as const;
+const { ADMIN, OPS_MANAGER, SALES_MANAGER, STORE_ATTENDANT, SUPPLY_OFFICER, FARM_MANAGER } = Role;
+const ALL = [
+  ADMIN,
+  OPS_MANAGER,
+  SALES_MANAGER,
+  STORE_ATTENDANT,
+  SUPPLY_OFFICER,
+  FARM_MANAGER,
+] as const;
 const STAFF_WITH_STOCK = [
   ADMIN,
   OPS_MANAGER,
+  SALES_MANAGER,
   STORE_ATTENDANT,
   SUPPLY_OFFICER,
   FARM_MANAGER,
@@ -45,23 +53,38 @@ const STAFF_WITH_STOCK = [
 export const NAV_ITEMS: readonly NavItem[] = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, roles: ALL },
   // The cashier's home on the counter tablet: big tiles for what they do all day.
-  { to: '/counter', label: 'Counter', icon: LayoutGrid, roles: [STORE_ATTENDANT] },
-  { to: '/approvals', label: 'Approvals', icon: BadgeCheck, roles: [ADMIN, OPS_MANAGER] },
+  { to: '/counter', label: 'Counter', icon: Store, roles: [STORE_ATTENDANT] },
+  {
+    to: '/approvals',
+    label: 'Approvals',
+    icon: BadgeCheck,
+    roles: [ADMIN, OPS_MANAGER, SALES_MANAGER],
+  },
   {
     to: '/sales',
     label: 'Sales',
     icon: ShoppingCart,
-    roles: [ADMIN, OPS_MANAGER, STORE_ATTENDANT],
+    roles: [ADMIN, OPS_MANAGER, SALES_MANAGER, STORE_ATTENDANT],
   },
   { to: '/inventory', label: 'Inventory', icon: Boxes, roles: STAFF_WITH_STOCK },
-  { to: '/catalogue', label: 'Catalogue', icon: Package, roles: [ADMIN, OPS_MANAGER] },
+  {
+    to: '/catalogue',
+    label: 'Catalogue',
+    icon: Package,
+    roles: [ADMIN, OPS_MANAGER, SALES_MANAGER],
+  },
   {
     to: '/advisory',
     label: 'Advisory',
     icon: Stethoscope,
-    roles: [ADMIN, OPS_MANAGER, STORE_ATTENDANT],
+    roles: [ADMIN, OPS_MANAGER, SALES_MANAGER, STORE_ATTENDANT],
   },
-  { to: '/purchasing', label: 'Purchasing', icon: Truck, roles: [ADMIN, OPS_MANAGER] },
+  {
+    to: '/purchasing',
+    label: 'Purchasing',
+    icon: Truck,
+    roles: [ADMIN, OPS_MANAGER, SALES_MANAGER],
+  },
   { to: '/supply', label: 'Supply', icon: Leaf, roles: [ADMIN, OPS_MANAGER, SUPPLY_OFFICER] },
   { to: '/farms', label: 'Farms', icon: Tractor, roles: [ADMIN, OPS_MANAGER, FARM_MANAGER] },
   { to: '/finance', label: 'Finance', icon: Banknote, roles: [ADMIN, OPS_MANAGER] },
@@ -72,13 +95,13 @@ export const NAV_ITEMS: readonly NavItem[] = [
     to: '/customers',
     label: 'Customers',
     icon: Users,
-    roles: [ADMIN, OPS_MANAGER, STORE_ATTENDANT, SUPPLY_OFFICER],
+    roles: [ADMIN, OPS_MANAGER, SALES_MANAGER, STORE_ATTENDANT, SUPPLY_OFFICER],
   },
   {
     to: '/reports',
     label: 'Reports',
     icon: FileBarChart,
-    roles: [ADMIN, OPS_MANAGER, STORE_ATTENDANT, SUPPLY_OFFICER, FARM_MANAGER],
+    roles: ALL,
   },
   { to: '/settings', label: 'Settings', icon: Settings, roles: [ADMIN] },
 ];
@@ -101,7 +124,7 @@ export interface TabItem {
  */
 const TABS: Record<Role, readonly TabItem[]> = {
   [STORE_ATTENDANT]: [
-    { to: '/counter', label: 'Counter', icon: LayoutGrid },
+    { to: '/counter', label: 'Counter', icon: Store },
     { to: '/sales', label: 'POS', icon: ShoppingCart },
     { to: '/advisory', label: 'Advisory', icon: Stethoscope },
     { to: '/customers', label: 'Customers', icon: Users },
@@ -125,6 +148,12 @@ const TABS: Record<Role, readonly TabItem[]> = {
     { to: '/sales', label: 'Sales', icon: ShoppingCart },
     { to: '/inventory', label: 'Inventory', icon: Boxes },
   ],
+  [SALES_MANAGER]: [
+    { to: '/', label: 'Home', icon: LayoutDashboard, end: true },
+    { to: '/approvals', label: 'Approvals', icon: BadgeCheck },
+    { to: '/sales', label: 'Sales', icon: ShoppingCart },
+    { to: '/inventory', label: 'Stock', icon: Boxes },
+  ],
   [ADMIN]: [
     { to: '/', label: 'Home', icon: LayoutDashboard, end: true },
     { to: '/approvals', label: 'Approvals', icon: BadgeCheck },
@@ -136,6 +165,5 @@ const TABS: Record<Role, readonly TabItem[]> = {
 export const primaryTabsFor = (role: Role | undefined): TabItem[] =>
   role ? [...(TABS[role] ?? [])] : [];
 
-/** Where a person lands after signing in: store attendants go straight to the counter; the dashboard is one tap away. */
-export const homeFor = (role: Role | undefined): string =>
-  role === STORE_ATTENDANT ? '/counter' : '/';
+/** Where a person lands after signing in: every role starts on their own dashboard. */
+export const homeFor = (_role?: Role): string => '/';

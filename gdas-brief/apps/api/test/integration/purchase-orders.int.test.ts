@@ -995,4 +995,50 @@ describe('reorder list and purchase orders', () => {
       expect(r.status).toBe(409);
     });
   });
+
+  describe('finding orders and the figures above the list (templates/purchasing.html)', () => {
+    it('searches by number or vendor name and filters by stage', async () => {
+      const v = await vendor(`Findable Farm Inputs ${++n}`);
+      const it1 = await item({ vendorId: v, price: '1000' });
+      const o = await mkPo(admin, v, [{ productId: it1.id, packId: it1.packId, qtyPacks: '2' }]);
+      const byVendor = await admin.get('/purchase-orders?q=findable farm');
+      expect(byVendor.body.items.map((x: { id: string }) => x.id)).toContain(o.id);
+      const byNumber = await admin.get(`/purchase-orders?q=${o.number.slice(-6)}`);
+      expect(byNumber.body.items.map((x: { id: string }) => x.id)).toContain(o.id);
+      const draft = await admin.get(`/purchase-orders?stage=NEEDS_ACTION&q=${o.number}`);
+      expect(draft.body.items).toHaveLength(1);
+      const sent = await admin.get(`/purchase-orders?stage=SENT&q=${o.number}`);
+      expect(sent.body.items).toHaveLength(0);
+      expect((await admin.get('/purchase-orders?stage=LATE')).status).toBe(400);
+    });
+
+    it('gives the Admin and Operations Manager the summary, with late deliveries and bills due', async () => {
+      const v = await vendor(`Late Vendor ${++n}`);
+      const it1 = await item({ vendorId: v, price: '1500' });
+      const o = await mkPo(admin, v, [{ productId: it1.id, packId: it1.packId, qtyPacks: '2' }]);
+      // Straight to "sent, expected three days ago" so the test is about the summary, not the send flow.
+      await t.prisma.purchaseOrder.update({
+        where: { id: o.id },
+        data: { status: 'SENT', expectedDate: new Date(Date.now() - 3 * 86_400_000) },
+      });
+      for (const c of [admin, ops]) {
+        const r = await c.get('/purchase-orders/summary');
+        expect(r.status, JSON.stringify(r.body)).toBe(200);
+        expect(r.body.open.count).toBeGreaterThanOrEqual(1);
+        expect(r.body.open.total).toMatch(/^\d+\.\d{2}$/);
+        expect(r.body.late.count).toBeGreaterThanOrEqual(1);
+        expect(r.body.late.oldest.daysLate).toBeGreaterThanOrEqual(2);
+        expect(r.body.payablesDue).toEqual(
+          expect.objectContaining({ count: expect.any(Number), total: expect.any(String) }),
+        );
+        expect(typeof r.body.approvedNotSent).toBe('number');
+        expect(r.body.approvalLimit).toBe('200000.00');
+      }
+    });
+
+    it('refuses the summary to everyone else', async () => {
+      for (const c of [att, supply, farm])
+        expect((await c.get('/purchase-orders/summary')).status).toBe(403);
+    });
+  });
 });

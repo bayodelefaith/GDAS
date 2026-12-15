@@ -5,6 +5,7 @@ import {
   ErrorCode,
   normalizePhone,
   Role,
+  startOfBusinessDay,
   toMoneyString,
   type UpdateCustomerInput,
 } from '@gdas/shared';
@@ -62,6 +63,7 @@ export class CustomersService {
       type?: string;
       isSupplyBuyer?: string;
       includeInactive?: string;
+      createdFrom?: string;
       page: number;
       pageSize: number;
     },
@@ -71,6 +73,7 @@ export class CustomersService {
     const where: Prisma.CustomerWhereInput = {
       ...(q.includeInactive === 'true' ? {} : { isActive: true }),
       ...(q.creditStatus ? { creditStatus: q.creditStatus as never } : {}),
+      ...(q.createdFrom ? { createdAt: { gte: startOfBusinessDay(q.createdFrom) } } : {}),
       ...(q.type ? { type: q.type as never } : {}),
       // The supply officer only deals with buyers.
       ...(user.role === Role.SUPPLY_OFFICER
@@ -98,8 +101,20 @@ export class CustomersService {
       }),
     ]);
     const owed = await this.receivables.outstandingMap(rows.map((r) => r.id));
+    // When each customer last bought something: the "Last visit" column.
+    const visits = await this.prisma.sale.groupBy({
+      by: ['customerId'],
+      where: { status: 'COMPLETED', customerId: { in: rows.map((r) => r.id) } },
+      _max: { completedAt: true },
+    });
+    const lastVisit = new Map(visits.map((v) => [v.customerId, v._max.completedAt]));
     return {
-      items: rows.map((r) => this.view(r, owed.get(r.id) ?? '0.00', user)),
+      items: rows.map((r) => {
+        const v = this.view(r, owed.get(r.id) ?? '0.00', user);
+        return user.role === Role.SUPPLY_OFFICER
+          ? v
+          : { ...v, lastVisitAt: lastVisit.get(r.id)?.toISOString() ?? null };
+      }),
       page: q.page,
       pageSize: q.pageSize,
       total,

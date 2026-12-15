@@ -18,6 +18,7 @@ import { type Page, useAction, useGet } from '@/lib/query';
 import { LocationSelect } from '@/features/inventory/shared';
 import { ReceiptActions } from './ReceiptScreen';
 import type { Sale } from './types';
+import { useUrlState } from '@/lib/url-state';
 
 interface SaleRow {
   id: string;
@@ -39,11 +40,11 @@ const statusTone = (s: string) =>
         : 'neutral';
 
 export function SalesHistoryPage() {
-  const [page, setPage] = useState(1);
-  const [status, setStatus] = useState('');
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
-  const [locationId, setLocationId] = useState('');
+  const [page, setPage] = useUrlState('page', 1);
+  const [status, setStatus] = useUrlState('status', '');
+  const [from, setFrom] = useUrlState('from', '');
+  const [to, setTo] = useUrlState('to', '');
+  const [locationId, setLocationId] = useUrlState('locationId', '');
   const q = useGet<Page<SaleRow>>('/sales', {
     page,
     pageSize: 25,

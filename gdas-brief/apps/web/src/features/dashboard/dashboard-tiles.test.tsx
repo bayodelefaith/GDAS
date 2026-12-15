@@ -99,7 +99,7 @@ describe('dashboard tiles from the design', () => {
     const user = userEvent.setup();
     mockApi({ ...opsRoutes, 'GET /dashboards/me': manager() });
     renderAt('/');
-    expect(await screen.findByText('Daily sales · 14 days')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Sales' })).toBeInTheDocument();
     expect(
       screen.getByRole('img', {
         name: 'Bar chart of money in each day for the last 14 days, for Cathedral store and Oda store.',
@@ -142,7 +142,7 @@ describe('dashboard tiles from the design', () => {
       }),
     });
     renderAt('/');
-    const heading = await screen.findByRole('heading', { name: 'Stock alerts' });
+    const heading = await screen.findByRole('heading', { name: 'Stock health' });
     const card = within(heading.closest('section') as HTMLElement);
     expect(card.getByText('Glyphosate 41% SL, 1 L')).toBeInTheDocument();
     expect(card.getByText(/Out soon · 4/)).toBeInTheDocument();

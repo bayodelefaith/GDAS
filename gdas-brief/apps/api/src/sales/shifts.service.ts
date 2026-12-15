@@ -4,6 +4,7 @@ import {
   cashVariance,
   ErrorCode,
   expectedCash,
+  formatNaira,
   Role,
   toMoneyString,
   withinCashTolerance,
@@ -33,7 +34,8 @@ export interface ShiftTotals {
   cashRefunds: string;
 }
 
-const MANAGERS: readonly string[] = [Role.ADMIN, Role.OPS_MANAGER];
+// D42: the Sales Manager steps in at their own stores like an Operations Manager (every path checks the store too).
+const MANAGERS: readonly string[] = [Role.ADMIN, Role.OPS_MANAGER, Role.SALES_MANAGER];
 
 @Injectable()
 export class ShiftsService implements OnModuleInit {
@@ -330,7 +332,8 @@ export class ShiftsService implements OnModuleInit {
           entityId: id,
           amount: toMoneyString(variance.abs()),
           payload: { variance: variance.toFixed(2), note: base.varianceNote },
-          summary: `Cash ${variance.lt(0) ? 'short' : 'over'} by ₦${variance.abs().toFixed(2)} at shift close`,
+          summary: `Cash ${variance.lt(0) ? 'short' : 'over'} by ${formatNaira(variance.abs().toString())} at shift close`,
+          locationId: shift.locationId,
         },
         user,
         tx,
@@ -422,11 +425,12 @@ export class ShiftsService implements OnModuleInit {
     if (!MANAGERS.includes(user.role)) {
       throw new AppError(
         ErrorCode.FORBIDDEN,
-        "Only an Operations Manager or Admin can close another person's shift.",
+        "Only an Admin, Operations or Sales Manager can close another person's shift.",
       );
     }
     return this.prisma.$transaction(async (tx) => {
       const shift = await this.lockShift(tx, id);
+      this.assertLocation(user, shift.locationId);
       if (shift.status !== 'OPEN' && shift.status !== 'PENDING_VARIANCE') {
         throw new AppError(ErrorCode.INVALID_STATE, 'This shift is already closed.');
       }

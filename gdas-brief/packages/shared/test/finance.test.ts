@@ -149,6 +149,48 @@ describe('inputs used on a farm (docs/13 #1)', () => {
   });
 });
 
+describe('true-up at cycle close in the P&L (D32)', () => {
+  it('the farm recovers the extra cost, the receiver bears it, and the company result does not move', () => {
+    // Supply received 300 kg at ₦150 earlier; the true-up adds ₦15,000.
+    const farm = unitPnl(
+      empty('akure', {
+        expensesByCategory: { Chemicals: '160000' },
+        internalTransfersOutAtCost: '45000',
+        trueUpOut: '15000',
+      }),
+    );
+    const supply = unitPnl(
+      empty('supply', {
+        revenue: '90000',
+        costOfSales: '45000',
+        internalTransfersInAtCost: '45000',
+        trueUpIn: '15000',
+      }),
+    );
+    expect(farm.operatingResult).toBe('-100000.00'); // -160,000 + 45,000 + 15,000
+    expect(supply.trueUpCost).toBe('15000.00');
+    expect(supply.operatingResult).toBe('30000.00'); // 90,000 - 45,000 - 15,000
+    const before = consolidate([
+      unitPnl(
+        empty('akure', {
+          expensesByCategory: { Chemicals: '160000' },
+          internalTransfersOutAtCost: '45000',
+        }),
+      ),
+      unitPnl(
+        empty('supply', {
+          revenue: '90000',
+          costOfSales: '45000',
+          internalTransfersInAtCost: '45000',
+        }),
+      ),
+    ]);
+    const after = consolidate([farm, supply]);
+    expect(after.operatingResult).toBe(before.operatingResult);
+    expect(after.reconciliation.ok).toBe(true);
+  });
+});
+
 describe('period comparison', () => {
   it('gives the change as a percentage of the earlier period', () => {
     expect(changePct('120', '100')).toBe('20.0');

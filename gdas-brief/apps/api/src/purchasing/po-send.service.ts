@@ -9,6 +9,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { PdfService } from '../pdf/pdf.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
+import { inPoScope } from './po-scope';
 import { PurchaseOrdersService } from './purchase-orders.service';
 import { canDo, poDisplayNumber, refusal, type PoStatusName } from './po-state';
 
@@ -45,11 +46,14 @@ export class PoSendService {
   // ------------------------------------------------------------------------------------------------ helpers
 
   private async load(
+    user: AuthUser,
     id: string,
     db: Prisma.TransactionClient | PrismaService = this.prisma,
   ): Promise<PoForSend> {
     const po = await db.purchaseOrder.findUnique({ where: { id }, include });
-    if (!po) throw new AppError(ErrorCode.NOT_FOUND, 'Purchase order not found.');
+    // A Sales Manager reaches only orders for their own stores (D42); the same "not found" as a missing order.
+    if (!po || !inPoScope(user, po))
+      throw new AppError(ErrorCode.NOT_FOUND, 'Purchase order not found.');
     return po;
   }
 
@@ -113,7 +117,7 @@ export class PoSendService {
    * the first being the primary), who is copied, the email and SMS wording, and the PDF being made.
    */
   async preview(user: AuthUser, id: string, mode: 'send' | 'cancel') {
-    const po = await this.load(id);
+    const po = await this.load(user, id);
     const keys = this.keys(po, mode);
     const vars = await this.vars(po, user, po.vendor.emails[0] ?? null);
     const [email, sms] = await Promise.all([
@@ -152,7 +156,7 @@ export class PoSendService {
   async send(user: AuthUser, id: string, input: SendInput) {
     const result = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "purchase_orders" WHERE "id" = ${id} FOR UPDATE`;
-      const po = await this.load(id, tx);
+      const po = await this.load(user, id, tx);
       const first = po.status === 'APPROVED';
       if (!canDo('send', po.status as PoStatusName) && !canDo('resend', po.status as PoStatusName))
         throw new AppError(
@@ -244,7 +248,7 @@ export class PoSendService {
   /** After cancelling an order that had already gone out: tell the vendor not to deliver it. */
   async notifyCancellation(user: AuthUser, id: string, input: SendInput) {
     const messageIds = await this.prisma.$transaction(async (tx) => {
-      const po = await this.load(id, tx);
+      const po = await this.load(user, id, tx);
       if (po.status !== 'CANCELLED' || !po.sentAt)
         throw new AppError(
           ErrorCode.INVALID_STATE,
@@ -309,8 +313,8 @@ export class PoSendService {
   // ------------------------------------------------------------------------------------------------ tracking
 
   /** Every message sent about this order, newest first, with where each one has got to. */
-  async messages(id: string) {
-    await this.load(id);
+  async messages(user: AuthUser, id: string) {
+    await this.load(user, id);
     const rows = await this.prisma.outboundMessage.findMany({
       where: { entityType: 'PurchaseOrder', entityId: id },
       orderBy: { createdAt: 'desc' },

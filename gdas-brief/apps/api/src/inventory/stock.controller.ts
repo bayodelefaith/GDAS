@@ -84,6 +84,15 @@ class ValuationQueryDto extends createZodDto(
     .strict(),
 ) {}
 
+class RecentMovementsDto extends createZodDto(
+  z
+    .object({
+      locationId: z.string().optional(),
+      limit: z.coerce.number().int().min(1).max(20).default(6),
+    })
+    .strict(),
+) {}
+
 /** Stock views are scoped in the service (scoped roles only ever see their own locations). */
 @Controller()
 export class StockController {
@@ -93,6 +102,13 @@ export class StockController {
   @CheckAbility(Action.Read, Subject.Stock)
   list(@Query() q: StockQueryDto, @Req() req: AuthedRequest) {
     return this.stock.list(req.user!, q);
+  }
+
+  /** The latest ledger rows across the places this person sees (templates/inventory.html "Recent movements"). Quantities only. */
+  @Get('stock/recent-movements')
+  @CheckAbility(Action.Read, Subject.Stock)
+  recentMovements(@Query() q: RecentMovementsDto, @Req() req: AuthedRequest) {
+    return this.stock.recentMovements(req.user!, q);
   }
 
   /** Quantities only, at every store and farm, for any role: "Where else is it?" (docs/13 C1, C4). */

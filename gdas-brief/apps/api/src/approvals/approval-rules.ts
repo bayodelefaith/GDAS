@@ -17,7 +17,10 @@ export type ApprovalTypeName =
   | 'CLOSED_DAY_EDIT'
   | 'CASH_VARIANCE'
   | 'REMINDER_BATCH'
-  | 'BANK_DETAIL_REVIEW';
+  | 'BANK_DETAIL_REVIEW'
+  | 'FARM_STOCK_REQUEST'
+  | 'FARM_PRODUCE_REQUEST'
+  | 'CYCLE_ABANDONMENT';
 
 export interface Thresholds {
   /** purchasing.poApprovalThreshold */
@@ -35,7 +38,34 @@ const ADMIN_ONLY: ReadonlySet<ApprovalTypeName> = new Set([
   'CLOSED_DAY_EDIT',
   'REMINDER_BATCH',
   'BANK_DETAIL_REVIEW',
+  // D31: a store's request of a farm is the Admin's to approve.
+  'FARM_STOCK_REQUEST',
+  'FARM_PRODUCE_REQUEST',
 ]);
+
+/**
+ * D42: what a Sales Manager decides, for their own stores only (see `canDecide`): store sales (discounts, refunds, cash
+ * variances), store stock (transfers, adjustments, write-offs, count variances) and purchase orders within the threshold.
+ */
+export const SALES_MANAGER_TYPES: ReadonlySet<ApprovalTypeName> = new Set([
+  'DISCOUNT',
+  'REFUND',
+  'CASH_VARIANCE',
+  'TRANSFER',
+  'STOCK_ADJUSTMENT',
+  'WRITE_OFF',
+  'COUNT_VARIANCE',
+  'PO',
+]);
+
+/** A Sales Manager may decide only when the request names a place and every place it names is one of theirs. */
+export function withinPlaces(
+  places: { locationId: string | null; toLocationId: string | null },
+  mine: readonly string[],
+): boolean {
+  if (!places.locationId || !mine.includes(places.locationId)) return false;
+  return places.toLocationId === null || mine.includes(places.toLocationId);
+}
 
 /**
  * Who may decide an approval (docs/03 §3, single source). Amount-sensitive types escalate above their threshold.
@@ -68,7 +98,9 @@ export interface DecisionContext {
   type: ApprovalTypeName;
   amount: string | null;
   requestedById: string;
-  approver: { id: string; role: Role };
+  approver: { id: string; role: Role; locationIds?: readonly string[] };
+  /** The places the request concerns (D42). */
+  places?: { locationId: string | null; toLocationId: string | null };
   /** Set when the approver acts through an active delegation from an ADMIN. */
   delegation?: { fromUserId: string; poLimit: string | null } | null;
   thresholds: Thresholds;
@@ -80,16 +112,21 @@ export type DecisionResult =
 /**
  * Decides whether `approver` may approve now: role vs required approver, self-approval rule, delegation limits.
  * Self-approval is refused for everyone except ADMIN; an OPS_MANAGER may approve their own PO within the threshold
- * (decision D19: Ops Manager has full PO rights within threshold).
+ * (decision D19: Ops Manager has full PO rights within threshold), and so may a SALES_MANAGER for their stores (D42).
+ * A SALES_MANAGER decides only the kinds in SALES_MANAGER_TYPES, below the Admin's thresholds, for their own places.
  */
 export function canDecide(c: DecisionContext): DecisionResult {
   const required = requiredApprover(c.type, c.amount, c.thresholds);
   const { approver } = c;
   const isAdmin = approver.role === Role.ADMIN;
   const isOps = approver.role === Role.OPS_MANAGER;
+  const isSales =
+    approver.role === Role.SALES_MANAGER &&
+    SALES_MANAGER_TYPES.has(c.type) &&
+    withinPlaces(c.places ?? { locationId: null, toLocationId: null }, approver.locationIds ?? []);
 
   let onBehalfOfId: string | undefined;
-  let allowedByRole = required === 'ADMIN' ? isAdmin : isAdmin || isOps;
+  let allowedByRole = required === 'ADMIN' ? isAdmin : isAdmin || isOps || isSales;
 
   if (!allowedByRole && c.delegation) {
     // A delegate stands in for an ADMIN, so they may decide anything an Admin may, up to the PO limit if one is set.
@@ -109,12 +146,14 @@ export function canDecide(c: DecisionContext): DecisionResult {
       reason:
         required === 'ADMIN'
           ? 'Only an Admin can decide this request.'
-          : 'Only an Admin or Operations Manager can decide this request.',
+          : approver.role === Role.SALES_MANAGER
+            ? 'A Sales Manager decides only store requests for their own stores.'
+            : 'Only an Admin or Operations Manager can decide this request.',
     };
   }
 
   if (c.requestedById === approver.id && !isAdmin) {
-    const opsOwnPo = isOps && c.type === 'PO' && required === 'ADMIN_OR_OPS';
+    const opsOwnPo = (isOps || isSales) && c.type === 'PO' && required === 'ADMIN_OR_OPS';
     if (!opsOwnPo) return { allowed: false, reason: 'You cannot approve your own request.' };
   }
   return { allowed: true, onBehalfOfId };

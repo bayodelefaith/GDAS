@@ -19,6 +19,21 @@ export class WebhooksController {
     return this.webhooks.handleSes(body);
   }
 
+  /** Brevo's email events. The secret may come as a bearer token, a header or `?token=`. */
+  @Public()
+  @RateLimit({ limit: 600, windowSeconds: 60, by: 'ip', name: 'webhook-brevo' })
+  @Post('brevo')
+  @HttpCode(200)
+  brevo(
+    @Body() body: unknown,
+    @Headers('authorization') authorization: string | undefined,
+    @Headers('x-webhook-secret') header: string | undefined,
+    @Query('token') token: string | undefined,
+  ) {
+    const bearer = authorization?.replace(/^Bearer\s+/i, '');
+    return this.webhooks.handleBrevo(bearer ?? header ?? token, body);
+  }
+
   /** The SMS gateway's delivery reports. The secret may come as a header or as `?token=`. */
   @Public()
   @RateLimit({ limit: 600, windowSeconds: 60, by: 'ip', name: 'webhook-sms' })

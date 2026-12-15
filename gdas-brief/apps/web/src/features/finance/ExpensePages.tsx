@@ -16,8 +16,12 @@ import { Input } from '@/components/ui/input';
 import { useAuth } from '@/lib/auth';
 import { date, label, naira } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
-import { useUploader } from '@/lib/upload';
+import { uploadFile, useUploader } from '@/lib/upload';
+import { ApiError } from '@/lib/api-client';
 import { Facts, Panel } from '../farms/shared';
+import { isFieldRole } from '@/offline/profile';
+import { type PendingFile, pendingFiles } from '@/offline/queue';
+import { useUrlState } from '@/lib/url-state';
 
 const TONE: Record<string, 'neutral' | 'good' | 'warn' | 'bad' | 'info'> = {
   SUBMITTED: 'info',
@@ -126,9 +130,9 @@ export function ExpensesPage() {
   const { me } = useAuth();
   const manager = me?.role === 'ADMIN' || me?.role === 'OPS_MANAGER';
   const [params] = useSearchParams();
-  const [status, setStatus] = useState(params.get('status') ?? '');
-  const [page, setPage] = useState(1);
-  const [paid, setPaid] = useState('');
+  const [status, setStatus] = useUrlState('status', params.get('status') ?? '');
+  const [page, setPage] = useUrlState('page', 1);
+  const [paid, setPaid] = useUrlState('paid', '');
   const list = useGet<Page<ExpenseRow>>('/expenses', {
     status,
     paid: paid || undefined,
@@ -240,6 +244,7 @@ export function NewExpensePage() {
   const navigate = useNavigate();
   const { me } = useAuth();
   const manager = me?.role === 'ADMIN' || me?.role === 'OPS_MANAGER';
+  const field = isFieldRole(me?.role);
   const cats = useGet<{ items: Category[] }>('/expenses/categories', {
     unitType: UNIT_TYPE[me?.role ?? ''],
   });
@@ -252,7 +257,11 @@ export function NewExpensePage() {
   const [unitId, setUnitId] = useState('');
   const [amount, setAmount] = useState('');
   const [receipts, setReceipts] = useState<{ id: string; name: string }[]>([]);
+  // Receipts photographed without signal stay on the phone until the report is sent (field mode, D37).
+  const [kept, setKept] = useState<PendingFile[]>([]);
   const uploader = useUploader('expense-receipt');
+  const [keepError, setKeepError] = useState<string | null>(null);
+  const cat = cats.data?.items.find((c) => c.id === categoryId);
   const create = useAction<{ id: string }>(
     () => ({
       path: '/expenses',
@@ -265,7 +274,23 @@ export function NewExpensePage() {
         ...(manager && amount ? { amount } : {}),
       },
     }),
-    { invalidate: ['/expenses'], onSuccess: (r) => navigate(`/finance/expenses/${r.id}`) },
+    {
+      invalidate: ['/expenses'],
+      onSuccess: (r) => navigate(`/finance/expenses/${r.id}`),
+      offline: {
+        label: () =>
+          `Expense report, ${date(day)}: ${cat?.name ?? 'expense'}, ${description.trim().slice(0, 50)}`,
+        files: () => pendingFiles('receiptFileIds', 'expense-receipt', kept),
+        onQueued: () => navigate('/finance/expenses'),
+      },
+      success: {
+        title: 'Expense reported',
+        body: manager
+          ? 'It is saved. If it is above the approval limit it waits for the Admin.'
+          : 'An Admin or the Operations Manager will add the amount and approve it.',
+        next: [{ label: 'Report another', to: '/finance/expenses/new' }],
+      },
+    },
   );
   return (
     <section className="max-w-xl">
@@ -330,24 +355,53 @@ export function NewExpensePage() {
             disabled={uploader.busy}
             onChange={async (e) => {
               const f = e.target.files?.[0];
+              e.target.value = '';
               if (!f) return;
+              setKeepError(null);
+              if (field && !navigator.onLine) {
+                setKept((k) => [...k, { key: `${Date.now()}-${f.name}`, file: f }]);
+                return;
+              }
+              if (field) {
+                try {
+                  const done = await uploadFile(f, 'expense-receipt');
+                  setReceipts((r) => [...r, { id: done.id, name: done.originalName ?? f.name }]);
+                } catch (err) {
+                  if (err instanceof ApiError && !err.isNetwork) setKeepError(err.message);
+                  else setKept((k) => [...k, { key: `${Date.now()}-${f.name}`, file: f }]);
+                }
+                return;
+              }
               const done = await uploader.upload(f);
               if (done)
                 setReceipts((r) => [...r, { id: done.id, name: done.originalName ?? f.name }]);
-              e.target.value = '';
             }}
           />
         </Field>
-        {receipts.length > 0 && (
+        {receipts.length + kept.length > 0 && (
           <ul className="text-sm text-muted-foreground">
             {receipts.map((r) => (
               <li key={r.id}>{r.name}</li>
             ))}
+            {kept.map((k) => (
+              <li key={k.key}>
+                {k.file.name} · on this phone, sent with the report when there is signal{' '}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setKept((all) => all.filter((x) => x.key !== k.key))}
+                  aria-label={`Remove ${k.file.name}`}
+                >
+                  Remove
+                </Button>
+              </li>
+            ))}
           </ul>
         )}
-        {uploader.error && (
+        {(uploader.error ?? keepError) && (
           <p role="alert" className="text-sm text-destructive">
-            {uploader.error}
+            {uploader.error ?? keepError}
           </p>
         )}
         <ErrorNote error={create.error} />

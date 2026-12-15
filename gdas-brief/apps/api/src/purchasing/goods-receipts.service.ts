@@ -33,6 +33,11 @@ type Condition = 'OK' | 'SHORT' | 'DAMAGED' | 'WRONG_ITEM' | 'EXPIRED';
 
 const MANAGERS: readonly string[] = [Role.ADMIN, Role.OPS_MANAGER];
 const isManager = (u: Pick<AuthUser, 'role'>) => MANAGERS.includes(u.role);
+/**
+ * D42: the Sales Manager receives goods like an Operations Manager (prices, goods without an order, accepting more than was
+ * ordered), but only at their own stores and never for the piggery. Callers check the store as well.
+ */
+const isReceiver = (u: Pick<AuthUser, 'role'>) => isManager(u) || u.role === Role.SALES_MANAGER;
 
 const include = {
   vendor: { select: { id: true, name: true } },
@@ -109,8 +114,16 @@ export class GoodsReceiptsService {
     return grn;
   }
 
-  private assertOwnerOrManager(user: AuthUser, grn: { receivedById: string }): void {
-    if (!isManager(user) && grn.receivedById !== user.id)
+  private assertOwnerOrManager(
+    user: AuthUser,
+    grn: { receivedById: string; locationId: string | null; toPiggery: boolean },
+  ): void {
+    const salesAtOwnStore =
+      user.role === Role.SALES_MANAGER &&
+      !grn.toPiggery &&
+      grn.locationId !== null &&
+      user.locationIds.includes(grn.locationId);
+    if (!isManager(user) && !salesAtOwnStore && grn.receivedById !== user.id)
       throw new AppError(ErrorCode.NOT_FOUND, 'Goods received note not found.');
   }
 
@@ -286,7 +299,7 @@ export class GoodsReceiptsService {
     ctx: { po: PoForReceipt | null; vendorId: string | null },
     lines: GrnLineInput[],
   ) {
-    const manager = isManager(user);
+    const manager = isReceiver(user);
     const packIds = lines.map((l) => l.packId).filter((x): x is string => Boolean(x));
     const extraPacks = await db.productPack.findMany({
       where: { id: { in: packIds } },
@@ -326,7 +339,7 @@ export class GoodsReceiptsService {
         if (!manager)
           throw new AppError(
             ErrorCode.FORBIDDEN,
-            'Only an Admin or Operations Manager can receive goods without an order.',
+            'Only an Admin, Operations or Sales Manager can receive goods without an order.',
           );
         if (!l.productId || !l.packId)
           throw new AppError(
@@ -354,7 +367,7 @@ export class GoodsReceiptsService {
       if (!manager && l.pricePerPack !== undefined)
         throw new AppError(
           ErrorCode.FORBIDDEN,
-          'Only an Admin or Operations Manager enters prices.',
+          'Only an Admin, Operations or Sales Manager enters prices.',
         );
 
       const qtyPacks = round3(l.qtyPacks);
@@ -469,10 +482,10 @@ export class GoodsReceiptsService {
       locationId = po.deliverToPiggery ? null : po.deliveryLocationId;
       toPiggery = po.deliverToPiggery;
     } else {
-      if (!isManager(user))
+      if (!isReceiver(user))
         throw new AppError(
           ErrorCode.FORBIDDEN,
-          'Only an Admin or Operations Manager can receive goods without an order.',
+          'Only an Admin, Operations or Sales Manager can receive goods without an order.',
         );
       if (!input.vendorId)
         throw new AppError(ErrorCode.VALIDATION_FAILED, 'Choose the vendor the goods came from.');
@@ -480,6 +493,12 @@ export class GoodsReceiptsService {
       if (!v) throw new AppError(ErrorCode.NOT_FOUND, 'Vendor not found.');
       if (input.toPiggery === Boolean(input.locationId))
         throw new AppError(ErrorCode.VALIDATION_FAILED, 'Choose either a place or the piggery.');
+      if (input.toPiggery && !isManager(user))
+        throw new AppError(
+          ErrorCode.FORBIDDEN,
+          'Only an Admin or Operations Manager receives goods for the piggery.',
+        );
+      if (input.locationId) this.assertLocation(user, input.locationId);
       if (input.locationId) {
         const loc = await this.prisma.location.findUnique({ where: { id: input.locationId } });
         if (!loc || !loc.isActive || loc.type === 'PIGGERY')
@@ -645,10 +664,12 @@ export class GoodsReceiptsService {
             `Goods cannot be received against this order: ${refusal('receive', po.status as PoStatusName)}`,
           );
         if (!grn.toPiggery) this.assertLocation(user, po.deliveryLocationId);
-      } else if (!isManager(user)) {
+      } else if (isReceiver(user) && (isManager(user) || !grn.toPiggery)) {
+        if (!grn.toPiggery) this.assertLocation(user, grn.locationId);
+      } else {
         throw new AppError(
           ErrorCode.FORBIDDEN,
-          'Only an Admin or Operations Manager can receive goods without an order.',
+          'Only an Admin, Operations or Sales Manager can receive goods without an order.',
         );
       }
 
@@ -669,7 +690,7 @@ export class GoodsReceiptsService {
             over.push(pl.product.name);
         }
         if (over.length > 0) {
-          if (!isManager(user))
+          if (!isReceiver(user))
             throw new AppError(
               ErrorCode.FORBIDDEN,
               `More ${over.join(', ')} has arrived than was ordered. Ask the Operations Manager or Admin to accept it.`,

@@ -18,6 +18,7 @@ import { date, label, qty } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
 import { BatchSelect, LocationSelect, ProductPicker, type ProductRow } from './shared';
 import type { WhereItem } from './WhereElse';
+import { useUrlState } from '@/lib/url-state';
 
 const QTY = /^\d{1,15}(\.\d{1,3})?$/;
 
@@ -68,8 +69,8 @@ interface Req extends ReqRow {
 }
 
 export function RequisitionsPage() {
-  const [status, setStatus] = useState('');
-  const [page, setPage] = useState(1);
+  const [status, setStatus] = useUrlState('status', '');
+  const [page, setPage] = useUrlState('page', 1);
   const { can } = useAuth();
   const list = useGet<Page<ReqRow>>('/requisitions', { status, page, pageSize: 25 });
   return (

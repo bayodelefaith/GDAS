@@ -41,16 +41,11 @@ GDAS/                        <- git repository root (this file, CLAUDE.md, READM
    ├─ start-gdas.bat         one-click start (services + migrations + app + browser)
    ├─ stop-gdas.bat          one-click stop
    ├─ docs/                  full specification; docs/PROGRESS.md is the current status
-   ├─ design-system/         the approved UI design system the screens follow
-   ├─ gdas-ui-handoff/       design handoff from the UI sessions (reference; see its README-HANDOFF.md)
    ├─ .claude/skills/        the UI UX Pro Max skill used for UI work
    └─ .env.example           template for .env
 ```
 
-`gdas-brief/gdas-ui-handoff/` and `templates/` are reference material. Setup does not need them. The handoff has
-already been merged into the app (`design-system/`, `docs/design/`, `apps/web/src/styles/gdas-neubrutalism.css`), and
-the app's copies have changed since. **Do not follow the copy steps in `README-HANDOFF.md`.** They would overwrite
-newer files with older ones.
+`templates/` holds the Leaf screen templates the app follows. Setup does not need it.
 
 Not in the clone (created during setup): `node_modules/`, `.env`, `.local/` (service programs and their data),
 `apps/api/src/generated/` (Prisma client), build outputs.

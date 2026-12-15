@@ -79,6 +79,22 @@ describe('receipt template (docs/07 §4)', () => {
     }
   });
 
+  it("prints the store's own address and phone when they are set", () => {
+    const html = printed(
+      renderTemplate(
+        'RECEIPT',
+        receipt({
+          store: 'Ikeja store',
+          storeAddress: '5 Allen Avenue, Ikeja',
+          storePhone: '0803 111 2222',
+        }),
+      ),
+    );
+    expect(html).toContain('5 Allen Avenue, Ikeja');
+    expect(html).toContain('0803 111 2222');
+    expect(printed(renderTemplate('RECEIPT', receipt()))).not.toContain('Allen');
+  });
+
   it('never mentions cost, margin or profit', () => {
     expect(printed(renderTemplate('RECEIPT', receipt())).toLowerCase()).not.toMatch(
       /cost|margin|profit/,

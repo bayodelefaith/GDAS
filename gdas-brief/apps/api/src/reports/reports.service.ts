@@ -1,8 +1,11 @@
 import { Injectable } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import ExcelJS from 'exceljs';
 import {
   addBusinessDays,
+  BUSINESS_TZ,
   businessDate,
+  businessWeekday,
   dec,
   ErrorCode,
   Role,
@@ -19,6 +22,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CycleCostService } from '../farms/cycle-cost.service';
 import { FinanceFiguresService } from '../finance/finance-figures.service';
 import { ReceivablesService } from '../receivables/receivables.service';
+import { PdfService } from '../pdf/pdf.service';
+import { jobDefinition } from '../jobs/job-definitions';
 import {
   conversionReport,
   outcomesReport,
@@ -32,6 +37,7 @@ import {
   harvestDestinationsReport,
   harvestReconciliationReport,
   tasksReport,
+  waterReport,
   treatmentsReport,
   yieldReport,
 } from './farm-reports';
@@ -62,6 +68,7 @@ import {
   salesBy,
   topCustomers,
   topProducts,
+  productWeekly,
   type Cell,
   type ReportColumn,
   type ReportResult,
@@ -72,7 +79,14 @@ const MANAGERS: readonly Role[] = [Role.ADMIN, Role.OPS_MANAGER];
 const ADMIN_ONLY: readonly Role[] = [Role.ADMIN];
 const FARMERS: readonly Role[] = [Role.ADMIN, Role.OPS_MANAGER, Role.FARM_MANAGER];
 const SUPPLIERS: readonly Role[] = [Role.ADMIN, Role.OPS_MANAGER, Role.SUPPLY_OFFICER];
-const SELLERS: readonly Role[] = [Role.ADMIN, Role.OPS_MANAGER, Role.STORE_ATTENDANT];
+const SELLERS: readonly Role[] = [
+  Role.ADMIN,
+  Role.OPS_MANAGER,
+  Role.SALES_MANAGER,
+  Role.STORE_ATTENDANT,
+];
+/** D42: the managers' store reports (profit, voids, cash differences, advisory outcomes), for their own stores. */
+const STORE_LEADS: readonly Role[] = [Role.ADMIN, Role.OPS_MANAGER, Role.SALES_MANAGER];
 const MAX_DAYS = 366;
 
 interface ReportDef {
@@ -204,6 +218,13 @@ const CATALOGUE: readonly ReportDef[] = [
     filters: ['period', 'store', 'limit'],
   },
   {
+    key: 'sales.product-weekly',
+    title: 'Product sales by week, with stock left',
+    module: 'Sales',
+    roles: SELLERS,
+    filters: ['period', 'store'],
+  },
+  {
     key: 'sales.top-customers',
     title: 'Top customers',
     module: 'Sales',
@@ -214,7 +235,7 @@ const CATALOGUE: readonly ReportDef[] = [
     key: 'sales.profit',
     title: 'Profit and margin',
     module: 'Sales',
-    roles: MANAGERS,
+    roles: STORE_LEADS,
     filters: ['period', 'store', 'cashier', 'groupBy'],
     groups: ['product', 'category', 'store', 'cashier'],
     defaultGroup: 'product',
@@ -223,7 +244,7 @@ const CATALOGUE: readonly ReportDef[] = [
     key: 'sales.discounts-voids-returns',
     title: 'Discounts, voids and returns',
     module: 'Sales',
-    roles: MANAGERS,
+    roles: STORE_LEADS,
     filters: ['period', 'store', 'cashier'],
   },
   {
@@ -244,7 +265,7 @@ const CATALOGUE: readonly ReportDef[] = [
     key: 'sales.cash-variance-by-cashier',
     title: 'Till differences by cashier',
     module: 'Sales',
-    roles: MANAGERS,
+    roles: STORE_LEADS,
     filters: ['period', 'store'],
   },
   {
@@ -286,14 +307,14 @@ const CATALOGUE: readonly ReportDef[] = [
     key: 'advisory.outcomes',
     title: 'How each protocol worked out',
     module: 'Advisory',
-    roles: MANAGERS,
+    roles: STORE_LEADS,
     filters: ['period', 'store', 'limit'],
   },
   {
     key: 'advisory.review',
     title: 'Protocols overdue for review',
     module: 'Advisory',
-    roles: MANAGERS,
+    roles: STORE_LEADS,
     filters: [],
   },
   {
@@ -346,6 +367,15 @@ const CATALOGUE: readonly ReportDef[] = [
     filters: ['period', 'store'],
   },
   {
+    key: 'farm.water',
+    title: 'Water pumped',
+    module: 'Farms',
+    roles: FARMERS,
+    filters: ['period', 'store', 'groupBy'],
+    groups: ['day', 'week', 'month', 'farm'],
+    defaultGroup: 'day',
+  },
+  {
     key: 'farm.cycle-money',
     title: 'Crop cycle cost, income and profit',
     module: 'Farms',
@@ -390,6 +420,7 @@ export class ReportsService {
     private readonly receivables: ReceivablesService,
     private readonly cycleCost: CycleCostService,
     private readonly figures: FinanceFiguresService,
+    private readonly moduleRef: ModuleRef,
   ) {}
 
   catalogue(user: AuthUser) {
@@ -403,6 +434,67 @@ export class ReportsService {
         defaultGroup: d.defaultGroup ?? null,
       })),
     };
+  }
+
+  /**
+   * What the reports page shows beside the catalogue: the person's own recent exports (from the audit log, which records
+   * every one), and for the Admin when the weekly summary goes out next. The schedule is the job's, not a copy of it.
+   */
+  async home(user: AuthUser) {
+    const titles = new Map<string, string>(CATALOGUE.map((d) => [d.key, d.title]));
+    const rows = await this.prisma.auditLog.findMany({
+      where: { actorId: user.id, action: 'REPORT_EXPORTED', entityType: 'Report' },
+      orderBy: { at: 'desc' },
+      take: 5,
+      select: { id: true, at: true, entityId: true, after: true },
+    });
+    const recentExports = rows.map((r) => {
+      const after = (r.after ?? {}) as {
+        format?: string;
+        from?: string | null;
+        to?: string | null;
+      };
+      return {
+        id: r.id,
+        key: r.entityId,
+        title: (r.entityId && titles.get(r.entityId)) ?? 'Report',
+        format: after.format === 'pdf' ? 'PDF' : 'Excel',
+        from: after.from ?? null,
+        to: after.to ?? null,
+        at: r.at.toISOString(),
+      };
+    });
+    let weeklySummary = null;
+    const job = jobDefinition('reports-weekly-summary');
+    if (user.role === Role.ADMIN && job) {
+      const [minute, hour, , , dow] = job.pattern.split(' ').map(Number) as number[];
+      const now = new Date();
+      const today = businessDate(now);
+      const clock = new Intl.DateTimeFormat('en-GB', {
+        timeZone: BUSINESS_TZ,
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+      }).format(now);
+      const at = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+      // cron counts Sunday as 0; business weekdays count it as 7
+      const day = dow === 0 ? 7 : dow!;
+      let next = today;
+      for (let i = 0; i <= 7; i += 1) {
+        const d = addBusinessDays(today, i);
+        if (businessWeekday(d) === day && (i > 0 || clock < at)) {
+          next = d;
+          break;
+        }
+      }
+      const last = await this.prisma.weeklySummaryRun.findFirst({
+        where: { sentAt: { not: null } },
+        orderBy: { sentAt: 'desc' },
+        select: { sentAt: true },
+      });
+      weeklySummary = { when: job.when, at, next, lastSentAt: last?.sentAt ?? null };
+    }
+    return { recentExports, weeklySummary };
   }
 
   private def(user: AuthUser, key: string): ReportDef {
@@ -498,6 +590,8 @@ export class ReportsService {
         return { ...out, ...(await salesBy(this.prisma, 'week', scope)) };
       case 'sales.top-products':
         return { ...out, ...(await topProducts(this.prisma, scope, q.limit)) };
+      case 'sales.product-weekly':
+        return { ...out, ...(await productWeekly(this.prisma, scope)) };
       case 'sales.top-customers':
         return { ...out, ...(await topCustomers(this.prisma, scope, q.limit)) };
       case 'sales.profit':
@@ -525,8 +619,11 @@ export class ReportsService {
       case 'farm.harvest-reconciliation':
       case 'farm.germination':
       case 'farm.tasks':
+      case 'farm.water':
       case 'farm.cycle-money': {
         const fs = { from, to, locationIds: scope.locationIds };
+        if (d.key === 'farm.water')
+          return { ...out, ...(await waterReport(this.prisma, fs, group)) };
         if (d.key === 'farm.cycle-money')
           return { ...out, ...(await this.cycleMoney(user, fs, q.limit)) };
         const run = {
@@ -906,6 +1003,28 @@ export class ReportsService {
   // ------------------------------------------------------------------ Excel
 
   /** The report as a workbook. Every export is written to the audit log (it may hold customer or money data). */
+  /**
+   * Asks for the report as a PDF. It is run here first, so a report the person may not run, or bad filters, fail now and
+   * not in the worker; the export is audited like the Excel one.
+   */
+  async requestPdf(user: AuthUser, key: string, q: ReportQuery) {
+    const r = await this.run(user, key, q);
+    await this.audit.record({
+      action: 'REPORT_EXPORTED',
+      entityType: 'Report',
+      entityId: key,
+      after: {
+        format: 'pdf',
+        rows: r.rows.length,
+        from: r.from ?? null,
+        to: r.to ?? null,
+        filters: q,
+      },
+    });
+    // PdfService is looked up when needed: it, in turn, runs reports in the worker.
+    return this.moduleRef.get(PdfService, { strict: false }).requestReport(user, key, q);
+  }
+
   async workbook(
     user: AuthUser,
     key: string,

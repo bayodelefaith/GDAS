@@ -7,6 +7,7 @@ import {
   Post,
   Query,
   Req,
+  UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import {
@@ -21,10 +22,12 @@ import {
   openOrdersQuerySchema,
   updateGrnSchema,
   vendorReturnListQuerySchema,
+  Role,
 } from '@gdas/shared';
 import type { AuthedRequest } from '../auth/auth.guard';
 import { CheckAbility } from '../auth/decorators';
 import { FieldClasses } from '../common/field-filter';
+import { Roles, RolesGuard } from '../common/roles.guard';
 import { IdempotencyInterceptor } from '../common/idempotency';
 import { createZodDto } from '../common/zod';
 import { GoodsReceiptsService } from './goods-receipts.service';
@@ -102,6 +105,8 @@ export class GoodsReceiptsController {
 
 /** Returning goods to a vendor, and the credit that follows. Admin and Operations Manager only. */
 @Controller('vendor-returns')
+@UseGuards(RolesGuard)
+@Roles(Role.ADMIN, Role.OPS_MANAGER)
 @FieldClasses({ unitCost: 'VENDOR_PRICE', creditAmount: 'VENDOR_PRICE', amount: 'VENDOR_PRICE' })
 export class VendorReturnsController {
   constructor(private readonly returns: VendorReturnsService) {}

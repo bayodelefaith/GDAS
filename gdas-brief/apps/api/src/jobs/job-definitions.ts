@@ -20,6 +20,16 @@ export interface JobDefinition {
 
 export const JOB_DEFINITIONS: readonly JobDefinition[] = [
   {
+    name: 'system-backup-nightly',
+    label: 'Nightly restore point',
+    description:
+      'Makes a restore point of all the data, then keeps only the newest nightly ones (backups.keepNightly). Restore points made by hand or before a reset are kept until an Admin deletes them.',
+    pattern: '30 1 * * *',
+    when: 'Every night at 01:30',
+    runNow: true,
+    recordSuccess: true,
+  },
+  {
     name: 'integrity-check',
     label: 'Stock check',
     description:
@@ -210,6 +220,16 @@ export const JOB_DEFINITIONS: readonly JobDefinition[] = [
     name: 'alerts-dispatch',
     label: 'Send stock alerts',
     description: 'Tells people about stock alerts that have fired and not yet been announced.',
+    pattern: '* * * * *',
+    when: 'Every minute',
+    runNow: false,
+    recordSuccess: false,
+  },
+  {
+    name: 'system-work',
+    label: 'Restore points and resets',
+    description:
+      'Makes restore points that were asked for, and runs a reset or restore of all data once its waiting time is over.',
     pattern: '* * * * *',
     when: 'Every minute',
     runNow: false,

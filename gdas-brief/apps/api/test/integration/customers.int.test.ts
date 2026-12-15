@@ -128,6 +128,53 @@ describe('customers and receivables (Phase 2, slice 1)', () => {
       expect(res.body.items.every((i: { name: string }) => /searchable/i.test(i.name))).toBe(true);
     });
 
+    it('says when each customer last bought, and counts those recorded from a date', async () => {
+      const name = `Visitor ${phoneSeq}`;
+      const c = await mkCustomer({ name });
+      const shift = await t.prisma.shift.create({
+        data: {
+          locationId: cat,
+          userId: (await t.prisma.user.findFirstOrThrow()).id,
+          businessDate: new Date('2026-11-20T00:00:00Z'),
+          openingFloat: '0',
+        },
+      });
+      for (const [at, status] of [
+        ['2026-11-18T09:00:00.000Z', 'COMPLETED'],
+        ['2026-11-20T11:30:00.000Z', 'COMPLETED'],
+        ['2026-11-21T08:00:00.000Z', 'VOIDED'],
+      ] as const) {
+        await t.prisma.sale.create({
+          data: {
+            locationId: cat,
+            shiftId: shift.id,
+            cashierId: shift.userId,
+            customerId: c.id,
+            status,
+            number: `R-LV-${at}`,
+            subtotal: '1000',
+            total: '1000',
+            paidNow: '1000',
+            completedAt: new Date(at),
+            businessDate: new Date(`${at.slice(0, 10)}T00:00:00Z`),
+          },
+        });
+      }
+      const res = await att.get(`/customers?q=${encodeURIComponent(name)}`);
+      expect(res.status).toBe(200);
+      // the voided sale is not a visit
+      expect(res.body.items[0].lastVisitAt).toBe('2026-11-20T11:30:00.000Z');
+      const quietName = `Never bought ${phoneSeq}`;
+      await mkCustomer({ name: quietName });
+      const quiet = await att.get(`/customers?q=${encodeURIComponent(quietName)}`);
+      expect(quiet.body.items[0].lastVisitAt).toBeNull();
+
+      const all = (await att.get('/customers?pageSize=1')).body.total;
+      expect((await att.get('/customers?createdFrom=2000-01-01&pageSize=1')).body.total).toBe(all);
+      expect((await att.get('/customers?createdFrom=2999-01-01&pageSize=1')).body.total).toBe(0);
+      expect((await att.get('/customers?createdFrom=yesterday')).status).toBe(400);
+    });
+
     it('edits basic details but cannot change credit through the edit endpoint', async () => {
       const c = await mkCustomer();
       const ok = await att.patch(`/customers/${c.id}`, { address: '1 Farm Road' });
@@ -273,7 +320,7 @@ describe('customers and receivables (Phase 2, slice 1)', () => {
       expect(pay.body.unallocated).toBe('500');
       expect((await bal(inv1.id)).status).toBe('PAID');
 
-      const inv2 = await invoice(c.id, '800', '2026-11-05', '2026-12-05');
+      const inv2 = await invoice(c.id, '800', '2026-11-05', '2099-12-05');
       const again = await admin.post(`/customer-payments/${pay.body.id}/allocate`, {
         allocations: [{ invoiceId: inv2.id, amount: '500' }],
       });

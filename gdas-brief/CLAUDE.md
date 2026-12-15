@@ -96,9 +96,8 @@ docker compose up -d   # postgres, redis, minio, mailpit
   (`templates/<screen>.html`) and the shared styles in `templates/assets/css/gdas.css`.
 - Theme tokens and component classes live in `apps/web/src/styles/gdas-leaf.css` (mapped to Tailwind in `src/index.css`).
   Use the semantic tokens (`bg-brand`, `text-ink-2`, `bg-surface`), never raw hex in components.
-- The earlier **Neubrutalism** design (`design-system/gdas-operations-platform/MASTER.md`, `docs/design/ui-handoff.md`,
-  `docs/design/ui-audit.md`, `docs/design/canvas-source/`) is **superseded**. Use those files only for screen content and
-  behaviour (what a screen shows and does), never for styling. Do not bring back square corners, 3px borders or hard shadows.
+- What the main screens show and do, and the product rules every screen follows, are in
+  `docs/design/screen-behaviour.md`. Styling comes only from the Leaf templates.
 - Use the `ui-ux-pro-max` plugin for UI decisions and reviews, with `--stack shadcn`. Treat its output as recommendations;
   the non-negotiable rules above win.
 - Design rules that are also product rules, and still apply under Leaf: money fields the role can't see are removed by the

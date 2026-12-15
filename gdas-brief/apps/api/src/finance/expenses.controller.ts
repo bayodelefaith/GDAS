@@ -19,6 +19,7 @@ import { CheckAbility } from '../auth/decorators';
 import { FieldClasses } from '../common/field-filter';
 import { createZodDto } from '../common/zod';
 import { ExpensesService } from './expenses.service';
+import { OfflineCapable } from '../offline/offline-capable';
 
 class SubmitDto extends createZodDto(submitExpenseSchema) {}
 class UpdateDto extends createZodDto(updateExpenseSchema) {}
@@ -49,6 +50,7 @@ export class ExpensesController {
     return this.expenses.list(q, req.user!);
   }
 
+  @OfflineCapable()
   @Post()
   @CheckAbility(Action.Create, E)
   submit(@Body() b: SubmitDto, @Req() req: AuthedRequest) {

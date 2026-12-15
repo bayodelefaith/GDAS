@@ -182,7 +182,8 @@ export class ReceivablesService {
         const shift = await tx.shift.findFirst({
           where: { userId: user.id, locationId: input.locationId, status: 'OPEN' },
         });
-        if (!shift && !MANAGER_ROLES.includes(user.role)) {
+        // D42: a Sales Manager takes cash at their stores without a till, like an Operations Manager.
+        if (!shift && !MANAGER_ROLES.includes(user.role) && user.role !== Role.SALES_MANAGER) {
           throw new AppError(
             ErrorCode.INVALID_STATE,
             'Open a shift at this store before taking cash.',

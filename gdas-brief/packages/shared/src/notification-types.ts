@@ -12,7 +12,7 @@ export interface NotificationTypeDef {
   mandatoryFor?: readonly Role[] | 'ALL';
 }
 
-const APPROVERS = [Role.ADMIN, Role.OPS_MANAGER] as const;
+const APPROVERS = [Role.ADMIN, Role.OPS_MANAGER, Role.SALES_MANAGER] as const;
 
 export const NOTIFICATION_TYPES: readonly NotificationTypeDef[] = [
   {
@@ -59,11 +59,23 @@ export const NOTIFICATION_TYPES: readonly NotificationTypeDef[] = [
   { key: 'alert.cash_variance', label: 'A till is out of balance', channels: ['IN_APP'] },
   { key: 'alert.waste_threshold', label: 'Waste is above the limit', channels: ['IN_APP'] },
   { key: 'alert.message_failed', label: 'A message could not be sent', channels: ['IN_APP'] },
+  {
+    key: 'alert.field_entry_failed',
+    label: 'Something recorded without signal could not be saved',
+    channels: ['IN_APP'],
+    mandatoryFor: APPROVERS,
+  },
   { key: 'alert.sms_balance_low', label: 'The SMS balance is low', channels: ['IN_APP', 'EMAIL'] },
   {
     key: 'alert.integrity_mismatch',
     label: 'The stock check found a mismatch',
     channels: ['IN_APP', 'EMAIL'],
+  },
+  {
+    key: 'alert.system_operation',
+    label: 'A whole-system reset or restore is scheduled, cancelled or finished',
+    channels: ['IN_APP', 'EMAIL'],
+    mandatoryFor: APPROVERS,
   },
   {
     key: 'alert.login_lockout',

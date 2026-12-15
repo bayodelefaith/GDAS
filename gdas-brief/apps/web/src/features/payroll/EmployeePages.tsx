@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { Plus } from 'lucide-react';
 import { businessDate } from '@gdas/shared';
-import { Empty, ErrorNote, Loading, PageHeader } from '@/components/common/common';
+import { ConfirmButton, Empty, ErrorNote, Loading, PageHeader } from '@/components/common/common';
 import { Button } from '@/components/ui/button';
 import { Badge, Field, Select, Table, Td, Th } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
@@ -95,6 +95,14 @@ export function EmployeesPage() {
   );
 }
 
+/** The label of the pay box on a new employee, matching how the person is paid. */
+function payLabel(frequency: string, basis: string) {
+  if (frequency === 'MONTHLY') return 'Salary per month (₦)';
+  if (basis === 'DAILY') return 'Pay per day (₦)';
+  if (basis === 'HOURLY') return 'Pay per hour (₦)';
+  return 'Pay per week (₦)';
+}
+
 function NewEmployee({ onDone }: { onDone: () => void }) {
   const units = useGet<{ items: { id: string; name: string }[] }>('/units');
   const [f, setF] = useState({
@@ -105,6 +113,7 @@ function NewEmployee({ onDone }: { onDone: () => void }) {
     startDate: businessDate(),
     payFrequency: 'MONTHLY',
     rateBasis: 'FIXED',
+    pay: '',
     email: '',
     phone: '',
     bankName: '',
@@ -125,6 +134,7 @@ function NewEmployee({ onDone }: { onDone: () => void }) {
         startDate: f.startDate,
         payFrequency: f.payFrequency,
         rateBasis: f.payFrequency === 'MONTHLY' ? 'FIXED' : f.rateBasis,
+        ...(f.pay.trim() ? { pay: f.pay.trim().replace(/,/g, '') } : {}),
         ...(f.email.trim() ? { email: f.email.trim() } : {}),
         ...(f.phone.trim() ? { phone: f.phone.trim() } : {}),
         ...(f.bankName.trim() ? { bankName: f.bankName.trim() } : {}),
@@ -137,6 +147,12 @@ function NewEmployee({ onDone }: { onDone: () => void }) {
   if (password)
     return (
       <Panel title="Employee added">
+        {!f.pay.trim() && (
+          <p className="mb-2 text-sm">
+            No pay was entered. Open {f.fullName} in the list and add their pay before the next
+            payroll run.
+          </p>
+        )}
         <p className="text-sm">
           The payslip password is <strong className="font-mono text-base">{password}</strong>. It is
           shown only now. Tell {f.fullName} in person: their payslips open only with it.
@@ -192,6 +208,19 @@ function NewEmployee({ onDone }: { onDone: () => void }) {
             </Select>
           </Field>
         )}
+        <Field
+          label={payLabel(f.payFrequency, f.rateBasis)}
+          htmlFor="ne-pay"
+          hint="What a payroll run pays this person. Allowances can be added on their page."
+        >
+          <Input
+            id="ne-pay"
+            inputMode="decimal"
+            placeholder="0.00"
+            value={f.pay}
+            onChange={set('pay')}
+          />
+        </Field>
         <Field label="Email (for payslips)" htmlFor="ne-email">
           <Input id="ne-email" type="email" value={f.email} onChange={set('email')} />
         </Field>
@@ -340,19 +369,34 @@ export function EmployeeDetailPage() {
         actions={
           <>
             {e.status !== 'ACTIVE' && (
-              <Button variant="outline" onClick={() => setStatus.mutate('ACTIVE')}>
+              <Button
+                variant="outline"
+                disabled={setStatus.isPending}
+                onClick={() => setStatus.mutate('ACTIVE')}
+              >
                 Mark active
               </Button>
             )}
             {e.status === 'ACTIVE' && (
-              <Button variant="outline" onClick={() => setStatus.mutate('ON_LEAVE')}>
+              <Button
+                variant="outline"
+                disabled={setStatus.isPending}
+                onClick={() => setStatus.mutate('ON_LEAVE')}
+              >
                 Put on leave
               </Button>
             )}
             {e.status !== 'EXITED' && (
-              <Button variant="outline" onClick={() => setStatus.mutate('EXITED')}>
+              <ConfirmButton
+                destructive
+                disabled={setStatus.isPending}
+                title={`Mark ${e.fullName} as left?`}
+                body="They will no longer be included in new payroll runs. Their past pay and payslips are kept. You can mark them active again later."
+                confirmLabel="Mark as left"
+                onConfirm={() => setStatus.mutateAsync('EXITED')}
+              >
                 Mark as left
-              </Button>
+              </ConfirmButton>
             )}
           </>
         }
@@ -387,9 +431,16 @@ export function EmployeeDetailPage() {
                   <Td>{c.effectiveTo ? date(c.effectiveTo) : 'Current'}</Td>
                   <Td className="text-right">
                     {!c.effectiveTo && (
-                      <Button variant="ghost" size="sm" onClick={() => endComponent.mutate(c.id)}>
+                      <ConfirmButton
+                        variant="ghost"
+                        size="sm"
+                        title={`End ${c.name} today?`}
+                        body="It stops counting towards pay from today. Runs already worked out are not changed."
+                        confirmLabel="End today"
+                        onConfirm={() => endComponent.mutateAsync(c.id)}
+                      >
                         End today
-                      </Button>
+                      </ConfirmButton>
                     )}
                   </Td>
                 </tr>

@@ -7,6 +7,7 @@ import {
   Post,
   Query,
   Req,
+  UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import {
@@ -22,10 +23,12 @@ import {
   vendorPaymentListQuerySchema,
   vendorStatementQuerySchema,
   writeOffVendorInvoiceSchema,
+  Role,
 } from '@gdas/shared';
 import type { AuthedRequest } from '../auth/auth.guard';
 import { CheckAbility } from '../auth/decorators';
 import { FieldClasses } from '../common/field-filter';
+import { Roles, RolesGuard } from '../common/roles.guard';
 import { IdempotencyInterceptor } from '../common/idempotency';
 import { createZodDto } from '../common/zod';
 import { PayablesService } from './payables.service';
@@ -60,6 +63,8 @@ const MONEY = {
 
 /** Vendor invoices. Admin and Operations Manager only; writing one off is Admin only. */
 @Controller('vendor-invoices')
+@UseGuards(RolesGuard)
+@Roles(Role.ADMIN, Role.OPS_MANAGER)
 @FieldClasses(MONEY)
 export class VendorInvoicesController {
   constructor(private readonly invoices: VendorInvoicesService) {}
@@ -110,6 +115,8 @@ export class VendorInvoicesController {
 
 /** Paying vendors, and using credit notes from returns. */
 @Controller()
+@UseGuards(RolesGuard)
+@Roles(Role.ADMIN, Role.OPS_MANAGER)
 @FieldClasses(MONEY)
 export class VendorPaymentsController {
   constructor(private readonly payments: VendorPaymentsService) {}
@@ -157,6 +164,8 @@ export class VendorPaymentsController {
 }
 
 @Controller()
+@UseGuards(RolesGuard)
+@Roles(Role.ADMIN, Role.OPS_MANAGER)
 @FieldClasses({ ...MONEY, owed: 'VENDOR_PRICE', paid: 'VENDOR_PRICE', total: 'VENDOR_PRICE' })
 export class PayablesController {
   constructor(private readonly payables: PayablesService) {}

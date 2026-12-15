@@ -23,7 +23,6 @@ on:
     paths:
       - 'gdas-brief/**'
       - '!gdas-brief/docs/**'
-      - '!gdas-brief/gdas-ui-handoff/**'
       - '!gdas-brief/**/*.md'
       - '.github/workflows/deploy-azure-test.yml'
   workflow_dispatch:

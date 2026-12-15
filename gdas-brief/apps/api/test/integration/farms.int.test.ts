@@ -117,6 +117,53 @@ describe('farm structure and records', () => {
       }
       expect((await t.http().get('/api/v1/farms')).status).toBe(401);
     });
+
+    it('a farm manager can list crops by name for their forms, without opening Advisory', async () => {
+      const notAdvisor = await t.as(
+        await t.createUser({
+          role: Role.FARM_MANAGER,
+          locationCodes: ['LOC-AKR'],
+          isAdvisor: false,
+        }),
+      );
+      expect((await notAdvisor.get('/advisory/crops')).status).toBe(403);
+      const r = await notAdvisor.get('/farm-crops');
+      expect(r.status).toBe(200);
+      const items = (r.body as { items: Record<string, unknown>[] }).items;
+      expect(items.map((c) => c.name)).toEqual(
+        expect.arrayContaining([`Maize ${tag}`, `Tomato ${tag}`]),
+      );
+      for (const c of items) expect(Object.keys(c).sort()).toEqual(['id', 'name']);
+      for (const c of [attendant, supply]) expect((await c.get('/farm-crops')).status).toBe(403);
+    });
+    it('the Admin or Operations Manager adds a crop from the farm forms; a farm manager cannot', async () => {
+      const name = `Okra ${randomBytes(3).toString('hex')}`;
+      expect((await akure.post('/farm-crops', { name })).status).toBe(403);
+      for (const c of [attendant, supply])
+        expect((await c.post('/farm-crops', { name })).status).toBe(403);
+      const made = await admin.post('/farm-crops', { name });
+      expect(made.status).toBe(201);
+      expect(Object.keys(made.body as object).sort()).toEqual(['id', 'name']);
+      const id = (made.body as { id: string }).id;
+      // Farm managers then see it in their list, and it is the same record Advisory uses.
+      const list = (await akure.get('/farm-crops')).body as { items: { id: string }[] };
+      expect(list.items.map((c) => c.id)).toContain(id);
+      expect(await t.prisma.crop.findUnique({ where: { id } })).toMatchObject({
+        name,
+        isActive: true,
+      });
+      // The same name again (any case) is refused; a switched-off crop comes back on instead.
+      expect((await ops.post('/farm-crops', { name: name.toUpperCase() })).status).toBe(409);
+      await t.prisma.crop.update({ where: { id }, data: { isActive: false } });
+      const again = await ops.post('/farm-crops', { name });
+      expect(again.status).toBe(201);
+      expect((again.body as { id: string }).id).toBe(id);
+      const audit = await t.prisma.auditLog.findMany({
+        where: { entityType: 'Crop', entityId: id },
+      });
+      expect(audit.map((r) => r.action).sort()).toEqual(['CROP_CREATED', 'CROP_REACTIVATED']);
+    });
+
     it('setting up a farm is for the Admin and Operations Manager, and is audited', async () => {
       expect((await akure.patch(`/farms/${akureFarm}`, { waterSource: 'Borehole' })).status).toBe(
         403,
@@ -188,7 +235,7 @@ describe('farm structure and records', () => {
       const p = await plot(akureFarm);
       const cy = await akure.post('/crop-cycles', { plotId: p, cropId: maize, startDate: today });
       expect((await ops.patch(`/plots/${p}`, { status: 'RETIRED' })).status).toBe(409);
-      await akure.post(`/crop-cycles/${id(cy)}/status`, {
+      await ops.post(`/crop-cycles/${id(cy)}/status`, {
         version: 1,
         status: 'ABANDONED',
         reason: 'Flooded',
@@ -314,6 +361,95 @@ describe('farm structure and records', () => {
       expect(
         (await akure.post('/crop-cycles', { plotId: p, cropId: maize, startDate: today })).status,
       ).toBe(201);
+    });
+    it('a farm manager asks to abandon a cycle; it ends only when the Admin or Ops approves', async () => {
+      const p = await plot(akureFarm);
+      const c = id(
+        await akure.post('/crop-cycles', { plotId: p, cropId: maize, startDate: today }),
+      );
+      const asked = await akure.post(`/crop-cycles/${c}/status`, {
+        version: 1,
+        status: 'ABANDONED',
+        reason: 'Flooded by the river',
+      });
+      expect(asked.status).toBe(200);
+      expect(asked.body).toMatchObject({
+        status: 'PLANNED',
+        version: 1,
+        pendingAbandonment: { reason: 'Flooded by the river' },
+      });
+      const reqId = (asked.body as { pendingAbandonment: { id: string } }).pendingAbandonment.id;
+      // Nothing changed yet; asking twice keeps one request.
+      expect((await akure.get(`/crop-cycles/${c}`)).body).toMatchObject({
+        status: 'PLANNED',
+        pendingAbandonment: { id: reqId },
+      });
+      const again = await akure.post(`/crop-cycles/${c}/status`, {
+        version: 1,
+        status: 'ABANDONED',
+        reason: 'Still flooded',
+      });
+      expect((again.body as { pendingAbandonment: { id: string } }).pendingAbandonment.id).toBe(
+        reqId,
+      );
+      expect(
+        await t.prisma.auditLog.count({
+          where: { action: 'CROP_CYCLE_STATUS_CHANGED', entityId: c },
+        }),
+      ).toBe(0);
+      // The farm manager cannot approve their own request; the Operations Manager can.
+      expect((await akure.post(`/approvals/${reqId}/approve`, {})).status).toBe(403);
+      expect((await ops.post(`/approvals/${reqId}/approve`, {})).status).toBe(200);
+      const after = (await akure.get(`/crop-cycles/${c}`)).body as {
+        status: string;
+        closedAt: string | null;
+        notes: string | null;
+        pendingAbandonment: unknown;
+      };
+      expect(after).toMatchObject({ status: 'ABANDONED', pendingAbandonment: null });
+      expect(after.closedAt).toBeTruthy();
+      expect(after.notes).toContain('Abandoned: Flooded by the river');
+    });
+    it('a rejected request leaves the cycle running; the Admin or Ops abandon directly', async () => {
+      const p = await plot(akureFarm);
+      const c = id(
+        await akure.post('/crop-cycles', { plotId: p, cropId: maize, startDate: today }),
+      );
+      const reqId = (
+        (
+          await akure.post(`/crop-cycles/${c}/status`, {
+            version: 1,
+            status: 'ABANDONED',
+            reason: 'Pests',
+          })
+        ).body as { pendingAbandonment: { id: string } }
+      ).pendingAbandonment.id;
+      expect((await admin.post(`/approvals/${reqId}/reject`, { note: 'Spray first' })).status).toBe(
+        200,
+      );
+      expect((await akure.get(`/crop-cycles/${c}`)).body).toMatchObject({
+        status: 'PLANNED',
+        pendingAbandonment: null,
+      });
+      // A new request, then the Operations Manager abandons it themselves: the open request is withdrawn.
+      const second = (
+        (
+          await akure.post(`/crop-cycles/${c}/status`, {
+            version: 1,
+            status: 'ABANDONED',
+            reason: 'Pests again',
+          })
+        ).body as { pendingAbandonment: { id: string } }
+      ).pendingAbandonment.id;
+      const direct = await ops.post(`/crop-cycles/${c}/status`, {
+        version: 1,
+        status: 'ABANDONED',
+        reason: 'Agreed on the phone',
+      });
+      expect(direct.body).toMatchObject({ status: 'ABANDONED' });
+      expect(await t.prisma.approvalRequest.findUnique({ where: { id: second } })).toMatchObject({
+        status: 'CANCELLED',
+      });
     });
     it('the list can be narrowed, a manager sees only their farm’s, and nothing in it is money', async () => {
       const p = await plot(ibadanFarm);

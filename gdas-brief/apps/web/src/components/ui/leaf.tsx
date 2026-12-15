@@ -4,33 +4,33 @@ import { NavLink } from 'react-router';
 import { cn } from '@/lib/utils';
 
 /**
- * Leaf building blocks (templates/assets/css/gdas.css). The `Nb*` names are kept from the earlier design so every screen keeps
- * compiling; they now draw Leaf cards and chips. Status is always symbol + word + colour, never colour alone.
+ * Leaf building blocks (templates/assets/css/gdas.css): cards, card titles, status chips, lock notes, KPI tiles, banners
+ * and section tabs. Status is always symbol + word + colour, never colour alone.
  */
 
 type CardTone = 'default' | 'hero' | 'cta';
 
 const TONE: Record<CardTone, string> = {
   default: '',
-  hero: 'nb-card-hero',
-  cta: 'nb-card-cta',
+  hero: 'leaf-card-hero',
+  cta: 'leaf-card-cta',
 };
 
 /** A dashboard tile. `hero` is the green tile with the main figure; `cta` is the yellow "needs you" tile. */
-export const NbCard = React.forwardRef<
+export const LeafCard = React.forwardRef<
   HTMLElement,
   React.HTMLAttributes<HTMLElement> & { tone?: CardTone }
 >(({ tone = 'default', className, ...props }, ref) => (
   <section
     ref={ref}
-    className={cn('nb-card flex flex-col gap-3 p-[18px]', TONE[tone], className)}
+    className={cn('leaf-card flex flex-col gap-3 p-[18px]', TONE[tone], className)}
     {...props}
   />
 ));
-NbCard.displayName = 'NbCard';
+LeafCard.displayName = 'LeafCard';
 
 /** Card heading: 15px, medium weight. */
-export function NbTitle({ className, ...props }: React.HTMLAttributes<HTMLHeadingElement>) {
+export function LeafTitle({ className, ...props }: React.HTMLAttributes<HTMLHeadingElement>) {
   return <h2 className={cn('card-title leading-snug', className)} {...props} />;
 }
 
@@ -46,7 +46,7 @@ const BADGE: Record<BadgeTone, { cls: string; mark: string | null }> = {
 };
 
 /** Status chip: symbol, word, colour. The symbol is decoration for the eye; the word carries the meaning. */
-export function NbBadge({ tone, children }: { tone: BadgeTone; children: React.ReactNode }) {
+export function LeafBadge({ tone, children }: { tone: BadgeTone; children: React.ReactNode }) {
   const b = BADGE[tone];
   return (
     <span className={b.cls}>

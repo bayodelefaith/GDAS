@@ -6,6 +6,7 @@ import { APP_ENV } from '../../config/app-config.module';
 import type { Env } from '../../config/env';
 import { PrismaService } from '../../prisma/prisma.service';
 import { MessageDeliveryService } from '../message-delivery.service';
+import { type BrevoEvent, parseBrevoEvent } from './brevo';
 import {
   isTrustedSnsUrl,
   isTrustedSubscribeUrl,
@@ -107,6 +108,35 @@ export class WebhooksService {
 
     const event = parseSesEvent(m.Message);
     if (!event) return { ok: true, handled: 'ignored' };
+    // A temporary bounce (full mailbox) is retried by SES itself; only a permanent one means the address is bad.
+    if (event.kind === 'BOUNCED' && !event.permanent)
+      return { ok: true, handled: 'temporary bounce' };
+    return this.applyEmailEvent(event);
+  }
+
+  // ------------------------------------------------------------------------------------------------ Brevo
+
+  async handleBrevo(
+    secret: string | undefined,
+    body: unknown,
+  ): Promise<{ ok: true; handled?: string }> {
+    const expected = this.env.BREVO_WEBHOOK_SECRET;
+    if (!expected) throw new AppError(ErrorCode.NOT_FOUND, 'Not found.');
+    if (!this.sameSecret(secret, expected))
+      throw new AppError(ErrorCode.FORBIDDEN, 'Not accepted.');
+    const events = (Array.isArray(body) ? body : [body]).slice(0, 100);
+    let handled = 'ignored';
+    for (const one of events) {
+      const event = parseBrevoEvent(one);
+      if (event) handled = (await this.applyEmailEvent(event)).handled;
+    }
+    return { ok: true, handled };
+  }
+
+  /** What an email provider says happened to a message we sent. */
+  private async applyEmailEvent(
+    event: Pick<BrevoEvent, 'providerMessageId' | 'kind'> & { reason?: string; at?: Date | null },
+  ): Promise<{ ok: true; handled: string }> {
     const msg = await this.prisma.outboundMessage.findFirst({
       where: { providerMessageId: event.providerMessageId, channel: 'EMAIL' },
     });
@@ -120,8 +150,6 @@ export class WebhooksService {
       return { ok: true, handled: r.count > 0 ? 'delivered' : 'already known' };
     }
     if (event.kind === 'BOUNCED') {
-      // A temporary bounce (full mailbox) is retried by SES itself; only a permanent one means the address is bad.
-      if (!event.permanent) return { ok: true, handled: 'temporary bounce' };
       const reason = `Bounced: ${event.reason}`.slice(0, 500);
       const r = await this.prisma.outboundMessage.updateMany({
         where: { id: msg.id, status: { in: ['SENT', 'DELIVERED'] } },

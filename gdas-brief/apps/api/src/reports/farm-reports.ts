@@ -1,4 +1,13 @@
-import { businessDate, cycleYield, dec, germinationPct, plotHectares } from '@gdas/shared';
+import {
+  type MoneyDecimal,
+  businessDate,
+  cycleYield,
+  dec,
+  germinationPct,
+  plotHectares,
+  startOfBusinessWeek,
+  toQtyString,
+} from '@gdas/shared';
 import { bdToDate, dateToBd } from '../common/business-date';
 import { Prisma } from '../generated/prisma/client';
 import type { PrismaService } from '../prisma/prisma.service';
@@ -436,5 +445,98 @@ export async function tasksReport(prisma: PrismaService, s: FarmScope): Promise<
       assignee: t.assignedToName,
       late: dateToBd(t.dueDate) < today ? 'Yes' : '',
     })),
+  };
+}
+
+/**
+ * D40: water pumped onto the farms in the period, by day, week, month or farm. Voided entries are left out. Quantities only,
+ * so the farm manager runs it for their own farm and the Admin and Operations Manager for every farm.
+ */
+export async function waterReport(
+  prisma: PrismaService,
+  s: FarmScope,
+  groupBy: string = 'day',
+): Promise<Part> {
+  const rows = await prisma.waterPumping.findMany({
+    where: { voidedAt: null, date: range(s), farm: farmWhere(s) },
+    include: { farm: { select: { name: true } } },
+    orderBy: [{ date: 'asc' }, { createdAt: 'asc' }],
+  });
+  const keyOf = (r: (typeof rows)[number]): [string, string] => {
+    const day = dateToBd(r.date);
+    switch (groupBy) {
+      case 'week':
+        return [`${startOfBusinessWeek(day)}|${r.farmId}`, startOfBusinessWeek(day)];
+      case 'month':
+        return [`${day.slice(0, 7)}|${r.farmId}`, day.slice(0, 7)];
+      case 'farm':
+        return [r.farmId, ''];
+      default:
+        return [`${day}|${r.farmId}`, day];
+    }
+  };
+  const groups = new Map<
+    string,
+    { period: string; farm: string; entries: number; minutes: number; litres: MoneyDecimal }
+  >();
+  for (const r of rows) {
+    const [k, period] = keyOf(r);
+    const g = groups.get(k) ?? {
+      period,
+      farm: r.farm.name,
+      entries: 0,
+      minutes: 0,
+      litres: dec(0),
+    };
+    g.entries += 1;
+    g.minutes += r.minutes;
+    g.litres = g.litres.plus(r.volumeLitres.toString());
+    groups.set(k, g);
+  }
+  const hours = (m: number) => dec(m).div(60).toDecimalPlaces(2).toFixed(2);
+  const out = [...groups.values()];
+  const totalLitres = out.reduce((a, g) => a.plus(g.litres), dec(0));
+  const totalMinutes = out.reduce((a, g) => a + g.minutes, 0);
+  const periodLabel =
+    groupBy === 'week'
+      ? 'Week from'
+      : groupBy === 'month'
+        ? 'Month'
+        : groupBy === 'farm'
+          ? ''
+          : 'Day';
+  return {
+    columns: [
+      ...(periodLabel
+        ? [
+            {
+              key: 'period',
+              label: periodLabel,
+              type: (groupBy === 'month' ? 'text' : 'date') as 'text' | 'date',
+            },
+          ]
+        : []),
+      { key: 'farm', label: 'Farm', type: 'text' },
+      { key: 'entries', label: 'Entries', type: 'int' },
+      { key: 'hours', label: 'Hours pumped', type: 'qty' },
+      { key: 'litres', label: 'Litres', type: 'qty' },
+      { key: 'cubicMetres', label: 'Cubic metres (m³)', type: 'qty' },
+    ],
+    rows: out.map((g) => ({
+      ...(periodLabel ? { period: g.period } : {}),
+      farm: g.farm,
+      entries: g.entries,
+      hours: hours(g.minutes),
+      litres: toQtyString(g.litres),
+      cubicMetres: toQtyString(g.litres.div(1000)),
+    })),
+    totals: {
+      ...(periodLabel ? { period: 'Total' } : { farm: 'Total' }),
+      entries: rows.length,
+      hours: hours(totalMinutes),
+      litres: toQtyString(totalLitres),
+      cubicMetres: toQtyString(totalLitres.div(1000)),
+    },
+    note: 'Volume is the pump rate times how long it ran, as recorded on the farm. Voided entries are left out.',
   };
 }

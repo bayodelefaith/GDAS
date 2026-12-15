@@ -25,6 +25,9 @@ const line = (over: object = {}) => ({
   version: 1,
   employee: { id: 'e1', fullName: 'Bola Adeyemi', staffCode: 'S1' },
   unitName: 'Oda store',
+  basic: '125000.00',
+  allowances: '20000.00',
+  overtime: '0.00',
   gross: '145000.00',
   pensionEmployee: '11600.00',
   paye: '9870.00',
@@ -130,9 +133,13 @@ describe('the payroll run: header and totals', () => {
     api(run());
     const first = renderAt('/payroll/runs/r1');
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'November 2026 payroll' }),
+      await screen.findByRole('heading', { level: 1, name: 'November 2026 · monthly' }),
     ).toBeInTheDocument();
-    expect(screen.getByText(/PAY-M-2026-11 · Monthly · 1 Nov 2026 to 30 Nov 2026/)).toBeVisible();
+    expect(
+      screen.getByText(
+        /PAY-M-2026-11 · Monthly · 1 Nov 2026 to 30 Nov 2026 · pay date 27 Nov 2026 · 1 person \(2 joined · 1 left\)/,
+      ),
+    ).toBeVisible();
     first.unmount();
 
     api(
@@ -145,32 +152,29 @@ describe('the payroll run: header and totals', () => {
     );
     renderAt('/payroll/runs/r1');
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'Week of 16 Nov 2026 payroll' }),
+      await screen.findByRole('heading', { level: 1, name: 'Week of 16 Nov 2026 · weekly' }),
     ).toBeInTheDocument();
   });
 
-  it('shows who was paid, the gross against the last run, PAYE and pension together, and the net', async () => {
+  it('shows the gross against the last run, the deductions, the net and what GDAS adds on top', async () => {
     api(run());
     renderAt('/payroll/runs/r1');
-    const staff = await screen.findByLabelText('Staff paid');
-    expect(staff).toHaveTextContent('1');
-    expect(staff).toHaveTextContent('2 joined · 1 left');
-
-    const gross = screen.getByLabelText('Gross pay');
+    const gross = await screen.findByLabelText('Gross pay');
     expect(gross).toHaveTextContent('₦7,486,000.00');
     expect(gross).toHaveTextContent('▲ +3.1% vs PAY-M-2026-10');
 
-    // 600,000.00 PAYE + 312,340.00 pension
-    const tax = screen.getByLabelText('PAYE · pension');
-    expect(tax).toHaveTextContent('₦912,340.00');
-    expect(tax).toHaveTextContent('Bands effective 1 Jan 2026');
+    // the line's 9,870.00 PAYE + 11,600.00 pension
+    expect(screen.getByLabelText('Deductions')).toHaveTextContent('₦21,470.00');
 
-    const net = screen.getByLabelText('Net to pay');
+    const net = screen.getByLabelText('Net pay');
     expect(net).toHaveTextContent('₦6,573,660.00');
-    expect(net).toHaveTextContent('Pay date 27 Nov 2026');
-    expect(net.className).toContain('nb-card-hero');
+    expect(net).toHaveTextContent('To 1 bank account · pay date 27 Nov 2026');
+    expect(net.querySelector('.kpi.brand')).not.toBeNull();
 
-    expect(screen.getByText(/Cost to GDAS.*₦8,000,000.00/)).toBeInTheDocument();
+    // 8,000,000.00 cost to GDAS less the 7,486,000.00 gross
+    const employer = screen.getByLabelText('Employer costs');
+    expect(employer).toHaveTextContent('₦514,000.00');
+    expect(employer).toHaveTextContent('cost to GDAS ₦8,000,000.00');
   });
 
   it('says a fall with a down arrow, no movement in words, and a first run as such', async () => {
@@ -256,7 +260,7 @@ describe('the payroll run: checks to clear', () => {
       '▲ Pay up 12.3% · Musa Kabiru',
       '● Missing bank details · Tolu Akande',
     ]);
-    expect(region.className).toContain('nb-card-cta');
+    expect(region.querySelector('.banner.warn')).not.toBeNull();
   });
 
   it('takes you to the person’s row when you choose one', async () => {
@@ -286,12 +290,14 @@ describe('the payroll run: checks to clear', () => {
     ).toHaveAttribute('href', '/payroll/employees/e2');
   });
 
-  it('lists each line’s checks in its row, or ✓ OK', async () => {
+  it('lists each line’s checks in its row, and highlights those rows', async () => {
     api(flagged());
     renderAt('/payroll/runs/r1');
     const table = await screen.findByRole('table');
     const rows = within(table).getAllByRole('row');
-    expect(within(rows[1]!).getByText('OK')).toBeInTheDocument();
+    expect(within(rows[1]!).queryByRole('listitem')).not.toBeInTheDocument();
+    expect(rows[1]!.className).not.toContain('flagged');
+    expect(rows[2]!.className).toContain('flagged');
     expect(within(rows[2]!).getByText('Overtime up 38 h')).toBeInTheDocument();
     expect(within(rows[2]!).getByText('Pay up 12.3%')).toBeInTheDocument();
     expect(within(rows[3]!).getByText('Missing bank details')).toBeInTheDocument();
@@ -314,16 +320,16 @@ describe('the payroll run: checks to clear', () => {
 });
 
 describe('the payroll run: the Admin’s decision and the payslips', () => {
-  it('gives the Admin Approve and a Send back that waits for a reason', async () => {
+  it('gives the Admin Approve and a Reject that waits for a note', async () => {
     const user = userEvent.setup();
     const calls = api(run());
     renderAt('/payroll/runs/r1');
     const card = await screen.findByRole('region', { name: 'Your decision' });
-    expect(within(card).getByRole('button', { name: 'Approve this run' })).toBeEnabled();
-    const back = within(card).getByRole('button', { name: 'Send back · write why' });
+    expect(within(card).getByRole('button', { name: 'Approve payroll run' })).toBeEnabled();
+    const back = within(card).getByRole('button', { name: 'Reject with note' });
     expect(back).toBeDisabled();
-    await user.type(within(card).getByLabelText('Or send it back, saying why'), 'Check Musa');
-    await user.click(within(card).getByRole('button', { name: 'Send back' }));
+    await user.type(within(card).getByLabelText('Note (required to reject)'), 'Check Musa');
+    await user.click(back);
     expect(calls.some((c) => c.method === 'POST' && c.path === '/payroll/runs/r1/reject')).toBe(
       true,
     );
@@ -351,7 +357,7 @@ describe('the payroll run: the Admin’s decision and the payslips', () => {
     expect(
       screen.getByText(/2 password-protected PDFs, emailed to each staff member/),
     ).toBeInTheDocument();
-    expect(screen.getByText(/nothing goes out by itself/)).toBeInTheDocument();
+    expect(screen.getByText(/Nothing goes out by itself/)).toBeInTheDocument();
   });
 
   it('says payslip in the singular for one person', async () => {
@@ -360,5 +366,56 @@ describe('the payroll run: the Admin’s decision and the payslips', () => {
     expect(
       await screen.findByRole('button', { name: 'Send 1 payslip · approve first' }),
     ).toBeDisabled();
+  });
+});
+
+describe('the payroll run: the staff table', () => {
+  it('shows each person as the template does and narrows by name or place', async () => {
+    const user = userEvent.setup();
+    api(
+      run({
+        lines: [
+          line({
+            employee: {
+              id: 'e1',
+              fullName: 'Bola Adeyemi',
+              staffCode: 'S1',
+              designation: 'Store attendant',
+            },
+            advanceBalance: '20000.00',
+            highlightForAdmin: true,
+          }),
+          line({
+            id: 'l2',
+            employee: {
+              id: 'e2',
+              fullName: 'Musa Kabiru',
+              staffCode: 'S2',
+              designation: 'Farm hand',
+            },
+            unitName: 'Akure farm',
+            broughtForward: '5000.00',
+            salaryDue: '128530.00',
+          }),
+        ],
+      }),
+    );
+    renderAt('/payroll/runs/r1');
+    const table = await screen.findByRole('table');
+    const rows = within(table).getAllByRole('row');
+    expect(rows[1]).toHaveTextContent('Own line changed');
+    expect(rows[1]).toHaveTextContent('Store attendant · Oda store');
+    // basic 125,000 + allowances 20,000
+    expect(rows[1]).toHaveTextContent('₦145,000.00');
+    expect(rows[1]).toHaveTextContent('₦20,000.00');
+    expect(rows[2]).toHaveTextContent('incl. ₦5,000.00 brought forward');
+    expect(screen.getByText('Showing 2 of 2 staff')).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText('Search staff'), 'musa');
+    expect(screen.getByText('Showing 1 of 2 staff')).toBeInTheDocument();
+    await user.clear(screen.getByLabelText('Search staff'));
+    await user.selectOptions(screen.getByLabelText('Location'), 'Oda store');
+    expect(within(table).getAllByRole('row')[1]).toHaveTextContent('Bola Adeyemi');
+    expect(screen.getByText('Showing 1 of 2 staff')).toBeInTheDocument();
   });
 });

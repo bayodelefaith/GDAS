@@ -121,8 +121,44 @@
   outline-offset: 2px;
 }
 /* An input inside a box that draws the ring itself (the till's search field): the box shows the focus, not the bare input. */
-.nb-bare:focus-visible {
+.leaf-bare:focus-visible {
   outline: none;
+}
+
+/* After moving to another page, focus goes to its heading (or the main area) so it is announced; that is not something
+   to press, so it shows no ring. */
+main[tabindex='-1']:focus,
+h1[tabindex='-1']:focus {
+  outline: none;
+}
+
+/* "Skip to main content": the first thing Tab reaches on every page, visible only while focused. */
+.skip-link {
+  position: fixed;
+  left: 12px;
+  top: -100px;
+  z-index: 100;
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 500;
+  box-shadow: var(--shadow-lg);
+}
+.skip-link:focus {
+  top: 12px;
+}
+
+/* No 300 ms wait after a tap on phones and tablets: buttons and links react at once. */
+a,
+button,
+[role='button'],
+label,
+summary,
+input,
+select,
+textarea {
+  touch-action: manipulation;
 }
 
 /* A checkbox or radio is pressed through its label, so the label is at least 44px tall (touch targets). */

@@ -190,7 +190,7 @@ test.describe('point of sale', () => {
     await expect(pad.getByLabel('Line total')).toHaveText('₦3,000.00');
     await pad.getByRole('button', { name: 'Add to cart' }).click();
     await expect(pad).toBeHidden();
-    expect(seen.weighed).toEqual([{ lines: [{ productId: 'p2', qty: '2.5' }] }]);
+    await expect.poll(() => seen.weighed).toEqual([{ lines: [{ productId: 'p2', qty: '2.5' }] }]);
   });
 
   test('F9 opens payment once the cart has something in it', async ({ page }) => {

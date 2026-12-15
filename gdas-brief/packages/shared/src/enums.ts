@@ -8,6 +8,8 @@ export const Role = {
   STORE_ATTENDANT: 'STORE_ATTENDANT',
   SUPPLY_OFFICER: 'SUPPLY_OFFICER',
   FARM_MANAGER: 'FARM_MANAGER',
+  /** D42: sales, stock and prices of the two stores, purchasing up to the PO threshold, advisory. */
+  SALES_MANAGER: 'SALES_MANAGER',
 } as const;
 export type Role = (typeof Role)[keyof typeof Role];
 export const ROLES = Object.values(Role);

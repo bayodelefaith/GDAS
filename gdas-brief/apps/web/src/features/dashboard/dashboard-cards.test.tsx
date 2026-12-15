@@ -60,7 +60,7 @@ describe('dashboard money and payroll cards', () => {
   it('shows the Admin the company result with its check, and the payroll position', async () => {
     mockApi({ ...admin, 'GET /dashboards/me': dashboard({ company: true }) });
     renderAt('/');
-    expect(await screen.findByText('Result (all units)')).toBeInTheDocument();
+    expect(await screen.findByText('Net result')).toBeInTheDocument();
     expect(screen.getByText('₦163,400.00')).toBeInTheDocument();
     expect(screen.getByText('Balanced')).toBeInTheDocument();
     expect(screen.getByText('₦333,000.00')).toBeInTheDocument();
@@ -71,14 +71,14 @@ describe('dashboard money and payroll cards', () => {
   it('shows the Operations Manager the units but not the company-wide result', async () => {
     mockApi({ ...ops, 'GET /dashboards/me': dashboard() });
     renderAt('/');
-    expect(await screen.findByText('Result by unit, best first')).toBeInTheDocument();
-    expect(screen.queryByText('Result (all units)')).not.toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Result by unit' })).toBeInTheDocument();
+    expect(screen.queryByText('Net result')).not.toBeInTheDocument();
   });
 
   it('leaves out a card the person has hidden', async () => {
     mockApi({ ...admin, 'GET /dashboards/me': dashboard({ company: true, hidden: ['payroll'] }) });
     renderAt('/');
-    expect(await screen.findByText('Result (all units)')).toBeInTheDocument();
+    expect(await screen.findByText('Net result')).toBeInTheDocument();
     expect(screen.queryByText('Cost this month')).not.toBeInTheDocument();
   });
 

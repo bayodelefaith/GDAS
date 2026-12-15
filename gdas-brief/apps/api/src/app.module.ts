@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { FieldFilterInterceptor } from './common/field-filter';
+import { OfflineModule } from './offline/offline.module';
+import { OfflineEntryInterceptor } from './offline/offline-entry.interceptor';
 import { LoggerModule } from 'nestjs-pino';
 import { loggerParams } from './common/logging';
 import { AppConfigModule, APP_ENV } from './config/app-config.module';
@@ -35,9 +37,15 @@ import { JobsModule } from './modules/jobs/jobs.module';
 import { SecurityModule } from './modules/security/security.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { QueuesModule } from './queues/queues.module';
+import { SystemModule } from './system/system.module';
+import { SearchModule } from './search/search.module';
 
 @Module({
-  providers: [{ provide: APP_INTERCEPTOR, useClass: FieldFilterInterceptor }],
+  providers: [
+    // Outermost first: an entry sent from a phone is recorded around everything else, including the money filter.
+    { provide: APP_INTERCEPTOR, useExisting: OfflineEntryInterceptor },
+    { provide: APP_INTERCEPTOR, useClass: FieldFilterInterceptor },
+  ],
   imports: [
     AppConfigModule,
     LoggerModule.forRootAsync({
@@ -74,6 +82,9 @@ import { QueuesModule } from './queues/queues.module';
     SecurityModule,
     HealthModule,
     JobsModule,
+    SystemModule,
+    SearchModule,
+    OfflineModule,
   ],
 })
 export class AppModule {}

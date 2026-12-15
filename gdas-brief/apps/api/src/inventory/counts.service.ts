@@ -1,5 +1,5 @@
 import { Injectable, type OnModuleInit } from '@nestjs/common';
-import { ErrorCode, Role, businessDate, dec, round2, round3 } from '@gdas/shared';
+import { ErrorCode, Role, businessDate, dec, formatNaira, round2, round3 } from '@gdas/shared';
 import { subject } from '@casl/ability';
 import { AuditService } from '../audit/audit.service';
 import { ApprovalsService } from '../approvals/approvals.service';
@@ -16,8 +16,9 @@ import { InventoryService } from './inventory.service';
 
 type Tx = Prisma.TransactionClient;
 const STOCK_LOCATION_TYPES = ['STORE', 'FARM', 'SUPPLY_HOLDING', 'CENTRAL'];
+// D42: the Sales Manager approves counts at their stores, so sees what the books expect there (every path is store-scoped).
 const privileged = (u: Pick<AuthUser, 'role'>) =>
-  u.role === Role.ADMIN || u.role === Role.OPS_MANAGER;
+  u.role === Role.ADMIN || u.role === Role.OPS_MANAGER || u.role === Role.SALES_MANAGER;
 
 @Injectable()
 export class CountsService implements OnModuleInit {
@@ -360,8 +361,9 @@ export class CountsService implements OnModuleInit {
           entityType: 'StockCount',
           entityId: id,
           amount: round2(totalValue.toString()).toFixed(2),
-          summary: `Stock count ${c.number}: variances worth ₦${round2(totalValue.toString()).toFixed(2)}`,
+          summary: `Stock count ${c.number}: variances worth ${formatNaira(totalValue.toString())}`,
           payload: { valueOfVariance: round2(totalValue.toString()).toFixed(2) },
+          locationId: c.locationId,
         },
         user,
         tx,

@@ -26,6 +26,12 @@ export interface UnitPnlInput {
   inputsUsed?: DecimalInput;
   /** The part of `inputsUsed` with no crop cycle on record. Shown, not charged twice. */
   inputsNotLinkedToCycle?: DecimalInput;
+  /**
+   * D32 true-up at cycle close: the farm side (more, or less, cost recovered on what it shared out earlier) and the
+   * receiving side (the same amount as a cost). An internal line: it cancels in the consolidated P&L.
+   */
+  trueUpOut?: DecimalInput;
+  trueUpIn?: DecimalInput;
 }
 
 export interface ExpenseLine {
@@ -47,6 +53,10 @@ export interface UnitPnl {
   internalTransfersInAtCost: string;
   inputsUsed: string;
   inputsNotLinkedToCycle: string;
+  /** Farm: extra cost recovered on earlier share-outs at cycle close (D32). */
+  trueUpRecovered: string;
+  /** Receiver: the same, borne as a cost (D32). */
+  trueUpCost: string;
   operatingResult: string;
 }
 
@@ -69,6 +79,8 @@ export function unitPnl(i: UnitPnlInput): UnitPnl {
   const out = round2(dec(i.internalTransfersOutAtCost));
   const into = round2(dec(i.internalTransfersInAtCost));
   const inputs = round2(dec(i.inputsUsed ?? 0));
+  const tuOut = round2(dec(i.trueUpOut ?? 0));
+  const tuIn = round2(dec(i.trueUpIn ?? 0));
   const gross = revenue.minus(cos);
   return {
     unitId: i.unitId,
@@ -79,12 +91,15 @@ export function unitPnl(i: UnitPnlInput): UnitPnl {
     expenses,
     expensesTotal: toMoneyString(expensesTotal),
     payrollCost: toMoneyString(payroll),
-    internalTransfersOutAtCost: toMoneyString(out),
-    internalTransfersInAtCost: toMoneyString(into),
+    // The true-up travels with the internal transfers, so the two sides still balance.
+    internalTransfersOutAtCost: toMoneyString(out.plus(tuOut)),
+    internalTransfersInAtCost: toMoneyString(into.plus(tuIn)),
     inputsUsed: toMoneyString(inputs),
     inputsNotLinkedToCycle: toMoneyString(round2(dec(i.inputsNotLinkedToCycle ?? 0))),
+    trueUpRecovered: toMoneyString(tuOut),
+    trueUpCost: toMoneyString(tuIn),
     operatingResult: toMoneyString(
-      gross.minus(expensesTotal).minus(payroll).minus(inputs).plus(out),
+      gross.minus(expensesTotal).minus(payroll).minus(inputs).minus(tuIn).plus(out).plus(tuOut),
     ),
   };
 }
@@ -131,11 +146,17 @@ export function consolidate(units: readonly UnitPnl[]): ConsolidatedPnl {
   const expensesTotal = sum((u) => u.expensesTotal);
   const payroll = sum((u) => u.payrollCost);
   const inputs = sum((u) => u.inputsUsed);
+  const trueUpCost = sum((u) => u.trueUpCost);
   const out = sum((u) => u.internalTransfersOutAtCost);
   const into = sum((u) => u.internalTransfersInAtCost);
   const result = sum((u) => u.operatingResult);
 
-  const externalCosts = cos.plus(expensesTotal).plus(payroll).plus(inputs).minus(out);
+  const externalCosts = cos
+    .plus(expensesTotal)
+    .plus(payroll)
+    .plus(inputs)
+    .plus(trueUpCost)
+    .minus(out);
   const difference = result.minus(revenue.minus(externalCosts));
   const transfersBalanced = out.equals(into);
   return {

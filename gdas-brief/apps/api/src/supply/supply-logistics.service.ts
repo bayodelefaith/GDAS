@@ -15,7 +15,7 @@ import {
 import { AuditService } from '../audit/audit.service';
 import { AppError } from '../common/app-error';
 import { bdToDate, dateToBd } from '../common/business-date';
-import type { AuthUser } from '../common/request-context';
+import { type AuthUser, entryTime } from '../common/request-context';
 import { Prisma } from '../generated/prisma/client';
 import { InventoryService } from '../inventory/inventory.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -244,7 +244,7 @@ export class SupplyLogisticsService {
           driverName: input.driverName ?? null,
           routeNote: input.routeNote ?? null,
           distanceKm: input.distanceKm ?? null,
-          departedAt: new Date(),
+          departedAt: entryTime(),
           receiptFileIds: input.receiptFileIds,
           recordedById: user.id,
         },
@@ -567,7 +567,7 @@ export class SupplyLogisticsService {
       await tx.deliveryAcceptance.create({
         data: {
           supplyOrderId: orderId,
-          deliveredAt: input.deliveredAt ? new Date(input.deliveredAt) : new Date(),
+          deliveredAt: input.deliveredAt ? new Date(input.deliveredAt) : entryTime(),
           receivedByName: input.receivedByName,
           receivedByPhone: input.receivedByPhone ?? null,
           signatureFileId: input.signatureFileId ?? null,
@@ -604,7 +604,7 @@ export class SupplyLogisticsService {
               supplyOrderId: orderId,
               requestedById: user.id,
               dispatchedById: user.id,
-              dispatchedAt: new Date(),
+              dispatchedAt: entryTime(),
               notes: `Supply order ${order.number}`,
               lines: {
                 create: lines.map((l) => ({

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge, Field } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
-import { ErrorNote } from '@/components/common/common';
+import { ErrorNote, NoResults } from '@/components/common/common';
 import { label } from '@/lib/format';
 import { useAction, useGet } from '@/lib/query';
 import type { CustomerLite } from './types';
@@ -56,7 +56,13 @@ export function CustomerPicker({
             ))}
           </ul>
           {term.length >= 2 && found.data?.items.length === 0 && (
-            <p className="text-sm text-muted-foreground">No customer matches “{term}”.</p>
+            <NoResults
+              compact
+              term={term}
+              what="customers"
+              suggestFrom="customers"
+              onSuggest={setQ}
+            />
           )}
           <div className="flex justify-between gap-2">
             <Button variant="outline" onClick={onCancel}>

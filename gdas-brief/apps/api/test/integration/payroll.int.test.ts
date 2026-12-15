@@ -121,6 +121,30 @@ describe('payroll: employees, runs, approval, payment and carry-forward', () => 
       expect(one.body.accountNumber).toBe('0123456789');
     });
 
+    it('saves the pay entered with a new employee as their pay from the start date', async () => {
+      // Starts after every run in this file, so it adds no line to them.
+      const make = async (code: string, payFrequency: string, rateBasis: string, pay: string) => {
+        const res = await o.post('/payroll/employees', {
+          staffCode: staffCode(code),
+          fullName: `Pay ${code}`,
+          designation: 'Farm hand',
+          unitId: unitId.CATHEDRAL,
+          startDate: '2027-06-01',
+          payFrequency,
+          rateBasis,
+          pay,
+        });
+        expect(res.status, JSON.stringify(res.body)).toBe(201);
+        return t.prisma.salaryComponent.findMany({ where: { employeeId: res.body.id } });
+      };
+      const [salary] = await make('P1', 'MONTHLY', 'FIXED', '85000.00');
+      expect(salary).toMatchObject({ type: 'BASIC', isPensionable: true });
+      expect(salary!.amount.toFixed(2)).toBe('85000.00');
+      expect(salary!.effectiveFrom.toISOString().slice(0, 10)).toBe('2027-06-01');
+      const [daily] = await make('P2', 'WEEKLY', 'DAILY', '4500');
+      expect(daily).toMatchObject({ type: 'DAILY_RATE', isPensionable: false });
+    });
+
     it('refuses a repeated staff code, and a user already linked to another employee', async () => {
       const base = {
         designation: 'x',
@@ -312,8 +336,11 @@ describe('payroll: employees, runs, approval, payment and carry-forward', () => 
         joined: 0,
         left: 0,
       });
+      expect(run.preparedByName).toEqual(expect.any(String));
       const l = run.lines[0];
       expect(l.hasBankDetails).toBe(true);
+      // no advance yet, so nothing owed
+      expect(l.advanceBalance).toBe('0.00');
       // new bank details and the Operations Manager's own pay: both for the Admin to look at
       expect(l.checks).toEqual([
         { code: 'NEW_BANK', text: 'New bank details' },
@@ -674,6 +701,10 @@ describe('payroll: employees, runs, approval, payment and carry-forward', () => 
       const adv = await o.get(`/payroll/advances/${advanceId}`);
       expect(adv.body.balance).toBe('40000');
       expect(adv.body.repayments).toHaveLength(1);
+      // the run screen shows what is still owed on the advance
+      expect((await o.get(`/payroll/runs/${decRun}`)).body.lines[0].advanceBalance).toBe(
+        '40000.00',
+      );
     });
 
     it('locks a run with the Admin only, and a locked run takes no more payments', async () => {

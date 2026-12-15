@@ -2,7 +2,9 @@ import * as React from 'react';
 import { cn } from '@/lib/utils';
 import { Label } from '@/components/ui/label';
 import { fieldClass } from '@/components/ui/input';
-import { NbBadge } from '@/components/ui/nb';
+import { LeafBadge } from '@/components/ui/leaf';
+import { AlertCircle } from 'lucide-react';
+import { useServerFieldError } from '@/lib/form-errors';
 
 export const Select = React.forwardRef<
   HTMLSelectElement,
@@ -20,7 +22,14 @@ export const Textarea = React.forwardRef<
 ));
 Textarea.displayName = 'Textarea';
 
-/** A labelled control with an inline error. The label is always visible: no placeholder-only inputs (docs/07 §1). */
+/**
+ * A labelled control with its problem shown right under it. The label is always visible: no placeholder-only inputs
+ * (docs/07 §1). A problem is flagged where it happens:
+ * - `required` and `check` run when the person leaves the field, and clear as soon as it is put right;
+ * - `name` picks up what the server said about that field when the form is wrapped in <FormErrors>;
+ * - `error` is any message the form works out itself.
+ * The control gets aria-invalid and is linked to the message, so screen readers say it too.
+ */
 export function Field({
   label,
   htmlFor,
@@ -28,6 +37,9 @@ export function Field({
   hint,
   children,
   className,
+  name,
+  required,
+  check,
 }: {
   label: string;
   htmlFor: string;
@@ -35,15 +47,84 @@ export function Field({
   hint?: string;
   children: React.ReactNode;
   className?: string;
+  name?: string;
+  required?: boolean;
+  check?: (value: string) => string | undefined;
 }) {
+  const server = useServerFieldError(name, htmlFor);
+  const [local, setLocal] = React.useState<string | undefined>();
+  const [serverSeen, setServerSeen] = React.useState(server);
+  const [edited, setEdited] = React.useState(false);
+  if (server !== serverSeen) {
+    setServerSeen(server);
+    setEdited(false);
+  }
+  // A server message stays until the person changes the field; then the field's own checks take over.
+  const shown = error ?? (server && !edited ? server : undefined) ?? local;
+
+  const checkRef = React.useRef({ required, check, label });
+  React.useEffect(() => {
+    checkRef.current = { required, check, label };
+  });
+  React.useEffect(() => {
+    const el = document.getElementById(htmlFor) as HTMLInputElement | null;
+    if (!el) return;
+    const judge = () => {
+      const { required: req, check: fn, label: l } = checkRef.current;
+      const v = el.type === 'checkbox' ? (el.checked ? 'on' : '') : el.value.trim();
+      if (req && v === '') return `Enter ${l.charAt(0).toLowerCase()}${l.slice(1)}.`;
+      return v === '' ? undefined : fn?.(v);
+    };
+    let left = false;
+    const onBlur = () => {
+      left = true;
+      setLocal(judge());
+    };
+    const onInput = () => {
+      setEdited(true);
+      if (left) setLocal(judge());
+    };
+    el.addEventListener('blur', onBlur);
+    el.addEventListener('input', onInput);
+    el.addEventListener('change', onInput);
+    return () => {
+      el.removeEventListener('blur', onBlur);
+      el.removeEventListener('input', onInput);
+      el.removeEventListener('change', onInput);
+    };
+  }, [htmlFor]);
+  React.useEffect(() => {
+    const el = document.getElementById(htmlFor);
+    if (!el) return;
+    if (required) el.setAttribute('aria-required', 'true');
+    if (shown) {
+      el.setAttribute('aria-invalid', 'true');
+      el.setAttribute('aria-describedby', `${htmlFor}-error`);
+    } else {
+      el.removeAttribute('aria-invalid');
+      if (el.getAttribute('aria-describedby') === `${htmlFor}-error`)
+        el.removeAttribute('aria-describedby');
+    }
+  }, [htmlFor, shown, required]);
+
   return (
-    <div className={cn('flex min-w-0 flex-col gap-1.5', className)}>
-      <Label htmlFor={htmlFor}>{label}</Label>
+    <div
+      className={cn('flex min-w-0 flex-col gap-1.5', className)}
+      data-invalid={shown ? '' : undefined}
+    >
+      <Label htmlFor={htmlFor} data-required={required ? '' : undefined}>
+        {label}
+      </Label>
       {children}
-      {hint && !error && <p className="text-[11.5px] text-ink-3">{hint}</p>}
-      {error && (
-        <p id={`${htmlFor}-error`} role="alert" className="text-[12.5px] text-bad-fg">
-          {error}
+      {hint && !shown && <p className="text-[11.5px] text-ink-3">{hint}</p>}
+      {shown && (
+        <p
+          id={`${htmlFor}-error`}
+          role="alert"
+          className="flex items-start gap-1 text-[12.5px] text-bad-fg"
+        >
+          <AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+          {shown}
         </p>
       )}
     </div>
@@ -59,7 +140,7 @@ export function Badge({
   tone?: 'neutral' | 'good' | 'warn' | 'bad' | 'info';
 }) {
   const map = { neutral: 'neutral', good: 'ok', warn: 'low', bad: 'out', info: 'info' } as const;
-  return <NbBadge tone={map[tone]}>{children}</NbBadge>;
+  return <LeafBadge tone={map[tone]}>{children}</LeafBadge>;
 }
 
 /**

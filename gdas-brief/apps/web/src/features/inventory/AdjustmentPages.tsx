@@ -18,6 +18,7 @@ import { dateTime, label, naira, qty } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
 import { useUploader } from '@/lib/upload';
 import { BatchSelect, LocationSelect, ProductPicker, type ProductRow } from './shared';
+import { useUrlState } from '@/lib/url-state';
 
 interface AdjRow {
   id: string;
@@ -58,8 +59,8 @@ const KIND_HELP: Record<string, string> = {
 };
 
 export function AdjustmentsPage() {
-  const [status, setStatus] = useState('');
-  const [page, setPage] = useState(1);
+  const [status, setStatus] = useUrlState('status', '');
+  const [page, setPage] = useUrlState('page', 1);
   const list = useGet<Page<AdjRow>>('/stock-adjustments', { status, page, pageSize: 25 });
   return (
     <section>

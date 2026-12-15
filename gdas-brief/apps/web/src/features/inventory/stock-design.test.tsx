@@ -1,7 +1,10 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { saveCsv } from '@/lib/csv';
 import { meOf, mockApi, renderAt } from '@/test/mockApi';
+
+vi.mock('@/lib/csv', () => ({ saveCsv: vi.fn() }));
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -96,19 +99,19 @@ describe('the status tiles', () => {
     renderAt('/inventory');
     await screen.findByRole('table');
     const tiles = within(screen.getByRole('group', { name: 'Show items by status' }));
-    expect(tiles.getByRole('button', { name: /All items\s*412/ })).toHaveAttribute(
+    // templates/inventory.html: products in stock, low stock (low, out soon and out together), expiring in 30 days.
+    expect(tiles.getByRole('button', { name: /Products in stock\s*412/ })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
-    expect(tiles.getByRole('button', { name: /✓ OK\s*401/ })).toHaveAttribute(
+    expect(tiles.getByRole('button', { name: /▲ Low stock\s*11/ })).toHaveAttribute(
       'aria-pressed',
       'false',
     );
-    expect(tiles.getByRole('button', { name: /▲ Low\s*9/ })).toBeInTheDocument();
-    expect(tiles.getByRole('button', { name: /● Out or out soon\s*2/ })).toBeInTheDocument();
+    expect(tiles.getByRole('button', { name: /Expiring in 30 days/ })).toBeInTheDocument();
   });
 
-  it('filter the list: pressing Low asks the server for low items and presses that tile', async () => {
+  it('filter the list: pressing Low asks the server for low items and presses that filter and the Low stock tile', async () => {
     const user = userEvent.setup();
     const seen: (string | null)[] = [];
     mockApi({
@@ -120,17 +123,21 @@ describe('the status tiles', () => {
     });
     renderAt('/inventory');
     await screen.findByRole('table');
-    await user.click(screen.getByRole('button', { name: /▲ Low/ }));
+    await user.click(screen.getByRole('button', { name: '▲ Low' }));
     await waitFor(() => expect(seen).toContain('LOW'));
-    expect(screen.getByRole('button', { name: /▲ Low/ })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: /All items/ })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: '▲ Low' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: /▲ Low stock/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByRole('button', { name: /Products in stock/ })).toHaveAttribute(
       'aria-pressed',
       'false',
     );
     expect(seen[0]).toBeNull();
-    // Going back to "All items" shows the list it already has; the tile is pressed again.
-    await user.click(screen.getByRole('button', { name: /All items/ }));
-    expect(screen.getByRole('button', { name: /All items/ })).toHaveAttribute(
+    // Going back to "Products in stock" shows the list it already has; the tile is pressed again.
+    await user.click(screen.getByRole('button', { name: /Products in stock/ }));
+    expect(screen.getByRole('button', { name: /Products in stock/ })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
@@ -150,7 +157,7 @@ describe('the status tiles', () => {
       await screen.findByText(/Showing everything at or below its reorder level/),
     ).toBeInTheDocument();
     expect(seen[0]).toBe('ATTENTION');
-    expect(screen.getByRole('button', { name: /All items/ })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: /Products in stock/ })).toHaveAttribute(
       'aria-pressed',
       'false',
     );
@@ -193,8 +200,8 @@ describe('the table', () => {
     renderAt('/inventory');
     const table = within(await screen.findByRole('table'));
     for (const name of [
-      'Item',
-      'SKU',
+      'Product',
+      'Nearest expiry',
       'Status',
       'On hand',
       'Reorder at',
@@ -386,5 +393,45 @@ describe('selecting rows and the bulk bar', () => {
         { locationId: 'loc-oda', minLevel: '36', reorderQty: '48', coverDays: 14 }, // changed, the rest kept
       ],
     });
+  });
+});
+
+describe('Export', () => {
+  it('saves the rows on screen, without cost columns for a role the server sent no cost', async () => {
+    const user = userEvent.setup();
+    mockApi({ ...attendant, 'GET /stock': listed([row()]) });
+    renderAt('/inventory');
+    await screen.findByRole('table');
+    await user.click(screen.getByRole('button', { name: 'Export' }));
+    expect(saveCsv).toHaveBeenCalledWith(
+      'stock-on-hand.csv',
+      ['Product', 'SKU', 'Category', 'Location', 'On hand', 'Unit', 'Reorder at', 'Nearest expiry'],
+      [
+        [
+          'Glyphosate 41% SL, 1 L',
+          'AGC-GLY-1L',
+          'Agrochemicals',
+          'Oda store',
+          '4',
+          'bottle',
+          '24',
+          null,
+        ],
+      ],
+    );
+  });
+
+  it('adds average cost and value when the server sent them', async () => {
+    const user = userEvent.setup();
+    mockApi({
+      ...ops,
+      'GET /stock': listed([row({ avgCost: '4100.0000', stockValue: '16400.00' })]),
+    });
+    renderAt('/inventory');
+    await screen.findByRole('table');
+    await user.click(screen.getByRole('button', { name: 'Export' }));
+    const [, head, body] = vi.mocked(saveCsv).mock.calls.at(-1)!;
+    expect(head.slice(-2)).toEqual(['Average cost', 'Value']);
+    expect(body[0]?.slice(-2)).toEqual(['4100.0000', '16400.00']);
   });
 });

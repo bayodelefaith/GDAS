@@ -270,7 +270,7 @@ describe('background jobs', () => {
     expect(screen.getByText('the mail system is down')).toBeInTheDocument();
     // Jobs that run by themselves cannot be started by hand.
     const dispatch = within(
-      screen.getByText('Send stock alerts').closest('div[class*="nb-card"]') as HTMLElement,
+      screen.getByText('Send stock alerts').closest('div[class*="leaf-card"]') as HTMLElement,
     );
     expect(dispatch.queryByRole('button', { name: 'Run now' })).not.toBeInTheDocument();
     expect(dispatch.getByText('It has not run yet.')).toBeInTheDocument();
@@ -352,9 +352,17 @@ describe('background jobs', () => {
 });
 
 describe('the settings hub', () => {
+  it('opens Settings on your own account and security', async () => {
+    mockApi({ ...admin, 'GET /auth/sessions': { items: [] } });
+    renderAt('/settings');
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Account and security' }),
+    ).toBeInTheDocument();
+  });
+
   it('links to the message log and the background jobs', async () => {
     mockApi({ ...admin });
-    renderAt('/settings');
+    renderAt('/settings/overview');
     const hub = within(await screen.findByRole('list', { name: 'Settings areas' }));
     expect(hub.getByRole('link', { name: /Message log/ })).toHaveAttribute(
       'href',

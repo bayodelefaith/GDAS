@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import type { Redis } from 'ioredis';
 import { REDIS } from '../redis/redis.module';
@@ -96,6 +96,21 @@ export class SessionService {
     if (userId) await this.redis.srem(USER_SESS(userId), id);
   }
 
+  /**
+   * A user's live sessions, newest use first. Each is named by `ref`, a one-way hash of its id: the id itself is the
+   * sign-in secret and never leaves the server.
+   */
+  async listForUser(userId: string): Promise<(SessionData & { id: string; ref: string })[]> {
+    const ids = await this.redis.smembers(USER_SESS(userId));
+    const live: (SessionData & { id: string; ref: string })[] = [];
+    for (const id of ids) {
+      const data = await this.get(id);
+      if (data && data.pending.length === 0) live.push({ ...data, id, ref: sessionRef(id) });
+      else if (!data) await this.redis.srem(USER_SESS(userId), id);
+    }
+    return live.sort((a, b) => b.lastSeenAt - a.lastSeenAt);
+  }
+
   /** Revokes every session of a user: deactivation, password reset, 2FA reset. `exceptId` keeps the caller signed in. */
   async destroyAllForUser(userId: string, exceptId?: string): Promise<void> {
     const ids = await this.redis.smembers(USER_SESS(userId));
@@ -106,3 +121,7 @@ export class SessionService {
     }
   }
 }
+
+/** The public name of a session: enough to tell sessions apart, useless to sign in with. */
+export const sessionRef = (id: string): string =>
+  createHash('sha256').update(id).digest('hex').slice(0, 16);

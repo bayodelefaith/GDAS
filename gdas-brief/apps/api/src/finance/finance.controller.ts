@@ -56,6 +56,13 @@ export class FinanceController {
     return this.figures.consolidated(q, req.user!);
   }
 
+  /** Admin only (D30): where money is made and spent, and what moves between units (docs/13 C6). */
+  @Get('money-flow')
+  @CheckAbility(Action.Read, F)
+  moneyFlow(@Query() q: PeriodDto, @Req() req: AuthedRequest) {
+    return this.figures.moneyFlow(q, req.user!);
+  }
+
   @Get('cash-position')
   @CheckAbility(Action.Read, F)
   cashPosition(@Query() q: PeriodDto, @Req() req: AuthedRequest) {

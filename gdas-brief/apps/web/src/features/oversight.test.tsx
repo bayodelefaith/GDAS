@@ -87,7 +87,7 @@ describe('dashboard cards', () => {
       }),
     });
     renderAt('/');
-    expect(await screen.findByText('Money in (after returns)')).toBeInTheDocument();
+    expect(await screen.findByText(/Revenue .* \(after returns\)/)).toBeInTheDocument();
     expect(screen.queryByText('Gross profit')).not.toBeInTheDocument();
     expect(screen.getByText(/You have no open shift/)).toBeInTheDocument();
     expect(screen.getByText(/2 held carts/)).toBeInTheDocument();
@@ -207,6 +207,62 @@ describe('reports', () => {
       },
     ],
   };
+  it('lists the catalogue by area, finds a report, and opens it with the chosen period', async () => {
+    const user = userEvent.setup();
+    mockApi({
+      'GET /auth/me': meOf('ADMIN'),
+      'GET /locations': { items: [] },
+      'GET /reports': defs,
+      'GET /reports/home': {
+        recentExports: [
+          {
+            id: 'a1',
+            key: 'sales.daily',
+            title: 'Sales by day',
+            format: 'Excel',
+            from: '2026-11-01',
+            to: '2026-11-30',
+            at: '2026-12-09T07:40:00.000Z',
+          },
+        ],
+        weeklySummary: {
+          when: 'Every Saturday at 18:00',
+          at: '18:00',
+          next: '2026-12-12',
+          lastSentAt: null,
+        },
+      },
+      'GET /reports/sales.daily': {
+        key: 'sales.daily',
+        title: 'Sales by day',
+        columns: [{ key: 'label', label: 'Day', type: 'text' }],
+        rows: [],
+      },
+    });
+    renderAt('/reports');
+    const nav = within(await screen.findByRole('navigation', { name: 'Report catalogue' }));
+    expect(nav.getByRole('heading', { name: 'Sales' })).toBeInTheDocument();
+    expect(nav.getByRole('heading', { name: 'Receivables' })).toBeInTheDocument();
+    expect(await screen.findByText('Sat 18:00')).toBeInTheDocument();
+    expect(screen.getByText('Next: 12 Dec 2026 · to Admin only')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open Sales by day again' })).toHaveAttribute(
+      'href',
+      '/reports?key=sales.daily&from=2026-11-01&to=2026-11-30',
+    );
+
+    await user.type(screen.getByLabelText('Find a report'), 'statement');
+    expect(nav.queryByRole('heading', { name: 'Sales' })).not.toBeInTheDocument();
+    await user.clear(screen.getByLabelText('Find a report'));
+
+    await user.selectOptions(screen.getByLabelText('Period'), 'this-month');
+    await user.click(nav.getByRole('button', { name: /Sales by day/ }));
+    // the report opens on its own page, from the first of the month
+    expect(await screen.findByRole('link', { name: /All reports/ })).toBeInTheDocument();
+    expect(screen.getByLabelText('From')).toHaveValue(
+      new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' }).slice(0, 8) + '01',
+    );
+  });
+
   it('runs a report and formats money, quantities and totals', async () => {
     mockApi({
       'GET /auth/me': meOf('STORE_ATTENDANT'),
@@ -228,11 +284,42 @@ describe('reports', () => {
         totals: { label: 'Total', amount: '12500.50' },
       },
     });
-    renderAt('/reports');
+    renderAt('/reports?key=sales.daily');
     const table = within(await screen.findByRole('table'));
     expect(await table.findByText('2026-11-21')).toBeInTheDocument();
     expect(table.getAllByText('₦12,500.50')).toHaveLength(2); // row and total
     expect(screen.getByRole('button', { name: /Download Excel/ })).toBeEnabled();
+  });
+
+  it('downloads the report as a PDF made by the server for this person', async () => {
+    const open = vi.fn();
+    vi.stubGlobal('open', open);
+    const calls = mockApi({
+      'GET /auth/me': meOf('STORE_ATTENDANT'),
+      'GET /locations': { items: [] },
+      'GET /reports': defs,
+      'GET /reports/sales.daily': {
+        key: 'sales.daily',
+        title: 'Sales by day',
+        columns: [{ key: 'label', label: 'Day', type: 'text' }],
+        rows: [{ label: '2026-11-21' }],
+      },
+      'POST /reports/sales.daily/export.pdf': {
+        id: 'd1',
+        status: 'READY',
+        url: 'https://files.example/report.pdf',
+        error: null,
+      },
+    });
+    renderAt('/reports?key=sales.daily');
+    await screen.findByRole('table');
+    await userEvent.click(screen.getByRole('button', { name: /Download PDF/ }));
+    await waitFor(() =>
+      expect(open).toHaveBeenCalledWith('https://files.example/report.pdf', '_blank', 'noopener'),
+    );
+    const post = calls.find((c) => c.path === '/reports/sales.daily/export.pdf')!;
+    expect(post.method).toBe('POST');
+    expect(post.body).toEqual({}); // no empty filters sent
   });
 
   it('asks for a customer before it runs a statement', async () => {
@@ -241,7 +328,7 @@ describe('reports', () => {
       'GET /locations': { items: [] },
       'GET /reports': defs,
     });
-    renderAt('/reports');
+    renderAt('/reports?key=sales.daily');
     await userEvent.selectOptions(await screen.findByLabelText('Report'), 'receivables.statement');
     expect(await screen.findByText('Choose a customer', { selector: 'p' })).toBeInTheDocument();
     expect(calls.some((c) => c.path.startsWith('/reports/receivables'))).toBe(false);

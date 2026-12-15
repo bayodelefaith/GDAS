@@ -1,37 +1,20 @@
-import {
-  Banknote,
-  Boxes,
-  Leaf,
-  ShoppingCart,
-  Sprout,
-  Stethoscope,
-  Truck,
-  type LucideIcon,
-} from 'lucide-react';
+import { Banknote, Leaf, ShoppingCart, Sprout, Truck, type LucideIcon } from 'lucide-react';
 import type * as React from 'react';
 import { Outlet } from 'react-router';
+import { PlotDrawing } from '@/features/farms/CycleSpotlight';
 import { cn } from '@/lib/utils';
 
+/** What the system covers, in the four tiles under the drawing. Words only: nothing is known before sign-in. */
 const AREAS: { icon: LucideIcon; label: string; text: string }[] = [
-  {
-    icon: ShoppingCart,
-    label: 'Stores',
-    text: 'Point of sale, shifts and customers at Cathedral and Oda',
-  },
-  { icon: Boxes, label: 'Inventory', text: 'Stock from the movement ledger, transfers and counts' },
-  { icon: Sprout, label: 'Farms', text: 'Crop cycles, tasks, treatments and harvests' },
-  {
-    icon: Truck,
-    label: 'Supply and purchasing',
-    text: 'Produce supply, purchase orders and vendors',
-  },
-  { icon: Stethoscope, label: 'Advisory', text: 'Staff-assisted consultations and prescriptions' },
-  { icon: Banknote, label: 'Finance and payroll', text: 'Expenses, month-end and staff payroll' },
+  { icon: ShoppingCart, label: 'Stores', text: 'Till, stock and advice at Cathedral and Oda' },
+  { icon: Sprout, label: 'Farms', text: 'Cycles, tasks and harvests' },
+  { icon: Truck, label: 'Supply', text: 'Produce, orders and vendors' },
+  { icon: Banknote, label: 'Finance', text: 'Expenses, month-end and payroll' },
 ];
 
 /**
- * Sign-in pages (templates/login.html): the form on the left, a green panel on the right from 1024 px. The panel is decoration
- * only and carries no figures.
+ * Sign-in pages (templates/login.html): the form on the left, a green panel on the right from 1024 px. The panel is
+ * decoration only (an original drawing of a growing plot and what each area covers) and carries no figures.
  */
 export function AuthLayout() {
   return (
@@ -39,56 +22,36 @@ export function AuthLayout() {
       <section className="flex flex-col justify-center px-6 py-12 sm:px-[clamp(24px,7vw,110px)]">
         <div className="w-full max-w-[420px]">
           <div className="flex items-center gap-2.5 text-base font-semibold">
-            <span className="grid size-[30px] place-items-center rounded-full bg-brand-bright text-white">
-              <Leaf className="size-4" aria-hidden />
-            </span>
+            <img src="/gdas-logo.png" alt="" width={44} height={44} className="size-11" />
             GDAS Operations
           </div>
           <div className="mt-10">
             <Outlet />
           </div>
           <p className="mt-8 text-[11px] text-ink-3">
-            Internal system for Green Development and Agro-Allied Services Limited. For authorised
-            staff only. Every sign-in is recorded in the audit log. New accounts are created by an
-            Admin.
+            Internal system for Green Development and Agro-Allied Services Limited. Every sign-in is
+            recorded in the audit log. New accounts are created by an Admin.
           </p>
         </div>
       </section>
 
       <section className="auth-art hidden items-center py-12 pl-12 lg:flex" aria-hidden="true">
-        <div className="relative w-[120%] rounded-l-[22px] bg-white/95 p-6 text-[#141813] shadow-[0_40px_80px_-20px_rgba(0,0,0,.35)]">
+        <div className="auth-card">
           <div className="flex items-center gap-2">
-            <span className="grid size-6 place-items-center rounded-full bg-[#4cae1b] text-white">
+            <span className="auth-badge">
               <Leaf className="size-3.5" />
             </span>
-            <span className="text-sm font-medium">One place for the whole business</span>
+            <span className="text-sm font-medium">Farms, stores and supply in one place</span>
           </div>
-          <ul className="mt-5 grid max-w-[560px] grid-cols-2 gap-2.5">
+          <div className="plot-scene mx-auto max-w-[440px]">
+            <PlotDrawing status="HARVESTING" />
+          </div>
+          <ul className="grid max-w-[680px] grid-cols-4 gap-2.5">
             {AREAS.map(({ icon: Icon, label, text }, i) => (
-              <li
-                key={label}
-                className={cn(
-                  'rounded-[14px] p-3.5',
-                  i === 0 ? 'bg-[#2f850c] text-white' : 'bg-[#f6f7f5]',
-                )}
-              >
-                <span
-                  className={cn(
-                    'grid size-7 place-items-center rounded-full',
-                    i === 0 ? 'bg-white/15' : 'border border-[#e6e8e3] bg-white',
-                  )}
-                >
-                  <Icon className="size-4" />
-                </span>
-                <p className="mt-3 text-[13px] font-medium">{label}</p>
-                <p
-                  className={cn(
-                    'mt-0.5 text-[11.5px]',
-                    i === 0 ? 'text-white/85' : 'text-[#626a5e]',
-                  )}
-                >
-                  {text}
-                </p>
+              <li key={label} className={cn('auth-tile', i === 0 && 'lead')}>
+                <Icon className="size-4" />
+                <p className="mt-2.5 text-[13px] font-medium">{label}</p>
+                <p className="auth-tile-sub mt-0.5 text-[11.5px]">{text}</p>
               </li>
             ))}
           </ul>

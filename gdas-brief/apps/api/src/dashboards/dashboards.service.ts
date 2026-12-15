@@ -34,6 +34,7 @@ const TITLES: Record<Role, string> = {
   STORE_ATTENDANT: 'Store dashboard',
   SUPPLY_OFFICER: 'Supply dashboard',
   FARM_MANAGER: 'Farm dashboard',
+  SALES_MANAGER: 'Sales dashboard',
 };
 
 const MANAGERS: readonly Role[] = [Role.ADMIN, Role.OPS_MANAGER];
@@ -92,7 +93,11 @@ export class DashboardsService {
     const today = businessDate();
     const range = periodRange(q.period, today);
     const isManager = MANAGERS.includes(user.role);
-    const sells = isManager || user.role === Role.STORE_ATTENDANT;
+    // D42: the Sales Manager gets the managers' sales, margin, stock-value and advisory cards for their own stores, but no
+    // company-wide receivables, credit limits, reminders, farm, supply, finance or payroll.
+    const isSales = user.role === Role.SALES_MANAGER;
+    const salesLead = isManager || isSales;
+    const sells = salesLead || user.role === Role.STORE_ATTENDANT;
     const locationIds = this.locations(user, q.locationId);
 
     const [pendingApprovals, low, expired] = await Promise.all([
@@ -108,7 +113,7 @@ export class DashboardsService {
     const tiles = [
       {
         key: 'pendingApprovals',
-        label: isManager ? 'Waiting for your approval' : 'Your requests waiting for approval',
+        label: salesLead ? 'Waiting for your approval' : 'Your requests waiting for approval',
         value: pendingApprovals,
         link: '/approvals',
       },
@@ -129,10 +134,10 @@ export class DashboardsService {
     if (pendingApprovals > 0) {
       attention.push({
         key: 'pendingApprovals',
-        label: isManager ? 'Waiting for your approval' : 'Your requests waiting for approval',
+        label: salesLead ? 'Waiting for your approval' : 'Your requests waiting for approval',
         count: pendingApprovals,
         link: '/approvals',
-        severity: isManager ? 'warning' : 'info',
+        severity: salesLead ? 'warning' : 'info',
       });
     }
     if (expired.total > 0)
@@ -191,13 +196,15 @@ export class DashboardsService {
       // Selling prices only, so an attendant may have it for their own store.
       sections.salesTrend = await salesTrend(this.prisma, { today, days: 14, locationIds });
 
-      if (isManager) {
+      if (salesLead) {
         const [profit, byStore, recv, shifts, reminders, failed, paused, near] = await Promise.all([
           profitBy(this.prisma, 'store', scope),
           salesBy(this.prisma, 'store', scope),
-          this.receivablesCard(),
+          isManager ? this.receivablesCard() : Promise.resolve(null),
           this.shiftCounts(locationIds),
-          this.prisma.reminderBatch.count({ where: { status: 'DRAFT' } }),
+          isManager
+            ? this.prisma.reminderBatch.count({ where: { status: 'DRAFT' } })
+            : Promise.resolve(0),
           user.role === Role.ADMIN
             ? this.prisma.outboundMessage.count({
                 where: {
@@ -206,8 +213,10 @@ export class DashboardsService {
                 },
               })
             : Promise.resolve(0),
-          this.prisma.customer.count({ where: { creditStatus: 'PAUSED', isActive: true } }),
-          this.nearLimit(),
+          isManager
+            ? this.prisma.customer.count({ where: { creditStatus: 'PAUSED', isActive: true } })
+            : Promise.resolve(0),
+          isManager ? this.nearLimit() : Promise.resolve([]),
         ]);
         sales.grossProfit = profit.totals?.grossProfit ?? '0.00';
         sales.marginPct = profit.totals?.marginPct ?? null;
@@ -230,7 +239,20 @@ export class DashboardsService {
           byLocation: value.valuation.byLocation,
         };
         sections.byStore = byStore.rows;
-        sections.receivables = { ...recv, pausedCustomers: paused, nearLimit: near };
+        if (recv) sections.receivables = { ...recv, pausedCustomers: paused, nearLimit: near };
+        else {
+          // Money owed at their own stores: amounts due and how late, never credit limits (D09 stays with the Admin).
+          const overdue = await this.overdueForStore(locationIds, today);
+          sections.overdueCredit = overdue;
+          if (overdue.length > 0)
+            attention.push({
+              key: 'overdue',
+              label: 'Overdue invoices at your stores',
+              count: overdue.length,
+              link: '/customers/receivables',
+              severity: 'warning',
+            });
+        }
         sections.shifts = shifts;
         if (user.role === Role.ADMIN) {
           sections.reminders = { waiting: reminders };
@@ -252,7 +274,7 @@ export class DashboardsService {
             link: '/customers/reminders',
             severity: 'warning',
           });
-        if (recv.overdueCustomers > 0)
+        if (recv && recv.overdueCustomers > 0)
           attention.push({
             key: 'overdue',
             label: 'Customers with overdue invoices',
@@ -313,8 +335,8 @@ export class DashboardsService {
       }
     }
 
-    if (isManager || (user.role === Role.STORE_ATTENDANT && user.isAdvisor)) {
-      const advisory = await this.advisoryCard(user, isManager, range, locationIds, today);
+    if (salesLead || (user.role === Role.STORE_ATTENDANT && user.isAdvisor)) {
+      const advisory = await this.advisoryCard(user, salesLead, range, locationIds, today);
       sections.advisory = advisory;
       if (advisory.followUpsOverdue > 0)
         attention.push({
@@ -324,7 +346,7 @@ export class DashboardsService {
           link: '/advisory/follow-ups?due=overdue',
           severity: 'warning',
         });
-      if (isManager && (advisory.protocolsOverdueReview ?? 0) > 0)
+      if (salesLead && (advisory.protocolsOverdueReview ?? 0) > 0)
         attention.push({
           key: 'protocolsOverdueReview',
           label: 'Advisory protocols past their review date',
@@ -332,7 +354,7 @@ export class DashboardsService {
           link: '/advisory/review',
           severity: 'info',
         });
-      if (isManager && (advisory.openFlags ?? 0) > 0)
+      if (salesLead && (advisory.openFlags ?? 0) > 0)
         attention.push({
           key: 'openFlags',
           label: 'Advisory flags waiting for an answer',
@@ -425,6 +447,7 @@ export class DashboardsService {
             openedAt: shift.openedAt,
             openedOn: businessDate(new Date(shift.openedAt)),
             expectedCashNow: shift.expectedCashNow,
+            openingFloat: String(shift.openingFloat),
             // A till left open from an earlier day: the "Close the day" tile turns red.
             fromEarlierDay: shiftFromEarlierDay(shift.openedAt, today),
           }
@@ -475,6 +498,12 @@ export class DashboardsService {
       }),
     ]);
     if (!isManager) {
+      // The store's consultations in the period and how many became a sale: counts only (templates/store-home.html).
+      const conv = await conversionReport(this.prisma, {
+        from: range.from,
+        to: range.to,
+        locationIds,
+      });
       const mine = await this.prisma.prescription.findMany({
         where: { issuedById: user.id, status: 'ISSUED' },
         orderBy: { issuedAt: 'desc' },
@@ -489,6 +518,8 @@ export class DashboardsService {
       return {
         followUpsDueThisWeek: dueThisWeek,
         followUpsOverdue: overdue,
+        consultations: conv.totals?.consultations ?? 0,
+        ledToSale: conv.totals?.withSale ?? 0,
         recentPrescriptions: mine.map((p) => ({
           id: p.id,
           number: p.number,

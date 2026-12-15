@@ -1,14 +1,20 @@
 import { type DecimalInput, dec } from '../money';
 
 /**
- * The checks the Admin clears before approving a payroll run (docs/design/ui-handoff.md §6). Pure: the service fetches the line,
+ * The checks the Admin clears before approving a payroll run (docs/design/screen-behaviour.md §6). Pure: the service fetches the line,
  * the previous run's line and the two settings, and hands them in.
  *
  * Both limits are settings, not code (CLAUDE.md rule 9): `payroll.reviewPayChangePct` and `payroll.reviewOvertimeSpikeHours`.
  */
 
 export type RunCheckCode =
-  'MISSING_BANK' | 'OVERTIME_SPIKE' | 'PAY_CHANGED' | 'NEW_BANK' | 'NO_ATTENDANCE' | 'OWN_PAY';
+  | 'NO_PAY'
+  | 'MISSING_BANK'
+  | 'OVERTIME_SPIKE'
+  | 'PAY_CHANGED'
+  | 'NEW_BANK'
+  | 'NO_ATTENDANCE'
+  | 'OWN_PAY';
 
 export interface RunCheck {
   code: RunCheckCode;
@@ -18,6 +24,8 @@ export interface RunCheck {
 
 export interface LineCheckInput {
   netPay: DecimalInput;
+  /** Gross pay on the line. Zero with attendance recorded (or not needed) means no pay is set up for the person. */
+  grossPay?: DecimalInput;
   /** Net pay on the same person's line in the previous run; null for a new starter. */
   previousNetPay: DecimalInput | null;
   /** Overtime hours recorded for this run; null when none were recorded. */
@@ -41,6 +49,9 @@ export interface LineCheckRules {
 /** Checks for one line, in the order the Admin should act on them. */
 export function lineChecks(i: LineCheckInput, rules: LineCheckRules): RunCheck[] {
   const out: RunCheck[] = [];
+  // Nothing to pay and not for want of attendance: the person has no pay set up (salary or rate on their record).
+  if (i.grossPay !== undefined && dec(i.grossPay).isZero() && !i.flags.includes('NO_ATTENDANCE'))
+    out.push({ code: 'NO_PAY', text: 'No pay set up' });
   if (!i.hasBankDetails) out.push({ code: 'MISSING_BANK', text: 'Missing bank details' });
 
   if (i.previousOvertimeHours !== null) {

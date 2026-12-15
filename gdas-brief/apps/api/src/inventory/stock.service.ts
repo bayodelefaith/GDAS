@@ -250,6 +250,8 @@ export class StockService {
       ok: items.filter((i) => i.level === null).length,
       low: items.filter((i) => i.level === 'LOW').length,
       outSoon: items.filter((i) => i.level === 'OUT_SOON' || i.level === 'OUT').length,
+      // Products whose nearest batch expires within the second warning window (30 days by default): "Expiring in 30 days".
+      expiring: items.filter((i) => i.expiringWithin30Days).length,
     };
     if (q.status === 'OK') items = items.filter((i) => i.level === null);
     else if (q.status === 'LOW') items = items.filter((i) => i.level === 'LOW');
@@ -264,7 +266,8 @@ export class StockService {
 
     // For the rows on this page only: the selling price, and what the other stores have. Quantities and selling prices: never cost.
     const pageProducts = [...new Set(page.map((i) => i.productId))];
-    const [elsewhere, prices] = await Promise.all([
+    const pageLocations = [...new Set(page.map((i) => i.locationId))];
+    const [elsewhere, prices, onTheWay] = await Promise.all([
       this.prisma.stockBalance.findMany({
         where: {
           productId: { in: pageProducts },
@@ -282,7 +285,35 @@ export class StockService {
         },
         orderBy: [{ effectiveFrom: 'desc' }, { createdAt: 'desc' }],
       }),
+      // Stock sent by a transfer and not yet received: it has left one place and not reached the other.
+      this.prisma.transferLine.findMany({
+        where: {
+          productId: { in: pageProducts },
+          qtySent: { gt: 0 },
+          transfer: {
+            status: 'DISPATCHED',
+            OR: [
+              { fromLocationId: { in: pageLocations } },
+              { toLocationId: { in: pageLocations } },
+            ],
+          },
+        },
+        select: {
+          productId: true,
+          qtySent: true,
+          transfer: { select: { fromLocationId: true, toLocationId: true } },
+        },
+      }),
     ]);
+    const transit = (
+      productId: string,
+      locationId: string,
+      end: 'fromLocationId' | 'toLocationId',
+    ) =>
+      onTheWay
+        .filter((l) => l.productId === productId && l.transfer[end] === locationId)
+        .reduce((sum, l) => sum.plus(l.qtySent ?? 0), new Prisma.Decimal(0))
+        .toString();
     const priceOf = new Map<string, string>();
     for (const p of prices)
       if (!priceOf.has(p.productId)) priceOf.set(p.productId, p.sellingPrice.toString());
@@ -290,6 +321,9 @@ export class StockService {
       items: page.map((i) => ({
         ...i,
         sellingPrice: priceOf.get(i.productId) ?? null,
+        /** Quantities on transfers that were sent and not yet received, coming here and leaving here. */
+        onTheWayIn: transit(i.productId, i.locationId, 'toLocationId'),
+        onTheWayOut: transit(i.productId, i.locationId, 'fromLocationId'),
         otherStores: elsewhere
           .filter((o) => o.productId === i.productId && o.locationId !== i.locationId)
           .map((o) => ({ locationName: o.location.name, qtyOnHand: o.qtyOnHand.toString() })),
@@ -514,6 +548,52 @@ export class StockService {
       page: q.page,
       pageSize: q.pageSize,
       total,
+    };
+  }
+
+  /**
+   * The newest stock movements at the places this person sees, newest first: what moved, by how much, why and who.
+   * Quantities only: no unit cost or value, so it is safe for every role that may read stock.
+   */
+  async recentMovements(user: AuthUser, q: { locationId?: string; limit: number }) {
+    const locationIds = await this.visibleLocationIds(user, q.locationId);
+    const rows = await this.prisma.stockMovement.findMany({
+      where: { locationId: { in: locationIds } },
+      orderBy: [{ at: 'desc' }, { id: 'desc' }],
+      take: q.limit,
+      select: {
+        id: true,
+        at: true,
+        type: true,
+        qty: true,
+        refType: true,
+        refId: true,
+        reason: true,
+        reversalOfId: true,
+        createdById: true,
+        product: { select: { id: true, name: true, baseUom: true } },
+        location: { select: { name: true } },
+      },
+    });
+    const users = await this.prisma.user.findMany({
+      where: { id: { in: [...new Set(rows.map((r) => r.createdById))] } },
+      select: { id: true, name: true },
+    });
+    const nameOf = new Map(users.map((u) => [u.id, u.name]));
+    return {
+      items: rows.map((r) => ({
+        id: r.id,
+        at: r.at,
+        type: r.type,
+        qty: r.qty.toString(),
+        isReversal: r.reversalOfId !== null,
+        reason: r.reason,
+        productId: r.product.id,
+        productName: r.product.name,
+        baseUom: r.product.baseUom,
+        locationName: r.location.name,
+        createdByName: nameOf.get(r.createdById) ?? null,
+      })),
     };
   }
 

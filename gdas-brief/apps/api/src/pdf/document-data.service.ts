@@ -19,6 +19,7 @@ import { ReceivablesService } from '../receivables/receivables.service';
 import { poDisplayNumber } from '../purchasing/po-state';
 import { SettingsService } from '../settings/settings.service';
 import { type LineSnapshot, describeLine } from '../advisory/prescription-text';
+import { DEFAULT_LOGO } from './default-logo';
 
 const METHOD_LABEL: Record<string, string> = {
   CASH: 'Cash',
@@ -80,14 +81,15 @@ export class DocumentDataService {
       this.setting<string>('company.email'),
       this.setting<string>('company.logoFileId'),
     ]);
-    let logo: string | null = null;
+    // An uploaded logo wins; without one (or if it cannot be read) the bundled GDAS logo is used.
+    let logo: string = DEFAULT_LOGO;
     if (logoFileId) {
       const f = await this.prisma.fileObject.findUnique({ where: { id: logoFileId } });
       if (f) {
         try {
           logo = `data:${f.mimeType};base64,${(await this.storage.get(f.key)).toString('base64')}`;
         } catch {
-          logo = null; // a missing logo must never stop a receipt printing
+          logo = DEFAULT_LOGO; // a missing logo must never stop a receipt printing
         }
       }
     }
@@ -110,7 +112,7 @@ export class DocumentDataService {
         lines: { orderBy: { lineNo: 'asc' } },
         payments: { orderBy: { createdAt: 'asc' } },
         customer: { select: { id: true, name: true } },
-        location: { select: { name: true } },
+        location: { select: { name: true, address: true, phone: true } },
       },
     });
     if (!sale || sale.status !== 'COMPLETED' || !sale.number || !sale.completedAt) {
@@ -134,6 +136,9 @@ export class DocumentDataService {
       innerWidth: narrow ? 54 : 74,
       company: await this.company(),
       store: sale.location.name,
+      // The store's own address and phone, when the Admin has filled them in (Settings, Locations).
+      storeAddress: sale.location.address,
+      storePhone: sale.location.phone,
       number: sale.number,
       dateTime: formatBusinessDateTime(sale.completedAt),
       cashier: (cashier?.name ?? '').split(' ')[0] ?? '',
@@ -280,6 +285,96 @@ export class DocumentDataService {
       notes: o.acceptance.notes,
       receivedBy: o.acceptance.receivedByName,
       receivedByPhone: o.acceptance.receivedByPhone,
+    };
+  }
+
+  // ------------------------------------------------------------------ supply order
+
+  /**
+   * A supply order on paper: each item with what was ordered, sent and accepted, and, with `withMoney` (the Admin and the
+   * Operations Manager only, docs/11 D13), the price and amount. To an outside buyer that is the agreed price per kg; to
+   * one of our own stores it is the value at cost the stock moved at (docs/11 D15), which is not revenue.
+   */
+  async supplyOrder(orderId: string, withMoney: boolean) {
+    const o = await this.prisma.supplyOrder.findUnique({
+      where: { id: orderId },
+      include: {
+        customer: { select: { name: true, address: true } },
+        acceptance: { select: { deliveredAt: true } },
+        lines: { orderBy: { createdAt: 'asc' }, include: { product: { select: { name: true } } } },
+      },
+    });
+    if (!o) throw new AppError(ErrorCode.NOT_FOUND, 'Supply order not found.');
+    const ownStore = o.destinationType === 'OWN_STORE';
+    const store = o.destinationLocationId
+      ? await this.prisma.location.findUnique({
+          where: { id: o.destinationLocationId },
+          select: { name: true, address: true },
+        })
+      : null;
+    // To our own store the stock went by transfer, at cost: that is its value.
+    const costOf = new Map<string, string>();
+    if (withMoney && ownStore && o.transferId)
+      for (const l of await this.prisma.transferLine.findMany({
+        where: { transferId: o.transferId },
+        select: { productId: true, unitCost: true },
+      }))
+        if (l.unitCost) costOf.set(l.productId, l.unitCost.toString());
+    let total = dec(0);
+    const lines = o.lines.map((l, i) => {
+      const supplied = l.qtyAcceptedKg ?? l.qtyDeliveredKg ?? l.qtyDispatchedKg;
+      const perKg = ownStore
+        ? (costOf.get(l.productId) ?? null)
+        : (l.pricePerKg?.toString() ?? null);
+      const amount = ownStore
+        ? perKg
+          ? dec(perKg).times(dec(supplied.toString()))
+          : null
+        : l.lineTotal
+          ? dec(l.lineTotal.toString())
+          : perKg
+            ? dec(perKg).times(dec(supplied.toString()))
+            : null;
+      if (amount) total = total.plus(amount);
+      return {
+        lineNo: i + 1,
+        name: l.product.name,
+        ordered: trimQty(l.qtyRequestedKg),
+        sent: trimQty(l.qtyDispatchedKg),
+        accepted: l.qtyAcceptedKg ? trimQty(l.qtyAcceptedKg) : '—',
+        ...(withMoney
+          ? {
+              perKg: perKg ? formatNaira(perKg) : '—',
+              amount: amount ? formatNaira(amount.toFixed(2)) : '—',
+            }
+          : {}),
+      };
+    });
+    const status = o.status.charAt(0) + o.status.slice(1).toLowerCase();
+    return {
+      company: await this.company(),
+      number: o.number,
+      orderedOn: formatBusinessDate(dateToBd(o.orderDate)),
+      destination: o.customer?.name ?? store?.name ?? '',
+      ownStore,
+      address: o.deliveryAddress ?? o.customer?.address ?? store?.address ?? null,
+      status,
+      deliveredOn: o.acceptance ? formatBusinessDateTime(o.acceptance.deliveredAt) : null,
+      withMoney,
+      ...(withMoney
+        ? {
+            priceHead: ownStore ? 'Cost per kg' : 'Price per kg',
+            amountHead: ownStore ? 'Value at cost' : 'Amount',
+          }
+        : {}),
+      lines,
+      total: withMoney ? formatNaira(total.toFixed(2)) : null,
+      totals: {
+        ordered: trimQty(
+          o.lines.reduce((a, l) => a.plus(dec(l.qtyRequestedKg.toString())), dec(0)),
+        ),
+        sent: trimQty(o.lines.reduce((a, l) => a.plus(dec(l.qtyDispatchedKg.toString())), dec(0))),
+      },
     };
   }
 

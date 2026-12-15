@@ -16,7 +16,14 @@ import { Input } from '@/components/ui/input';
 import { useAuth } from '@/lib/auth';
 import { date, label, naira, qty } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
-import { isAmount, linkClass, PurchasableItemPicker, type PurchasableItem } from './shared';
+import {
+  isAmount,
+  linkClass,
+  PurchasableItemPicker,
+  type PurchasableItem,
+  usePaysVendors,
+} from './shared';
+import { useUrlState } from '@/lib/url-state';
 
 export interface Vendor {
   id: string;
@@ -70,9 +77,9 @@ const issuesOf = (r: {
 // ------------------------------------------------------------------------------------------------ list
 
 export function VendorsPage() {
-  const [q, setQ] = useState('');
-  const [active, setActive] = useState('true');
-  const [page, setPage] = useState(1);
+  const [q, setQ] = useUrlState('q', '');
+  const [active, setActive] = useUrlState('active', 'true');
+  const [page, setPage] = useUrlState('page', 1);
   const list = useGet<Page<Vendor>>('/vendors', { q, active, page, pageSize: 25 });
   return (
     <section>
@@ -369,6 +376,7 @@ export function NewVendorPage() {
 export function VendorPage() {
   const { id = '' } = useParams();
   const { can } = useAuth();
+  const payer = usePaysVendors();
   const v = useGet<Vendor>(`/vendors/${id}`);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<Draft>(blank);
@@ -436,9 +444,11 @@ export function VendorPage() {
         back={{ to: '/purchasing/vendors', label: 'Vendors' }}
         actions={
           <>
-            <Button variant="outline" asChild>
-              <Link to={`/purchasing/vendors/${id}/statement`}>Statement</Link>
-            </Button>
+            {payer && (
+              <Button variant="outline" asChild>
+                <Link to={`/purchasing/vendors/${id}/statement`}>Statement</Link>
+              </Button>
+            )}
             {!editing && can('update', 'Vendor') && (
               <Button variant="outline" onClick={startEdit}>
                 Edit

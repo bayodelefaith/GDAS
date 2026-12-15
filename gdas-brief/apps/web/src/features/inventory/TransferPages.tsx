@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { Plus, Trash2 } from 'lucide-react';
 import {
   ConfirmDialog,
@@ -12,10 +12,13 @@ import {
 import { Button } from '@/components/ui/button';
 import { Badge, Field, Select, Table, Td, Textarea, Th } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
+import { StepIndicator } from '@/components/ui/step-indicator';
+import { dec } from '@gdas/shared';
 import { useAuth } from '@/lib/auth';
 import { dateTime, label, naira, newIdempotencyKey, qty } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
 import { LocationSelect, ProductPicker, type ProductRow, useLocations } from './shared';
+import { useUrlState } from '@/lib/url-state';
 
 interface TransferRow {
   id: string;
@@ -36,6 +39,9 @@ interface TransferLine {
   qtyReceived: string | null;
   discrepancyNote: string | null;
   unitCost?: string;
+  /** On hand now at each end (quantities only). */
+  onHandAtSource?: string;
+  onHandAtDestination?: string;
 }
 interface Transfer extends TransferRow {
   fromLocationId: string;
@@ -60,16 +66,116 @@ const TONE: Record<string, 'neutral' | 'good' | 'warn' | 'bad' | 'info'> = {
   RECEIVED_WITH_DISCREPANCY: 'warn',
   CANCELLED: 'neutral',
 };
+const STEPS = ['Requested', 'Approved', 'Sent', 'Received'];
+/** Where a transfer is in its four steps; past the last step once received. */
+const STEP: Record<string, number> = {
+  DRAFT: 0,
+  PENDING_APPROVAL: 1,
+  APPROVED: 2,
+  DISPATCHED: 3,
+  RECEIVED: 4,
+  RECEIVED_WITH_DISCREPANCY: 4,
+};
+
+/** In plain words: what has happened to stock so far, and what happens next. */
+function stockStory(tr: Transfer): string {
+  const { fromLocationName: from, toLocationName: to } = tr;
+  switch (tr.status) {
+    case 'DRAFT':
+      return `Nothing has moved yet. Send it for approval; once approved, ${from} sends the stock and ${to} receives it.`;
+    case 'PENDING_APPROVAL':
+      return `Waiting for approval. Nothing has moved yet: stock leaves ${from} when it is sent, and is added to ${to} when it is received.`;
+    case 'APPROVED':
+      return `Approved. Nothing has moved yet: the stock leaves ${from} when someone there presses Send stock.`;
+    case 'DISPATCHED':
+      return `The stock has left ${from} and is on its way. It is added to ${to} when someone there presses Receive stock.`;
+    case 'RECEIVED':
+    case 'RECEIVED_WITH_DISCREPANCY':
+      return `Done. The stock was taken out of ${from} and added to ${to}.`;
+    default:
+      return 'Cancelled. No stock moved.';
+  }
+}
+
+/**
+ * What the transfer does to stock at both ends, item by item: before it is sent, what each place will go to; once sent,
+ * what is on the way; once received, what moved. Stock leaves the source on Send and reaches the destination on Receive.
+ */
+function StockEffect({ tr }: { tr: Transfer }) {
+  if (tr.status === 'CANCELLED' || tr.lines.every((l) => l.onHandAtSource === undefined))
+    return null;
+  const sent = ['DISPATCHED', 'RECEIVED', 'RECEIVED_WITH_DISCREPANCY'].includes(tr.status);
+  const received = tr.status.startsWith('RECEIVED');
+  const arrow = (now: string, change: string, sign: 1 | -1) =>
+    `${qty(now)} → ${qty(dec(now).plus(dec(change).times(sign)).toString())}`;
+  return (
+    <div className="mb-5 rounded-2xl border border-[var(--card-line)] bg-card p-4">
+      <h2 className="mb-1 text-[15px] font-semibold">What this does to stock</h2>
+      <p className="mb-3 text-sm text-muted-foreground">{stockStory(tr)}</p>
+      <Table>
+        <thead>
+          <tr>
+            <Th>Item</Th>
+            <Th className="text-right">{tr.fromLocationName}</Th>
+            {sent && !received && <Th className="text-right">On the way</Th>}
+            <Th className="text-right">{tr.toLocationName}</Th>
+          </tr>
+        </thead>
+        <tbody>
+          {tr.lines.map((l) => {
+            const out = l.qtySent ?? l.qtyRequested;
+            const src = l.onHandAtSource ?? '0';
+            const dst = l.onHandAtDestination ?? '0';
+            return (
+              <tr key={l.id}>
+                <Td>{l.product?.name}</Td>
+                <Td className="text-right tabular-nums">
+                  {sent ? (
+                    <>
+                      {qty(src)}
+                      <div className="text-xs text-muted-foreground">{qty(out)} taken out</div>
+                    </>
+                  ) : (
+                    <>
+                      {arrow(src, out, -1)}
+                      <div className="text-xs text-muted-foreground">when sent</div>
+                    </>
+                  )}
+                </Td>
+                {sent && !received && <Td className="text-right tabular-nums">{qty(out)}</Td>}
+                <Td className="text-right tabular-nums">
+                  {received ? (
+                    <>
+                      {qty(dst)}
+                      <div className="text-xs text-muted-foreground">
+                        {qty(l.qtyReceived ?? '0')} added
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      {arrow(dst, out, 1)}
+                      <div className="text-xs text-muted-foreground">when received</div>
+                    </>
+                  )}
+                </Td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </Table>
+    </div>
+  );
+}
+
 export const TransferStatus = ({ status }: { status: string }) => (
   <Badge tone={TONE[status] ?? 'neutral'}>{label(status)}</Badge>
 );
 
 export function TransfersPage() {
-  const [params] = useSearchParams();
-  const [status, setStatus] = useState('');
+  const [status, setStatus] = useUrlState('status', '');
   // Requests other places have made of mine, not yet sent (docs/13 C2, docs/14 D12).
-  const [incoming, setIncoming] = useState(params.get('incoming') === 'true');
-  const [page, setPage] = useState(1);
+  const [incoming, setIncoming] = useUrlState('incoming', false);
+  const [page, setPage] = useUrlState('page', 1);
   const list = useGet<Page<TransferRow>>('/transfers', {
     status,
     ...(incoming ? { incoming: 'true' } : {}),
@@ -402,6 +508,12 @@ export function TransferDetailPage() {
         back={{ to: '/inventory/transfers', label: 'Transfers' }}
         actions={<TransferStatus status={tr.status} />}
       />
+      {STEP[tr.status] !== undefined && (
+        <div className="mb-4">
+          <StepIndicator label="Transfer progress" steps={STEPS} current={STEP[tr.status]!} />
+        </div>
+      )}
+      <StockEffect tr={tr} />
       <dl className="mb-4 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
         <div>
           <dt className="inline text-muted-foreground">Requested by </dt>

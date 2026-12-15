@@ -4,6 +4,7 @@ import {
   type AttendanceEntryInput,
   type CreateEmployeeInput,
   ErrorCode,
+  payComponentFor,
   type SalaryComponentInput,
   type UpdateEmployeeInput,
 } from '@gdas/shared';
@@ -110,7 +111,7 @@ export class EmployeesService {
     const password = sixDigits();
     try {
       return await this.prisma.$transaction(async (tx) => {
-        const { accountNumber, startDate, userId, ...data } = input;
+        const { accountNumber, startDate, userId, pay, ...data } = input;
         const row = await tx.employee.create({
           data: {
             ...data,
@@ -127,6 +128,18 @@ export class EmployeesService {
           },
           include: INCLUDE,
         });
+        // The pay entered with the person becomes their first pay component, from the start date.
+        const payComponent = pay ? payComponentFor(input.payFrequency, input.rateBasis) : null;
+        if (pay && payComponent)
+          await tx.salaryComponent.create({
+            data: {
+              employeeId: row.id,
+              ...payComponent,
+              amount: pay,
+              isTaxable: true,
+              effectiveFrom: bdToDate(startDate),
+            },
+          });
         await this.audit.record(
           {
             action: 'EMPLOYEE_CREATED',
@@ -139,6 +152,7 @@ export class EmployeesService {
               fullName: row.fullName,
               unit: unit.code,
               account: mask(accountNumber),
+              ...(pay && payComponent ? { pay: { [payComponent.type]: pay } } : {}),
             },
           },
           tx,

@@ -266,4 +266,26 @@ describe('approvals framework', () => {
     expect((await oc.get('/approvals/pending-count')).body.count).toBeGreaterThanOrEqual(1);
     expect((await (await t.as(att)).get('/approvals/pending-count')).body.count).toBe(1);
   });
+
+  it('the inbox counts each kind, lists waiting requests oldest first, and shows thresholds to approvers only', async () => {
+    const att = await t.createUser({ role: Role.STORE_ATTENDANT, locationCodes: ['LOC-CAT'] });
+    const ops = await t.createUser({ role: Role.OPS_MANAGER });
+    const first = await ask(att);
+    const second = await ask(att, { type: 'PO', entityType: 'PurchaseOrder', amount: '5000.00' });
+    const oc = await t.as(ops);
+    const all = (await oc.get('/approvals?status=PENDING&pageSize=200')).body;
+    const ids = all.items.map((i: { id: string }) => i.id);
+    expect(ids.indexOf(first.id)).toBeLessThan(ids.indexOf(second.id));
+    expect(all.byType.TRANSFER).toBeGreaterThanOrEqual(1);
+    expect(all.byType.PO).toBeGreaterThanOrEqual(1);
+    expect(all.thresholds.po).toMatch(/^\d+(\.\d+)?$/);
+    // The kind filter narrows the list but not the counts.
+    const pos = (await oc.get('/approvals?status=PENDING&type=PO')).body;
+    expect(pos.items.every((i: { type: string }) => i.type === 'PO')).toBe(true);
+    expect(pos.byType.TRANSFER).toBe(all.byType.TRANSFER);
+    // An attendant sees only their own requests, and no thresholds.
+    const mine = (await (await t.as(att)).get('/approvals?status=PENDING')).body;
+    expect(mine.byType).toEqual({ TRANSFER: 1, PO: 1 });
+    expect(mine.thresholds).toBeUndefined();
+  });
 });

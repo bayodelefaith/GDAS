@@ -118,6 +118,16 @@ export class MessageDeliveryService {
         if (c.optedOutSmsAt) return 'The customer has opted out of SMS';
       }
     }
+    if (msg.channel === 'EMAIL') {
+      const allow = this.env.EMAIL_ALLOWLIST;
+      if (
+        allow.length > 0 &&
+        [msg.toAddress, ...msg.toMore, ...msg.ccAddresses].some(
+          (a) => !allow.includes(a.toLowerCase()),
+        )
+      )
+        return 'Not on the email test allowlist';
+    }
     if (msg.channel === 'EMAIL' && msg.customerId && isReminder(msg.templateKey)) {
       const c = await this.prisma.customer.findUnique({
         where: { id: msg.customerId },

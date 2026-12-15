@@ -7,6 +7,7 @@ import {
   createLocationSchema,
   createUnitSchema,
   patchLocationSchema,
+  setupPlaceSchema,
 } from '@gdas/shared';
 import { AuditService } from '../audit/audit.service';
 import { CheckAbility } from '../auth/decorators';
@@ -15,10 +16,12 @@ import { requestContext } from '../common/request-context';
 import { createZodDto } from '../common/zod';
 import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { PlaceSetupService, ensureReceiptSequence } from './place-setup.service';
 
 class CreateUnitDto extends createZodDto(createUnitSchema) {}
 class CreateLocationDto extends createZodDto(createLocationSchema) {}
 class PatchLocationDto extends createZodDto(patchLocationSchema) {}
+class SetupPlaceDto extends createZodDto(setupPlaceSchema) {}
 
 /** Location types a unit type may hold. */
 const UNIT_LOCATION_TYPES: Record<string, string[]> = {
@@ -37,6 +40,7 @@ export class LocationsController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly places: PlaceSetupService,
   ) {}
 
   @Get('units')
@@ -94,7 +98,14 @@ export class LocationsController {
         `A ${unit.type.toLowerCase().replace('_', ' ')} unit cannot hold a ${body.type.toLowerCase().replace('_', ' ')} location.`,
       );
     }
-    const row = await this.prisma.location.create({ data: body }).catch(this.dup);
+    const row = await this.prisma
+      .$transaction(async (tx) => {
+        const made = await tx.location.create({ data: body });
+        // A store cannot sell without its own receipt numbers.
+        if (made.type === 'STORE') await ensureReceiptSequence(tx, made.code);
+        return made;
+      })
+      .catch(this.dup);
     await this.audit.record({
       action: 'LOCATION_CREATED',
       entityType: 'Location',
@@ -102,6 +113,13 @@ export class LocationsController {
       after: row,
     });
     return row;
+  }
+
+  /** Admin adds a whole new store or farm in one step (GDAS fix 7). */
+  @Post('locations/setup')
+  @CheckAbility(Action.Create, Subject.Location)
+  setup(@Body() body: SetupPlaceDto) {
+    return this.places.setup(body);
   }
 
   @Patch('locations/:id')

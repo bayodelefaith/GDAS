@@ -99,3 +99,40 @@ describe('explicit rules from the permission matrix', () => {
     expect(locationScope(user(Role.FARM_MANAGER, ['L7']))).toEqual(['L7']);
   });
 });
+
+describe('Sales Manager (D42)', () => {
+  const a = buildAbility(user(Role.SALES_MANAGER, ['CAT', 'ODA'], true));
+  const at = (s: Subject, locationId: string) => subject(s, { locationId }) as never;
+
+  it('works at their own stores only', () => {
+    expect(locationScope(user(Role.SALES_MANAGER, ['CAT', 'ODA']))).toEqual(['CAT', 'ODA']);
+    expect(a.can(Action.Read, at(Subject.Stock, 'ODA'))).toBe(true);
+    expect(a.can(Action.Read, at(Subject.Stock, 'AKURE'))).toBe(false);
+    expect(a.can(Action.Approve, at(Subject.Shift, 'CAT'))).toBe(true);
+    expect(a.can(Action.Approve, at(Subject.Shift, 'AKURE'))).toBe(false);
+  });
+
+  it('buys, prices, edits the catalogue and the knowledge base, and approves', () => {
+    expect(a.can(Action.Approve, Subject.PurchaseOrder)).toBe(true);
+    expect(a.can(Action.Update, Subject.Price)).toBe(true);
+    expect(a.can(Action.Create, Subject.Product)).toBe(true);
+    expect(a.can(Action.Update, Subject.KnowledgeBase)).toBe(true);
+    expect(a.can(Action.Approve, Subject.Approval)).toBe(true);
+  });
+
+  it('has no finance, payroll, supply, farms, credit control, settings or users', () => {
+    for (const s of [
+      Subject.Finance,
+      Subject.PayrollRun,
+      Subject.Employee,
+      Subject.SupplyOrder,
+      Subject.Farm,
+      Subject.Expense,
+      Subject.Invoice,
+      Subject.Setting,
+      Subject.User,
+    ])
+      expect(a.can(Action.Read, s)).toBe(false);
+    expect(a.can(Action.Update, Subject.Credit)).toBe(false);
+  });
+});

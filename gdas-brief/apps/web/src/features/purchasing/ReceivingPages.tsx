@@ -27,8 +27,10 @@ import {
   type PurchasableItem,
   Status,
   useIsManager,
+  usePaysVendors,
   VendorSelect,
 } from './shared';
+import { useUrlState } from '@/lib/url-state';
 
 interface OpenOrder {
   id: string;
@@ -100,7 +102,7 @@ const placeOf = (o: {
 export function ReceivingPage() {
   const { can } = useAuth();
   const manager = useIsManager();
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useUrlState('page', 1);
   const open = useGet<{ items: OpenOrder[] }>('/goods-receipts/open-orders');
   const recent = useGet<Page<GrnRow>>('/goods-receipts', { page, pageSize: 15 });
   return (
@@ -601,6 +603,7 @@ export function ReceiveGoodsPage() {
 export function GrnDetailPage() {
   const { id = '' } = useParams();
   const manager = useIsManager();
+  const payer = usePaysVendors();
   const g = useGet<Grn>(`/goods-receipts/${id}`);
   const [dialog, setDialog] = useState<null | 'cancel' | 'cost'>(null);
   const [reason, setReason] = useState('');
@@ -764,7 +767,7 @@ export function GrnDetailPage() {
             Confirm the cost
           </Button>
         )}
-        {manager && r.status === 'POSTED' && (
+        {payer && r.status === 'POSTED' && (
           <Button variant="outline" asChild>
             <Link to={`/purchasing/returns/new?grnId=${id}`}>Return goods to the vendor</Link>
           </Button>

@@ -10,6 +10,8 @@ export interface PdfRenderOptions {
   /** `ROLL` is a till-roll receipt (width in mm, height fitted to the content); `A4` is a normal page. */
   layout: 'ROLL' | 'A4';
   widthMm?: number;
+  /** A4 turned sideways, for wide report tables. */
+  landscape?: boolean;
 }
 export const PDF_RENDERER = Symbol('PDF_RENDERER');
 
@@ -77,6 +79,7 @@ export class PlaywrightPdfRenderer implements PdfRenderer, OnModuleDestroy {
       }
       const pdf = await page.pdf({
         format: 'A4',
+        landscape: opts.landscape ?? false,
         printBackground: true,
         margin: { top: '15mm', bottom: '15mm', left: '15mm', right: '15mm' },
       });

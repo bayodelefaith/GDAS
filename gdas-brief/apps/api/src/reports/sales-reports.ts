@@ -1,4 +1,5 @@
-import { dec, toMoneyString, ZERO, type MoneyDecimal } from '@gdas/shared';
+import { dec, ErrorCode, toMoneyString, ZERO, type MoneyDecimal } from '@gdas/shared';
+import { AppError } from '../common/app-error';
 import { Prisma } from '../generated/prisma/client';
 import type { PrismaService } from '../prisma/prisma.service';
 
@@ -585,5 +586,124 @@ export async function periodTotals(prisma: PrismaService, s: SalesScope): Promis
     returns: M(rt?.returned),
     netRevenue: toMoneyString(D(t?.revenue).minus(D(rt?.returned))),
     byMethod: by,
+  };
+}
+
+/** The most weeks the weekly product report shows side by side; more would not fit a page. */
+export const PRODUCT_WEEKLY_MAX_WEEKS = 13;
+
+/** The Mondays of the weeks that touch the period (weeks run Monday to Sunday, as everywhere else). */
+export function mondaysBetween(from: string, to: string): string[] {
+  const day = (s: string) => new Date(`${s}T00:00:00Z`);
+  const start = day(from);
+  start.setUTCDate(start.getUTCDate() - ((start.getUTCDay() + 6) % 7));
+  const out: string[] = [];
+  for (const d = start; d <= day(to); d.setUTCDate(d.getUTCDate() + 7))
+    out.push(d.toISOString().slice(0, 10));
+  return out;
+}
+
+const SHORT_MONTH = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+/**
+ * Product sales by week, with stock left (GDAS feedback, 3 Dec 2026): for each product, how many were sold each week
+ * (after returns made that week) and how many are in stock now, at the stores in scope. Quantities only, never money, so
+ * every role with sales may run it for the stores it may see. A product shows when it sold in the period or has stock.
+ * The weeks are clipped to the period: the first and last may be part-weeks.
+ */
+export async function productWeekly(
+  prisma: PrismaService,
+  s: SalesScope,
+): Promise<Pick<ReportResult, 'columns' | 'rows' | 'totals' | 'note'>> {
+  const weeks = mondaysBetween(s.from, s.to);
+  if (weeks.length > PRODUCT_WEEKLY_MAX_WEEKS)
+    throw new AppError(
+      ErrorCode.VALIDATION_FAILED,
+      `Choose a period of ${PRODUCT_WEEKLY_MAX_WEEKS} weeks or less for this report.`,
+    );
+  const week = (v: unknown) => String(v);
+  const sold = await prisma.$queryRaw<Raw[]>(sql`
+    SELECT l."productId" AS "key", date_trunc('week', s."businessDate")::date::text AS "week",
+      COALESCE(SUM(l."qtyBase"), 0) AS "qty"
+    FROM "sale_lines" l JOIN "sales" s ON s."id" = l."saleId"
+    WHERE ${saleWhere(s)} GROUP BY 1, 2`);
+  const returned = await prisma.$queryRaw<Raw[]>(sql`
+    SELECT l."productId" AS "key", date_trunc('week', r."businessDate")::date::text AS "week",
+      COALESCE(SUM(rl."qtyBase"), 0) AS "qty"
+    FROM "sale_return_lines" rl JOIN "sale_returns" r ON r."id" = rl."returnId"
+      JOIN "sale_lines" l ON l."id" = rl."saleLineId" JOIN "sales" os ON os."id" = r."saleId"
+    WHERE ${returnWhere(s)} GROUP BY 1, 2`);
+  // Stock now at the stores in scope (every active store when the scope is all of them).
+  const stock = await prisma.$queryRaw<Raw[]>(sql`
+    SELECT b."productId" AS "key", COALESCE(SUM(b."qtyOnHand"), 0) AS "qty"
+    FROM "stock_balances" b JOIN "locations" lo ON lo."id" = b."locationId"
+    WHERE ${s.locationIds ? inList(sql`b."locationId"`, s.locationIds) : sql`lo."type" = 'STORE' AND lo."isActive"`}
+    GROUP BY 1 HAVING SUM(b."qtyOnHand") <> 0`);
+
+  const net = new Map<string, Map<string, MoneyDecimal>>();
+  const add = (key: string, w: string, q: MoneyDecimal) => {
+    const m = net.get(key) ?? new Map<string, MoneyDecimal>();
+    m.set(w, (m.get(w) ?? ZERO).plus(q));
+    net.set(key, m);
+  };
+  for (const r of sold) add(String(r.key), week(r.week), D(r.qty));
+  for (const r of returned) add(String(r.key), week(r.week), D(r.qty).negated());
+  const onHand = new Map(stock.map((r) => [String(r.key), D(r.qty)]));
+  const ids = [...new Set([...net.keys(), ...onHand.keys()])];
+  const products = ids.length
+    ? await prisma.product.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, name: true, baseUom: true },
+      })
+    : [];
+
+  const label = (monday: string) => {
+    const [, m, d] = monday.split('-');
+    return `Week of ${Number(d)} ${SHORT_MONTH[Number(m) - 1]}`;
+  };
+  const rows = products
+    .map((p) => {
+      const perWeek = net.get(p.id) ?? new Map<string, MoneyDecimal>();
+      const total = weeks.reduce((a, w) => a.plus(perWeek.get(w) ?? ZERO), ZERO);
+      return {
+        label: p.name,
+        uom: p.baseUom.toLowerCase(),
+        ...Object.fromEntries(weeks.map((w) => [`w${w}`, (perWeek.get(w) ?? ZERO).toFixed(3)])),
+        total: total.toFixed(3),
+        onHand: (onHand.get(p.id) ?? ZERO).toFixed(3),
+      } as Record<string, Cell>;
+    })
+    // Best sellers first, then what is sitting on the shelf.
+    .sort(
+      (a, b) => D(b.total).comparedTo(D(a.total)) || String(a.label).localeCompare(String(b.label)),
+    );
+  return {
+    columns: [
+      { key: 'label', label: 'Product', type: 'text' },
+      { key: 'uom', label: 'Unit', type: 'text' },
+      // A part-week at the start is named from the first day it covers, not the Monday before the period.
+      ...weeks.map((w) => ({
+        key: `w${w}`,
+        label: label(w < s.from ? s.from : w),
+        type: 'qty' as const,
+      })),
+      { key: 'total', label: 'Sold in period', type: 'qty' },
+      { key: 'onHand', label: 'In stock now', type: 'qty' },
+    ],
+    rows,
+    note: 'Sold is after returns made that week. In stock now is today, at the stores shown, not at the end of the period.',
   };
 }

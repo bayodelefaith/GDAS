@@ -54,6 +54,7 @@ export const DOCUMENT_KINDS = [
   'PAYSLIP',
   'WEEKLY_SUMMARY',
   'MONTH_END_PACK',
+  'SUPPLY_ORDER',
 ] as const;
 export const createDocumentSchema = z
   .object({

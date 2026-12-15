@@ -3,7 +3,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
-  Leaf,
   LogOut,
   MapPin,
   Menu,
@@ -13,18 +12,26 @@ import {
   Sun,
   UserRound,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Link, NavLink, Outlet, ScrollRestoration, useLocation, useNavigate } from 'react-router';
 import { useLocations } from '@/features/inventory/shared';
 import { apiFetch } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth';
 import { clock, label } from '@/lib/format';
-import { cn } from '@/lib/utils';
+import { cn, setPageTitle } from '@/lib/utils';
 import { type ThemePreference, useTheme } from '@/lib/theme';
 import { NotificationBell } from '@/features/notifications/NotificationPages';
 import { usePendingApprovals } from './guards';
 import { type NavItem, navFor, primaryTabsFor } from './navigation';
 import { ClosedMonthPrompt } from '@/components/common/ClosedMonthPrompt';
+import {
+  GlobalProgress,
+  OfflineBanner,
+  SessionExpiredDialog,
+  SuccessToaster,
+} from '@/components/common/feedback';
+import { useFieldMode } from '@/offline/FieldMode';
+import { FieldStatusButton } from '@/offline/FieldUi';
 
 const RAIL_KEY = 'gdas-rail';
 
@@ -51,6 +58,28 @@ function currentItem(items: NavItem[], path: string): NavItem | undefined {
   return items
     .filter((i) => (i.to === '/' ? path === '/' : path === i.to || path.startsWith(`${i.to}/`)))
     .sort((a, b) => b.to.length - a.to.length)[0];
+}
+
+/**
+ * After moving to another page, put keyboard and screen-reader focus on the new page's heading (or the main area), so the
+ * page is announced and Tab starts from the top of it. Focus is left alone when the page has already placed it (a field
+ * with autofocus) or when the person is moving along a tab strip inside the page.
+ */
+function useFocusOnPageChange(pathname: string) {
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    const main = document.getElementById('main');
+    if (!main) return;
+    const active = document.activeElement;
+    if (active && active !== document.body && main.contains(active)) return;
+    const target = main.querySelector<HTMLElement>('h1') ?? main;
+    if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
+    target.focus({ preventScroll: true });
+  }, [pathname]);
 }
 
 /** Business time (Africa/Lagos), refreshed every 30 seconds. */
@@ -129,9 +158,14 @@ function UserMenu() {
   const { preference, setPreference } = useTheme();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  const field = useFieldMode();
   const logout = useMutation({
     mutationFn: () => apiFetch('/auth/logout', { method: 'POST' }),
-    onSuccess: () => void reset(),
+    // Signing out takes this person's saved pages and field PIN off the phone; unsent entries stay (D37).
+    onSuccess: async () => {
+      await field.forget();
+      await reset();
+    },
   });
   useEffect(() => {
     if (!open) return;
@@ -177,7 +211,7 @@ function UserMenu() {
             onClick={() => setOpen(false)}
           >
             <UserRound className="size-4" aria-hidden />
-            Profile, password and 2-step verification
+            {me.twoFactorOn ? 'Profile, password and 2-step verification' : 'Profile and password'}
           </Link>
           <div className="menu-sep" />
           <div className="menu-label">Theme</div>
@@ -223,9 +257,14 @@ export function AppLayout() {
   const tabs = primaryTabsFor(me?.role);
   const pending = usePendingApprovals(can('approve', 'Approval'));
   const [railOpen, setRailOpen] = useState(readRail);
+  const field = useFieldMode();
   const logout = useMutation({
     mutationFn: () => apiFetch('/auth/logout', { method: 'POST' }),
-    onSuccess: () => void reset(),
+    // Signing out takes this person's saved pages and field PIN off the phone; unsent entries stay (D37).
+    onSuccess: async () => {
+      await field.forget();
+      await reset();
+    },
   });
   const toggleRail = () =>
     setRailOpen((o) => {
@@ -236,7 +275,30 @@ export function AppLayout() {
       }
       return !o;
     });
+  // On a phone a section's tab row is wider than the screen: bring the current tab into view so you can see where you are.
+  useEffect(() => {
+    const reveal = () =>
+      document.querySelectorAll<HTMLElement>('nav.tabs').forEach((nav) => {
+        const on = nav.querySelector<HTMLElement>('[aria-current="page"]');
+        if (!on || nav.scrollWidth <= nav.clientWidth) return;
+        const n = nav.getBoundingClientRect();
+        const t = on.getBoundingClientRect();
+        nav.scrollLeft += t.left - n.left - (n.width - t.width) / 2;
+      });
+    // Once on the next frame, and again once a lazily loaded page has had time to draw its tabs.
+    const frame = requestAnimationFrame(reveal);
+    const later = setTimeout(reveal, 400);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(later);
+    };
+  }, [pathname]);
   const here = currentItem(items, pathname);
+  // The section's name until the page sets its own (PageHeader runs after this and names the page itself).
+  useLayoutEffect(() => {
+    setPageTitle(here?.label === 'Dashboard' ? 'Operations overview' : here?.label);
+  }, [pathname, here?.label]);
+  useFocusOnPageChange(pathname);
   const count = pending.data?.count ?? 0;
   const badge = (to: string) =>
     to === '/approvals' && count > 0 ? (
@@ -264,10 +326,22 @@ export function AppLayout() {
 
   return (
     <div className="min-h-dvh">
+      <a
+        href="#main"
+        className="skip-link"
+        onClick={(e) => {
+          e.preventDefault();
+          const main = document.getElementById('main');
+          main?.focus();
+          main?.scrollIntoView();
+        }}
+      >
+        Skip to main content
+      </a>
       <header className="shell-topbar">
         <Link to="/" className="flex items-center gap-2.5 font-semibold" aria-label="GDAS home">
           <span className="shell-logo">
-            <Leaf className="size-4" aria-hidden />
+            <img src="/gdas-logo.png" alt="" width={26} height={26} />
           </span>
           <span className="hidden text-base lg:inline">GDAS</span>
         </Link>
@@ -279,6 +353,7 @@ export function AppLayout() {
           <TopSearch />
           <LocationPill />
           <WatClock />
+          <FieldStatusButton />
           <NotificationBell className="pill relative w-11 justify-center px-0" />
           <UserMenu />
         </div>
@@ -302,6 +377,7 @@ export function AppLayout() {
                 key={to}
                 to={to}
                 end={to === '/'}
+                aria-label={to === '/approvals' && count > 0 ? `${text}, ${count} waiting` : text}
                 {...tipFor(to === '/approvals' && count > 0 ? `${text} · ${count} waiting` : text)}
               >
                 <Icon className="size-[19px] shrink-0" aria-hidden />
@@ -312,7 +388,7 @@ export function AppLayout() {
           </div>
           <div className="rail-group rail-bottom">
             {settings && (
-              <NavLink to={settings.to} {...tipFor(settings.label)}>
+              <NavLink to={settings.to} aria-label={settings.label} {...tipFor(settings.label)}>
                 <settings.icon className="size-[19px] shrink-0" aria-hidden />
                 <span className="rail-label">{settings.label}</span>
               </NavLink>
@@ -349,12 +425,21 @@ export function AppLayout() {
           </div>
         )}
 
-        <main className="min-w-0 px-3 pb-28 pt-4 sm:px-4 lg:px-6 lg:pb-12 lg:pt-[22px]">
+        <main
+          id="main"
+          tabIndex={-1}
+          className="min-w-0 px-3 pb-28 pt-4 sm:px-4 lg:px-6 lg:pb-12 lg:pt-[22px]"
+        >
           <Outlet />
         </main>
       </div>
 
+      <ScrollRestoration />
       <ClosedMonthPrompt />
+      <GlobalProgress />
+      <OfflineBanner />
+      <SuccessToaster />
+      <SessionExpiredDialog />
       <nav className="shell-tabbar lg:hidden" aria-label="Quick navigation">
         {tabs.map(({ to, label: text, icon: Icon, end }) => (
           <NavLink key={to} to={to} end={end ?? to === '/'}>

@@ -160,7 +160,9 @@ export const createSoilRecordSchema = z
       .default([]),
   })
   .strict();
-export const soilListQuerySchema = z.object({ plotId: idStr.optional(), page, pageSize }).strict();
+export const soilListQuerySchema = z
+  .object({ farmId: idStr.optional(), plotId: idStr.optional(), page, pageSize })
+  .strict();
 
 export const createNurseryBatchSchema = z
   .object({
@@ -454,3 +456,39 @@ export type UpdateEquipmentInput = z.infer<typeof updateEquipmentSchema>;
 export type CreateEquipmentLogInput = z.infer<typeof createEquipmentLogSchema>;
 export type CreateFarmTaskInput = z.infer<typeof createFarmTaskSchema>;
 export type UpdateFarmTaskInput = z.infer<typeof updateFarmTaskSchema>;
+
+// ------------------------------------------------------------------------------------------------ water pumped (D40)
+
+/** One spell of pumping water onto the farm: how long the pump ran and at what rate. The volume is worked out on the server. */
+export const createWaterPumpingSchema = z
+  .object({
+    farmId: idStr,
+    date: dateStr,
+    /** How long the pump ran: 1 minute to 24 hours. */
+    minutes: z
+      .number()
+      .int()
+      .min(1, 'Enter how long the pump ran')
+      .max(1440, 'One entry covers at most 24 hours'),
+    rate: z
+      .string()
+      .regex(/^\d{1,12}(\.\d{1,3})?$/, 'Use a number with up to 3 decimals')
+      .refine((v) => Number(v) > 0, 'Must be more than zero'),
+    rateUnit: z.enum(['L_PER_MIN', 'L_PER_HOUR', 'M3_PER_HOUR']),
+    /** The pump, if it is in the equipment register. */
+    equipmentId: idStr.optional(),
+    source: text(120).optional(),
+    notes: text(1000).optional(),
+  })
+  .strict();
+export const waterPumpingListQuerySchema = z
+  .object({
+    farmId: idStr.optional(),
+    from: dateStr.optional(),
+    to: dateStr.optional(),
+    page,
+    pageSize,
+  })
+  .strict();
+export const waterSummaryQuerySchema = z.object({ farmId: idStr.optional() }).strict();
+export const voidWaterPumpingSchema = z.object({ reason: text(500) }).strict();

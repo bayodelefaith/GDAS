@@ -4,7 +4,7 @@ import { PageHeader } from '@/components/common/common';
 import { useAuth } from '@/lib/auth';
 import { naira } from '@/lib/format';
 import { type Page, useGet } from '@/lib/query';
-import { useIsManager } from './shared';
+import { useIsManager, usePaysVendors } from './shared';
 
 function Tile({
   to,
@@ -37,6 +37,7 @@ const count = (q: { data?: Page<unknown> }) => q.data?.total;
 export function PurchasingOverviewPage() {
   const { can } = useAuth();
   const manager = useIsManager();
+  const payer = usePaysVendors();
   const waiting = useGet<Page<unknown>>(
     '/purchase-orders',
     { status: 'PENDING_APPROVAL', pageSize: 1 },
@@ -55,18 +56,18 @@ export function PurchasingOverviewPage() {
     '/payables/aging',
     undefined,
     {
-      enabled: manager,
+      enabled: payer,
     },
   );
   const price = useGet<Page<unknown>>(
     '/vendor-invoices',
     { matchStatus: 'PRICE_VARIANCE', openOnly: 'true', pageSize: 1 },
-    { enabled: manager },
+    { enabled: payer },
   );
   const qtyDiff = useGet<Page<unknown>>(
     '/vendor-invoices',
     { matchStatus: 'QTY_VARIANCE', openOnly: 'true', pageSize: 1 },
-    { enabled: manager },
+    { enabled: payer },
   );
 
   const late =
@@ -107,20 +108,24 @@ export function PurchasingOverviewPage() {
               value={expected.data?.items.length}
               loading={expected.isPending}
             />
-            <Tile
-              to="/purchasing/payables"
-              title="Owed to vendors"
-              value={aging.data ? naira(aging.data.totals.total) : undefined}
-              hint={late ? `${naira(late)} of it is late` : undefined}
-              loading={aging.isPending}
-            />
-            <Tile
-              to="/purchasing/invoices?matchStatus=PRICE_VARIANCE"
-              title="Invoices that do not match"
-              value={mismatched}
-              hint="Price or quantity differs from what was received."
-              loading={price.isPending || qtyDiff.isPending}
-            />
+            {payer && (
+              <>
+                <Tile
+                  to="/purchasing/payables"
+                  title="Owed to vendors"
+                  value={aging.data ? naira(aging.data.totals.total) : undefined}
+                  hint={late ? `${naira(late)} of it is late` : undefined}
+                  loading={aging.isPending}
+                />
+                <Tile
+                  to="/purchasing/invoices?matchStatus=PRICE_VARIANCE"
+                  title="Invoices that do not match"
+                  value={mismatched}
+                  hint="Price or quantity differs from what was received."
+                  loading={price.isPending || qtyDiff.isPending}
+                />
+              </>
+            )}
             <Tile
               to="/purchasing/reorder"
               title="Reorder list"

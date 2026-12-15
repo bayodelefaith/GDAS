@@ -20,8 +20,14 @@ const LOCATION_TYPES_FOR_ROLE: Partial<Record<Role, string[]>> = {
   STORE_ATTENDANT: ['STORE'],
   FARM_MANAGER: ['FARM'],
   SUPPLY_OFFICER: ['SUPPLY_HOLDING'],
+  SALES_MANAGER: ['STORE'], // D42: Cathedral and Oda
 };
-const SCOPED_ROLES: Role[] = [Role.STORE_ATTENDANT, Role.FARM_MANAGER, Role.SUPPLY_OFFICER];
+const SCOPED_ROLES: Role[] = [
+  Role.STORE_ATTENDANT,
+  Role.FARM_MANAGER,
+  Role.SUPPLY_OFFICER,
+  Role.SALES_MANAGER,
+];
 
 export const userDto = (u: User & { locations?: { locationId: string }[] }) => ({
   id: u.id,

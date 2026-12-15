@@ -82,6 +82,10 @@ export interface LookupItem {
   /** The store the lookup was for. */
   locationId?: string | null;
   packs: { id: string; name: string; sellingPrice: string | null; isActive?: boolean }[];
+  /** What kind of product it is, for the tile's picture. */
+  category?: { id: string; name: string; kind: string };
+  /** Needs Admin confirmation before the sale completes (D24). */
+  isRestricted?: boolean;
 }
 
 export interface CustomerLite {

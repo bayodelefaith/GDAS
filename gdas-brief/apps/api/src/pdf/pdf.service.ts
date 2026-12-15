@@ -1,9 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import { InjectQueue } from '@nestjs/bullmq';
-import { ErrorCode, QueueName, Role } from '@gdas/shared';
+import { ErrorCode, QueueName, type ReportQuery, Role } from '@gdas/shared';
 import type { Queue } from 'bullmq';
 import { AuditService } from '../audit/audit.service';
+import { loadAuthUser } from '../auth/auth-user.loader';
 import { locationScope } from '../authz/abilities';
+import { inPoScope, isBuyer } from '../purchasing/po-scope';
 import { AppError } from '../common/app-error';
 import { APP_ENV } from '../config/app-config.module';
 import type { Env } from '../config/env';
@@ -16,6 +19,8 @@ import { DocumentDataService } from './document-data.service';
 import { PDF_RENDERER, type PdfRenderer } from './pdf-renderer';
 import { encryptPdf } from './qpdf';
 import { renderTemplate } from './render';
+import { reportDocument } from './report-document';
+import { ReportsService } from '../reports/reports.service';
 
 export type DocumentKind =
   | 'RECEIPT'
@@ -28,7 +33,11 @@ export type DocumentKind =
   | 'DELIVERY_NOTE'
   | 'PAYSLIP'
   | 'WEEKLY_SUMMARY'
-  | 'MONTH_END_PACK';
+  | 'MONTH_END_PACK'
+  /** Any report from the Reports screen; entityId is the report key, params the filters. */
+  | 'REPORT'
+  /** A supply order with its quantities; prices and amounts only for the Admin and Operations Manager. */
+  | 'SUPPLY_ORDER';
 const MANAGERS: readonly string[] = [Role.ADMIN, Role.OPS_MANAGER];
 /** Documents that never change once made, so a finished PDF is reused instead of rendered again. */
 const IMMUTABLE: readonly DocumentKind[] = [
@@ -57,6 +66,7 @@ export class PdfService {
     @Inject(FILE_STORAGE) private readonly storage: FileStorage,
     @Inject(APP_ENV) private readonly env: Env,
     @InjectQueue(QueueName.PDF) private readonly queue: Queue,
+    private readonly moduleRef: ModuleRef,
   ) {}
 
   // ------------------------------------------------------------------ access
@@ -131,6 +141,21 @@ export class PdfService {
         if (!o?.acceptance) throw new AppError(ErrorCode.NOT_FOUND, 'Delivery note not found.');
         return;
       }
+      case 'SUPPLY_ORDER': {
+        if (!MANAGERS.includes(user.role) && user.role !== Role.SUPPLY_OFFICER)
+          throw new AppError(
+            ErrorCode.FORBIDDEN,
+            'Supply orders are for the supply officer, the Operations Manager and Admin.',
+          );
+        if (
+          !(await this.prisma.supplyOrder.findUnique({
+            where: { id: req.entityId },
+            select: { id: true },
+          }))
+        )
+          throw new AppError(ErrorCode.NOT_FOUND, 'Supply order not found.');
+        return;
+      }
       case 'PRESCRIPTION': {
         const rx = await this.prisma.prescription.findUnique({
           where: { id: req.entityId },
@@ -143,17 +168,17 @@ export class PdfService {
       }
       case 'PURCHASE_ORDER': {
         // The order carries the agreed prices, so only the people who may see vendor prices may make it.
-        if (!MANAGERS.includes(user.role))
+        // D42: the Sales Manager too, for orders to their own stores.
+        if (!isBuyer(user))
           throw new AppError(
             ErrorCode.FORBIDDEN,
-            'Purchase orders are for the Operations Manager and Admin.',
+            'Purchase orders are for the Admin, Operations and Sales Managers.',
           );
-        if (
-          !(await this.prisma.purchaseOrder.findUnique({
-            where: { id: req.entityId },
-            select: { id: true },
-          }))
-        ) {
+        const po = await this.prisma.purchaseOrder.findUnique({
+          where: { id: req.entityId },
+          select: { id: true, createdById: true, deliveryLocationId: true, deliverToPiggery: true },
+        });
+        if (!po || !inPoScope(user, po)) {
           throw new AppError(ErrorCode.NOT_FOUND, 'Purchase order not found.');
         }
         return;
@@ -256,6 +281,23 @@ export class PdfService {
     return this.view(doc);
   }
 
+  /**
+   * Queues a report as a PDF. The caller (ReportsService) has already run the report for this person, so who may run it and
+   * the filters are settled; the worker runs it again as the same person when it renders, so the PDF matches the screen.
+   */
+  async requestReport(user: AuthUser, key: string, query: ReportQuery) {
+    const doc = await this.prisma.generatedDocument.create({
+      data: {
+        kind: 'REPORT',
+        entityId: key,
+        params: query as unknown as Prisma.InputJsonValue,
+        requestedById: user.id,
+      },
+    });
+    await this.queue.add('render', { documentId: doc.id }, { jobId: doc.id });
+    return this.view(doc);
+  }
+
   async get(user: AuthUser, id: string) {
     const doc = await this.prisma.generatedDocument.findUnique({ where: { id } });
     // 404, not 403: a document that is not yours is not acknowledged.
@@ -330,8 +372,11 @@ export class PdfService {
       data: { status: 'RENDERING', attempts },
     });
     try {
-      const { html, layout, widthMm, name, protectWith } = await this.build(doc);
-      let pdf = await this.renderer.render(html, { layout, widthMm });
+      const built = await this.build(doc);
+      const { html, layout, widthMm, name } = built;
+      const protectWith = 'protectWith' in built ? built.protectWith : undefined;
+      const landscape = 'landscape' in built ? built.landscape : false;
+      let pdf = await this.renderer.render(html, { layout, widthMm, landscape });
       // A payslip is never stored or sent unprotected: if qpdf is missing or fails, the document fails and is retried.
       if (protectWith) pdf = await encryptPdf(pdf, protectWith, this.env.QPDF_PATH);
       const key = `documents/${doc.kind.toLowerCase()}/${doc.entityId}/${doc.id}.pdf`;
@@ -509,6 +554,54 @@ export class PdfService {
           layout: 'A4' as const,
           widthMm: undefined,
           name: `Purchase order ${data.number.replace('/', ' ')}.pdf`,
+        };
+      }
+      case 'SUPPLY_ORDER': {
+        // Prices and amounts only for the people who may see supply money (docs/11 D13), decided by who asked.
+        const by = await this.prisma.user.findUnique({
+          where: { id: doc.requestedById },
+          select: { role: true },
+        });
+        const data = await this.data.supplyOrder(doc.entityId, MANAGERS.includes(by?.role ?? ''));
+        return {
+          html: renderTemplate('SUPPLY_ORDER', data),
+          layout: 'A4' as const,
+          widthMm: undefined,
+          name: `Supply order ${data.number}.pdf`,
+        };
+      }
+      case 'REPORT': {
+        // Run as the person who asked: their role and stores decide what the report holds.
+        const user = await loadAuthUser(this.prisma, doc.requestedById, 'pdf-worker');
+        if (!user) throw new Error('The person who asked for this report no longer has access.');
+        // Looked up when needed: the worker registers ReportsService itself, the API has it from ReportsModule.
+        const reports = this.moduleRef.get(ReportsService, { strict: false });
+        const query = (doc.params ?? {}) as ReportQuery;
+        const result = await reports.run(user, doc.entityId, query);
+        const filters = query.locationId
+          ? [
+              {
+                label: 'Place',
+                value:
+                  (
+                    await this.prisma.location.findUnique({
+                      where: { id: query.locationId },
+                      select: { name: true },
+                    })
+                  )?.name ?? '',
+              },
+            ]
+          : [];
+        const data = reportDocument(result, { preparedBy: user.name, at: new Date(), filters });
+        return {
+          html: renderTemplate('REPORT', { ...data, company: await this.data.company() }),
+          layout: 'A4' as const,
+          widthMm: undefined,
+          landscape: data.landscape,
+          name: `${result.title}${data.period ? ` ${data.period}` : ''}.pdf`.replace(
+            /[\\/:*?"<>|]/g,
+            '-',
+          ),
         };
       }
       default:

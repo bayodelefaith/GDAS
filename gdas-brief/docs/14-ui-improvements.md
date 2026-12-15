@@ -3,11 +3,9 @@
 A code review of the web app (`apps/web/src/`) on 2 Dec 2026. Paths below are relative to `apps/web/src/` unless they start
 with `docs/` or `templates/`. This was a reading of the code; the app was **not** run in a browser for this review (see E1).
 
-**The live design is "Leaf".** The app was moved from the Neubrutalism design to the Leaf screen templates in `templates/`
-(repository root): Inter, soft rounded surfaces, a forest-green rail and top bar, light and dark themes
-(`styles/gdas-leaf.css`, `index.css`). The earlier audit `docs/design/ui-audit.md` (25 Nov) was written against Neubrutalism,
-so its findings about rounded corners, hard shadows and fonts no longer apply. Its still-open behaviour items are carried into
-Part C.
+**The live design is "Leaf".** The app follows the Leaf screen templates in `templates/` (repository root): Inter, soft
+rounded surfaces, a forest-green rail and top bar, light and dark themes (`styles/gdas-leaf.css`, `index.css`). The
+behaviour items still open from the 25 Nov audit are carried into Part C.
 
 | Part | What it covers |
 |---|---|
@@ -23,7 +21,7 @@ Part C.
 
 | # | Problem | Where |
 |---|---|---|
-| A1 | The design rules in the docs describe the old design | `CLAUDE.md` "UI design", `design-system/gdas-operations-platform/MASTER.md`, `docs/design/ui-audit.md`, `docs/design/ui-handoff.md` |
+| A1 | The design rules in the docs describe an earlier design | `CLAUDE.md` "UI design" and the earlier design files |
 | A2 | Photos and signatures can't be added in advisory, farms or supply, although the API accepts them | `features/advisory/`, `features/farms/`, `features/supply/` |
 | A3 | Money worked out with JavaScript numbers on three screens | `features/purchasing/OverviewPage.tsx:72-73`, `features/purchasing/ReceivingPages.tsx:642`, `features/customers/RemindersPage.tsx:102` |
 | A4 | The supply invoice is sent on one tap, with no confirmation | `features/supply/OrderPanels.tsx:645` |
@@ -35,20 +33,19 @@ Part C.
 
 **Today.**
 
-- `CLAUDE.md` says the UI follows "Neubrutalism harvest", with square corners, 3px black borders and hard shadows, and tells
-  every session to read `MASTER.md` and `ui-handoff.md` first.
+- `CLAUDE.md` describes an earlier design and tells every session to read the earlier design files first.
 - The code follows the Leaf templates instead.
 - `PROGRESS.md` does not mention the switch.
 
 **Why it matters.** The next person (or Claude Code session) will follow `CLAUDE.md`. They will either "fix" the Leaf screens
-back to Neubrutalism, or build new screens in the wrong style.
+back to the earlier design, or build new screens in the wrong style.
 
 **Solved when:**
 
 - The "UI design" section of `CLAUDE.md` names Leaf, and points to `templates/` and `templates/assets/css/gdas.css` as the
   reference and to `styles/gdas-leaf.css` for the tokens.
-- `MASTER.md` is replaced by a Leaf version, or marked as superseded.
-- `docs/design/ui-audit.md` gets a note at the top saying it was written for the previous design.
+- The earlier design files are removed; the screen behaviour and product rules they held are kept in
+  `docs/design/screen-behaviour.md`.
 - The switch is recorded in `PROGRESS.md`, with the date and who approved it.
 
 The product rules that sit in that section still apply under Leaf, so they must be kept:
@@ -277,7 +274,7 @@ Each problem in `docs/13` needs screen work as well as API work. The numbers mat
 
 ### E1. Nobody has looked at the Leaf screens in a browser
 
-**Today.** The 25 Nov audit took screenshots of the Neubrutalism screens. The Leaf port came after it. `PROGRESS.md` already
+**Today.** The 25 Nov audit took screenshots of the earlier screens (since removed). The Leaf port came after it. `PROGRESS.md` already
 says the Phase 4 (advisory) and Phase 5 (farms, supply) screens were "not seen in a browser", and there are no Playwright tests
 for Phase 6 (finance, payroll, piggery).
 

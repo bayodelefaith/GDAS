@@ -3,10 +3,10 @@
 ## 1. Access model
 
 Every user has:
-- **role** (one of `ADMIN`, `OPS_MANAGER`, `STORE_ATTENDANT`, `SUPPLY_OFFICER`, `FARM_MANAGER`)
+- **role** (one of `ADMIN`, `OPS_MANAGER`, `SALES_MANAGER`, `STORE_ATTENDANT`, `SUPPLY_OFFICER`, `FARM_MANAGER`)
 - **scope**: `ADMIN` and `OPS_MANAGER` see all units and locations. `STORE_ATTENDANT` is limited to assigned store
   location(s). `FARM_MANAGER` is limited to their farm's unit and location. `SUPPLY_OFFICER` is limited to the
-  `SUPPLY` unit and `LOC-SUP-HOLD`.
+  `SUPPLY` unit and `LOC-SUP-HOLD`. `SALES_MANAGER` (D42) is limited to the store locations assigned (Cathedral and Oda).
 - **flags**: `isAdvisor` (default true for ADMIN and STORE_ATTENDANT, true for OPS_MANAGER), `discountLimitPct`
   (attendants; default from setting `sales.attendantDiscountLimitPct`).
 
@@ -83,6 +83,29 @@ Legend: ✔ allowed · S = within own scope · ✖ not allowed · A = approve ·
 | **Reports / exports** | All | Operational + money reports allowed above | S, operational | S, operational Q | S, operational Q |
 | **Dashboards** | Admin | Operations | Store | Supply | Farm |
 
+### 2a. Sales Manager (D42)
+
+The Sales Manager is not a column in the matrix above; their access, all within their own stores (S):
+
+| Area | Sales Manager |
+|---|---|
+| Sales / POS, discounts, voids, returns, shifts | ✔ S, like the Operations Manager. Approves discounts above the attendant limit, refunds above the threshold, cash variances, and closes a cashier's shift. Editing a closed day stays ADMIN only. |
+| Sales cost, profit, margin; stock value | ✔ S |
+| Inventory: stock, transfers between their stores, counts, adjustments, write-offs | ✔ S, and approves them (A, S). Moving stock between their own stores needs no further approval. Requests from a farm stay with the ADMIN (D31). Requisitions and Issue to Piggery: ✖. |
+| Catalogue: products, packs, categories, store selling prices, reorder settings | ✔. Farm produce prices (per kg and daily) and the restricted flag stay with ADMIN and OPS_MANAGER. |
+| Vendors: view, create, edit, prices | ✔ |
+| Purchase orders for their stores: draft, price, approve, Send, amend, cancel, total ≤ PO threshold | ✔ S. Above the threshold: ADMIN only. Orders for the piggery: ✖. |
+| Receive goods (GRN) with cost, also without an order | ✔ S (not for the piggery) |
+| LPO files and payment tracking (D41); vendor invoices, payments, returns, payables | ✖ |
+| Customers: create, edit, balances, record payments | ✔ (payments S). Credit approval, limits, write-offs, reminders, statements and aging: ✖ (D09). |
+| Advisory: consultations, prescriptions, follow-ups; knowledge base edit and review | ✔ (restricted products still need the ADMIN, D24) |
+| Reports | Sales (incl. profit, voids, cash differences) and advisory reports, for their stores |
+| Supply, farms, expenses, finance, piggery, payroll, users, settings, audit log | ✖ |
+| Dashboard | Sales dashboard (their stores): sales and margin, stock value and health, approvals waiting, overdue invoices at their stores |
+
+Sign-in rules treat the Sales Manager like the Operations Manager (short idle time-out, new-device alerts to Admins, and
+two-step when `TWO_FACTOR=required`).
+
 Attendance entry by the farm manager: they may enter days/hours worked for weekly-paid employees assigned to their
 farm unit, without seeing any rates or pay. Store attendants have no payroll access.
 
@@ -90,13 +113,14 @@ farm unit, without seeing any rates or pay. Store attendants have no payroll acc
 
 | Action | Approver(s) | Setting key / value |
 |---|---|---|
-| PO total ≤ threshold: approve and Send | OPS_MANAGER or ADMIN | `purchasing.poApprovalThreshold` = **₦200,000** |
+| PO total ≤ threshold: approve and Send | OPS_MANAGER or ADMIN; SALES_MANAGER for their own stores (D42) | `purchasing.poApprovalThreshold` = **₦200,000** |
 | PO total > threshold: approve and Send | ADMIN only | same |
 | Several POs to the same vendor on the same business day whose combined total > threshold | Flag to ADMIN (in-app + email); does not block | same |
 | Requisitions, transfers, Issue to Piggery | OPS_MANAGER or ADMIN | |
-| Stock adjustments, write-offs, count variances | OPS_MANAGER or ADMIN | |
-| Discount above attendant limit | OPS_MANAGER or ADMIN (PIN on the spot or remote approval) | `sales.attendantDiscountLimitPct` |
-| Refund above threshold | OPS_MANAGER or ADMIN | `sales.refundApprovalThreshold` |
+| Stock adjustments, write-offs, count variances | OPS_MANAGER or ADMIN; SALES_MANAGER at their stores | |
+| Discount above attendant limit | OPS_MANAGER or ADMIN, or SALES_MANAGER at their stores (PIN on the spot or remote approval) | `sales.attendantDiscountLimitPct` |
+| Refund above threshold | OPS_MANAGER or ADMIN; SALES_MANAGER at their stores | `sales.refundApprovalThreshold` |
+| Transfers between stores, cash variances | OPS_MANAGER or ADMIN; SALES_MANAGER when every place involved is theirs | |
 | Restricted product on prescription/sale | ADMIN | |
 | Credit approval, limits, write-offs, reinstating paused customer, credit exception | ADMIN | |
 | Customer payment reminders (each batch) | ADMIN | |
@@ -108,7 +132,9 @@ farm unit, without seeing any rates or pay. Store attendants have no payroll acc
 
 **Self-approval:** a user may not approve their own request (requisition, adjustment, expense, discount,
 refund, PO they created) except ADMIN. OPS_MANAGER-created POs ≤ threshold may be approved and sent by the
-same OPS_MANAGER (decision: Ops Manager has full PO rights within threshold).
+same OPS_MANAGER (decision: Ops Manager has full PO rights within threshold). The same applies to a SALES_MANAGER's own
+orders for their stores (D42). Each approval request records the place it is about (`locationId`, and `toLocationId` for
+transfers), and a SALES_MANAGER sees and decides only requests whose places are all theirs.
 
 **Delegation:** ADMIN can delegate their approvals to a named user for a date range with an optional PO limit.
 Delegation expires automatically. Every approval under delegation records `onBehalfOfId`.
@@ -121,19 +147,19 @@ Delegation expires automatically. Every approval under delegation records `onBeh
 Every response field that carries sensitive data is tagged with a field class. The interceptor removes fields whose
 class the caller cannot see.
 
-| Field class | Examples | ADMIN | OPS | ATTENDANT | SUPPLY | FARM |
-|---|---|---|---|---|---|---|
-| `SELLING_PRICE_STORE` | product selling price, sale line price, receipt totals, customer balances | ✔ | ✔ | ✔ (own store) | ✖ | ✖ |
-| `COST` | unit cost, WAC, line cost, COGS, stock value, batch cost, transfer cost | ✔ | ✔ | ✖ | ✖ | ✖ |
-| `PROFIT` | gross profit, margin %, profit per unit | ✔ | ✔ | ✖ | ✖ | ✖ |
-| `VENDOR_PRICE` | vendor price list, PO prices and totals, GRN cost, vendor invoice amounts | ✔ | ✔ | ✖ | ✖ | ✖ |
-| `SUPPLY_MONEY` | purchase price/kg, delivery cost, supply price/kg, invoice totals, supply profit, source payables | ✔ | ✔ | ✖ | ✖ | ✖ |
-| `FARM_MONEY` | farm sale prices, totals, agent fee, logistics, expense amounts, crop cycle cost/profit | ✔ | ✔ | ✖ | ✖ | ✖ |
-| `FINANCE_UNIT` | revenue totals by unit, unit P&L summary, receivables/payables balances | ✔ | ✔ | ✖ | ✖ | ✖ |
-| `FINANCE_CONSOLIDATED` | company P&L, month-end pack, cash position | ✔ | ✖ | ✖ | ✖ | ✖ |
-| `PAYROLL` | salaries, components, deductions, net pay, advances, payslips | ✔ | ✔ | ✖ | ✖ | ✖ |
-| `BANK_DETAILS` | staff and vendor/source bank account numbers | ✔ | ✔ | ✖ | ✖ | ✖ |
-| `CREDIT_CONTROL` | credit limit, available credit | ✔ | ✔ (view) | ✔ (available credit and status only, at POS) | ✖ | ✖ |
+| Field class | Examples | ADMIN | OPS | ATTENDANT | SUPPLY | FARM | SALES (D42) |
+|---|---|---|---|---|---|---|---|
+| `SELLING_PRICE_STORE` | product selling price, sale line price, receipt totals, customer balances | ✔ | ✔ | ✔ (own store) | ✖ | ✖ | ✔ |
+| `COST` | unit cost, WAC, line cost, COGS, stock value, batch cost, transfer cost | ✔ | ✔ | ✖ | ✖ | ✖ | ✔ |
+| `PROFIT` | gross profit, margin %, profit per unit | ✔ | ✔ | ✖ | ✖ | ✖ | ✔ |
+| `VENDOR_PRICE` | vendor price list, PO prices and totals, GRN cost, vendor invoice amounts | ✔ | ✔ | ✖ | ✖ | ✖ | ✔ |
+| `SUPPLY_MONEY` | purchase price/kg, delivery cost, supply price/kg, invoice totals, supply profit, source payables | ✔ | ✔ | ✖ | ✖ | ✖ | ✖ |
+| `FARM_MONEY` | farm sale prices, totals, agent fee, logistics, expense amounts, crop cycle cost/profit | ✔ | ✔ | ✖ | ✖ | ✖ | ✖ |
+| `FINANCE_UNIT` | revenue totals by unit, unit P&L summary, receivables/payables balances | ✔ | ✔ | ✖ | ✖ | ✖ | ✖ |
+| `FINANCE_CONSOLIDATED` | company P&L, month-end pack, cash position | ✔ | ✖ | ✖ | ✖ | ✖ | ✖ |
+| `PAYROLL` | salaries, components, deductions, net pay, advances, payslips | ✔ | ✔ | ✖ | ✖ | ✖ | ✖ |
+| `BANK_DETAILS` | staff and vendor/source bank account numbers | ✔ | ✔ | ✖ | ✖ | ✖ | ✖ |
+| `CREDIT_CONTROL` | credit limit, available credit | ✔ | ✔ (view) | ✔ (available credit and status only, at POS) | ✖ | ✖ | ✔ (available credit and status only) |
 
 Rules:
 - Attendants see the **selling price** of products (needed at POS and for cost-per-treatment in Advisory), never cost.

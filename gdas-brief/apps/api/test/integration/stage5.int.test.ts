@@ -139,6 +139,27 @@ describe('stage 5: stock between places', () => {
     });
   });
 
+  describe('recent movements (templates/inventory.html)', () => {
+    it('lists the newest ledger rows at the places a person sees, quantities only, and refuses another store', async () => {
+      const p = await mkProduct(t, { baseUom: 'EACH' });
+      await post(p.id, odaLoc, '7');
+      await post(p.id, catLoc, '4');
+      const mine = await cat.get('/stock/recent-movements?limit=20');
+      expect(mine.status, JSON.stringify(mine.body)).toBe(200);
+      const rows = mine.body.items as { productId: string; locationName: string; qty: string }[];
+      const forP = rows.filter((r) => r.productId === p.id);
+      expect(forP).toEqual([
+        expect.objectContaining({ locationName: 'Cathedral store', qty: '4' }),
+      ]);
+      expect(moneyKeys(mine.body)).toEqual([]);
+      const all = (await admin.get('/stock/recent-movements?limit=20')).body.items as {
+        productId: string;
+      }[];
+      expect(all.filter((r) => r.productId === p.id)).toHaveLength(2);
+      expect((await cat.get(`/stock/recent-movements?locationId=${odaLoc}`)).status).toBe(403);
+    });
+  });
+
   describe('requests waiting on a place (docs/13 C2)', () => {
     it('a store asks another for stock; it shows in the other store’s incoming queue only', async () => {
       const p = await mkProduct(t, { baseUom: 'EACH' });

@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { date } from '@/lib/format';
 import { useAction, useGet } from '@/lib/query';
 import { FarmSelect, useFarms } from './shared';
+import { isQueued } from '@/offline/queue';
 
 interface Entry {
   daysWorked: string | null;
@@ -72,15 +73,24 @@ export function FarmAttendancePage() {
         },
       };
     },
-    { invalidate: [`/farms/${farm}/attendance`] },
+    {
+      invalidate: [`/farms/${farm}/attendance`],
+      offline: { label: (w) => `Attendance: ${w.fullName}, week of ${date(monday)}` },
+    },
   );
   const saveAll = async () => {
     const changed = (q.data?.workers ?? []).filter(
       (w) => edits[w.employeeId] && !w.entry?.confirmed,
     );
-    for (const w of changed) await save.mutateAsync(w);
+    let kept = 0;
+    for (const w of changed) if (isQueued(await save.mutateAsync(w))) kept += 1;
     setEdits({});
-    setSaved(`Saved ${changed.length} ${changed.length === 1 ? 'worker' : 'workers'}.`);
+    const n = (k: number) => `${k} ${k === 1 ? 'worker' : 'workers'}`;
+    setSaved(
+      kept === 0
+        ? `Saved ${n(changed.length)}.`
+        : `Kept ${n(kept)} on this phone, to be sent when there is signal.`,
+    );
   };
   const invalid = Object.values(edits).some((r) =>
     Object.values(r).some((v) => v !== '' && !QTY.test(v)),
@@ -103,15 +113,20 @@ export function FarmAttendancePage() {
             <FarmSelect value={farm} onChange={setFarmId} />
           </Field>
         )}
-        <div className="flex items-center gap-2">
-          <Button variant="outline" onClick={() => shift(-7)}>
+        {/* On a phone the week sits on its own line above the two buttons, so the row never pushes the page sideways. */}
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" className="flex-1 sm:flex-none" onClick={() => shift(-7)}>
             Previous week
           </Button>
-          <p className="min-w-48 text-center text-sm font-medium" aria-live="polite">
+          <p
+            className="order-first basis-full text-center text-sm font-medium sm:order-none sm:min-w-48 sm:basis-auto"
+            aria-live="polite"
+          >
             Week of {date(monday)}
           </p>
           <Button
             variant="outline"
+            className="flex-1 sm:flex-none"
             onClick={() => shift(7)}
             disabled={monday >= startOfBusinessWeek(businessDate())}
           >

@@ -9,7 +9,8 @@ import { SettingsService } from '../settings/settings.service';
 import { OPEN_PO_STATUSES, PurchaseOrdersService } from './purchase-orders.service';
 import { VendorsService } from './vendors.service';
 
-const MANAGERS: readonly string[] = [Role.ADMIN, Role.OPS_MANAGER];
+// D42: the Sales Manager buys for their stores, so sees reorder prices and picks vendors there (stores are checked too).
+const MANAGERS: readonly string[] = [Role.ADMIN, Role.OPS_MANAGER, Role.SALES_MANAGER];
 const OUTBOUND = ['SALE', 'FARM_USE', 'ISSUE_TO_PIGGERY'] as const;
 
 /** What to order (docs/05 §6): items at or below their minimum, with a suggested quantity worked out by `suggestOrder`. */
@@ -197,7 +198,7 @@ export class ReorderService {
     if (!manager && input.items.some((i) => i.vendorId))
       throw new AppError(
         ErrorCode.FORBIDDEN,
-        'Only an Admin or Operations Manager chooses the vendor.',
+        'Only an Admin, Operations or Sales Manager chooses the vendor.',
       );
 
     const preferred = await this.prisma.vendorProduct.findMany({

@@ -4,7 +4,7 @@ import { clock } from '@/lib/format';
 
 /**
  * The one button for anything that sends money or documents out: purchase orders, supply invoices, payslips, reminders
- * (CLAUDE.md rule 6, MASTER.md "Interaction rules"). It is a person's button, never an automatic one.
+ * (CLAUDE.md rule 6, docs/design/screen-behaviour.md). It is a person's button, never an automatic one.
  *
  *   not ready  ->  disabled, dashed, and the label says why:   "Send · approve first"
  *   pressed    ->  "Sending…"

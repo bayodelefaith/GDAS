@@ -77,6 +77,8 @@ export async function startTestApp(
     NODE_ENV: 'test',
     DATABASE_URL: databaseUrl,
     REDIS_URL: redisUrl,
+    // The two-step suites test the rule itself; a test can pass TWO_FACTOR: 'off' to check sign-in without it (D38).
+    TWO_FACTOR: 'required',
     ...opts.env,
   });
   Object.assign(process.env, envVars);

@@ -14,6 +14,11 @@ export const envSchema = z
     APP_URL: z.url(),
     API_URL: z.url(),
     API_PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+    /** When set, only requests carrying it in X-Gateway-Secret (added by the web server) are answered. */
+    API_GATEWAY_SECRET: z.preprocess(
+      (v) => (v === '' ? undefined : v),
+      z.string().min(24).optional(),
+    ),
     LOG_LEVEL: z
       .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
       .default('info'),
@@ -30,6 +35,8 @@ export const envSchema = z
         message: 'must be 32 bytes, base64 encoded (AES-256-GCM key)',
       }),
     TOTP_ISSUER: z.string().min(1).default('GDAS'),
+    /** Two-step verification at sign-in (D38): off by default; `required` brings back the D26 rule for Admin and Ops. */
+    TWO_FACTOR: z.enum(['off', 'required']).default('off'),
 
     SEED_ADMIN_NAME: z.string().min(1),
     SEED_ADMIN_EMAIL: z.email(),
@@ -47,7 +54,18 @@ export const envSchema = z
       .default('false')
       .transform((v) => v === 'true'),
 
-    EMAIL_PROVIDER: z.enum(['smtp', 'ses']).default('smtp'),
+    EMAIL_PROVIDER: z.enum(['smtp', 'ses', 'brevo']).default('smtp'),
+    BREVO_API_KEY: z.string().optional(),
+    /** Secret Brevo sends with delivery reports. Without it the Brevo webhook is switched off. */
+    BREVO_WEBHOOK_SECRET: z.preprocess(
+      (v) => (v === '' ? undefined : v),
+      z.string().min(16).optional(),
+    ),
+    /** When set, email goes only to these addresses (test sites, so made-up addresses are never mailed). */
+    EMAIL_ALLOWLIST: z
+      .string()
+      .optional()
+      .transform((v) => csv(v).map((x) => x.toLowerCase())),
     SMTP_HOST: z.string().optional(),
     SMTP_PORT: z.coerce.number().int().optional(),
     SES_REGION: z.string().optional(),
@@ -80,6 +98,8 @@ export const envSchema = z
     if (env.EMAIL_PROVIDER === 'smtp') {
       need(!!env.SMTP_HOST, 'SMTP_HOST', 'required when EMAIL_PROVIDER=smtp');
       need(!!env.SMTP_PORT, 'SMTP_PORT', 'required when EMAIL_PROVIDER=smtp');
+    } else if (env.EMAIL_PROVIDER === 'brevo') {
+      need(!!env.BREVO_API_KEY, 'BREVO_API_KEY', 'required when EMAIL_PROVIDER=brevo');
     } else {
       need(!!env.SES_REGION, 'SES_REGION', 'required when EMAIL_PROVIDER=ses');
       need(!!env.SES_ACCESS_KEY_ID, 'SES_ACCESS_KEY_ID', 'required when EMAIL_PROVIDER=ses');
@@ -104,7 +124,7 @@ export const envSchema = z
         'FIELD_ENCRYPTION_KEY',
         'must not be the .env.example placeholder',
       );
-      need(env.EMAIL_PROVIDER === 'ses', 'EMAIL_PROVIDER', 'must be ses in production');
+      need(env.EMAIL_PROVIDER !== 'smtp', 'EMAIL_PROVIDER', 'must be brevo or ses in production');
       need(env.SMS_PROVIDER === 'termii', 'SMS_PROVIDER', 'must be termii in production');
     }
   });

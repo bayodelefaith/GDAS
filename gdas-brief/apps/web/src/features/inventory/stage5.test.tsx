@@ -157,3 +157,51 @@ describe('requests waiting on my place (docs/14 D12)', () => {
     expect(asked).toBe('true');
   });
 });
+
+describe('asking a farm for produce (D31)', () => {
+  it('sends the request for the Admin to approve', async () => {
+    const user = userEvent.setup();
+    const calls = mockApi({
+      ...as('STORE_ATTENDANT', ['loc-cat']),
+      'GET /stock/where': {
+        items: [
+          {
+            productId: 'okra',
+            name: 'Okra (fresh)',
+            baseUom: 'KG',
+            places: [],
+            harvests: [
+              {
+                harvestId: 'h1',
+                number: 'HV-2026-000009',
+                date: '2026-12-02',
+                farmName: 'Akure farm',
+                locationId: 'loc-akr',
+                cropName: 'Okra',
+                remaining: '40.000',
+              },
+            ],
+          },
+        ],
+      },
+      'POST /harvests/:id/requests': { approvalId: 'a1', status: 'PENDING' },
+    });
+    const { WhereElsePanel } = await import('./WhereElse');
+    const { render } = await import('@testing-library/react');
+    const { Providers } = await import('@/app/providers');
+    const { MemoryRouter } = await import('react-router');
+    render(
+      <Providers>
+        <MemoryRouter>
+          <WhereElsePanel productId="okra" here="loc-cat" />
+        </MemoryRouter>
+      </Providers>,
+    );
+    await user.click(await screen.findByRole('button', { name: 'Ask Akure farm for it' }));
+    await user.type(screen.getByLabelText('How many kg'), '15');
+    await user.click(screen.getByRole('button', { name: 'Send the request' }));
+    const post = calls.find((c) => c.method === 'POST' && c.path === '/harvests/h1/requests');
+    expect(post?.body).toEqual({ locationId: 'loc-cat', productId: 'okra', qty: '15' });
+    expect(await screen.findByRole('status')).toHaveTextContent('The Admin approves it.');
+  });
+});

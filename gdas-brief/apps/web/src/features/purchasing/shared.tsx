@@ -12,8 +12,19 @@ import { type Page, useGet } from '@/lib/query';
 
 export { PageHeader };
 
-/** Admin and Operations Manager place, price, approve and pay. Everyone else sees quantities only. */
+/**
+ * Admin, Operations Manager and (D42) Sales Manager place, price, approve and send orders. Everyone else sees quantities
+ * only. The Sales Manager's orders are those for their own stores; the server keeps to that.
+ */
 export const useIsManager = (): boolean => {
+  const { me } = useAuth();
+  return (
+    me?.role === Role.ADMIN || me?.role === Role.OPS_MANAGER || me?.role === Role.SALES_MANAGER
+  );
+};
+
+/** Vendor bills, payments, returns, LPOs and who we owe: Admin and Operations Manager only (D41, D42). */
+export const usePaysVendors = (): boolean => {
   const { me } = useAuth();
   return me?.role === Role.ADMIN || me?.role === Role.OPS_MANAGER;
 };
@@ -50,6 +61,7 @@ const TONES: Record<string, Tone> = {
   UNPAID: 'warn',
   PART_PAID: 'warn',
   PAID: 'good',
+  NOT_BILLED: 'neutral',
   OVERDUE: 'bad',
   WRITTEN_OFF: 'neutral',
   // three-way match
@@ -73,6 +85,7 @@ const WORDS: Record<string, string> = {
   MATCHED: 'Matches',
   PENDING_APPROVAL: 'Waiting for approval',
   WRITTEN_OFF: 'Written off',
+  NOT_BILLED: 'Not billed yet',
 };
 
 /** Status is shown as a word, never colour alone (docs/07 §1). */
@@ -167,7 +180,7 @@ export function PurchasableItemPicker({ onPick }: { onPick: (item: PurchasableIt
       </div>
       {text.trim().length >= 2 && (
         <ul
-          className="absolute z-20 mt-1 max-h-64 w-full overflow-auto nb-card"
+          className="absolute z-20 mt-1 max-h-64 w-full overflow-auto leaf-card"
           aria-label="Matching items"
         >
           {q.isPending && <li className="px-3 py-2 text-sm text-muted-foreground">Searching…</li>}
@@ -212,33 +225,35 @@ const TABS: {
   label: string;
   end?: boolean;
   managers?: boolean;
+  payers?: boolean;
   ability?: [string, string];
 }[] = [
-  { to: '/purchasing', label: 'Overview', end: true },
+  { to: '/purchasing', label: 'Overview', end: true, ability: ['read', 'PurchaseOrder'] },
   { to: '/purchasing/orders', label: 'Orders', ability: ['read', 'PurchaseOrder'] },
   { to: '/purchasing/reorder', label: 'Reorder list', ability: ['create', 'PurchaseOrder'] },
   { to: '/purchasing/receiving', label: 'Receiving', ability: ['read', 'GoodsReceipt'] },
-  { to: '/purchasing/returns', label: 'Returns', managers: true },
+  { to: '/purchasing/returns', label: 'Returns', payers: true },
   { to: '/purchasing/vendors', label: 'Vendors', managers: true },
-  { to: '/purchasing/invoices', label: 'Invoices', managers: true },
-  { to: '/purchasing/payments', label: 'Payments', managers: true },
-  { to: '/purchasing/payables', label: 'Who we owe', managers: true },
+  { to: '/purchasing/invoices', label: 'Invoices', payers: true },
+  { to: '/purchasing/payments', label: 'Payments', payers: true },
+  { to: '/purchasing/payables', label: 'Who we owe', payers: true },
 ];
 
 /** Section layout: a tab strip above whichever purchasing page is open. Each role sees only the tabs it can use. */
 export function PurchasingLayout() {
   const { can } = useAuth();
   const manager = useIsManager();
+  const payer = usePaysVendors();
   return (
     <div>
       <nav aria-label="Purchasing sections" className="tabs mb-[18px]">
-        {TABS.filter((t) => (t.managers ? manager : t.ability ? can(...t.ability) : true)).map(
-          (t) => (
-            <NavLink key={t.to} to={t.to} end={t.end}>
-              {t.label}
-            </NavLink>
-          ),
-        )}
+        {TABS.filter((t) =>
+          t.payers ? payer : t.managers ? manager : t.ability ? can(...t.ability) : true,
+        ).map((t) => (
+          <NavLink key={t.to} to={t.to} end={t.end}>
+            {t.label}
+          </NavLink>
+        ))}
       </nav>
       <Outlet />
     </div>

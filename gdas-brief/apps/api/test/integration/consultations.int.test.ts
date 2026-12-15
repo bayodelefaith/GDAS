@@ -490,10 +490,12 @@ describe('advisory consultations', () => {
       ]);
       const saved = (await cathedral.get(`/advisory/consultations/${c.id}`)).body as {
         symptomIds: string[];
-        suggestedProblems: { percent: number }[];
+        suggestedProblems: { percent: number; isDemo: boolean }[];
       };
       expect(saved.symptomIds.sort()).toEqual([holes, frass, wilting].sort());
       expect(saved.suggestedProblems.map((s) => s.percent)).toEqual([100, 29]);
+      // Each suggestion says whether it is a demo entry, so the screen can badge it (rule 8).
+      expect(saved.suggestedProblems.every((s) => typeof s.isDemo === 'boolean')).toBe(true);
 
       // M1 from the spec: weights 3,1,1 with two of them selected is 80%. Here: holes and frass of 4,5,1 = 9/10 = 90%
       const partial = (

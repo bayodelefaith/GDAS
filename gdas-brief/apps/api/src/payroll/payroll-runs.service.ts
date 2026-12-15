@@ -142,6 +142,18 @@ export class PayrollRunsService {
       orderBy: { createdAt: 'asc' },
     });
 
+    // What each person still owes on their advances, and who prepared the run (both shown on the run screen).
+    const owed = await this.prisma.advance.groupBy({
+      by: ['employeeId'],
+      where: { status: 'ACTIVE', employeeId: { in: lines.map((l) => l.employeeId) } },
+      _sum: { balance: true },
+    });
+    const owedBy = new Map(owed.map((o) => [o.employeeId, o._sum.balance]));
+    const preparedBy = await this.prisma.user.findUnique({
+      where: { id: run.preparedById },
+      select: { name: true },
+    });
+
     // The previous paid run of the same kind: what this one is compared with.
     const previousRun = await this.previousRun(run);
     const prev = previousRun
@@ -178,6 +190,7 @@ export class PayrollRunsService {
       periodStart: dateToBd(run.periodStart),
       periodEnd: dateToBd(run.periodEnd),
       payDate: dateToBd(run.payDate),
+      preparedByName: preparedBy?.name ?? null,
       taxRuleSetName: rules?.name ?? null,
       taxRuleEffectiveFrom: rules ? dateToBd(rules.effectiveFrom) : null,
       taxRulesSignedOff: Boolean(rules?.approvedNote),
@@ -205,9 +218,11 @@ export class PayrollRunsService {
           },
           bankDetailsChanged: employee.bankDetailsChangedAt !== null,
           hasBankDetails: hasBank,
+          advanceBalance: toMoneyString(money(owedBy.get(l.employeeId) ?? 0)),
           checks: lineChecks(
             {
               netPay: l.netPay.toString(),
+              grossPay: l.gross.toString(),
               previousNetPay: before ? before.netPay.toString() : null,
               overtimeHours: snapshotOvertimeHours(calcSnapshot),
               previousOvertimeHours: before
