@@ -89,6 +89,9 @@ const line = (over: object = {}) => ({
   version: 1,
   employee: { id: 'e1', fullName: 'Bola Adeyemi', staffCode: 'S1' },
   unitName: 'Oda store',
+  basic: '125000.00',
+  allowances: '20000.00',
+  overtime: '0.00',
   gross: '145000.00',
   pensionEmployee: '11600.00',
   paye: '9870.00',
@@ -176,13 +179,13 @@ test('payroll: the Admin clears a check, then approves the run after a confirmat
 
   await page
     .getByRole('region', { name: 'Your decision' })
-    .getByRole('button', { name: 'Approve this run' })
+    .getByRole('button', { name: 'Approve payroll run' })
     .click();
   const ask = page.getByRole('dialog', { name: 'Approve PAY-M-2026-11?' });
   await expect(ask).toContainText('2 people');
   await expect(ask).toContainText('₦247,060.00');
   expect(calls.some((c) => c.path === '/payroll/runs/r1/approve')).toBe(false);
-  await ask.getByRole('button', { name: 'Approve this run' }).click();
+  await ask.getByRole('button', { name: 'Approve payroll run' }).click();
 
   await expect(ask).toBeHidden();
   const steps = page.getByRole('list', { name: 'Payroll progress' }).getByRole('listitem');

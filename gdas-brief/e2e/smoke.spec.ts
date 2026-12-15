@@ -78,7 +78,8 @@ test.describe('shell smoke', () => {
     await fakeApi(page, null);
     await page.goto('/inventory');
     await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
-    await expect(page).toHaveURL(/\/login\?next=%2Finventory/);
+    // Every sign-in lands on the dashboard, so the address does not keep the page asked for.
+    await expect(page).toHaveURL(/\/login$/);
   });
 
   test('sign-in validates inline before calling the server', async ({ page }) => {
@@ -124,9 +125,7 @@ test.describe('shell smoke', () => {
           .getByRole('link', { name: 'Settings' }),
       ).toHaveCount(0);
     await page.goto('/settings');
-    await expect(
-      page.getByRole('heading', { name: 'You do not have access to this page' }),
-    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'You cannot open this page' })).toBeVisible();
   });
 
   test('the More page lists the destinations for the role', async ({ page }) => {
