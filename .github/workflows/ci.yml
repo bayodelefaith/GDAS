@@ -1,26 +1,41 @@
+# Lint, types, every test (integration via Testcontainers), the Playwright smoke run and the Docker image builds.
+# The app lives in gdas-brief/; GitHub only reads workflows at the repository root, so this file is here.
 name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'ci/**']
+    paths:
+      - 'gdas-brief/**'
+      - '!gdas-brief/docs/**'
+      - '!gdas-brief/**/*.md'
+      - '.github/workflows/ci.yml'
   pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+defaults:
+  run:
+    working-directory: gdas-brief
+
 jobs:
   check:
     name: Lint, types, tests, build
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4 # version comes from "packageManager" in package.json
+        with:
+          package_json_file: gdas-brief/package.json
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: pnpm
+          cache-dependency-path: gdas-brief/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - name: Prisma validate
         run: pnpm db:validate
@@ -40,10 +55,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: gdas-brief/package.json
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: pnpm
+          cache-dependency-path: gdas-brief/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @gdas/shared build
       - run: pnpm exec playwright install --with-deps chromium
@@ -52,7 +70,7 @@ jobs:
         if: failure()
         with:
           name: playwright-report
-          path: playwright-report/
+          path: gdas-brief/playwright-report/
           retention-days: 7
 
   docker:
@@ -72,16 +90,16 @@ jobs:
       - name: Build api/worker image
         uses: docker/build-push-action@v6
         with:
-          context: .
-          file: docker/api.Dockerfile
+          context: gdas-brief
+          file: gdas-brief/docker/api.Dockerfile
           push: false
           cache-from: type=gha,scope=api
           cache-to: type=gha,scope=api,mode=max
       - name: Build web image
         uses: docker/build-push-action@v6
         with:
-          context: .
-          file: docker/web.Dockerfile
+          context: gdas-brief
+          file: gdas-brief/docker/web.Dockerfile
           push: false
           cache-from: type=gha,scope=web
           cache-to: type=gha,scope=web,mode=max

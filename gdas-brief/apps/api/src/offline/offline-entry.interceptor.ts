@@ -100,10 +100,7 @@ export class OfflineEntryInterceptor implements NestInterceptor {
         throw new AppError(ErrorCode.INVALID_STATE, 'This saved entry was discarded.', {
           offline: 'DISCARDED',
         });
-      if (
-        existing.status === 'SENDING' &&
-        Date.now() - existing.lastTriedAt.getTime() < STALE_MS
-      )
+      if (existing.status === 'SENDING' && Date.now() - existing.lastTriedAt.getTime() < STALE_MS)
         throw new AppError(ErrorCode.INVALID_STATE, 'This entry is being saved already.', {
           offline: 'IN_PROGRESS',
         });

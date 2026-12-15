@@ -10,9 +10,7 @@ const plugins = [swc.vite({ module: { type: 'es6' } })];
 // Unit tests run with the safe example settings, never a developer's own .env: importing a service that uses Prisma
 // loads the app config module, which validates the whole environment. With no .env (CI) that check failed outside
 // any test. The example values are the documented development defaults and reach no real service.
-const exampleEnv = parseEnv(
-  readFileSync(resolve(process.cwd(), '../../.env.example'), 'utf8'),
-);
+const exampleEnv = parseEnv(readFileSync(resolve(process.cwd(), '../../.env.example'), 'utf8'));
 
 export default defineConfig({
   test: {

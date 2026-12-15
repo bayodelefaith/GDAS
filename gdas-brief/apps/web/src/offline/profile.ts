@@ -65,7 +65,8 @@ export async function setUpProfile(me: Me, pin: string): Promise<FieldProfile> {
   };
   // One person's field data per phone: setting up someone else removes the last person's saved pages (never their
   // unsent entries, which stay until that person signs in here again).
-  if (previous && previous.userId !== me.id) await fieldStore().delete('kv', cacheKey(previous.userId));
+  if (previous && previous.userId !== me.id)
+    await fieldStore().delete('kv', cacheKey(previous.userId));
   await fieldStore().put('kv', PROFILE, profile);
   return profile;
 }
@@ -111,7 +112,10 @@ export function persistQueries(qc: QueryClient, userId: string): () => void {
         !(typeof q.queryKey[0] === 'string' && q.queryKey[0].startsWith('/auth')),
     });
     void fieldStore()
-      .put('kv', cacheKey(userId), { savedAt: new Date().toISOString(), state } satisfies SavedCache)
+      .put('kv', cacheKey(userId), {
+        savedAt: new Date().toISOString(),
+        state,
+      } satisfies SavedCache)
       .catch(() => undefined);
   };
   const unsubscribe = qc.getQueryCache().subscribe((event) => {

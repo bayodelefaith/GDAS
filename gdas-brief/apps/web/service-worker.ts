@@ -14,13 +14,18 @@ export function serviceWorker(): Plugin {
     apply: 'build',
     generateBundle(_options, bundle) {
       const publicDir = path.resolve(import.meta.dirname, 'public');
-      const publicFiles = readdirSync(publicDir).filter((f) => statSync(path.join(publicDir, f)).isFile());
+      const publicFiles = readdirSync(publicDir).filter((f) =>
+        statSync(path.join(publicDir, f)).isFile(),
+      );
       const files = [
         '/',
         ...Object.keys(bundle).map((f) => `/${f}`),
         ...publicFiles.map((f) => `/${f}`),
       ].filter((f) => !f.endsWith('.map') && f !== '/sw.js');
-      const version = createHash('sha256').update(files.sort().join('\n')).digest('hex').slice(0, 12);
+      const version = createHash('sha256')
+        .update(files.sort().join('\n'))
+        .digest('hex')
+        .slice(0, 12);
       this.emitFile({
         type: 'asset',
         fileName: 'sw.js',

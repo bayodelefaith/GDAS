@@ -57,7 +57,8 @@ export async function attachFiles(
   }
   const next: Record<string, unknown> = { ...body };
   for (const f of done) {
-    if (f.multiple) next[f.field] = [...((next[f.field] as string[] | undefined) ?? []), f.uploadedId!];
+    if (f.multiple)
+      next[f.field] = [...((next[f.field] as string[] | undefined) ?? []), f.uploadedId!];
     else next[f.field] = f.uploadedId;
   }
   return next;

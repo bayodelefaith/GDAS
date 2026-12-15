@@ -53,10 +53,14 @@ afterEach(() => {
 describe('field mode: recording without signal (D37)', () => {
   it('keeps a finished task on the phone, then sends it once when the signal returns', async () => {
     const user = userEvent.setup();
-    const calls = mockApi({ ...farmRoutes, 'POST /farm-tasks/t1/complete': { ...task, status: 'DONE' } });
+    const calls = mockApi({
+      ...farmRoutes,
+      'POST /farm-tasks/t1/complete': { ...task, status: 'DONE' },
+    });
     renderAt('/farms/tasks');
-    const card = (await screen.findAllByRole('heading', { name: 'Weed the north block' }))[0]!
-      .closest('article')!;
+    const card = (
+      await screen.findAllByRole('heading', { name: 'Weed the north block' })
+    )[0]!.closest('article')!;
 
     act(() => setOnline(false));
     await user.click(within(card).getByRole('button', { name: 'Mark Weed the north block done' }));
@@ -67,7 +71,9 @@ describe('field mode: recording without signal (D37)', () => {
     expect(
       within(card).queryByRole('button', { name: 'Mark Weed the north block done' }),
     ).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '1 waiting to send. Open field mode' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: '1 waiting to send. Open field mode' }),
+    ).toBeInTheDocument();
 
     act(() => setOnline(true));
     await waitFor(() =>
@@ -81,7 +87,9 @@ describe('field mode: recording without signal (D37)', () => {
     );
     expect(sent.headers['X-Offline-Live']).toBeUndefined();
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Field mode: everything is sent' })).toBeInTheDocument(),
+      expect(
+        screen.getByRole('button', { name: 'Field mode: everything is sent' }),
+      ).toBeInTheDocument(),
     );
     expect(await fieldStore().all('outbox')).toHaveLength(0);
   });
@@ -97,8 +105,9 @@ describe('field mode: recording without signal (D37)', () => {
       },
     });
     renderAt('/farms/tasks');
-    const card = (await screen.findAllByRole('heading', { name: 'Weed the north block' }))[0]!
-      .closest('article')!;
+    const card = (
+      await screen.findAllByRole('heading', { name: 'Weed the north block' })
+    )[0]!.closest('article')!;
     await user.click(within(card).getByRole('button', { name: 'Mark Weed the north block done' }));
     expect(await screen.findByText('Saved on this phone')).toBeInTheDocument();
     const live = calls.find((c) => c.path === '/farm-tasks/t1/complete')!;
@@ -111,21 +120,26 @@ describe('field mode: recording without signal (D37)', () => {
     await waitFor(() =>
       expect(calls.filter((c) => c.path === '/farm-tasks/t1/complete')).toHaveLength(2),
     );
-    expect(calls.filter((c) => c.path === '/farm-tasks/t1/complete')[1]!.headers['X-Offline-Entry']).toBe(
-      firstId,
-    );
+    expect(
+      calls.filter((c) => c.path === '/farm-tasks/t1/complete')[1]!.headers['X-Offline-Entry'],
+    ).toBe(firstId);
   });
 
   it('shows what the server refused, and lets the person discard it', async () => {
     const user = userEvent.setup();
     const calls = mockApi({
       ...farmRoutes,
-      'POST /farm-tasks/t1/complete': apiError(409, 'INVALID_STATE', 'This task is already dealt with.'),
+      'POST /farm-tasks/t1/complete': apiError(
+        409,
+        'INVALID_STATE',
+        'This task is already dealt with.',
+      ),
       'POST /offline-entries/:id/discard': { ok: true },
     });
     renderAt('/farms/tasks');
-    const card = (await screen.findAllByRole('heading', { name: 'Weed the north block' }))[0]!
-      .closest('article')!;
+    const card = (
+      await screen.findAllByRole('heading', { name: 'Weed the north block' })
+    )[0]!.closest('article')!;
     act(() => setOnline(false));
     await user.click(within(card).getByRole('button', { name: 'Mark Weed the north block done' }));
     await screen.findByText('Saved on this phone');
@@ -134,35 +148,46 @@ describe('field mode: recording without signal (D37)', () => {
     const pill = await screen.findByRole('button', { name: '1 not saved. Open field mode' });
     await user.click(pill);
     const sheet = await screen.findByRole('dialog', { name: 'Field mode' });
-    expect(within(sheet).getByText(/Not saved: This task is already dealt with\./)).toBeInTheDocument();
-    await user.click(within(sheet).getByRole('button', { name: 'Discard: Task done: Weed the north block' }));
+    expect(
+      within(sheet).getByText(/Not saved: This task is already dealt with\./),
+    ).toBeInTheDocument();
+    await user.click(
+      within(sheet).getByRole('button', { name: 'Discard: Task done: Weed the north block' }),
+    );
     const confirm = await screen.findByRole('dialog', { name: 'Discard this entry?' });
     await user.click(within(confirm).getByRole('button', { name: 'Discard' }));
     await waitFor(() =>
       expect(calls.some((c) => /^\/offline-entries\/.+\/discard$/.test(c.path))).toBe(true),
     );
-    await waitFor(() =>
-      expect(within(sheet).queryByText(/Not saved:/)).not.toBeInTheDocument(),
-    );
+    await waitFor(() => expect(within(sheet).queryByText(/Not saved:/)).not.toBeInTheDocument());
   });
 
   it('when the sign-in has ended, keeps the entries and asks to sign in again', async () => {
     const user = userEvent.setup();
     mockApi({
       ...farmRoutes,
-      'POST /farm-tasks/t1/complete': apiError(401, 'UNAUTHENTICATED', 'Please sign in to continue.'),
+      'POST /farm-tasks/t1/complete': apiError(
+        401,
+        'UNAUTHENTICATED',
+        'Please sign in to continue.',
+      ),
     });
     renderAt('/farms/tasks');
-    const card = (await screen.findAllByRole('heading', { name: 'Weed the north block' }))[0]!
-      .closest('article')!;
+    const card = (
+      await screen.findAllByRole('heading', { name: 'Weed the north block' })
+    )[0]!.closest('article')!;
     act(() => setOnline(false));
     await user.click(within(card).getByRole('button', { name: 'Mark Weed the north block done' }));
     await screen.findByText('Saved on this phone');
     act(() => setOnline(true));
-    await user.click(await screen.findByRole('button', { name: '1 waiting to send. Open field mode' }));
+    await user.click(
+      await screen.findByRole('button', { name: '1 waiting to send. Open field mode' }),
+    );
     const sheet = await screen.findByRole('dialog', { name: 'Field mode' });
     expect(
-      await within(sheet).findByText('Your sign-in has ended. Sign in again to send what is waiting.'),
+      await within(sheet).findByText(
+        'Your sign-in has ended. Sign in again to send what is waiting.',
+      ),
     ).toBeInTheDocument();
     expect(within(sheet).getByRole('button', { name: 'Sign in again' })).toBeInTheDocument();
     expect(await fieldStore().all('outbox')).toHaveLength(1);
@@ -213,7 +238,9 @@ describe('field mode: recording without signal (D37)', () => {
     mockApi({ 'GET /auth/me': meOf('STORE_ATTENDANT'), 'GET /dashboards/me': {} });
     renderAt('/');
     await screen.findByRole('button', { name: 'Account menu' });
-    expect(screen.queryByRole('button', { name: /Field mode|waiting to send/ })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Field mode|waiting to send/ }),
+    ).not.toBeInTheDocument();
   });
 
   it('getting a phone ready saves the PIN and downloads the farm pages', async () => {
@@ -244,7 +271,12 @@ describe('field mode: recording without signal (D37)', () => {
     await user.type(within(sheet).getByLabelText('The PIN again'), '2468');
     await user.click(within(sheet).getByRole('button', { name: 'Get this phone ready' }));
     expect(await within(sheet).findByText(/This phone is ready\./)).toBeInTheDocument();
-    for (const path of ['/crop-cycles/cy1', '/farms/f1/plots', '/farms/f1/attendance', '/seed-lots'])
+    for (const path of [
+      '/crop-cycles/cy1',
+      '/farms/f1/plots',
+      '/farms/f1/attendance',
+      '/seed-lots',
+    ])
       expect(calls.some((c) => c.path === path)).toBe(true);
     const profile = await fieldStore().get<{ userId: string; pinHash: string }>('kv', 'profile');
     expect(profile?.userId).toBe(farmer.id);

@@ -274,7 +274,9 @@ export class ApprovalsService {
           { phone: input.approver.identifier.trim() },
         ],
       },
-      include: { locations: { where: { location: { isActive: true } }, select: { locationId: true } } },
+      include: {
+        locations: { where: { location: { isActive: true } }, select: { locationId: true } },
+      },
     });
     const bad = new AppError(ErrorCode.UNAUTHENTICATED, 'Wrong approver or PIN.');
     if (!target) throw bad;

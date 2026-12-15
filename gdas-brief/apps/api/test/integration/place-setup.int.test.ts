@@ -125,7 +125,9 @@ describe('adding a store or farm', () => {
     const farms = (await mgr.get('/farms')).body.items.map((f: { name: string }) => f.name);
     expect(farms).toContain('Oyo farm');
     expect((await mgr.get(`/farms/${res.body.farm.id}`)).status).toBe(200);
-    expect((await a.post(`/farms/${res.body.farm.id}/plots`, { code: 'P1', areaM2: '2000' })).status).toBe(201);
+    expect(
+      (await a.post(`/farms/${res.body.farm.id}/plots`, { code: 'P1', areaM2: '2000' })).status,
+    ).toBe(201);
   });
 
   it('checks who is assigned and what is filled in', async () => {

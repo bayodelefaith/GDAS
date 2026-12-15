@@ -6,3 +6,4 @@ docs
 CLAUDE.md
 *.md
 **/generated
+.claude

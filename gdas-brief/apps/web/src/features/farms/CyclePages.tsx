@@ -252,7 +252,10 @@ export function CycleDetailPage() {
   const [perBed, setPerBed] = useState('');
 
   const c = q.data;
-  const status = useAction<{ pendingAbandonment?: CycleDetail['pendingAbandonment'] }, CropCycleStatusName>(
+  const status = useAction<
+    { pendingAbandonment?: CycleDetail['pendingAbandonment'] },
+    CropCycleStatusName
+  >(
     (to) => ({
       path: `/crop-cycles/${id}/status`,
       body: {

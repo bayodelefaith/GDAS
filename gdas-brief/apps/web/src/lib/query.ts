@@ -64,7 +64,8 @@ export function useAction<TRes = unknown, TVars = void>(
     mutationFn: async (vars: TVars) => {
       const { path, ...rest } = request(vars);
       const method = rest.method ?? 'POST';
-      const field = opts.offline && me && isFieldRole(me.role) && method !== 'DELETE' && method !== 'GET';
+      const field =
+        opts.offline && me && isFieldRole(me.role) && method !== 'DELETE' && method !== 'GET';
       if (!field) return apiFetch<TRes>(path, { method: 'POST', ...rest });
 
       // Field mode: the live attempt carries the id the phone would resend with, so it is never saved twice.
@@ -82,9 +83,13 @@ export function useAction<TRes = unknown, TVars = void>(
         });
       if (offlineNow()) return keep();
       try {
-        const body = await attachFiles(rest.body as Record<string, unknown> | undefined, files, (f) => {
-          files = f;
-        });
+        const body = await attachFiles(
+          rest.body as Record<string, unknown> | undefined,
+          files,
+          (f) => {
+            files = f;
+          },
+        );
         return await apiFetch<TRes>(path, {
           ...rest,
           method,

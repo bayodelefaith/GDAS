@@ -52,7 +52,10 @@ export class OfflineEntriesService {
     if (e.userId !== user.id && !APPROVERS.includes(user.role))
       throw new AppError(ErrorCode.FORBIDDEN, 'Only the person who recorded this can discard it.');
     if (e.status === 'DONE')
-      throw new AppError(ErrorCode.INVALID_STATE, 'This entry was saved, so it cannot be discarded.');
+      throw new AppError(
+        ErrorCode.INVALID_STATE,
+        'This entry was saved, so it cannot be discarded.',
+      );
     if (e.status === 'DISCARDED') return { ok: true };
     await this.prisma.offlineEntry.update({
       where: { id },

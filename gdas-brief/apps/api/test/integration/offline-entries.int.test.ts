@@ -123,14 +123,18 @@ describe('entries recorded without signal', () => {
     );
     expect(r.status).toBe(409);
 
-    type Refused = { items: { id: string; label: string; errorMessage: string; userName: string }[] };
+    type Refused = {
+      items: { id: string; label: string; errorMessage: string; userName: string }[];
+    };
     const mine = (await akure.get('/offline-entries/refused')).body as Refused;
     expect(mine.items.find((i) => i.id === entry)).toMatchObject({
       label: 'Task done: Spray the edges',
       errorMessage: 'This task is already dealt with.',
     });
     expect(
-      ((await ops.get('/offline-entries/refused')).body as Refused).items.some((i) => i.id === entry),
+      ((await ops.get('/offline-entries/refused')).body as Refused).items.some(
+        (i) => i.id === entry,
+      ),
     ).toBe(true);
     expect(
       ((await ibadan.get('/offline-entries/refused')).body as Refused).items.some(
