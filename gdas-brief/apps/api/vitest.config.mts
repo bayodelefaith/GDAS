@@ -7,7 +7,7 @@ import { defineConfig } from 'vitest/config';
 // SWC emits decorator metadata, which NestJS dependency injection needs.
 const plugins = [swc.vite({ module: { type: 'es6' } })];
 
-// Unit tests run with the safe example settings, never a developer's own .env: importing a service that uses Prisma
+// Unit and integration tests run with the safe example settings, never a developer's own .env: importing a service that uses Prisma
 // loads the app config module, which validates the whole environment. With no .env (CI) that check failed outside
 // any test. The example values are the documented development defaults and reach no real service.
 const exampleEnv = parseEnv(readFileSync(resolve(process.cwd(), '../../.env.example'), 'utf8'));
@@ -30,6 +30,8 @@ export default defineConfig({
           name: 'integration',
           include: ['test/integration/**/*.int.test.ts'],
           environment: 'node',
+          // Same safe defaults as the unit tests; the harness then sets each file's own database and Redis.
+          env: { ...exampleEnv, NODE_ENV: 'test' },
           testTimeout: 120_000,
           hookTimeout: Number(process.env.TEST_HOOK_TIMEOUT ?? 180_000),
           fileParallelism: false,
