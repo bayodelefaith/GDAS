@@ -55,12 +55,12 @@ jobs:
       - run: pnpm lint
       - run: pnpm format:check
       - run: pnpm typecheck
+      - name: qpdf (payslip passwords; the qpdf unit test skips itself without it)
+        run: sudo apt-get update -q && sudo apt-get install -y --no-install-recommends qpdf
       - name: Unit tests
         run: pnpm test
       - name: Chromium for PDF rendering (payslips, receipts, purchase orders)
         run: pnpm exec playwright install --with-deps chromium
-      - name: qpdf (payslip passwords)
-        run: sudo apt-get update -q && sudo apt-get install -y --no-install-recommends qpdf
       - name: File storage bucket
         working-directory: gdas-brief/apps/api
         env:

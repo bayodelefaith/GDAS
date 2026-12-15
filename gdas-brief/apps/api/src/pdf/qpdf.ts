@@ -31,13 +31,15 @@ export async function encryptPdf(
     const output = join(dir, 'out.pdf');
     const args = join(dir, 'args.txt');
     await writeFile(input, pdf, { mode: 0o600 });
-    // One argument per line. The owner password is random, so only the employee's password opens the file for reading.
+    // One argument per line, each ending in a line break: qpdf 11 (Debian, Ubuntu) ignores a last line without one, which
+    // lost the output file. Only the secrets go in the file; the two paths are not secret and go on the command line.
+    // The owner password is random, so only the employee's password opens the file for reading.
     const owner = randomBytes(24).toString('hex');
-    await writeFile(args, ['--encrypt', password, owner, '256', '--', input, output].join('\n'), {
+    await writeFile(args, ['--encrypt', password, owner, '256', '--', ''].join('\n'), {
       mode: 0o600,
     });
     try {
-      await run(qpdfPath, [`@${args}`], { timeout: 30_000, windowsHide: true });
+      await run(qpdfPath, [`@${args}`, input, output], { timeout: 30_000, windowsHide: true });
     } catch (e) {
       const err = e as NodeJS.ErrnoException & { stderr?: string };
       if (err.code === 'ENOENT')
