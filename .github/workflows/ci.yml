@@ -57,19 +57,6 @@ jobs:
       - run: pnpm typecheck
       - name: qpdf (payslip passwords; the qpdf unit test skips itself without it)
         run: sudo apt-get update -q && sudo apt-get install -y --no-install-recommends qpdf
-      - name: TEMP qpdf argument-file variants
-        continue-on-error: true
-        run: |
-          d=$(mktemp -d); cd "$d"; qpdf --empty in.pdf
-          try() { rm -f out.pdf; local r; r=$( { "$@" 2>&1; echo "exit=$?"; } | tr '\n' ' ' ); echo "$1 ${*:2} => $r out=$(test -f out.pdf && echo yes || echo no)"; }
-          res="$(qpdf --version | head -1)"
-          printf -- '--encrypt\npw1234\nown5678\n256\n--\nin.pdf\nout.pdf' > A; res+="%0AA (all in file, no final newline): $(try qpdf @A)"
-          printf -- '--encrypt\npw1234\nown5678\n256\n--\n' > B; res+="%0AB (secrets + final newline, paths on argv): $(try qpdf @B in.pdf out.pdf)"
-          printf -- '--encrypt\npw1234\nown5678\n256\n--' > C; res+="%0AC (secrets, no final newline, paths on argv): $(try qpdf @C in.pdf out.pdf)"
-          res+="%0AD (in, file C, out): $(try qpdf in.pdf @C out.pdf)"
-          printf -- '--encrypt\n--user-password=pw1234\n--owner-password=own5678\n--bits=256\n--' > E; res+="%0AE (named options, no final newline, paths on argv): $(try qpdf @E in.pdf out.pdf)"
-          printf -- '--encrypt\n--user-password=pw1234\n--owner-password=own5678\n--bits=256\n--\n' > F; res+="%0AF (named options + final newline, paths on argv): $(try qpdf @F in.pdf out.pdf)"
-          echo "::warning::$res"
       - name: Unit tests
         run: pnpm test
       - name: Chromium for PDF rendering (payslips, receipts, purchase orders)

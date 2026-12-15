@@ -12,8 +12,8 @@ export class PdfEncryptionError extends Error {}
 
 /**
  * Encrypts a PDF with AES-256 so it opens only with `password` (docs/modules/payroll.md §4: payslips are encrypted with the
- * employee's payslip password). The password goes to qpdf in an arguments file that only this process can read, not on the
- * command line, so it never shows in a process list. The temporary folder is removed whatever happens.
+ * employee's payslip password). The password goes to qpdf in a job file (`--job-json-file`) that only this process can read,
+ * not on the command line, so it never shows in a process list. The temporary folder is removed whatever happens.
  *
  * There is no fallback: if qpdf is missing or fails this throws, because a payslip must never go out unprotected.
  */
@@ -29,17 +29,19 @@ export async function encryptPdf(
   try {
     const input = join(dir, 'in.pdf');
     const output = join(dir, 'out.pdf');
-    const args = join(dir, 'args.txt');
+    const job = join(dir, 'job.json');
     await writeFile(input, pdf, { mode: 0o600 });
-    // One argument per line, each ending in a line break: qpdf 11 (Debian, Ubuntu) ignores a last line without one, which
-    // lost the output file. Only the secrets go in the file; the two paths are not secret and go on the command line.
-    // The owner password is random, so only the employee's password opens the file for reading.
+    // The owner password is random, so only the employee's password opens the file for reading. A job file rather than an
+    // @arguments file: the Ubuntu build of qpdf 12.3 did not expand @file and read it as the input file's name.
     const owner = randomBytes(24).toString('hex');
-    await writeFile(args, ['--encrypt', password, owner, '256', '--', ''].join('\n'), {
-      mode: 0o600,
-    });
+    const spec = {
+      inputFile: input,
+      outputFile: output,
+      encrypt: { userPassword: password, ownerPassword: owner, '256bit': {} },
+    };
+    await writeFile(job, JSON.stringify(spec), { mode: 0o600 });
     try {
-      await run(qpdfPath, [`@${args}`, input, output], { timeout: 30_000, windowsHide: true });
+      await run(qpdfPath, [`--job-json-file=${job}`], { timeout: 30_000, windowsHide: true });
     } catch (e) {
       const err = e as NodeJS.ErrnoException & { stderr?: string };
       if (err.code === 'ENOENT')
