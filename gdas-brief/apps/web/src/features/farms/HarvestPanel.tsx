@@ -8,6 +8,7 @@ import { date, qty } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
 import { WaitingHere } from '@/offline/FieldUi';
 import { Panel } from './shared';
+import { businessDate } from '@gdas/shared';
 
 export interface HarvestRow {
   id: string;
@@ -36,7 +37,7 @@ export function HarvestPanel({
 }) {
   const list = useGet<Page<HarvestRow>>('/harvests', { cropCycleId: cycleId, pageSize: 50 });
   const [open, setOpen] = useState(false);
-  const [day, setDay] = useState(new Date().toISOString().slice(0, 10));
+  const [day, setDay] = useState(businessDate());
   const [good, setGood] = useState('');
   const [waste, setWaste] = useState('');
   const [dead, setDead] = useState('');

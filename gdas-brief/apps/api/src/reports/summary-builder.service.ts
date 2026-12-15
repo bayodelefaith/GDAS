@@ -1,5 +1,13 @@
 import { Injectable } from '@nestjs/common';
-import { type BusinessDate, addBusinessDays, businessDate, dec, toMoneyString } from '@gdas/shared';
+import {
+  type BusinessDate,
+  addBusinessDays,
+  businessDate,
+  dec,
+  toMoneyString,
+  startOfBusinessDay,
+  endOfBusinessDay,
+} from '@gdas/shared';
 import { bdToDate, dateToBd } from '../common/business-date';
 import { FinanceFiguresService, comparisonRange } from '../finance/finance-figures.service';
 import { Prisma } from '../generated/prisma/client';
@@ -215,6 +223,8 @@ export class SummaryBuilderService {
     ]);
 
     const range = { gte: bdToDate(from), lte: bdToDate(to) };
+    // Timestamps (sent, received, created ...) fall in the Lagos days from 00:00 WAT, not UTC midnight.
+    const moments = { gte: startOfBusinessDay(from), lt: endOfBusinessDay(to) };
     const [
       posSent,
       posReceived,
@@ -228,13 +238,13 @@ export class SummaryBuilderService {
       unpriced,
     ] = await Promise.all([
       this.prisma.purchaseOrder.count({
-        where: { sentAt: { gte: range.gte, lt: bdToDate(addBusinessDays(to, 1)) } },
+        where: { sentAt: moments },
       }),
       this.prisma.goodsReceipt
         .count({
           where: {
             status: 'POSTED',
-            receivedAt: { gte: range.gte, lt: bdToDate(addBusinessDays(to, 1)) },
+            receivedAt: moments,
           },
         })
         .catch(() => 0),
@@ -251,16 +261,16 @@ export class SummaryBuilderService {
         .count({
           where: {
             status: 'DONE',
-            appliedAt: { gte: range.gte, lt: bdToDate(addBusinessDays(to, 1)) },
+            appliedAt: moments,
           },
         })
         .catch(() => 0),
       this.prisma.farmTask.count({ where: { status: 'OPEN', dueDate: { lt: bdToDate(to) } } }),
       this.prisma.consultation.count({
-        where: { createdAt: { gte: range.gte, lt: bdToDate(addBusinessDays(to, 1)) } },
+        where: { createdAt: moments },
       }),
       this.prisma.prescription.count({
-        where: { createdAt: { gte: range.gte, lt: bdToDate(addBusinessDays(to, 1)) } },
+        where: { createdAt: moments },
       }),
       orderProfitReport(this.prisma, { from, to, money: true }),
       // Farm sales still waiting for a price, whenever they were made (docs/13 #5).
@@ -368,7 +378,7 @@ export class SummaryBuilderService {
     const waste = await this.prisma.supplyWaste
       .groupBy({
         by: ['stage'],
-        where: { at: { gte: bdToDate(from), lt: bdToDate(addBusinessDays(to, 1)) } },
+        where: { at: { gte: startOfBusinessDay(from), lt: endOfBusinessDay(to) } },
         _sum: { qtyKg: true },
       })
       .catch(() => []);

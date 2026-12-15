@@ -14,6 +14,7 @@ import { AppError } from '../common/app-error';
 import { Prisma, type User } from '../generated/prisma/client';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { dateToBd } from '../common/business-date';
 
 /** Which location type each scoped role may be assigned to (docs/03 §1). */
 const LOCATION_TYPES_FOR_ROLE: Partial<Record<Role, string[]>> = {
@@ -423,7 +424,7 @@ export class UsersService {
       userId: input.toUserId,
       type: 'delegation.received',
       title: 'Approvals delegated to you',
-      body: `You can approve on behalf of an Admin until ${input.endsAt.toISOString().slice(0, 10)}.`,
+      body: `You can approve on behalf of an Admin until ${dateToBd(input.endsAt)}.`,
     });
     return row;
   }

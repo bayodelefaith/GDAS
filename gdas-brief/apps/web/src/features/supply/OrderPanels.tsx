@@ -15,8 +15,9 @@ import { type Order, type OrderLine, SourceSelect, useIsManager } from './shared
 import { PhotoPicker, PhotoStrip, SignaturePad } from '@/components/common/PhotoPicker';
 import { useWaitingPaths } from '@/offline/outbox';
 import { type PendingFile, pendingFiles } from '@/offline/queue';
+import { businessDate } from '@gdas/shared';
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => businessDate();
 const refresh = { invalidate: ['/supply-orders', '/delivery-trips', '/invoices', '/harvests'] };
 
 // ------------------------------------------------------------------------------------------------ sourcing

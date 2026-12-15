@@ -1,4 +1,10 @@
-import { CATEGORY_KINDS, PRODUCT_TYPES, Role, UOM_VALUES } from '@gdas/shared';
+import {
+  CATEGORY_KINDS,
+  PRODUCT_TYPES,
+  Role,
+  UOM_VALUES,
+  businessDate as lagosToday,
+} from '@gdas/shared';
 import { CatalogueService } from '../catalogue/catalogue.service';
 import { InventoryService } from '../inventory/inventory.service';
 import { Prisma } from '../generated/prisma/client';
@@ -865,7 +871,7 @@ const openingStock: ImportType<OpeningPlan> = {
     return outcome;
   },
   async apply(tx, plan, ctx) {
-    const asOf = ctx.goLiveDate ?? new Date().toISOString().slice(0, 10);
+    const asOf = ctx.goLiveDate ?? lagosToday();
     const businessDate = new Date(`${asOf}T12:00:00+01:00`);
     await ctx.inventory.lockBalances(
       tx,

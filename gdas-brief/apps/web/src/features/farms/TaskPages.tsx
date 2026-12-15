@@ -45,7 +45,7 @@ interface Task {
   recurrence: { everyDays: number; until?: string } | null;
 }
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => businessDate();
 
 export function TasksPage() {
   const { farms } = useFarms();

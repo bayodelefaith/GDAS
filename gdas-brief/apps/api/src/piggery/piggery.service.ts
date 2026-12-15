@@ -312,13 +312,13 @@ export class PiggeryService {
       this.prisma.$queryRaw<
         { month: string; item: string; qty: string; cost: string }[]
       >(Prisma.sql`
-        SELECT to_char(i."issuedAt" AT TIME ZONE 'Africa/Lagos', 'YYYY-MM') AS month, p.name AS item,
+        SELECT to_char(i."issuedAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Africa/Lagos', 'YYYY-MM') AS month, p.name AS item,
                SUM(l.qty)::text AS qty, COALESCE(SUM(l."lineCost"), 0)::text AS cost
         FROM piggery_issue_lines l
         JOIN piggery_issues i ON i.id = l."issueId"
         JOIN products p ON p.id = l."productId"
         WHERE i.status = 'ISSUED'
-          AND (i."issuedAt" AT TIME ZONE 'Africa/Lagos')::date BETWEEN ${from} AND ${to}
+          AND (i."issuedAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Africa/Lagos')::date BETWEEN ${from} AND ${to}
         GROUP BY 1, 2 ORDER BY 1, 4 DESC`),
     ]);
     const pnl = pnls.find((p) => p.unitId === unit.id)!;

@@ -7,6 +7,7 @@ import {
   plotHectares,
   startOfBusinessWeek,
   toQtyString,
+  startOfBusinessDay,
 } from '@gdas/shared';
 import { bdToDate, dateToBd } from '../common/business-date';
 import { Prisma } from '../generated/prisma/client';
@@ -37,7 +38,7 @@ export async function cycleSummaryReport(prisma: PrismaService, s: FarmScope): P
     where: {
       farm: farmWhere(s),
       startDate: { lte: bdToDate(s.to) },
-      OR: [{ closedAt: null }, { closedAt: { gte: bdToDate(s.from) } }],
+      OR: [{ closedAt: null }, { closedAt: { gte: startOfBusinessDay(s.from) } }],
     },
     include: {
       crop: { select: { name: true } },

@@ -8,6 +8,7 @@ import { date, label, naira, qty } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
 import { Panel } from '../farms/shared';
 import { SourceSelect, useIsManager, useSources } from './shared';
+import { businessDate } from '@gdas/shared';
 
 export function SourcesPage() {
   const manager = useIsManager();
@@ -189,7 +190,7 @@ export function PayingSourcesPage() {
       path: '/source-payments',
       body: {
         sourceId,
-        paidAt: new Date().toISOString().slice(0, 10),
+        paidAt: businessDate(),
         amount,
         method,
         ...(ref.trim() ? { reference: ref.trim() } : {}),

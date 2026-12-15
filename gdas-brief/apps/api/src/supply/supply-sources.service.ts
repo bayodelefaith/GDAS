@@ -13,6 +13,7 @@ import { APP_ENV } from '../config/app-config.module';
 import type { Env } from '../config/env';
 import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { dateToBd } from '../common/business-date';
 
 type Row = Prisma.SupplySourceGetPayload<object>;
 
@@ -192,7 +193,7 @@ export class SupplySourcesService {
     });
     return {
       purchasePricePerKg: last?.purchasePricePerKg?.toString() ?? null,
-      collectedAt: last ? last.collectedAt.toISOString().slice(0, 10) : null,
+      collectedAt: last ? dateToBd(last.collectedAt) : null,
     };
   }
 }

@@ -18,6 +18,7 @@ import { type MovementType, Prisma, type StockMovement } from '../generated/pris
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
 import { ClosedPeriodService } from '../finance/closed-period.service';
+import { dateToBd } from '../common/business-date';
 
 type Tx = Prisma.TransactionClient;
 
@@ -98,7 +99,7 @@ export class InventoryService {
   private async assertMonthOpen(tx: Tx, bDate: Date): Promise<void> {
     const user = requestContext.user();
     if (!user) return;
-    const day = bDate.toISOString().slice(0, 10);
+    const day = dateToBd(bDate);
     const seen = this.checkedMonths.get(tx) ?? new Set<string>();
     if (seen.has(day.slice(0, 7))) return;
     await this.closed.assertOpen(day, user, { what: 'Stock movement' }, tx);

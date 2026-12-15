@@ -106,8 +106,7 @@ export class FinanceFiguresService {
     const to = bdToDate(r.to);
     const rows: { unitId: string; date: BusinessDate; amount: string }[] = [];
     const push = (unitId: string, date: Date | null, amount: Money) => {
-      if (date)
-        rows.push({ unitId, date: date.toISOString().slice(0, 10), amount: m(amount).toString() });
+      if (date) rows.push({ unitId, date: dateToBd(date), amount: m(amount).toString() });
     };
 
     const sales = await this.prisma.$queryRaw<{ unit: string; day: Date; v: string }[]>(Prisma.sql`

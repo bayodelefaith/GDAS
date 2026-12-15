@@ -28,7 +28,9 @@ const inList = (col: Prisma.Sql, ids: string[]): Prisma.Sql =>
   ids.length > 0 ? sql`${col} IN (${Prisma.join(ids)})` : sql`FALSE`;
 const placeIs = (col: Prisma.Sql, s: AdvisoryScope): Prisma.Sql =>
   s.locationIds ? inList(col, s.locationIds) : sql`TRUE`;
-const lagosDay = (col: Prisma.Sql): Prisma.Sql => sql`(${col} AT TIME ZONE 'Africa/Lagos')::date`;
+// Timestamps are stored as UTC in `timestamp` (no time zone) columns: read them as UTC first, then take the Lagos date.
+const lagosDay = (col: Prisma.Sql): Prisma.Sql =>
+  sql`(${col} AT TIME ZONE 'UTC' AT TIME ZONE 'Africa/Lagos')::date`;
 
 const addDays = (bd: string, n: number): string => {
   const d = bdToDate(bd);

@@ -1,4 +1,4 @@
-import { dec, toMoneyString } from '@gdas/shared';
+import { dec, toMoneyString, startOfBusinessDay, endOfBusinessDay } from '@gdas/shared';
 import { bdToDate, dateToBd } from '../common/business-date';
 import type { PrismaService } from '../prisma/prisma.service';
 import { orderResult } from '../supply/supply-result';
@@ -109,7 +109,7 @@ export async function wasteReport(prisma: PrismaService, s: SupplyScope): Promis
     }),
     prisma.supplyWaste.groupBy({
       by: ['stage'],
-      where: { at: { gte: bdToDate(s.from), lt: new Date(bdToDate(s.to).getTime() + 86_400_000) } },
+      where: { at: { gte: startOfBusinessDay(s.from), lt: endOfBusinessDay(s.to) } },
       _sum: { qtyKg: true },
       _count: true,
     }),
@@ -154,8 +154,8 @@ export async function deliveriesReport(prisma: PrismaService, s: SupplyScope): P
       acceptance: {
         is: {
           deliveredAt: {
-            gte: bdToDate(s.from),
-            lt: new Date(bdToDate(s.to).getTime() + 86_400_000),
+            gte: startOfBusinessDay(s.from),
+            lt: endOfBusinessDay(s.to),
           },
         },
       },
@@ -207,8 +207,8 @@ export async function orderProfitReport(prisma: PrismaService, s: SupplyScope): 
       acceptance: {
         is: {
           deliveredAt: {
-            gte: bdToDate(s.from),
-            lt: new Date(bdToDate(s.to).getTime() + 86_400_000),
+            gte: startOfBusinessDay(s.from),
+            lt: endOfBusinessDay(s.to),
           },
         },
       },

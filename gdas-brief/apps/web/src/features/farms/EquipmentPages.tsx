@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { Plus } from 'lucide-react';
-import { EQUIPMENT_LOG_KINDS } from '@gdas/shared';
+import { EQUIPMENT_LOG_KINDS, businessDate } from '@gdas/shared';
 import {
   ConfirmButton,
   Empty,
@@ -214,7 +214,7 @@ export function EquipmentDetailPage() {
   const { id = '' } = useParams();
   const q = useGet<EquipmentDetail>(`/equipment/${id}`);
   const [kind, setKind] = useState('SERVICE');
-  const [day, setDay] = useState(new Date().toISOString().slice(0, 10));
+  const [day, setDay] = useState(businessDate());
   const [by, setBy] = useState('');
   const [notes, setNotes] = useState('');
   const [logPhotos, setLogPhotos] = useState<string[]>([]);

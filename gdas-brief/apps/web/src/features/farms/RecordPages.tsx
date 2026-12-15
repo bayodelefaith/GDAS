@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
-import { PLOT_TYPES } from '@gdas/shared';
+import { PLOT_TYPES, businessDate } from '@gdas/shared';
 import { Empty, ErrorNote, Loading, PageHeader, Pagination } from '@/components/common/common';
 import { Button } from '@/components/ui/button';
 import { Field, Select, Table, Td, Textarea, Th } from '@/components/ui/form';
@@ -177,7 +177,7 @@ export function NurseryPage() {
   const [farmId, setFarmId] = useState('');
   const [cropId, setCropId] = useState('');
   const [sown, setSown] = useState('');
-  const [sowDate, setSowDate] = useState(new Date().toISOString().slice(0, 10));
+  const [sowDate, setSowDate] = useState(businessDate());
   const [seed, setSeed] = useState<ProductRow | null>(null);
   const [seedQty, setSeedQty] = useState('');
   const [counting, setCounting] = useState<string | null>(null);
@@ -432,7 +432,7 @@ export function SoilPage() {
   const [adding, setAdding] = useState(false);
   const [farmId, setFarmId] = useState('');
   const [plotId, setPlotId] = useState('');
-  const [day, setDay] = useState(new Date().toISOString().slice(0, 10));
+  const [day, setDay] = useState(businessDate());
   const [obs, setObs] = useState('');
   const [prod, setProd] = useState<ProductRow | null>(null);
   const [amount, setAmount] = useState('');

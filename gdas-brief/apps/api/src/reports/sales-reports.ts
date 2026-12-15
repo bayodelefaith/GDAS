@@ -487,7 +487,7 @@ export async function discountsVoidsReturns(
       FROM "sales" s WHERE ${saleWhere(s)} GROUP BY 1`),
     prisma.$queryRaw<Raw[]>(sql`
       SELECT s."cashierId" AS "key", COUNT(*)::int AS "voids" FROM "sales" s
-      WHERE s."status" = 'VOIDED' AND (s."voidedAt" AT TIME ZONE 'Africa/Lagos')::date BETWEEN ${s.from}::date AND ${s.to}::date
+      WHERE s."status" = 'VOIDED' AND (s."voidedAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Africa/Lagos')::date BETWEEN ${s.from}::date AND ${s.to}::date
         ${s.locationIds ? sql`AND ${inList(sql`s."locationId"`, s.locationIds)}` : sql``}
         ${s.cashierId ? sql`AND s."cashierId" = ${s.cashierId}` : sql``}
       GROUP BY 1`),

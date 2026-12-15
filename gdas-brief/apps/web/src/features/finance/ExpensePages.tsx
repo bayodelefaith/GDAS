@@ -251,7 +251,7 @@ export function NewExpensePage() {
   const units = useGet<{ items: { id: string; name: string }[] }>('/units', undefined, {
     enabled: manager,
   });
-  const [day, setDay] = useState(new Date().toISOString().slice(0, 10));
+  const [day, setDay] = useState(businessDate());
   const [categoryId, setCategoryId] = useState('');
   const [description, setDescription] = useState('');
   const [unitId, setUnitId] = useState('');

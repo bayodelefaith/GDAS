@@ -1,7 +1,12 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Plus } from 'lucide-react';
-import { CROP_CYCLE_STATUSES, type CropCycleStatusName, canMoveCycle } from '@gdas/shared';
+import {
+  CROP_CYCLE_STATUSES,
+  type CropCycleStatusName,
+  canMoveCycle,
+  businessDate,
+} from '@gdas/shared';
 import {
   ConfirmDialog,
   Empty,
@@ -147,7 +152,7 @@ export function NewCyclePage() {
   const [plotId, setPlotId] = useState('');
   const [cropId, setCropId] = useState('');
   const [variety, setVariety] = useState('');
-  const [start, setStart] = useState(new Date().toISOString().slice(0, 10));
+  const [start, setStart] = useState(businessDate());
   const [expected, setExpected] = useState('');
   const create = useAction<{ id: string }>(
     () => ({
@@ -247,7 +252,7 @@ export function CycleDetailPage() {
   const transplants = useGet<{ items: Transplanting[] }>(`/crop-cycles/${id}/transplanting`);
   const [move, setMove] = useState<CropCycleStatusName | null>(null);
   const [reason, setReason] = useState('');
-  const [tDate, setTDate] = useState(new Date().toISOString().slice(0, 10));
+  const [tDate, setTDate] = useState(businessDate());
   const [beds, setBeds] = useState('');
   const [perBed, setPerBed] = useState('');
 

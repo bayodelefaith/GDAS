@@ -4,6 +4,8 @@ import {
   formatBusinessDate,
   nextServiceDue,
   progressPct,
+  startOfBusinessDay,
+  endOfBusinessDay,
 } from '@gdas/shared';
 import { bdToDate, dateToBd } from '../common/business-date';
 import type { PrismaService } from '../prisma/prisma.service';
@@ -56,7 +58,10 @@ export async function farmCard(
         where: {
           status: 'PLANNED',
           cropCycle: cycleFarm,
-          appliedAt: { gte: bdToDate(opts.today), lte: bdToDate(addDays(opts.today, 7)) },
+          appliedAt: {
+            gte: startOfBusinessDay(opts.today),
+            lt: endOfBusinessDay(addDays(opts.today, 7)),
+          },
         },
       }),
       prisma.equipment.findMany({
@@ -227,8 +232,8 @@ export async function supplyCard(
           acceptance: {
             is: {
               deliveredAt: {
-                gte: bdToDate(opts.from),
-                lt: new Date(bdToDate(opts.to).getTime() + 86_400_000),
+                gte: startOfBusinessDay(opts.from),
+                lt: endOfBusinessDay(opts.to),
               },
             },
           },
@@ -238,13 +243,13 @@ export async function supplyCard(
     }),
     prisma.supplyWaste.aggregate({
       where: {
-        at: { gte: bdToDate(opts.from), lt: new Date(bdToDate(opts.to).getTime() + 86_400_000) },
+        at: { gte: startOfBusinessDay(opts.from), lt: endOfBusinessDay(opts.to) },
       },
       _sum: { qtyKg: true },
     }),
     prisma.supplySourcing.aggregate({
       where: {
-        collectedAt: { gte: bdToDate(opts.from), lte: bdToDate(opts.to) },
+        collectedAt: { gte: startOfBusinessDay(opts.from), lt: endOfBusinessDay(opts.to) },
         line: { supplyOrder: { status: { not: 'CANCELLED' } } },
       },
       _sum: { qtyCollectedKg: true, wasteAtPickupKg: true },

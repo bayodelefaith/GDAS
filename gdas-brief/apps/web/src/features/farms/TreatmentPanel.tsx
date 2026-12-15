@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { TREATMENT_KINDS } from '@gdas/shared';
+import { TREATMENT_KINDS, businessDate } from '@gdas/shared';
 import { ConfirmDialog, ErrorNote } from '@/components/common/common';
 import { Button } from '@/components/ui/button';
 import { Field, Select, Table, Td, Textarea, Th } from '@/components/ui/form';
@@ -34,7 +34,7 @@ interface Checked {
 }
 
 const UNITS = ['ML', 'L', 'G', 'KG'];
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => businessDate();
 
 /** Treatments on one crop cycle: what was done, what is planned, and a form that checks the warnings before it saves. */
 export function TreatmentPanel({ cycleId, active }: { cycleId: string; active: boolean }) {

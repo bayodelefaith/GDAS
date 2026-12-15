@@ -11,6 +11,7 @@ import { Facts, Panel } from '../farms/shared';
 import { type Order, useIsManager } from './shared';
 import { PhotoPicker } from '@/components/common/PhotoPicker';
 import { useUrlState } from '@/lib/url-state';
+import { businessDate } from '@gdas/shared';
 
 interface Trip {
   id: string;
@@ -106,7 +107,7 @@ export function NewTripPage() {
   );
   const [chosen, setChosen] = useState<string[]>(params.get('order') ? [params.get('order')!] : []);
   const [picks, setPicks] = useState<Record<string, Pick>>({});
-  const [day, setDay] = useState(new Date().toISOString().slice(0, 10));
+  const [day, setDay] = useState(businessDate());
   const [vehicle, setVehicle] = useState('');
   const [driver, setDriver] = useState('');
   const [route, setRoute] = useState('');

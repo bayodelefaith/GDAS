@@ -18,6 +18,7 @@ import { date } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
 import { FarmSelect, Panel, useFarms } from './shared';
 import { useUrlState } from '@/lib/url-state';
+import { businessDate } from '@gdas/shared';
 
 type RateUnit = 'L_PER_MIN' | 'L_PER_HOUR' | 'M3_PER_HOUR';
 const UNITS: { value: RateUnit; label: string }[] = [
@@ -103,7 +104,7 @@ export function WaterPage() {
   const [adding, setAdding] = useState(false);
   const [farmId, setFarmId] = useState('');
   const farm = farmId || (farms.length === 1 ? farms[0]!.id : '');
-  const [day, setDay] = useState(new Date().toISOString().slice(0, 10));
+  const [day, setDay] = useState(businessDate());
   const [hours, setHours] = useState('');
   const [mins, setMins] = useState('');
   const [rate, setRate] = useState('');
