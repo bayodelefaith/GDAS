@@ -44,6 +44,8 @@ jobs:
       - run: pnpm typecheck
       - name: Unit tests
         run: pnpm test
+      - name: Chromium for PDF rendering (payslips, receipts, purchase orders)
+        run: pnpm exec playwright install --with-deps chromium
       - name: Integration tests (Testcontainers needs Docker, available on the runner)
         run: pnpm test:int
       - run: pnpm build
