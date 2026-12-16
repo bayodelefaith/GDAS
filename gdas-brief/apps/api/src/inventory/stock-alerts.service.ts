@@ -196,12 +196,11 @@ export class StockAlertsService {
     }
     for (const alerts of groups.values()) {
       const now = new Date();
-      await this.prisma.alertState.updateMany({
+      // Claim and read back in one statement: exactly the rows this run changed. Reading back by `notifiedAt = now`
+      // let two runs in the same millisecond both take the alert and tell everyone twice.
+      const mine = await this.prisma.alertState.updateManyAndReturn({
         where: { id: { in: alerts.map((a) => a.id) }, notifiedAt: null, resolvedAt: null },
         data: { notifiedAt: now },
-      });
-      const mine = await this.prisma.alertState.findMany({
-        where: { id: { in: alerts.map((a) => a.id) }, notifiedAt: now },
       });
       if (mine.length === 0) continue;
       try {
