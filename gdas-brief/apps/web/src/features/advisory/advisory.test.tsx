@@ -255,6 +255,8 @@ describe('the rest of the knowledge base', () => {
     expect(await screen.findByRole('heading', { name: 'Armyworm' })).toBeInTheDocument();
     await user.selectOptions(await screen.findByLabelText('Add a symptom'), 's2');
     await user.click(screen.getByRole('button', { name: 'Add' }));
+    // The new row is drawn after the click: wait for its weight select rather than assume it is there.
+    await waitFor(() => expect(document.getElementById('w-s2')).not.toBeNull());
     await user.selectOptions(document.getElementById('w-s2') as HTMLSelectElement, '5');
     await user.click(screen.getByRole('button', { name: 'Save symptoms' }));
     await waitFor(() =>
