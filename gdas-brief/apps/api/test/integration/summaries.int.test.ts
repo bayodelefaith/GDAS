@@ -388,6 +388,11 @@ describe('reports, summaries and dashboards for finance and payroll', () => {
       const op = (await o.get('/dashboards/me?period=month')).body;
       expect(op.sections.finance.company).toBeUndefined();
       expect(op.sections.finance.unitResults.length).toBeGreaterThan(0);
+      // Each unit carries its code and type, so the web app can give it its colour.
+      expect(op.sections.finance.revenueByUnit[0]).toMatchObject({
+        code: expect.any(String),
+        type: expect.any(String),
+      });
       expect(op.sections.payroll).toBeDefined();
     });
 

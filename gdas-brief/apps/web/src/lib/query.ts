@@ -1,4 +1,10 @@
-import { type QueryKey, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  type QueryKey,
+  useMutation,
+  useQuery,
+  keepPreviousData,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { ApiError, apiFetch, type RequestOptions } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth';
 import { type Success, celebrate } from '@/lib/success';
@@ -12,7 +18,12 @@ export type Query = Record<string, string | number | boolean | undefined>;
 export function useGet<T>(
   path: string,
   query?: Query,
-  opts: { enabled?: boolean; key?: QueryKey } = {},
+  opts: {
+    enabled?: boolean;
+    key?: QueryKey;
+    /** Keep showing the last answer while a new query loads (a period or place switch), instead of emptying the screen. */
+    keepPrevious?: boolean;
+  } = {},
 ) {
   const clean = query
     ? Object.fromEntries(Object.entries(query).filter(([, v]) => v !== undefined && v !== ''))
@@ -21,6 +32,7 @@ export function useGet<T>(
     queryKey: opts.key ?? [path, clean],
     queryFn: () => apiFetch<T>(path, { query: clean as Query | undefined }),
     enabled: opts.enabled ?? true,
+    ...(opts.keepPrevious ? { placeholderData: keepPreviousData } : {}),
   });
 }
 

@@ -296,7 +296,7 @@ export function AppLayout() {
   const here = currentItem(items, pathname);
   // The section's name until the page sets its own (PageHeader runs after this and names the page itself).
   useLayoutEffect(() => {
-    setPageTitle(here?.label === 'Dashboard' ? 'Operations overview' : here?.label);
+    setPageTitle(here?.label === 'Dashboard' ? 'Home' : here?.label);
   }, [pathname, here?.label]);
   useFocusOnPageChange(pathname);
   const count = pending.data?.count ?? 0;
@@ -347,7 +347,7 @@ export function AppLayout() {
         </Link>
         <span aria-hidden="true" className="hidden h-[18px] w-px bg-white/25 lg:inline-block" />
         <span className="min-w-0 truncate text-base font-semibold tracking-[-0.01em]">
-          {here?.label === 'Dashboard' ? 'Operations overview' : (here?.label ?? 'GDAS')}
+          {here?.label === 'Dashboard' ? 'Home' : (here?.label ?? 'GDAS')}
         </span>
         <div className="ml-auto flex items-center gap-2">
           <TopSearch />

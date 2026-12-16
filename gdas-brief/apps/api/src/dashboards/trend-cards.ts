@@ -7,8 +7,11 @@ const sql = Prisma.sql;
 export interface SalesTrend {
   /** The business days on the x axis, oldest first. */
   days: BusinessDate[];
-  /** One line per store: money in (after returns) for each day, as decimal strings in the same order as `days`. */
-  series: { locationId: string; name: string; values: string[] }[];
+  /**
+   * One line per store: money in (after returns) for each day, as decimal strings in the same order as `days`. `unitCode` is
+   * the store's business unit (CATHEDRAL, ODA ...), which the web app uses to give each store its own colour.
+   */
+  series: { locationId: string; unitCode: string | null; name: string; values: string[] }[];
 }
 
 interface Row {
@@ -63,27 +66,28 @@ export async function salesTrend(
     ...(o.locationIds ?? []),
     ...[...net.keys()].map((k) => k.split('|')[0]!),
   ]);
-  const names = new Map(
+  const places = new Map(
     (
       await prisma.location.findMany({
         where: { id: { in: [...ids] } },
-        select: { id: true, name: true },
+        select: { id: true, name: true, unit: { select: { code: true } } },
       })
-    ).map((l) => [l.id, l.name]),
+    ).map((l) => [l.id, { name: l.name, unitCode: l.unit?.code ?? null }]),
   );
   const series = [...ids]
     .map((locationId) => {
       const values = days.map((d) => net.get(`${locationId}|${d}`) ?? dec(0));
       return {
         locationId,
-        name: names.get(locationId) ?? locationId,
+        unitCode: places.get(locationId)?.unitCode ?? null,
+        name: places.get(locationId)?.name ?? locationId,
         total: values.reduce((a, v) => a.plus(v), dec(0)),
         values: values.map((v) => toMoneyString(v)),
       };
     })
-    // Biggest first: the design draws the first store solid green and the second dashed black.
+    // Biggest first, so the store with the most sales sits at the bottom of each stacked bar.
     .sort((a, b) => b.total.comparedTo(a.total) || a.name.localeCompare(b.name))
     .slice(0, 6)
-    .map(({ locationId, name, values }) => ({ locationId, name, values }));
+    .map(({ locationId, unitCode, name, values }) => ({ locationId, unitCode, name, values }));
   return { days, series };
 }

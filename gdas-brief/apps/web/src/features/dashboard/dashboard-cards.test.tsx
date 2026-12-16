@@ -102,3 +102,55 @@ describe('dashboard money and payroll cards', () => {
     expect(put?.body).toEqual({ hidden: ['payroll'], order: ['finance', 'payroll'] });
   });
 });
+
+describe('dashboard without repeats', () => {
+  it('names units with nothing yet in one line instead of a row of zeros each', async () => {
+    const d = dashboard();
+    d.sections.finance.revenueByUnit.push({ unitId: 'u2', name: 'Oyo farm', revenue: '0.00' });
+    mockApi({ ...ops, 'GET /dashboards/me': d });
+    renderAt('/');
+    expect(await screen.findByText('Nothing yet for Oyo farm.')).toBeInTheDocument();
+    expect(screen.queryByText('₦0.00')).not.toBeInTheDocument();
+  });
+
+  it('does not repeat attention items as tiles at the bottom', async () => {
+    const d = {
+      ...dashboard(),
+      tiles: [
+        { key: 'lowStock', label: 'Items at or below reorder level', value: 3, link: '/inventory' },
+      ],
+    };
+    mockApi({ ...ops, 'GET /dashboards/me': d });
+    renderAt('/');
+    expect(await screen.findByText('Payroll runs waiting for your approval')).toBeInTheDocument();
+    expect(screen.queryByText('Items at or below reorder level')).not.toBeInTheDocument();
+  });
+
+  it('shows the five most urgent items and the rest on request', async () => {
+    const user = userEvent.setup();
+    const attention = Array.from({ length: 7 }, (_, i) => ({
+      key: `k${i}`,
+      label: `Item ${i + 1}`,
+      count: 1,
+      link: '/approvals',
+      severity: 'info',
+    }));
+    mockApi({ ...ops, 'GET /dashboards/me': { ...dashboard(), attention } });
+    renderAt('/');
+    expect(await screen.findByText('Item 5')).toBeInTheDocument();
+    // The rest is folded away and cannot be reached until it is opened.
+    expect(screen.getByText('Item 6').closest('[inert]')).not.toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Show 2 more' }));
+    expect(screen.getByText('Item 7').closest('[inert]')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Show only the most urgent' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+  });
+
+  it('says so when nothing needs you', async () => {
+    mockApi({ ...ops, 'GET /dashboards/me': { ...dashboard(), attention: [] } });
+    renderAt('/');
+    expect(await screen.findByText('Nothing needs you right now.')).toBeInTheDocument();
+  });
+});

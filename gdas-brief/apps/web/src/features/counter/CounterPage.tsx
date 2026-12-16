@@ -31,7 +31,7 @@ type Tone = 'brand' | 'info' | 'warn' | 'plain' | 'danger';
  * One quick action (templates/store-home.html "Quick actions"): a tinted icon, the action, and a short line when there is
  * something to say. A till left open from an earlier day turns "Close the day" red.
  */
-function QuickAction({
+export function QuickAction({
   to,
   tone,
   icon: Icon,
@@ -65,7 +65,7 @@ function QuickAction({
       <span className="flex flex-col gap-0.5">
         <span className="text-[14.5px] font-medium">{title}</span>
         {hint && (
-          <span className={cn('text-[11.5px]', tone === 'danger' ? 'text-white/85' : 'text-ink-3')}>
+          <span className={cn('text-xs', tone === 'danger' ? 'text-white/85' : 'text-ink-3')}>
             {hint}
           </span>
         )}

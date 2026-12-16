@@ -319,11 +319,14 @@ Redis and S3, Playwright 15 (desktop and phone) plus 1 skipped by design. Lint, 
 1. **GDAS tries Phases 1 to 4** with the demo logins (or real data) and the acceptance lists in `docs/09`; fix what they find.
    The three open decisions that most change what staff see are under "Needs GDAS input".
 2. **Keep CI green.** It runs on every push to `main` and on pull requests. Before pushing, run the unit tests with `CI=true`
-   (obsolete snapshots fail there). The Azure test site still has the payslip and Lagos-midnight bugs fixed on 2026-12-15
-   until it is deployed again.
-3. **Phase 4: a first browser run** (phone and tablet widths included), the Playwright spec for the advisory journey, and GDAS entering
+   (obsolete snapshots fail there). The Azure test site got the 2026-12-15 fixes on 2026-12-16; making payslips there has not
+   been tried yet.
+3. **Dashboard redesign** (critique of 2026-12-16): all nine steps are done on branch `feat/dashboard-redesign`; the re-critique
+   scores 32/40 (was 25). Next: GDAS looks at it, then merge and deploy. Left for later: sparse cards stretch to their row
+   height, no export or custom range, Customise has no reset. The critiques are in `apps/web/.impeccable/critique/`.
+4. **Phase 4: a first browser run** (phone and tablet widths included), the Playwright spec for the advisory journey, and GDAS entering
    or importing its real knowledge base (the demo content loads with `pnpm --filter @gdas/api db:seed:demo:advisory`). Then Phase 5.
-4. Before any real phone or inbox is used: Termii sender ID, SES sending domain, and the SES and SMS webhooks (Q10, Q11 and
+5. Before any real phone or inbox is used: Termii sender ID, SES sending domain, and the SES and SMS webhooks (Q10, Q11 and
    the slice 6 notes).
 
 ## Phase 0 checklist (docs/10-delivery-plan.md)
@@ -378,6 +381,133 @@ The tests create and drop their own databases; the dev database holds two throwa
 ## Session log
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
+
+### 2026-12-16 — Dashboard step 9: polish and re-critique
+
+- "Open supply" and the other card links no longer wrap onto two lines in narrow columns; the margin chart's "Target 20%" sits
+  under its tick (it was in the middle with a "▏" glyph); the stock definitions line no longer leaves one word alone.
+- Checked: no control under 44px (48 on touch) for any role; 37 keyboard stops on the admin page, all with a visible ring; the
+  design detector finds only the known false positive (striped empty chart tracks).
+- Re-critique 32/40, up from 25 (`apps/web/.impeccable/critique/`). Typecheck, lint and 481 web tests pass.
+
+### 2026-12-16 — Dashboard steps 7 and 8: clearer wording, and motion
+
+- **Wording (step 7):** "(D15)" is gone from the Revenue by unit note; "1 customers" and "1 held carts" read correctly; kilogram
+  figures read "0" and "12.5", not "0.000"; Stock health says what Low, Out soon and Out mean ("Out soon" is "far below" the
+  reorder level, because the exact fraction is the `inventory.outSoonFraction` setting); Margin says it is gross profit as a share of
+  sales; "Weekly staff with no attendance" is "Weekly-paid staff with no attendance"; the top bar says "Home" on the dashboard
+  (it said "Operations overview" for every role; the tab bar already said Home). Decision codes such as "(D15)" are still shown on
+  the Money flow page and in some PDFs: not changed here.
+- **Motion (step 8)**, from the transitions.dev skill, in `styles/motion.css` with its motion tokens:
+  - the sales chart's bars grow up from the baseline one after another the first time it is drawn (500ms each, 40ms apart);
+    each value tag fades in once its bar has landed. This is the page's one entrance moment.
+  - "Show N more" on Needs your attention folds the rest open and shut (accordion expand) with a flipping chevron; folded rows
+    are `inert`, so a keyboard or screen reader cannot land on them.
+  - The top figures change quietly when the period or place changes (number subtle change, `components/ui/SubtleNumber.tsx`):
+    only the changed characters cross-fade, rising when the figure went up.
+  - To make that possible the dashboard keeps the last figures on screen while the next period loads (`useGet(..., {
+    keepPrevious: true })`, TanStack `keepPreviousData`) instead of blanking the page; the grid is `aria-busy` meanwhile.
+  - Reduced motion: every snippet keeps its own guard, and index.css already switches all motion off; checked in the browser
+    (no transform on the bars, the old digits hidden).
+- Checks: typecheck and lint clean; web tests 481 passed (3 new for SubtleNumber, the Show more test now checks `inert` and
+  `aria-expanded`); the motion was checked frame by frame in the real app with and without reduced motion.
+
+### 2026-12-16 — Dashboard step 6: touch targets and small text
+
+- **Every control on the dashboards is at least 44px tall, 48px on a touch screen** (CLAUDE.md: 44px, 48+ on tablets), measured
+  in the real app on desktop, phone and tablet: the period switch (was 30px), Refresh and Customise (32px), the location
+  select (40px), card links such as "Open finance" and "View as table" (40px), text links such as "Stock value (at cost)" and
+  "0 follow-ups due this week" (19px), and the till buttons. The 48px uses the `pointer-coarse:` variant.
+- **12px is the smallest reading size**: KPI captions, trend words, tags, chart day labels and legends, the week bars and the
+  phone tab bar labels (10.5px) were raised in `gdas-leaf.css`, and the dashboard's 11 and 11.5px text became 12px. The value
+  tag on a chart bar stays at 11.5px (a figure, not reading text).
+- **These Leaf changes apply on every screen**, not just the dashboards: the period/segment switch (`.seg`) is now 44px (48px on
+  touch), and the captions, tags, legends and tab bar labels are 12px.
+- The top bar search placeholder is a leaf-tinted #bfe0a6 (6.1:1) instead of faint grey.
+- Checks: typecheck and lint clean; web tests 478 passed; no control under 44px (48 on touch) on the admin, sales, farm, supply
+  and attendant dashboards; the detector finds nothing but the striped empty chart tracks (a false positive).
+
+### 2026-12-16 — Dashboard step 5: each role's dashboard fits their job
+
+- **Quick actions** (docs/modules/dashboards-reports §2), from the counter's own tile, each shown only if the person may do it:
+  store attendant: New sale, New consultation (advisors), Resume held cart (when there are any), Receive goods, Record
+  spoilage; supply officer: New supply order, New trip, Record on a trip (collection, delivery or waste are recorded on the
+  trip); farm manager: Today's tasks (with how many are due) and Crop cycles. Managers get none: their work starts from
+  "Needs your attention".
+- **A till left open from an earlier day is flagged** on the attendant's Tills card ("Open for 12 days", symbol and words) with
+  a full-size "Close the day" button; "Open the till" is a button too (it was a 16px link).
+- **Farms today** names the farm for a manager with one farm (it said "All farms") and lists the crop cycles going, plot, crop,
+  stage and days to harvest, soonest first (top five, then "See all").
+- **Farm managers and supply officers** (no sales) get actions and attention side by side in the first row and their own card
+  across the full width, the drawing beside the figures on a wide screen.
+- Assumption: "Record collection / delivery / waste" open the trips list, since those are recorded on a trip.
+- Checks: typecheck and lint clean; web tests 478 passed (3 new, `dashboard-roles.test.tsx`); farm (desktop and phone), supply
+  (desktop and phone), attendant (tablet) and admin dashboards looked at in the real app; the detector found nothing new.
+
+### 2026-12-16 — Dashboard step 4: layout
+
+- **The sales chart fills its card** on wide screens instead of leaving a blank band under it beside a long attention list.
+- **"Needs your attention" shows the five most urgent items**, with "Show N more" for the rest (a 44px button).
+- **It comes first in the page**: on a phone it is now above the chart (it was below it), and keyboards and screen readers reach
+  it first; on a wide screen it is pinned to the right-hand column as before.
+- **Between 1024 and 1279px wide** (a laptop or a tablet on its side) the rows of three cards become rows of two, so nothing is
+  squeezed to a third of the width; the design's 8/4, 5/4/3 and 4/4/4 rows start at 1280px. "Money owed to us" puts its total on
+  its own line below 1280px, where ₦165,500.00 had wrapped.
+- Checks: typecheck and lint clean; web tests 475 passed (1 new); admin at 1440, 1180 and 390px and the attendant at 1024px looked
+  at in the real app.
+
+### 2026-12-16 — Dashboard step 3: no repeated figures
+
+- **"Needs your attention" is the one list of things to act on.** The row of tiles at the bottom of every dashboard is gone: each
+  tile was either an attention row already or a zero. When nothing needs the person, the card says "Nothing needs you right
+  now" instead of disappearing. (The API still sends `tiles`; the web app no longer shows them.)
+- **The top strip no longer repeats.** "Approvals waiting" left it (it is an attention row); Returns, with discounts under it,
+  took its place. Roles that may not see money get Average sale instead of Gross profit, and the lock note is one line under
+  the strip instead of a half-width card.
+- **The sales chart card lost its four figures** (money in, cash, credit, profit), which repeated the top strip.
+- **Farms today** lost its three boxes (cycles, due today, late), now on the drawing's chips or in the list below it.
+  **Supply** lost the waste chip, which repeated the waste figure.
+- **Revenue by unit and Result by unit** show only units with something in the period; the rest are named in one line
+  ("Nothing yet for Oyo farm.") or, when all are empty, "No revenue in this period yet."
+- The admin page went from 2,913 to 2,458 px tall. Checks: typecheck and lint clean; web tests 474 passed (3 new); admin, sales,
+  farm, supply and attendant dashboards looked at in the real app; the detector found nothing new.
+
+### 2026-12-16 — Dashboard step 2: the farm drawing, "This week at a glance" and attention icons
+
+- **Farms today** opens with the plot drawing from the farm screens (`PlotDrawing`), drawn bearing fruit when something was
+  harvested in the period, growing while a cycle is going, bare when none is. Chips on it give the cycles going, late tasks
+  (only when there are any) and the harvest; the separate "Harvested (kg)" figure below it was removed as a repeat.
+- **This week at a glance**, the yellow insight card from the template, says only what no other card shows: the last 7 days of
+  sales against the 7 before, and the store that grew most (or took the most, if none grew). Worked out exactly in
+  `features/dashboard/glance.ts` from the 14-day trend already sent; hidden when there is nothing to say. It sits on top of the
+  supply card when there is one, as in the template. Assumption: no sentence about the Saturday summary email, because its
+  time is a setting (rule 9) the dashboard is not sent.
+- **Needs your attention** rows show what each item is about (stock, payroll, supply, customers, messages and so on, by its key);
+  the tile colour and the Urgent / Check / Note badge still carry how serious it is.
+- Checks: typecheck and lint clean; web tests 471 passed (5 new for the glance sentences); admin light and dark, sales, farm,
+  supply and attendant dashboards looked at in the real app; the detector found nothing new (only the 11.5px captions for
+  step 6, the top-bar search placeholder and the stripes false positive).
+
+### 2026-12-16 — Dashboard colours: palette A "Harvest field", and the faint text on green fixed
+
+- A design critique of the role dashboards scored 25/40. GDAS asked for "more colourful and beautiful", warm and earthy, and
+  chose **palette A, Harvest field**, from three options (the preview sheets are PNGs in the `Optify` folder, outside the repo).
+- **Each business unit has a colour**, as Leaf tokens `--unit-<hue>`, `-text` and `-soft` in `gdas-leaf.css`, with their own
+  dark-theme values. The hues are Cathedral terracotta, Oda harvest gold, every farm leaf green, Supply river teal, Piggery deep
+  plum, and anything else neutral. The colours were checked for 3:1 (bars) and 4.5:1 (text) in both themes, and for separation
+  under red-, green- and blue-blindness. `src/lib/unit-colour.ts` picks the colour from the unit's code or type, so a new farm is
+  green automatically. A new store shows neutral until it is given a colour.
+- The sales chart stacks one block per store in its colour, with a legend naming each store. "Revenue by unit" draws each bar
+  and a swatch in its unit's colour. The API now sends `unitCode` on each sales-trend series and `code` and `type` on
+  `revenueByUnit`. Integration tests check both.
+- **Contrast fixes.** Text on the green tiles is solid white everywhere, not 80–86% white (it was 3.6–3.9:1, now 4.7:1). The
+  green tiles use `--brand-fill`, which is a deeper green in dark theme so they stop glaring. "Needs your attention" moves to
+  deep forest (`leaf-card-attn`, rows 7.9:1). Its rows show an icon and colour for the severity instead of the same tick on
+  every row. Single-colour bar charts (finance pages) and progress bars use green at 3:1 or more, not the pale lime (1.6:1).
+  The "money owed by age" bars run from green to red.
+- Checked: typecheck, lint, 466 web unit tests, and 57 dashboard and summary integration tests. Screenshots were taken in
+  light and dark. On the Admin and attendant dashboards, the design detector's low-contrast findings went from 4–5 per page to 0.
+  What is left is 11.5px captions (a later step) and the top bar's search placeholder.
 
 ### 2026-12-15 — CI runs for the first time, and what it found
 

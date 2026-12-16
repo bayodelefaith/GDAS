@@ -8,15 +8,19 @@ import { cn } from '@/lib/utils';
  * and section tabs. Status is always symbol + word + colour, never colour alone.
  */
 
-type CardTone = 'default' | 'hero' | 'cta';
+type CardTone = 'default' | 'hero' | 'cta' | 'attn';
 
 const TONE: Record<CardTone, string> = {
   default: '',
   hero: 'leaf-card-hero',
   cta: 'leaf-card-cta',
+  attn: 'leaf-card-attn',
 };
 
-/** A dashboard tile. `hero` is the green tile with the main figure; `cta` is the yellow "needs you" tile. */
+/**
+ * A dashboard tile. `hero` is the green tile with the main figure; `cta` is the yellow "needs you" tile; `attn` is the
+ * deep-forest "Needs your attention" list.
+ */
 export const LeafCard = React.forwardRef<
   HTMLElement,
   React.HTMLAttributes<HTMLElement> & { tone?: CardTone }

@@ -2,38 +2,55 @@ import {
   ArrowUpRight,
   RefreshCw,
   Banknote,
-  BadgeCheck,
+  BellRing,
   Boxes,
+  CalendarX,
   ChevronRight,
+  CircleAlert,
+  CircleCheck,
+  ClipboardList,
+  Info,
   ListChecks,
+  type LucideIcon,
+  MailWarning,
+  PackageX,
   Receipt,
   RotateCcw,
+  ShoppingBasket,
   ShoppingCart,
   Sparkles,
   Sprout,
   Stethoscope,
   Tag,
   TrendingUp,
+  TriangleAlert,
   Truck,
+  UserX,
   Users,
   Wallet,
+  Wrench,
 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
-import { dec } from '@gdas/shared';
+import { useState, type CSSProperties, type ReactNode } from 'react';
+import { businessDate, dec } from '@gdas/shared';
 import { Link } from 'react-router';
-import { Empty, ErrorNote, Loading } from '@/components/common/common';
+import { ErrorNote, Loading } from '@/components/common/common';
 import { BulletChart } from '@/components/charts/BulletChart';
 import { ProgressBar } from '@/components/charts/ProgressBar';
 import { TrendChart } from '@/components/charts/TrendChart';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/form';
-import { Kpi, LockedField, LeafBadge, LeafCard, LeafTitle } from '@/components/ui/leaf';
+import { SubtleNumber } from '@/components/ui/SubtleNumber';
+import { Kpi, LockNote, LeafBadge, LeafCard, LeafTitle } from '@/components/ui/leaf';
 import { useAuth } from '@/lib/auth';
 import { clock, date, dateTime, label, naira, qty } from '@/lib/format';
 import { useAction, useGet } from '@/lib/query';
+import { type UnitHue, unitColour, unitHue } from '@/lib/unit-colour';
 import { cn } from '@/lib/utils';
 import { useLocations } from '../inventory/shared';
 import { UnusedInputsCard } from '@/features/farms/UnusedInputs';
+import { PlotDrawing } from '@/features/farms/CycleSpotlight';
+import { glanceSentences } from './glance';
+import { CyclesGlance, RoleActions, useFarmScope } from './RoleCards';
 
 interface SalesSection {
   sales: number;
@@ -58,7 +75,7 @@ interface SalesSection {
 }
 interface SalesTrend {
   days: string[];
-  series: { locationId: string; name: string; values: string[] }[];
+  series: { locationId: string; unitCode?: string | null; name: string; values: string[] }[];
 }
 interface StockAlerts {
   total: number;
@@ -118,7 +135,7 @@ interface SupplySection {
   deliveredNotInvoiced?: number;
 }
 interface FinanceSection {
-  revenueByUnit: { unitId: string; name: string; revenue: string }[];
+  revenueByUnit: { unitId: string; code?: string; type?: string; name: string; revenue: string }[];
   unitResults: { unitId: string; name: string; result: string }[];
   expensesAwaitingConfirmation: number;
   expensesAwaitingApproval: number;
@@ -196,13 +213,87 @@ const PERIODS = [
 
 const PERIOD_WORD = { today: 'today', week: 'this week', month: 'this month' } as const;
 
-/** Money taken in anything but credit (template "Cash collected"). Exact decimals, never floating point. */
-function collected(byMethod: Record<string, string>): string {
-  return Object.entries(byMethod)
-    .filter(([m]) => m !== 'CREDIT')
-    .reduce((sum, [, v]) => sum.plus(v), dec(0))
-    .toFixed(2);
+/** What each attention item is about, by its key from the API, so a row can be told apart before it is read. */
+const ATTENTION_ICON: Record<string, LucideIcon> = {
+  pendingApprovals: ListChecks,
+  cashVariance: Wallet,
+  noShift: Wallet,
+  heldCarts: ShoppingCart,
+  lowStock: Boxes,
+  expiredBatches: PackageX,
+  overdue: Users,
+  pausedCredit: UserX,
+  reminders: BellRing,
+  failedMessages: MailWarning,
+  expensesToApprove: Receipt,
+  expensesToConfirm: Receipt,
+  expenseReports: Receipt,
+  expenseQueried: Receipt,
+  payrollToApprove: Banknote,
+  payrollUnpaid: Banknote,
+  attendanceMissing: CalendarX,
+  followUpsOverdue: Stethoscope,
+  openFlags: Stethoscope,
+  protocolsOverdueReview: Stethoscope,
+  supplyDue: Truck,
+  supplyNotSourced: Truck,
+  supplyNotInvoiced: Truck,
+  supplyTripCost: Truck,
+  supplyUnpriced: Truck,
+  farmTasksOverdue: Sprout,
+  harvestToShareOut: ShoppingBasket,
+  farmSalesUnpriced: Tag,
+  equipmentService: Wrench,
+  requisitions: ClipboardList,
+};
+
+/**
+ * The icon tile on an attention row: the icon says what it is about, the tile colour how serious it is (the badge
+ * beside it carries the word). An item with no icon of its own falls back to the severity icon.
+ */
+function AttentionIcon({ kind, severity }: { kind: string; severity: string }) {
+  const [Fallback, tone] =
+    severity === 'critical'
+      ? [CircleAlert, 'bad']
+      : severity === 'warning'
+        ? [TriangleAlert, 'warn']
+        : [Info, 'info'];
+  const Icon = ATTENTION_ICON[kind] ?? Fallback;
+  return (
+    <span className={cn('list-ico', tone)}>
+      <Icon className="size-[18px]" aria-hidden />
+    </span>
+  );
 }
+
+type AttentionItem = NonNullable<Dashboard['attention']>[number];
+
+/** One row of "Needs your attention": what it is about, how serious, the words, the count, and where it leads. */
+function AttentionRow({ a }: { a: AttentionItem }) {
+  return (
+    <li>
+      <Link
+        to={a.link}
+        className="flex min-h-14 items-center gap-3 rounded-xl bg-(--attn-row) px-3 py-2.5 text-white no-underline hover:bg-(--attn-row-hover)"
+      >
+        <AttentionIcon kind={a.key} severity={a.severity} />
+        <span className="min-w-0 flex-1">
+          <span className="mb-0.5 block">
+            <LeafBadge tone={severityTone(a.severity)}>
+              {SEVERITY_WORD[a.severity] ?? 'Note'}
+            </LeafBadge>
+          </span>
+          <span className="block font-medium">{a.label}</span>
+        </span>
+        <span className="text-xl font-light tabular-nums">{a.count}</span>
+        <ChevronRight className="size-4 shrink-0" aria-hidden />
+      </Link>
+    </li>
+  );
+}
+
+/** How many attention items show before "Show more": enough for a day's work, short enough to sit beside the chart. */
+const ATTENTION_SHOWN = 5;
 
 const severityTone = (s: string) => (s === 'critical' ? 'out' : s === 'warning' ? 'low' : 'info');
 const SEVERITY_WORD: Record<string, string> = {
@@ -218,7 +309,9 @@ const SEVERITY_WORD: Record<string, string> = {
 const HALF = 'lg:col-span-6';
 const FULL = 'md:col-span-2 lg:col-span-12';
 
-const linkClass = 'font-medium text-brand-text underline-offset-4 hover:underline';
+/** A text link with a 44px tall tap area, 48px on a touch screen (CLAUDE.md: touch targets 44px, 48+ on tablets). */
+const linkClass =
+  'inline-flex min-h-11 items-center font-medium pointer-coarse:min-h-12 text-brand-text underline-offset-4 hover:underline';
 const listClass = 'grid text-[13px]';
 const rowClass =
   'flex items-center justify-between gap-3 border-b border-line py-2.5 last:border-b-0';
@@ -242,7 +335,7 @@ function Stat({
 }) {
   return (
     <div className={cn('min-w-0', className)}>
-      <dt className={cn('text-xs', inverse ? 'text-white/85' : 'text-ink-3')}>{term}</dt>
+      <dt className={cn('text-xs', inverse ? 'text-white' : 'text-ink-3')}>{term}</dt>
       <dd
         className={cn(
           'mt-0.5 break-words tabular-nums',
@@ -251,12 +344,13 @@ function Stat({
       >
         {value}
       </dd>
-      {hint && (
-        <dd className={cn('text-[11.5px]', inverse ? 'text-white/85' : 'text-ink-3')}>{hint}</dd>
-      )}
+      {hint && <dd className={cn('text-xs', inverse ? 'text-white' : 'text-ink-3')}>{hint}</dd>}
     </div>
   );
 }
+
+/** "1 customer", "3 customers". */
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** "Up 12% on the last period" in words, never colour alone. */
 function change(pct: string | number | null | undefined): string | null {
@@ -366,7 +460,6 @@ function Customise({
             <span className="flex gap-2">
               <Button
                 variant="outline"
-                size="sm"
                 aria-label={`Move ${SECTION_LABEL[k] ?? k} up`}
                 disabled={i === 0}
                 onClick={() => move(i, -1)}
@@ -375,7 +468,6 @@ function Customise({
               </Button>
               <Button
                 variant="outline"
-                size="sm"
                 aria-label={`Move ${SECTION_LABEL[k] ?? k} down`}
                 disabled={i === seq.length - 1}
                 onClick={() => move(i, 1)}
@@ -420,7 +512,7 @@ function TileHead({
       {to && link && (
         <Link
           to={to}
-          className="inline-flex min-h-10 items-center gap-1 rounded-[9px] border border-line-2 bg-surface px-3 text-[12.5px] font-medium hover:bg-surface-2"
+          className="inline-flex min-h-11 shrink-0 items-center gap-1 whitespace-nowrap rounded-[9px] pointer-coarse:min-h-12 border border-line-2 bg-surface px-3 text-[12.5px] font-medium hover:bg-surface-2"
         >
           {link}
           <ArrowUpRight className="size-3.5" aria-hidden />
@@ -435,18 +527,26 @@ export function DashboardPage() {
   const { me } = useAuth();
   const [period, setPeriod] = useState<'today' | 'week' | 'month'>('today');
   const [locationId, setLocationId] = useState('');
-  const { data, isPending, error, refetch, isFetching } = useGet<Dashboard>('/dashboards/me', {
-    period,
-    locationId: locationId || undefined,
-  });
+  const { data, isPending, error, refetch, isFetching } = useGet<Dashboard>(
+    '/dashboards/me',
+    {
+      period,
+      locationId: locationId || undefined,
+    },
+    { keepPrevious: true },
+  );
   const { locations } = useLocations();
   // Someone who looks after one store has nothing to switch; a manager or a person with several stores gets the select.
   const mine = me?.locationIds?.length
     ? locations.filter((l) => me.locationIds.includes(l.id))
     : locations;
   const s = data?.sections;
-  const approvals = data?.tiles.find((t) => t.key === 'pendingApprovals');
   const [customising, setCustomising] = useState(false);
+  const [allAttention, setAllAttention] = useState(false);
+  const farmScope = useFarmScope();
+  // Farm managers and supply officers sell nothing: their actions and attention share the first row, and their own card
+  // (farm or supply) gets the full width.
+  const field = Boolean(data && !s?.sales);
   const pref = data?.preference ?? { hidden: [], order: [] };
   const sequence = [...pref.order, ...DEFAULT_ORDER.filter((k) => !pref.order.includes(k))];
   const pos = (k: string) => sequence.indexOf(k) + 1;
@@ -458,6 +558,9 @@ export function DashboardPage() {
   );
   // "Needs your attention" sits beside the sales trend when there is one (as in the design), otherwise it leads the page.
   const attentionOrder = s?.salesTrend && vis('salesTrend') ? pos('salesTrend') : 0;
+  const glance = glanceSentences({ series: s?.salesTrend?.series });
+  // With a supply card the glance sits on top of it in one narrow column, as in the design; otherwise it stands alone.
+  const supplyShown = Boolean(s?.supply && vis('supply'));
   const rangeText = data?.range
     ? ` · ${date(data.range.from)}${data.range.from === data.range.to ? '' : ` to ${date(data.range.to)}`}`
     : '';
@@ -491,7 +594,7 @@ export function DashboardPage() {
           {mine.length > 1 && (
             <Select
               aria-label="Location"
-              className="h-10 w-auto min-w-44 flex-1 rounded-[9px] border-line-2 bg-surface text-[12.5px] sm:flex-none"
+              className="h-11 w-auto min-w-44 pointer-coarse:h-12 flex-1 rounded-[9px] border-line-2 bg-surface text-[12.5px] sm:flex-none"
               value={locationId}
               onChange={(e) => setLocationId(e.target.value)}
             >
@@ -508,7 +611,7 @@ export function DashboardPage() {
           {data && (
             <Button
               variant="outline"
-              size="sm"
+              className="pointer-coarse:min-h-12"
               disabled={isFetching}
               onClick={() => void refetch()}
             >
@@ -516,7 +619,11 @@ export function DashboardPage() {
             </Button>
           )}
           {data && available.length > 1 && !customising && (
-            <Button variant="outline" size="sm" onClick={() => setCustomising(true)}>
+            <Button
+              variant="outline"
+              className="pointer-coarse:min-h-12"
+              onClick={() => setCustomising(true)}
+            >
               Customise
             </Button>
           )}
@@ -535,7 +642,10 @@ export function DashboardPage() {
         </div>
       )}
       {data && (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-flow-dense lg:grid-cols-12 lg:gap-4">
+        <div
+          aria-busy={isFetching}
+          className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-flow-dense lg:grid-cols-12 lg:gap-4"
+        >
           {s?.sales && vis('sales') && (
             <section
               aria-label={`Sales${rangeText}`}
@@ -547,16 +657,16 @@ export function DashboardPage() {
                 className="col-span-2 lg:col-span-1"
                 icon={ShoppingCart}
                 label={`Revenue ${PERIOD_WORD[period]} (after returns)`}
-                value={naira(s.sales.netRevenue)}
+                value={<SubtleNumber value={naira(s.sales.netRevenue)} />}
                 caption={
                   <span className="flex flex-wrap items-center gap-x-1.5">
                     <ChangeChip pct={s.sales.changePct} />
-                    <span className="text-white/85">· internal transfers excluded</span>
+                    <span>· internal transfers excluded</span>
                   </span>
                 }
               >
                 <ul
-                  className="mt-2 flex flex-wrap gap-x-4 gap-y-0.5 border-t border-white/20 pt-2 text-[11.5px] text-white/85"
+                  className="mt-2 flex flex-wrap gap-x-4 gap-y-0.5 border-t border-white/30 pt-2 text-xs text-white"
                   aria-label="By payment method"
                 >
                   {Object.entries(s.sales.byMethod).map(([m, amt]) => (
@@ -570,63 +680,55 @@ export function DashboardPage() {
                 tone="white"
                 icon={Receipt}
                 label="Transactions"
-                value={s.sales.sales}
+                value={<SubtleNumber value={String(s.sales.sales)} />}
                 unit="sales"
                 caption={
-                  <span className="flex flex-wrap gap-x-1.5">
-                    {s.sales.avgBasket && (
-                      <span>
-                        Average sale{' '}
-                        <span className="font-medium text-ink-2">{naira(s.sales.avgBasket)}</span>
-                      </span>
-                    )}
+                  s.sales.avgBasket && s.sales.grossProfit !== undefined ? (
                     <span>
-                      Returns {naira(s.sales.returns)} · discounts {naira(s.sales.discounts)}
+                      Average sale{' '}
+                      <span className="font-medium text-ink-2">{naira(s.sales.avgBasket)}</span>
                     </span>
-                  </span>
+                  ) : undefined
                 }
               />
-              {s.sales.grossProfit !== undefined ? (
+              {s.sales.grossProfit === undefined && (
+                <Kpi
+                  tone="white"
+                  icon={ShoppingBasket}
+                  label="Average sale"
+                  value={<SubtleNumber value={naira(s.sales.avgBasket ?? null)} />}
+                />
+              )}
+              {s.sales.grossProfit !== undefined && (
                 <Kpi
                   tone="white"
                   icon={TrendingUp}
                   label="Gross profit"
-                  value={naira(s.sales.grossProfit)}
+                  value={<SubtleNumber value={naira(s.sales.grossProfit)} />}
                   caption={s.sales.marginPct ? `${s.sales.marginPct}% margin` : undefined}
                 />
-              ) : (
-                <Kpi tone="white" icon={RotateCcw} label="Returns" value={naira(s.sales.returns)} />
               )}
-              {approvals ? (
-                <Link to={approvals.link} className="kpi white no-underline hover:border-line-2">
-                  <span className="kpi-label">
-                    <span className="kpi-ico">
-                      <ListChecks className="size-3.5" aria-hidden />
-                    </span>
-                    Approvals waiting
-                  </span>
-                  <span className="kpi-value">
-                    {approvals.value}
-                    <span className="kpi-unit"> items</span>
-                  </span>
-                  <span className="kpi-cap inline-flex items-center gap-1">
-                    Open the inbox <ArrowUpRight className="size-3" aria-hidden />
-                  </span>
-                </Link>
-              ) : (
-                <Kpi
-                  tone="white"
-                  icon={Tag}
-                  label="Discounts given"
-                  value={naira(s.sales.discounts)}
-                />
+              <Kpi
+                tone="white"
+                className="col-span-2 lg:col-span-1"
+                icon={RotateCcw}
+                label="Returns"
+                value={<SubtleNumber value={naira(s.sales.returns)} />}
+                caption={`Discounts given ${naira(s.sales.discounts)}`}
+              />
+              {s.sales.grossProfit === undefined && (
+                <p className="col-span-2 lg:col-span-4">
+                  <LockNote>Profit, margin and stock value aren&apos;t sent to your role.</LockNote>
+                </p>
               )}
             </section>
           )}
 
           {s?.sales && vis('sales') && s.sales.marginMtd && (
             <LeafCard className={cn(HALF, 'md:col-span-1')} style={{ order: pos('byStore') }}>
-              <TileHead sub="Month to date, against the target">Margin this month</TileHead>
+              <TileHead sub="Gross profit as a share of sales, month to date, against the target">
+                Margin this month
+              </TileHead>
               {s.sales.marginMtd && (
                 <>
                   <p className="flex flex-wrap items-baseline gap-x-2">
@@ -668,34 +770,111 @@ export function DashboardPage() {
               </ul>
             </LeafCard>
           )}
-          {s?.sales && vis('sales') && s.sales.grossProfit === undefined && (
-            <LockedField className={HALF} style={{ order: pos('sales') }}>
-              Profit, margin and stock value aren&apos;t sent to your role.
-            </LockedField>
+          <RoleActions
+            heldCarts={s?.heldCarts}
+            tasksDueToday={s?.farm?.tasksDueToday}
+            className={field ? 'md:col-span-2 lg:col-span-6' : FULL}
+            style={{ order: s?.sales && vis('sales') ? pos('sales') : 0 }}
+          />
+          {/* Attention comes first in the page, so a phone, a keyboard and a screen reader reach it before the chart; on a wide screen it sits in the right-hand column beside the chart. */}
+          {data.attention && data.attention.length > 0 && (
+            <LeafCard
+              tone="attn"
+              aria-label="Needs your attention"
+              className={
+                s?.salesTrend
+                  ? 'md:col-span-2 lg:col-span-5 lg:col-start-8 xl:col-span-4 xl:col-start-9'
+                  : field
+                    ? 'md:col-span-2 lg:col-span-6'
+                    : HALF
+              }
+              style={{ order: attentionOrder }}
+            >
+              <div>
+                <LeafTitle>Needs your attention</LeafTitle>
+                <p className="card-sub">Most urgent first</p>
+              </div>
+              <ul className="grid gap-2">
+                {data.attention.slice(0, ATTENTION_SHOWN).map((a) => (
+                  <AttentionRow key={a.key} a={a} />
+                ))}
+              </ul>
+              {data.attention.length > ATTENTION_SHOWN && (
+                <div className="t-acc" data-open={allAttention}>
+                  {/* The rest of the list folds open (transitions.dev "accordion expand"); while folded it cannot be reached. */}
+                  <div className="t-acc-panel" id="attention-more" inert={!allAttention}>
+                    <div className="t-acc-panel-inner">
+                      <ul className="grid gap-2 pt-2">
+                        {data.attention.slice(ATTENTION_SHOWN).map((a) => (
+                          <AttentionRow key={a.key} a={a} />
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    aria-expanded={allAttention}
+                    aria-controls="attention-more"
+                    onClick={() => setAllAttention(!allAttention)}
+                    className="t-acc-head mt-1 inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 text-left text-[13px] font-medium text-white underline-offset-4 pointer-coarse:min-h-12 hover:underline"
+                  >
+                    {allAttention
+                      ? 'Show only the most urgent'
+                      : `Show ${data.attention.length - ATTENTION_SHOWN} more`}
+                    <span className="t-acc-chevron" aria-hidden="true">
+                      <svg
+                        viewBox="0 0 16 16"
+                        className="size-4"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.6"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <path d="M4 6.5L8 10.5L12 6.5" />
+                      </svg>
+                    </span>
+                  </button>
+                </div>
+              )}
+            </LeafCard>
+          )}
+
+          {(!data.attention || data.attention.length === 0) && (
+            <LeafCard
+              aria-label="Needs your attention"
+              className={
+                s?.salesTrend
+                  ? 'md:col-span-2 lg:col-span-5 lg:col-start-8 xl:col-span-4 xl:col-start-9'
+                  : field
+                    ? 'md:col-span-2 lg:col-span-6'
+                    : HALF
+              }
+              style={{ order: attentionOrder }}
+            >
+              <LeafTitle>Needs your attention</LeafTitle>
+              <p className="flex items-center gap-3 text-[13.5px]">
+                <span className="list-ico ok">
+                  <CircleCheck className="size-[18px]" aria-hidden />
+                </span>
+                Nothing needs you right now.
+              </p>
+            </LeafCard>
           )}
 
           {s?.salesTrend && vis('salesTrend') && (
-            <LeafCard className="md:col-span-2 lg:col-span-8" style={{ order: pos('salesTrend') }}>
+            <LeafCard
+              className="md:col-span-2 lg:col-span-7 xl:col-span-8"
+              style={{ order: pos('salesTrend') }}
+            >
               <TileHead sub="Money in each day for 14 days, by store, selling prices">
                 Sales
               </TileHead>
-              {s.sales && (
-                <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-                  <Stat
-                    term={`Money in ${PERIOD_WORD[period]}`}
-                    value={naira(s.sales.netRevenue)}
-                  />
-                  <Stat term="Cash collected" value={naira(collected(s.sales.byMethod))} />
-                  <Stat term="On credit" value={naira(s.sales.byMethod.CREDIT ?? '0')} />
-                  {s.sales.grossProfit !== undefined && (
-                    <Stat term="Profit" value={naira(s.sales.grossProfit)} />
-                  )}
-                </dl>
-              )}
               <TrendChart
                 days={s.salesTrend.days}
                 series={s.salesTrend.series.map((x) => ({
                   key: x.locationId,
+                  unitCode: x.unitCode,
                   name: x.name,
                   values: x.values,
                 }))}
@@ -708,46 +887,11 @@ export function DashboardPage() {
             </LeafCard>
           )}
 
-          {data.attention && data.attention.length > 0 && (
-            <LeafCard
-              tone="hero"
-              aria-label="Needs your attention"
-              className={s?.salesTrend ? 'md:col-span-2 lg:col-span-4' : HALF}
-              style={{ order: attentionOrder }}
-            >
-              <div>
-                <LeafTitle>Needs your attention</LeafTitle>
-                <p className="card-sub text-white/80">Most urgent first</p>
-              </div>
-              <ul className="grid gap-2">
-                {data.attention.map((a) => (
-                  <li key={a.key}>
-                    <Link
-                      to={a.link}
-                      className="flex min-h-14 items-center gap-3 rounded-xl bg-white/12 px-3 py-2.5 text-white no-underline hover:bg-white/20"
-                    >
-                      <span className="list-ico bg-white text-brand">
-                        <BadgeCheck className="size-4" aria-hidden />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="mb-0.5 block">
-                          <LeafBadge tone={severityTone(a.severity)}>
-                            {SEVERITY_WORD[a.severity] ?? 'Note'}
-                          </LeafBadge>
-                        </span>
-                        <span className="block font-medium">{a.label}</span>
-                      </span>
-                      <span className="text-xl font-light tabular-nums">{a.count}</span>
-                      <ChevronRight className="size-4 shrink-0" aria-hidden />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </LeafCard>
-          )}
-
           {s?.stockAlerts && vis('stockAlerts') && (
-            <LeafCard className="md:col-span-1 lg:col-span-4" style={{ order: pos('stockAlerts') }}>
+            <LeafCard
+              className="md:col-span-1 lg:col-span-6 xl:col-span-4"
+              style={{ order: pos('stockAlerts') }}
+            >
               <TileHead
                 sub="Worst first"
                 to="/inventory?status=ATTENTION"
@@ -771,6 +915,9 @@ export function DashboardPage() {
                   </div>
                 ))}
               </dl>
+              <p className="text-pretty text-xs text-ink-3">
+                Low: at or below its reorder level. Out soon: far below it. Out: none left.
+              </p>
               <ul className="grid">
                 {s.stockAlerts.items.map((i) => (
                   <li key={`${i.productId}-${i.locationName}`} className="list-row">
@@ -779,7 +926,7 @@ export function DashboardPage() {
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-[13px] font-medium">{i.name}</span>
-                      <span className="block text-[11.5px] text-ink-3">{i.locationName}</span>
+                      <span className="block text-xs text-ink-3">{i.locationName}</span>
                     </span>
                     <LeafBadge tone={i.level === 'LOW' ? 'low' : 'out'}>
                       {i.level === 'OUT' ? 'Out' : i.level === 'OUT_SOON' ? 'Out soon' : 'Low'} ·{' '}
@@ -798,7 +945,7 @@ export function DashboardPage() {
                       {naira(s.sales.stockValue.total)}
                     </span>
                   </p>
-                  <p className="text-[11.5px] text-ink-3">At weighted average cost</p>
+                  <p className="text-xs text-ink-3">At weighted average cost</p>
                   <ul
                     className="mt-1.5 grid gap-0.5 text-[12.5px]"
                     aria-label="Stock value by place"
@@ -836,19 +983,23 @@ export function DashboardPage() {
               <TileHead sub="Credit customers" to="/customers/receivables" link="See who owes">
                 Money owed to us
               </TileHead>
-              <dl className="grid grid-cols-2 gap-4 lg:grid-cols-3">
+              <dl className="grid grid-cols-2 gap-4 xl:grid-cols-3">
                 <Stat
                   big
                   term="Total owed"
                   value={naira(s.receivables.total)}
-                  className="col-span-2 lg:col-span-1"
+                  className="col-span-2 xl:col-span-1"
                 />
                 <Stat
                   term="Overdue"
                   value={<span className="text-bad-fg">{naira(s.receivables.overdue)}</span>}
-                  hint={`${s.receivables.overdueCustomers} customers`}
+                  hint={plural(s.receivables.overdueCustomers, 'customer')}
                 />
-                <Stat term="Credit paused" value={s.receivables.pausedCustomers} hint="customers" />
+                <Stat
+                  term="Credit paused"
+                  value={s.receivables.pausedCustomers}
+                  hint={s.receivables.pausedCustomers === 1 ? 'customer' : 'customers'}
+                />
               </dl>
               {s.receivables.buckets && <AgingBars buckets={s.receivables.buckets} />}
               {s.receivables.nearLimit.length > 0 && (
@@ -864,93 +1015,107 @@ export function DashboardPage() {
           )}
 
           {s?.farm && vis('farm') && (
-            <LeafCard className="md:col-span-1 lg:col-span-5" style={{ order: pos('farm') }}>
-              <TileHead sub="All farms" to="/farms" link="Open farm">
+            <LeafCard
+              className={field ? FULL : 'md:col-span-1 lg:col-span-6 xl:col-span-5'}
+              style={{ order: pos('farm') }}
+            >
+              <TileHead sub={farmScope} to="/farms" link="Open farm">
                 Farms today
               </TileHead>
-              <div className="grid grid-cols-3 gap-2.5">
-                <Kpi
-                  icon={Sprout}
-                  label="Crop cycles going"
-                  value={s.farm.activeCycles}
-                  className="[&_.kpi-value]:my-2 [&_.kpi-value]:text-2xl"
-                />
-                <Kpi
-                  label="Tasks due today"
-                  value={s.farm.tasksDueToday}
-                  className="[&_.kpi-value]:my-2 [&_.kpi-value]:text-2xl"
-                />
-                <Kpi
-                  label="Tasks that are late"
-                  value={s.farm.tasksOverdue}
-                  className="[&_.kpi-value]:my-2 [&_.kpi-value]:text-2xl"
-                />
+              <div className={field ? 'grid items-start gap-4 lg:grid-cols-2' : 'contents'}>
+                <FarmScene farm={s.farm} periodWord={PERIOD_WORD[period]} />
+                <div className={field ? 'grid gap-4' : 'contents'}>
+                  <dl className="grid grid-cols-2 gap-x-6 gap-y-3">
+                    <Stat term="Tasks due today" value={s.farm.tasksDueToday} />
+                    <Stat
+                      term="Treatments planned this week"
+                      value={s.farm.treatmentsPlannedThisWeek}
+                    />
+                    <Stat term="Not yet shared out (kg)" value={qty(s.farm.toShareOutKg)} />
+                    {me?.role === 'FARM_MANAGER' && (
+                      <div className="col-span-2">
+                        <UnusedInputsCard compact />
+                      </div>
+                    )}
+                    <Stat term="Equipment due for service" value={s.farm.equipmentDueForService} />
+                    <Stat term="Requisitions in progress" value={s.farm.requisitionsOpen} />
+                  </dl>
+                  <CyclesGlance />
+                  {s.farm.sharedOutPct !== null && s.farm.sharedOutPct !== undefined && (
+                    <ProgressBar
+                      value={s.farm.sharedOutPct}
+                      label="of what was harvested has been shared out"
+                    />
+                  )}
+                </div>
               </div>
-              <dl className="grid grid-cols-2 gap-x-6 gap-y-3">
-                <Stat
-                  term="Treatments planned this week"
-                  value={s.farm.treatmentsPlannedThisWeek}
-                />
-                <Stat term="Harvested (kg)" value={s.farm.harvestedKg} />
-                <Stat term="Not yet shared out (kg)" value={s.farm.toShareOutKg} />
-                {me?.role === 'FARM_MANAGER' && (
-                  <div className="col-span-2">
-                    <UnusedInputsCard compact />
-                  </div>
-                )}
-                <Stat term="Equipment due for service" value={s.farm.equipmentDueForService} />
-                <Stat term="Requisitions in progress" value={s.farm.requisitionsOpen} />
-              </dl>
-              {s.farm.sharedOutPct !== null && s.farm.sharedOutPct !== undefined && (
-                <ProgressBar
-                  value={s.farm.sharedOutPct}
-                  label="of what was harvested has been shared out"
-                />
-              )}
             </LeafCard>
           )}
 
+          {glance.length > 0 && !supplyShown && (
+            <Glance
+              sentences={glance}
+              className="md:col-span-1 lg:col-span-6 xl:col-span-4"
+              style={{ order: pos('stockAlerts') }}
+            />
+          )}
           {s?.supply && vis('supply') && (
-            <LeafCard className="md:col-span-1 lg:col-span-3" style={{ order: pos('supply') }}>
-              <TileHead sub="Produce to buyers and our own stores" to="/supply" link="Open supply">
-                Supply {PERIOD_WORD[period]}
-              </TileHead>
-              <div className="flex flex-wrap items-end gap-6">
-                <div>
-                  <p className="text-[30px] font-light tracking-[-0.03em] tabular-nums">
-                    {s.supply.suppliedKg}
-                  </p>
-                  <p className="text-[11.5px] text-ink-3">Supplied (kg)</p>
+            <div
+              className={cn(
+                'grid content-start gap-3 lg:gap-4',
+                field ? FULL : 'md:col-span-1 lg:col-span-6 xl:col-span-3',
+              )}
+              style={{ order: pos('supply') }}
+            >
+              {glance.length > 0 && <Glance sentences={glance} />}
+              <LeafCard>
+                <TileHead
+                  sub="Produce to buyers and our own stores"
+                  to="/supply"
+                  link="Open supply"
+                >
+                  Supply {PERIOD_WORD[period]}
+                </TileHead>
+                <div className="flex flex-wrap items-end gap-6">
+                  <div>
+                    <p className="text-[30px] font-light tracking-[-0.03em] tabular-nums">
+                      {qty(s.supply.suppliedKg)}
+                    </p>
+                    <p className="text-xs text-ink-3">Supplied (kg)</p>
+                  </div>
                 </div>
-                {s.supply.wastePct && (
-                  <span className="chip ok">
-                    <Truck className="size-3.5" aria-hidden />
-                    Waste {s.supply.wastePct}%
-                  </span>
-                )}
-              </div>
-              <dl className="grid grid-cols-2 gap-x-6 gap-y-3">
-                <Stat term="Waiting to be sourced" value={s.supply.ordersOrdered} />
-                <Stat term="Sourced, ready to go" value={s.supply.ordersSourced} />
-                <Stat term="Out for delivery" value={s.supply.ordersOut} />
-                <Stat term="Due today or tomorrow" value={s.supply.deliveriesDueTodayOrTomorrow} />
-                <Stat
-                  term="Waste (kg)"
-                  value={s.supply.wasteKg}
-                  hint={
-                    s.supply.wastePct ? `${s.supply.wastePct}% of what was collected` : undefined
-                  }
-                />
-                <Stat term="Available from our farms (kg)" value={s.supply.availableFromFarmsKg} />
-                {s.supply.deliveredNotInvoiced !== undefined && (
-                  <Stat term="Delivered, not invoiced" value={s.supply.deliveredNotInvoiced} />
-                )}
-              </dl>
-            </LeafCard>
+                <dl className={cn('grid grid-cols-2 gap-x-6 gap-y-3', field && 'lg:grid-cols-4')}>
+                  <Stat term="Waiting to be sourced" value={s.supply.ordersOrdered} />
+                  <Stat term="Sourced, ready to go" value={s.supply.ordersSourced} />
+                  <Stat term="Out for delivery" value={s.supply.ordersOut} />
+                  <Stat
+                    term="Due today or tomorrow"
+                    value={s.supply.deliveriesDueTodayOrTomorrow}
+                  />
+                  <Stat
+                    term="Waste (kg)"
+                    value={qty(s.supply.wasteKg)}
+                    hint={
+                      s.supply.wastePct ? `${s.supply.wastePct}% of what was collected` : undefined
+                    }
+                  />
+                  <Stat
+                    term="Available from our farms (kg)"
+                    value={qty(s.supply.availableFromFarmsKg)}
+                  />
+                  {s.supply.deliveredNotInvoiced !== undefined && (
+                    <Stat term="Delivered, not invoiced" value={s.supply.deliveredNotInvoiced} />
+                  )}
+                </dl>
+              </LeafCard>
+            </div>
           )}
 
           {s?.advisory && vis('advisory') && (
-            <LeafCard className="md:col-span-1 lg:col-span-4" style={{ order: pos('advisory') }}>
+            <LeafCard
+              className="md:col-span-1 lg:col-span-6 xl:col-span-4"
+              style={{ order: pos('advisory') }}
+            >
               <TileHead
                 sub={rangeText ? rangeText.slice(3) : undefined}
                 to="/advisory"
@@ -1027,17 +1192,21 @@ export function DashboardPage() {
               <UnitMeters
                 rows={s.finance.revenueByUnit.map((u) => ({
                   id: u.unitId,
+                  hue: unitHue(u.code, u.type),
                   name: u.name,
                   value: u.revenue,
                 }))}
               />
-              <p className="text-[11.5px] text-ink-3">
-                Stock moved between GDAS units is valued at cost and left out of revenue (D15).
+              <p className="text-xs text-ink-3">
+                Stock moved between GDAS units is valued at cost and left out of revenue.
               </p>
             </LeafCard>
           )}
           {s?.finance && vis('finance') && (
-            <LeafCard className="md:col-span-1 lg:col-span-4" style={{ order: pos('payroll') }}>
+            <LeafCard
+              className="md:col-span-1 lg:col-span-6 xl:col-span-4"
+              style={{ order: pos('payroll') }}
+            >
               <TileHead
                 sub={s.finance.company ? `Admin only${rangeText}` : `By unit${rangeText}`}
                 to="/finance/pnl"
@@ -1062,20 +1231,30 @@ export function DashboardPage() {
                 </dl>
               )}
               <ul className={listClass} aria-label="Result by unit, best first">
-                {s.finance.unitResults.map((u) => (
-                  <li key={u.unitId} className={rowClass}>
-                    <span>{u.name}</span>
-                    <span
-                      className={cn(
-                        'font-medium tabular-nums',
-                        Number(u.result) < 0 && 'text-bad-fg',
-                      )}
-                    >
-                      {naira(u.result)}
-                    </span>
-                  </li>
-                ))}
+                {s.finance.unitResults
+                  .filter((u) => !dec(u.result).isZero())
+                  .map((u) => (
+                    <li key={u.unitId} className={rowClass}>
+                      <span>{u.name}</span>
+                      <span
+                        className={cn(
+                          'font-medium tabular-nums',
+                          Number(u.result) < 0 && 'text-bad-fg',
+                        )}
+                      >
+                        {naira(u.result)}
+                      </span>
+                    </li>
+                  ))}
               </ul>
+              <NothingYet
+                names={s.finance.unitResults
+                  .filter((u) => dec(u.result).isZero())
+                  .map((u) => u.name)}
+                all={s.finance.unitResults.length}
+                empty="No results in this period yet."
+              />
+
               {s.finance.company && (
                 <p className="mt-auto flex items-baseline justify-between gap-3 border-t border-line pt-3">
                   <span className="text-[13.5px] font-medium">Net result</span>
@@ -1096,7 +1275,10 @@ export function DashboardPage() {
           )}
 
           {s?.payroll && vis('payroll') && (
-            <LeafCard className="md:col-span-1 lg:col-span-4" style={{ order: pos('payroll') }}>
+            <LeafCard
+              className="md:col-span-1 lg:col-span-6 xl:col-span-4"
+              style={{ order: pos('payroll') }}
+            >
               <TileHead sub="Current runs" to="/payroll" link="Open payroll">
                 Payroll
               </TileHead>
@@ -1127,7 +1309,7 @@ export function DashboardPage() {
                   className="[&_.kpi-value]:my-2 [&_.kpi-value]:text-2xl"
                 />
                 <Kpi
-                  label="Weekly staff with no attendance"
+                  label="Weekly-paid staff with no attendance"
                   value={s.payroll.weeklyAttendanceMissing}
                   className="[&_.kpi-value]:my-2 [&_.kpi-value]:text-2xl"
                 />
@@ -1148,7 +1330,7 @@ export function DashboardPage() {
                           >
                             {r.number}
                           </Link>
-                          <span className="block text-[11.5px] text-ink-3">
+                          <span className="block text-xs text-ink-3">
                             {label(r.frequency)} · pay date {date(r.payDate)}
                           </span>
                         </span>
@@ -1172,24 +1354,20 @@ export function DashboardPage() {
                 )}
                 {s.myShift !== undefined &&
                   (s.myShift ? (
-                    <p className="text-[13.5px]">
-                      Your shift opened {dateTime(s.myShift.openedAt)}. The drawer should hold{' '}
-                      <strong className="font-semibold">{naira(s.myShift.expectedCashNow)}</strong>.{' '}
-                      <Link to="/sales" className={linkClass}>
-                        Open the till
-                      </Link>
-                    </p>
+                    <MyShift shift={s.myShift} />
                   ) : (
-                    <p className="text-[13.5px]">
-                      You have no open shift.{' '}
-                      <Link to="/sales" className={linkClass}>
-                        Open your till
-                      </Link>
-                    </p>
+                    <div className="grid justify-items-start gap-2">
+                      <p className="text-[13.5px]">You have no open shift.</p>
+                      <Button asChild variant="outline" className="pointer-coarse:min-h-12">
+                        <Link to="/sales">Open your till</Link>
+                      </Button>
+                    </div>
                   ))}
                 {s.heldCarts !== undefined && s.heldCarts > 0 && (
                   <p className="text-[13.5px] font-medium">
-                    {s.heldCarts} held carts are waiting to be completed.
+                    {s.heldCarts === 1
+                      ? '1 held cart is waiting to be completed.'
+                      : `${s.heldCarts} held carts are waiting to be completed.`}
                   </p>
                 )}
               </LeafCard>
@@ -1214,39 +1392,11 @@ export function DashboardPage() {
             </LeafCard>
           )}
 
-          {data.tiles.length > 0 && (
-            <ul
-              className={cn(FULL, 'grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 lg:gap-4')}
-              style={{ order: 100 }}
-            >
-              {data.tiles
-                .filter((t) => !(approvals && t.key === 'pendingApprovals'))
-                .map((t) => (
-                  <li key={t.key}>
-                    <Link
-                      to={t.link}
-                      className="kpi white h-full no-underline transition-colors hover:border-line-2"
-                    >
-                      <span className="kpi-label">{t.label}</span>
-                      <span className="kpi-value">{t.value}</span>
-                      <span className="kpi-cap inline-flex items-center gap-1">
-                        Open <ArrowUpRight className="size-3" aria-hidden />
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-            </ul>
-          )}
           {data.placeholder && (
             <p className={cn(FULL, 'insight flex items-start gap-2')} style={{ order: 101 }}>
               <Sparkles className="mt-0.5 size-4 shrink-0" aria-hidden />
               More information will appear here as the other parts of the system are switched on.
             </p>
-          )}
-          {data.tiles.length === 0 && !s?.sales && (
-            <div className={FULL}>
-              <Empty title="Nothing to show yet" />
-            </div>
           )}
         </div>
       )}
@@ -1254,27 +1404,169 @@ export function DashboardPage() {
   );
 }
 
-/** Revenue per unit as meter rows (template "Revenue by unit"): name, a bar against the biggest unit, and the amount. */
-function UnitMeters({ rows }: { rows: { id: string; name: string; value: string }[] }) {
-  const max = Math.max(...rows.map((r) => Math.abs(Number(r.value))), 0);
+/**
+ * Your own till (docs/modules/dashboards-reports §2): when it opened and what the drawer should hold. A shift opened on
+ * an earlier business day is flagged with a symbol and words and the button becomes "Close the day"; a shift left open
+ * means the cash for those days has not been counted.
+ */
+function MyShift({ shift }: { shift: { openedAt: string; expectedCashNow: string } }) {
+  const { can } = useAuth();
+  const today = businessDate();
+  const opened = businessDate(new Date(shift.openedAt));
+  const days = Math.round((Date.parse(today) - Date.parse(opened)) / 86_400_000);
+  const stale = days > 0;
   return (
-    <ul className="grid gap-3.5">
-      {rows.map((r) => {
-        const pct = max > 0 ? Math.round((Math.abs(Number(r.value)) / max) * 100) : 0;
-        return (
-          <li
-            key={r.id}
-            className="grid grid-cols-[minmax(0,110px)_1fr_auto] items-center gap-3 text-[12.5px]"
-          >
-            <span className="truncate">{r.name}</span>
-            <span className="progress h-4 rounded-md" aria-hidden="true">
-              <span className="rounded-md" style={{ width: `${pct}%` }} />
-            </span>
-            <span className="text-right font-medium tabular-nums">{naira(r.value)}</span>
+    <div className="grid justify-items-start gap-2">
+      {stale && (
+        <LeafBadge tone="low">
+          Open for {days} {days === 1 ? 'day' : 'days'}
+        </LeafBadge>
+      )}
+      <p className="text-[13.5px] text-pretty">
+        Your shift opened {dateTime(shift.openedAt)}. The drawer should hold{' '}
+        <strong className="font-semibold">{naira(shift.expectedCashNow)}</strong>.
+        {stale && ' Count the cash and close it before you start a new day.'}
+      </p>
+      <span className="flex flex-wrap gap-2">
+        {stale && can('update', 'Shift') && (
+          <Button asChild className="pointer-coarse:min-h-12">
+            <Link to="/sales?close=1">Close the day</Link>
+          </Button>
+        )}
+        <Button asChild variant={stale ? 'outline' : 'default'} className="pointer-coarse:min-h-12">
+          <Link to="/sales">Open the till</Link>
+        </Button>
+      </span>
+    </div>
+  );
+}
+
+/**
+ * The farms drawn as a plot (templates/dashboard.html "Farms today"): the plants show how far things are (bearing fruit
+ * when something was harvested in the period, growing while a cycle is going, bare when none is), and chips on the
+ * drawing carry the figures to act on: the harvest and any late tasks.
+ */
+function FarmScene({ farm, periodWord }: { farm: FarmSection; periodWord: string }) {
+  const harvested = dec(farm.harvestedKg || '0');
+  const status = harvested.gt(0) ? 'HARVESTING' : farm.activeCycles > 0 ? 'GROWING' : 'CLOSED';
+  return (
+    <div className="plot-scene [&_svg]:mx-auto [&_svg]:max-h-[220px]">
+      <PlotDrawing status={status} />
+      <span className="scene-chip left-3 top-3">
+        <Sprout className="size-3.5 text-brand-text" aria-hidden />
+        {farm.activeCycles} crop {farm.activeCycles === 1 ? 'cycle' : 'cycles'} going
+      </span>
+      {farm.tasksOverdue > 0 && (
+        <span className="scene-chip right-3 top-[38%]">
+          <TriangleAlert className="size-3.5 text-warn-fg" aria-hidden />
+          {farm.tasksOverdue} {farm.tasksOverdue === 1 ? 'task' : 'tasks'} late
+        </span>
+      )}
+      <span className="scene-chip bottom-3 left-3">
+        <ShoppingBasket className="size-3.5 text-brand-text" aria-hidden />
+        {harvested.gt(0)
+          ? `Harvested ${qty(farm.harvestedKg)} kg ${periodWord}`
+          : `No harvest ${periodWord}`}
+      </span>
+    </div>
+  );
+}
+
+/** "This week at a glance" (templates/dashboard.html): a few true sentences from figures already on the page. */
+function Glance({
+  sentences,
+  className,
+  style,
+}: {
+  sentences: ReturnType<typeof glanceSentences>;
+  className?: string;
+  style?: CSSProperties;
+}) {
+  return (
+    <section
+      className={cn('insight grid content-start gap-2 self-start', className)}
+      style={style}
+      aria-labelledby="glance-title"
+    >
+      <h2 id="glance-title" className="flex items-center gap-2 text-[14px] font-semibold">
+        <Sparkles className="size-4" aria-hidden />
+        This week at a glance
+      </h2>
+      <ul className="grid gap-1.5 text-[13px] leading-normal">
+        {sentences.map((parts, i) => (
+          <li key={i}>
+            {parts.map((p, j) =>
+              typeof p === 'string' ? (
+                p
+              ) : (
+                <strong key={j} className="font-semibold">
+                  {p.strong}
+                </strong>
+              ),
+            )}
           </li>
-        );
-      })}
-    </ul>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/**
+ * Revenue per unit as meter rows (template "Revenue by unit"): the unit's colour swatch and name, a bar in that colour
+ * against the biggest unit, and the amount.
+ */
+function UnitMeters({
+  rows,
+}: {
+  rows: { id: string; hue: UnitHue; name: string; value: string }[];
+}) {
+  const shown = rows.filter((r) => !dec(r.value).isZero());
+  const max = Math.max(...shown.map((r) => Math.abs(Number(r.value))), 0);
+  return (
+    <>
+      <ul className="grid gap-3.5">
+        {shown.map((r) => {
+          const pct = max > 0 ? Math.round((Math.abs(Number(r.value)) / max) * 100) : 0;
+          return (
+            <li
+              key={r.id}
+              className="grid grid-cols-[minmax(0,148px)_1fr_auto] items-center gap-3 text-[12.5px]"
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <i
+                  aria-hidden="true"
+                  className="size-2.5 shrink-0 rounded-[3px]"
+                  style={{ background: unitColour(r.hue) }}
+                />
+                <span className="truncate">{r.name}</span>
+              </span>
+              <span className="progress h-4 rounded-md" aria-hidden="true">
+                <span
+                  className="rounded-md"
+                  style={{ width: `${pct}%`, background: unitColour(r.hue) }}
+                />
+              </span>
+              <span className="text-right font-medium tabular-nums">{naira(r.value)}</span>
+            </li>
+          );
+        })}
+      </ul>
+      <NothingYet
+        names={rows.filter((r) => dec(r.value).isZero()).map((r) => r.name)}
+        all={rows.length}
+        empty="No revenue in this period yet."
+      />
+    </>
+  );
+}
+
+/** Units with nothing to show in the period, named in one quiet line instead of a row of zeros each. */
+function NothingYet({ names, all, empty }: { names: string[]; all: number; empty: string }) {
+  if (names.length === 0) return null;
+  return (
+    <p className="text-[12.5px] text-ink-3">
+      {names.length === all ? empty : `Nothing yet for ${names.join(', ')}.`}
+    </p>
   );
 }
 
@@ -1297,20 +1589,15 @@ function AgingBars({ buckets }: { buckets: Record<string, string | undefined> })
         const pct = max > 0 ? Math.max(4, Math.round((Number(b.value) / max) * 100)) : 4;
         return (
           <li key={b.key} className="grid justify-items-center gap-1.5 text-center">
-            <span className="text-[11px] font-medium tabular-nums">
-              {naira(b.value.toFixed(2))}
-            </span>
+            <span className="text-xs font-medium tabular-nums">{naira(b.value.toFixed(2))}</span>
             <span className="flex h-24 w-full max-w-14 items-end">
               <span
                 aria-hidden="true"
-                className={cn(
-                  'w-full rounded-md',
-                  i === 0 ? 'bg-brand-bright' : i === 1 ? 'bg-brand-lime' : 'bg-yellow',
-                )}
-                style={{ height: `${pct}%` }}
+                className="w-full rounded-md"
+                style={{ height: `${pct}%`, background: `var(--age-${i})` }}
               />
             </span>
-            <span className="text-[11.5px] text-ink-3">{b.label}</span>
+            <span className="text-xs text-ink-3">{b.label}</span>
           </li>
         );
       })}
