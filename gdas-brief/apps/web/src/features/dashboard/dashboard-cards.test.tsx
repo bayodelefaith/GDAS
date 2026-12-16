@@ -126,6 +126,23 @@ describe('dashboard without repeats', () => {
     expect(screen.queryByText('Items at or below reorder level')).not.toBeInTheDocument();
   });
 
+  it('shows the five most urgent items and the rest on request', async () => {
+    const user = userEvent.setup();
+    const attention = Array.from({ length: 7 }, (_, i) => ({
+      key: `k${i}`,
+      label: `Item ${i + 1}`,
+      count: 1,
+      link: '/approvals',
+      severity: 'info',
+    }));
+    mockApi({ ...ops, 'GET /dashboards/me': { ...dashboard(), attention } });
+    renderAt('/');
+    expect(await screen.findByText('Item 5')).toBeInTheDocument();
+    expect(screen.queryByText('Item 6')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Show 2 more' }));
+    expect(screen.getByText('Item 7')).toBeInTheDocument();
+  });
+
   it('says so when nothing needs you', async () => {
     mockApi({ ...ops, 'GET /dashboards/me': { ...dashboard(), attention: [] } });
     renderAt('/');

@@ -322,8 +322,7 @@ Redis and S3, Playwright 15 (desktop and phone) plus 1 skipped by design. Lint, 
    (obsolete snapshots fail there). The Azure test site got the 2026-12-15 fixes on 2026-12-16; making payslips there has not
    been tried yet.
 3. **Dashboard redesign** (critique of 2026-12-16, 25/40): steps 1 (colour and contrast), 2 (bolder: farm drawing,
-   "This week at a glance", attention icons by kind) and 3 (distill: no repeated figures) are done. Next, in order: layout (the
-   sales chart card now stretches beside a long attention list),
+   "This week at a glance", attention icons by kind) 3 (distill: no repeated figures) and 4 (layout) are done. Next, in order:
    role-fit screens for attendants and field staff, larger touch targets and captions, clearer wording, motion, polish. The
    critique is in `apps/web/.impeccable/critique/`.
 4. **Phase 4: a first browser run** (phone and tablet widths included), the Playwright spec for the advisory journey, and GDAS entering
@@ -383,6 +382,18 @@ The tests create and drop their own databases; the dev database holds two throwa
 ## Session log
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
+
+### 2026-12-16 — Dashboard step 4: layout
+
+- **The sales chart fills its card** on wide screens instead of leaving a blank band under it beside a long attention list.
+- **"Needs your attention" shows the five most urgent items**, with "Show N more" for the rest (a 44px button).
+- **It comes first in the page**: on a phone it is now above the chart (it was below it), and keyboards and screen readers reach
+  it first; on a wide screen it is pinned to the right-hand column as before.
+- **Between 1024 and 1279px wide** (a laptop or a tablet on its side) the rows of three cards become rows of two, so nothing is
+  squeezed to a third of the width; the design's 8/4, 5/4/3 and 4/4/4 rows start at 1280px. "Money owed to us" puts its total on
+  its own line below 1280px, where ₦165,500.00 had wrapped.
+- Checks: typecheck and lint clean; web tests 475 passed (1 new); admin at 1440, 1180 and 390px and the attendant at 1024px looked
+  at in the real app.
 
 ### 2026-12-16 — Dashboard step 3: no repeated figures
 

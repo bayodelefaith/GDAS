@@ -264,6 +264,9 @@ function AttentionIcon({ kind, severity }: { kind: string; severity: string }) {
   );
 }
 
+/** How many attention items show before "Show more": enough for a day's work, short enough to sit beside the chart. */
+const ATTENTION_SHOWN = 5;
+
 const severityTone = (s: string) => (s === 'critical' ? 'out' : s === 'warning' ? 'low' : 'info');
 const SEVERITY_WORD: Record<string, string> = {
   critical: 'Urgent',
@@ -506,6 +509,7 @@ export function DashboardPage() {
     : locations;
   const s = data?.sections;
   const [customising, setCustomising] = useState(false);
+  const [allAttention, setAllAttention] = useState(false);
   const pref = data?.preference ?? { hidden: [], order: [] };
   const sequence = [...pref.order, ...DEFAULT_ORDER.filter((k) => !pref.order.includes(k))];
   const pos = (k: string) => sequence.indexOf(k) + 1;
@@ -720,8 +724,86 @@ export function DashboardPage() {
               </ul>
             </LeafCard>
           )}
+          {/* Attention comes first in the page, so a phone, a keyboard and a screen reader reach it before the chart; on a wide screen it sits in the right-hand column beside the chart. */}
+          {data.attention && data.attention.length > 0 && (
+            <LeafCard
+              tone="attn"
+              aria-label="Needs your attention"
+              className={
+                s?.salesTrend
+                  ? 'md:col-span-2 lg:col-span-5 lg:col-start-8 xl:col-span-4 xl:col-start-9'
+                  : HALF
+              }
+              style={{ order: attentionOrder }}
+            >
+              <div>
+                <LeafTitle>Needs your attention</LeafTitle>
+                <p className="card-sub">Most urgent first</p>
+              </div>
+              <ul className="grid gap-2">
+                {(allAttention ? data.attention : data.attention.slice(0, ATTENTION_SHOWN)).map(
+                  (a) => (
+                    <li key={a.key}>
+                      <Link
+                        to={a.link}
+                        className="flex min-h-14 items-center gap-3 rounded-xl bg-(--attn-row) px-3 py-2.5 text-white no-underline hover:bg-(--attn-row-hover)"
+                      >
+                        <AttentionIcon kind={a.key} severity={a.severity} />
+                        <span className="min-w-0 flex-1">
+                          <span className="mb-0.5 block">
+                            <LeafBadge tone={severityTone(a.severity)}>
+                              {SEVERITY_WORD[a.severity] ?? 'Note'}
+                            </LeafBadge>
+                          </span>
+                          <span className="block font-medium">{a.label}</span>
+                        </span>
+                        <span className="text-xl font-light tabular-nums">{a.count}</span>
+                        <ChevronRight className="size-4 shrink-0" aria-hidden />
+                      </Link>
+                    </li>
+                  ),
+                )}
+              </ul>
+              {data.attention.length > ATTENTION_SHOWN && (
+                <button
+                  type="button"
+                  aria-expanded={allAttention}
+                  onClick={() => setAllAttention(!allAttention)}
+                  className="min-h-11 rounded-xl px-3 text-left text-[13px] font-medium text-white underline-offset-4 hover:underline"
+                >
+                  {allAttention
+                    ? 'Show only the most urgent'
+                    : `Show ${data.attention.length - ATTENTION_SHOWN} more`}
+                </button>
+              )}
+            </LeafCard>
+          )}
+
+          {(!data.attention || data.attention.length === 0) && (
+            <LeafCard
+              aria-label="Needs your attention"
+              className={
+                s?.salesTrend
+                  ? 'md:col-span-2 lg:col-span-5 lg:col-start-8 xl:col-span-4 xl:col-start-9'
+                  : HALF
+              }
+              style={{ order: attentionOrder }}
+            >
+              <LeafTitle>Needs your attention</LeafTitle>
+              <p className="flex items-center gap-3 text-[13.5px]">
+                <span className="list-ico ok">
+                  <CircleCheck className="size-[18px]" aria-hidden />
+                </span>
+                Nothing needs you right now.
+              </p>
+            </LeafCard>
+          )}
+
           {s?.salesTrend && vis('salesTrend') && (
-            <LeafCard className="md:col-span-2 lg:col-span-8" style={{ order: pos('salesTrend') }}>
+            <LeafCard
+              className="md:col-span-2 lg:col-span-7 xl:col-span-8"
+              style={{ order: pos('salesTrend') }}
+            >
               <TileHead sub="Money in each day for 14 days, by store, selling prices">
                 Sales
               </TileHead>
@@ -742,60 +824,11 @@ export function DashboardPage() {
             </LeafCard>
           )}
 
-          {data.attention && data.attention.length > 0 && (
-            <LeafCard
-              tone="attn"
-              aria-label="Needs your attention"
-              className={s?.salesTrend ? 'md:col-span-2 lg:col-span-4' : HALF}
-              style={{ order: attentionOrder }}
-            >
-              <div>
-                <LeafTitle>Needs your attention</LeafTitle>
-                <p className="card-sub">Most urgent first</p>
-              </div>
-              <ul className="grid gap-2">
-                {data.attention.map((a) => (
-                  <li key={a.key}>
-                    <Link
-                      to={a.link}
-                      className="flex min-h-14 items-center gap-3 rounded-xl bg-(--attn-row) px-3 py-2.5 text-white no-underline hover:bg-(--attn-row-hover)"
-                    >
-                      <AttentionIcon kind={a.key} severity={a.severity} />
-                      <span className="min-w-0 flex-1">
-                        <span className="mb-0.5 block">
-                          <LeafBadge tone={severityTone(a.severity)}>
-                            {SEVERITY_WORD[a.severity] ?? 'Note'}
-                          </LeafBadge>
-                        </span>
-                        <span className="block font-medium">{a.label}</span>
-                      </span>
-                      <span className="text-xl font-light tabular-nums">{a.count}</span>
-                      <ChevronRight className="size-4 shrink-0" aria-hidden />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </LeafCard>
-          )}
-
-          {(!data.attention || data.attention.length === 0) && (
-            <LeafCard
-              aria-label="Needs your attention"
-              className={s?.salesTrend ? 'md:col-span-2 lg:col-span-4' : HALF}
-              style={{ order: attentionOrder }}
-            >
-              <LeafTitle>Needs your attention</LeafTitle>
-              <p className="flex items-center gap-3 text-[13.5px]">
-                <span className="list-ico ok">
-                  <CircleCheck className="size-[18px]" aria-hidden />
-                </span>
-                Nothing needs you right now.
-              </p>
-            </LeafCard>
-          )}
-
           {s?.stockAlerts && vis('stockAlerts') && (
-            <LeafCard className="md:col-span-1 lg:col-span-4" style={{ order: pos('stockAlerts') }}>
+            <LeafCard
+              className="md:col-span-1 lg:col-span-6 xl:col-span-4"
+              style={{ order: pos('stockAlerts') }}
+            >
               <TileHead
                 sub="Worst first"
                 to="/inventory?status=ATTENTION"
@@ -884,12 +917,12 @@ export function DashboardPage() {
               <TileHead sub="Credit customers" to="/customers/receivables" link="See who owes">
                 Money owed to us
               </TileHead>
-              <dl className="grid grid-cols-2 gap-4 lg:grid-cols-3">
+              <dl className="grid grid-cols-2 gap-4 xl:grid-cols-3">
                 <Stat
                   big
                   term="Total owed"
                   value={naira(s.receivables.total)}
-                  className="col-span-2 lg:col-span-1"
+                  className="col-span-2 xl:col-span-1"
                 />
                 <Stat
                   term="Overdue"
@@ -912,7 +945,10 @@ export function DashboardPage() {
           )}
 
           {s?.farm && vis('farm') && (
-            <LeafCard className="md:col-span-1 lg:col-span-5" style={{ order: pos('farm') }}>
+            <LeafCard
+              className="md:col-span-1 lg:col-span-6 xl:col-span-5"
+              style={{ order: pos('farm') }}
+            >
               <TileHead sub="All farms" to="/farms" link="Open farm">
                 Farms today
               </TileHead>
@@ -944,13 +980,13 @@ export function DashboardPage() {
           {glance.length > 0 && !supplyShown && (
             <Glance
               sentences={glance}
-              className="md:col-span-1 lg:col-span-4"
+              className="md:col-span-1 lg:col-span-6 xl:col-span-4"
               style={{ order: pos('stockAlerts') }}
             />
           )}
           {s?.supply && vis('supply') && (
             <div
-              className="grid content-start gap-3 md:col-span-1 lg:col-span-3 lg:gap-4"
+              className="grid content-start gap-3 md:col-span-1 lg:col-span-6 lg:gap-4 xl:col-span-3"
               style={{ order: pos('supply') }}
             >
               {glance.length > 0 && <Glance sentences={glance} />}
@@ -998,7 +1034,10 @@ export function DashboardPage() {
           )}
 
           {s?.advisory && vis('advisory') && (
-            <LeafCard className="md:col-span-1 lg:col-span-4" style={{ order: pos('advisory') }}>
+            <LeafCard
+              className="md:col-span-1 lg:col-span-6 xl:col-span-4"
+              style={{ order: pos('advisory') }}
+            >
               <TileHead
                 sub={rangeText ? rangeText.slice(3) : undefined}
                 to="/advisory"
@@ -1086,7 +1125,10 @@ export function DashboardPage() {
             </LeafCard>
           )}
           {s?.finance && vis('finance') && (
-            <LeafCard className="md:col-span-1 lg:col-span-4" style={{ order: pos('payroll') }}>
+            <LeafCard
+              className="md:col-span-1 lg:col-span-6 xl:col-span-4"
+              style={{ order: pos('payroll') }}
+            >
               <TileHead
                 sub={s.finance.company ? `Admin only${rangeText}` : `By unit${rangeText}`}
                 to="/finance/pnl"
@@ -1155,7 +1197,10 @@ export function DashboardPage() {
           )}
 
           {s?.payroll && vis('payroll') && (
-            <LeafCard className="md:col-span-1 lg:col-span-4" style={{ order: pos('payroll') }}>
+            <LeafCard
+              className="md:col-span-1 lg:col-span-6 xl:col-span-4"
+              style={{ order: pos('payroll') }}
+            >
               <TileHead sub="Current runs" to="/payroll" link="Open payroll">
                 Payroll
               </TileHead>

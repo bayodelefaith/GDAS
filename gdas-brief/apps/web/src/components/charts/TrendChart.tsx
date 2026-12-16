@@ -82,7 +82,7 @@ export function TrendChart({
           </tbody>
         </Table>
       ) : (
-        <div role="img" aria-label={description} className="w-full">
+        <div role="img" aria-label={description} className="flex w-full flex-1 flex-col">
           {series.length > 0 && (
             <div className="legend mb-3 justify-end">
               {series.map((s, k) => (
@@ -93,7 +93,7 @@ export function TrendChart({
               ))}
             </div>
           )}
-          <div className="bars" aria-hidden="true">
+          <div className="bars lg:h-auto lg:min-h-[234px] lg:flex-1" aria-hidden="true">
             {totals.map((t, i) => (
               <div key={days[i]} className="bar-col">
                 <div className="bar-track">
