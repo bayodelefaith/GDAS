@@ -21,6 +21,7 @@ import { BackupsService } from '../system/backups.service';
 import { SystemOperationsService } from '../system/system-operations.service';
 import { backoffStrategy } from '../queues/backoff';
 import { JOB_DEFINITIONS, jobDefinition } from './job-definitions';
+import { KpiService } from '../kpi/kpi.service';
 import { JobRunsService } from './job-runs.service';
 
 /** Approvals that nobody decided for this long are marked expired (docs/03 section 3). */
@@ -62,6 +63,7 @@ export class JobsProcessor extends WorkerHost implements OnApplicationBootstrap 
     private readonly runs: JobRunsService,
     private readonly backups: BackupsService,
     private readonly systemOps: SystemOperationsService,
+    private readonly kpi: KpiService,
   ) {
     super();
   }
@@ -152,6 +154,8 @@ export class JobsProcessor extends WorkerHost implements OnApplicationBootstrap 
         return this.summaries.runWeekly();
       case 'reports-month-end-pack':
         return this.summaries.runMonthEnd();
+      case 'kpi-scorecards':
+        return this.kpi.runScheduled();
       case 'reports-end-of-day':
         return this.summaries.endOfDay();
       case 'notifications-sms-balance':

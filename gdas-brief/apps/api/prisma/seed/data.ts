@@ -1,6 +1,13 @@
 // Base seed data (docs/01 §4, docs/12 §2, docs/05 §12). Pure data, no I/O, so it is unit-testable.
 // Production-safe: contains no advisory content and nothing flagged isDemo (CLAUDE.md rule 8).
 
+import {
+  DEFAULT_KPI_COLOURS,
+  DEFAULT_KPI_RULES,
+  DEFAULT_PART_WEIGHTS,
+  DEFAULT_RATING_BANDS,
+} from '@gdas/shared';
+
 export const UNITS = [
   { code: 'CATHEDRAL', name: 'Cathedral store', type: 'STORE' },
   { code: 'ODA', name: 'Oda store', type: 'STORE' },
@@ -116,6 +123,20 @@ export const SETTINGS: ReadonlyArray<readonly [string, unknown]> = [
   ['company.email', null],
   ['company.logoFileId', null],
   ['company.customerBankDetails', null],
+  // D43 staff KPI scorecards (the KPI proposal). The Admin changes these from a chosen month on; past scorecards keep
+  // the rules they were scored under.
+  ['kpi.partWeights', DEFAULT_PART_WEIGHTS],
+  ['kpi.rules', DEFAULT_KPI_RULES],
+  ['kpi.ratingBands', DEFAULT_RATING_BANDS],
+  ['kpi.colours', DEFAULT_KPI_COLOURS],
+  ['kpi.cashAllowedDifference', '2000.00'],
+  // TODO(GDAS): working hours for approval speed and working days for invoicing. Default: Monday to Saturday, 08:00 to 17:00.
+  ['kpi.workingHours', { days: [1, 2, 3, 4, 5, 6], start: '08:00', end: '17:00' }],
+  // GDAS chose January for the trial; the proposal says 2 to 3 months with no consequences. Default: 3.
+  ['kpi.trial', { from: '2027-01', months: 3 }],
+  // Scorecards are worked out automatically from this month on (the Admin can still work out any month by hand).
+  ['kpi.firstMonth', '2027-01'],
+  ['kpi.appealDays', 14],
 ];
 
 // docs/05 §12. Yearly reset, padding 6. Rendered as PREFIX-YYYY-NNNNNN.

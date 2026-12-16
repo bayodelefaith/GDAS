@@ -58,6 +58,7 @@ export const Subject = {
   Template: 'Template',
   Sequence: 'Sequence',
   Alert: 'Alert',
+  Scorecard: 'Scorecard', // D43 staff KPI scorecards
   All: 'all',
 } as const;
 export type Subject = (typeof Subject)[keyof typeof Subject];

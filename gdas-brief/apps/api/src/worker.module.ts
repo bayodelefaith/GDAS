@@ -38,6 +38,7 @@ import { PdfProcessor } from './pdf/pdf.processor';
 import { RedisModule } from './redis/redis.module';
 import { ReceivablesModule } from './receivables/receivables.module';
 import { SystemCoreModule } from './system/system-core.module';
+import { KpiCoreModule } from './kpi/kpi-core.module';
 
 /** The worker process: BullMQ processors and schedules. No HTTP server. */
 @Module({
@@ -53,6 +54,7 @@ import { SystemCoreModule } from './system/system-core.module';
     SettingsModule,
     ClosedPeriodModule, // the closed-month check and the automatic expenses
     NotificationsModule,
+    KpiCoreModule, // the daily scorecard job (D43)
     // What the PDF processor needs: Redis and file storage (via FilesModule), receivables for statements.
     RedisModule,
     FilesModule,

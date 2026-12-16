@@ -198,6 +198,16 @@ export const JOB_DEFINITIONS: readonly JobDefinition[] = [
     recordSuccess: true,
   },
   {
+    name: 'kpi-scorecards',
+    label: 'Staff scorecards',
+    description:
+      "Works out this month's staff scorecards so far from the records, and makes last month's final if it is not yet (D43). Starts from the first scored month (kpi.firstMonth). Ratings and appeals already given are kept.",
+    pattern: '15 3 * * *',
+    when: 'Every night at 03:15',
+    runNow: true,
+    recordSuccess: true,
+  },
+  {
     name: 'reports-end-of-day',
     label: 'End-of-day store summaries',
     description:

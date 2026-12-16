@@ -58,6 +58,7 @@ export const KEPT_ON_RESET: Readonly<Record<string, string>> = {
   employees: 'Employee',
   salary_components: 'SalaryComponent',
   tax_rule_sets: 'TaxRuleSet',
+  kpi_targets: 'KpiTarget', // D43: targets the Admin sets, like settings
 };
 
 /** Cleared by a whole-system reset: every transaction, the stock ledger, money, payroll runs and the audit history. */
@@ -161,6 +162,10 @@ export const CLEARED_ON_RESET = [
   'month_end_packs',
   'customer_referrals',
   'cycle_true_ups',
+  // D43: scorecards are worked out from the records a reset clears; their ratings and appeals go with them.
+  'kpi_scorecards',
+  'kpi_ratings',
+  'kpi_appeals',
 ] as const;
 
 /** A table name as a quoted SQL identifier. Names only ever come from pg_tables or the lists above. */

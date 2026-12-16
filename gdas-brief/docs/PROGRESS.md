@@ -2,7 +2,7 @@
 
 ## Current phase
 
-**Phases 0 to 6 are built; GDAS feedback and decisions D29 to D42 have been worked through (updated 2026-12-16).** None of
+**Phases 0 to 6 are built; GDAS feedback and decisions D29 to D43 have been worked through (updated 2026-12-16).** None of
 Phases 1 to 6 has been accepted by GDAS yet (acceptance is a people decision: someone at GDAS has to try each one). `CLAUDE.md`
 says not to start a phase before the previous one's acceptance passes; Phases 2 to 6 were each started as a deliberate
 exception at the owner's request. If GDAS finds problems in an earlier phase, fix those first. Phase 7 (hardening) waits.
@@ -381,6 +381,35 @@ The tests create and drop their own databases; the dev database holds two throwa
 ## Session log
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
+
+### 2026-12-16 — Staff scorecards (KPI, D43)
+
+- Built the owner's staff KPI proposal into the app (D43, `docs/modules/kpi.md`): a monthly scorecard for everyone below the
+  Admin, staff without the app included, worked out from the records (compliance 45%, performance 35%, supervisor rating
+  20%). 32 KPIs across six role groups, each showing the records behind it; supervisor ratings with a required comment;
+  appeals (supervisor comments, Admin decides); Admin-only targets and rules effective from a month; a trial marker; a
+  nightly job (`kpi-scorecards`, 03:15). Pages: Scorecards (nav, every role), a scorecard, Targets and rules.
+- Data: `kpi_scorecards`, `kpi_ratings`, `kpi_appeals` (cleared on reset), `kpi_targets` (kept); migration
+  `20261219000000_staff_kpi`; settings `kpi.*` in the base seed. New permission subject `Scorecard` (everyone; the service
+  decides whose cards).
+- Tests: 23 shared (scoring, worked examples from the proposal, months), 7 integration (who works out, sees, rates,
+  appeals and decides; rules and targets Admin only; audit rows), 5 web. Ability snapshots updated (Scorecard row only).
+  Numbers: shared 467, API unit 255 (+2 skipped), web 496; lint and typecheck clean.
+- **Assumptions made:**
+  - Working hours for approval speed: Monday to Saturday, 08:00 to 17:00 WAT (`kpi.workingHours`).
+  - Trial: January to March 2027 (`kpi.trial`); first scored month January 2027 (`kpi.firstMonth`).
+  - Approval speed is the median working hours from request to decision, leaving out the person's own requests.
+  - Stock count accuracy is weighted by the product's current average cost.
+  - Gross margin is measured from sale lines only (returns and write-offs are not taken off).
+  - Farm records count as on time within 48 hours of the end of the day of the activity; a record made without signal
+    is judged by when it was recorded on the phone.
+  - Farm attendance counts as sent in if recorded before the month's payroll run was created.
+  - Supply invoicing within 5 working days is credited to the supply officer, though the Admin or Ops raises the invoice.
+  - A month in progress is compared with the whole month's sales target.
+  - Payroll on time counts monthly runs only.
+  - The Admin may decide an appeal before the supervisor has commented.
+- **Needs GDAS input:** the sales targets for each store and attendant (to be set by the Admin, per the proposal), group
+  sales and margin targets, expected yield per crop, and working hours. Until a target is set, its KPI is left out.
 
 ### 2026-12-16 — Prescriptions finish in one place; the Admin's own requests need no approval
 

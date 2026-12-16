@@ -3,6 +3,7 @@ import {
   Banknote,
   Boxes,
   FileBarChart,
+  Gauge,
   ClipboardList,
   Home,
   LayoutDashboard,
@@ -103,6 +104,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
     icon: FileBarChart,
     roles: ALL,
   },
+  // D43: everyone has a scorecard, or a team to rate. The Admin sees everyone.
+  { to: '/scorecards', label: 'Scorecards', icon: Gauge, roles: ALL },
   { to: '/settings', label: 'Settings', icon: Settings, roles: [ADMIN] },
 ];
 

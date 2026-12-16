@@ -24,6 +24,7 @@ import { ClosedPeriodModule } from './finance/closed-period.module';
 import { FinanceModule } from './finance/finance.module';
 import { PayrollModule } from './payroll/payroll.module';
 import { PiggeryModule } from './piggery/piggery.module';
+import { KpiModule } from './kpi/kpi.module';
 import { SupplyModule } from './supply/supply.module';
 import { ReceivablesModule } from './receivables/receivables.module';
 import { SalesModule } from './sales/sales.module';
@@ -71,6 +72,7 @@ import { SearchModule } from './search/search.module';
     FinanceModule,
     PayrollModule,
     PiggeryModule,
+    KpiModule, // D43 staff KPI scorecards
     SupplyModule,
     CustomersModule,
     SalesModule,

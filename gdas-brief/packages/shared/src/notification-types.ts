@@ -132,6 +132,17 @@ export const NOTIFICATION_TYPES: readonly NotificationTypeDef[] = [
     channels: ['IN_APP'],
   },
   { key: 'advisory.follow_ups_due', label: 'Customer follow-ups due', channels: ['IN_APP'] },
+  // D43 staff KPI scorecards
+  {
+    key: 'kpi.scorecard',
+    label: 'My scorecard is ready, rated, or my appeal is decided',
+    channels: ['IN_APP'],
+  },
+  {
+    key: 'kpi.team',
+    label: 'My team needs rating, or an appeal needs me',
+    channels: ['IN_APP'],
+  },
 ];
 
 export interface StoredPreference {
