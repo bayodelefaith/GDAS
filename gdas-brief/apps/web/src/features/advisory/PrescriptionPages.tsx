@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import {
   ConfirmDialog,
   Empty,
@@ -156,6 +156,15 @@ export function PrescriptionPage() {
   const [dialog, setDialog] = useState<Dialog>(null);
   const [text, setText] = useState('');
   const [sent, setSent] = useState<string | null>(null);
+  // Opened with ?print=1 ("Issue and print" on the consultation): start the PDF once the issued prescription is on screen.
+  const [params, setParams] = useSearchParams();
+  const printBox = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (params.get('print') === '1' && rx?.status === 'ISSUED') {
+      setParams({}, { replace: true });
+      printBox.current?.querySelector<HTMLButtonElement>('button')?.click();
+    }
+  }, [params, rx?.status, setParams]);
   const refresh = ['/advisory'];
   const close = () => {
     setDialog(null);
@@ -219,15 +228,17 @@ export function PrescriptionPage() {
             )}
             {rx.status === 'ISSUED' && (
               <>
-                <DocumentButton kind="PRESCRIPTION" entityId={rx.id}>
-                  Print or download
-                </DocumentButton>
+                <span ref={printBox} className="contents">
+                  <DocumentButton kind="PRESCRIPTION" entityId={rx.id}>
+                    Print or download
+                  </DocumentButton>
+                </span>
                 <Button variant="outline" onClick={() => setDialog('email')}>
                   Email it
                 </Button>
                 {rx.purchase.status !== 'ALL' && (
                   <Button onClick={() => toCart.mutate()} disabled={toCart.isPending}>
-                    {toCart.isPending ? 'Making the cart…' : 'Add to cart'}
+                    {toCart.isPending ? 'Making the cart…' : 'Send to the till'}
                   </Button>
                 )}
               </>

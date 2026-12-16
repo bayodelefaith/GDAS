@@ -141,8 +141,16 @@ describe('approvals framework', () => {
     const admin = await t.createUser({ role: Role.ADMIN });
     const opsReq = await ask(ops, { type: 'DISCOUNT', entityType: 'Sale' });
     expect((await (await t.as(ops)).post(`/approvals/${opsReq.id}/approve`)).status).toBe(403);
+    // The Admin's own request does not wait in their inbox: it is approved as it is raised, by that Admin, and audited.
     const adminReq = await ask(admin, { type: 'DISCOUNT', entityType: 'Sale' });
-    expect((await (await t.as(admin)).post(`/approvals/${adminReq.id}/approve`)).status).toBe(200);
+    expect(adminReq).toMatchObject({ status: 'APPROVED', decidedById: admin.id });
+    expect(
+      await t.prisma.auditLog.count({
+        where: { action: 'APPROVAL_APPROVED', entityId: adminReq.id, actorId: admin.id },
+      }),
+    ).toBe(1);
+    // Nobody is asked to decide it.
+    expect(await t.prisma.inAppNotification.count({ where: { entityId: adminReq.id } })).toBe(0);
   });
 
   it('ADMIN-only types and above-threshold amounts are closed to OPS', async () => {

@@ -1,13 +1,14 @@
+import { Printer, Save, ShoppingCart } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ErrorNote, Loading } from '@/components/common/common';
 import { Button } from '@/components/ui/button';
 import { Badge, Field, Textarea } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { apiFetch } from '@/lib/api-client';
 import { date, naira, qty } from '@/lib/format';
-import { useAction } from '@/lib/query';
+import { useAuth } from '@/lib/auth';
 import type { Consultation } from './ConsultationForm';
 import { DemoBadge, SEVERITY_WORD, Status, type Warning } from './shared';
 import { WhereElseButton } from '@/features/inventory/WhereElse';
@@ -362,16 +363,24 @@ const lineBody = (x: Chosen) => ({
   ...(x.instructions.trim() ? { instructions: x.instructions.trim() } : {}),
 });
 
+/** What happens after the prescription is saved. */
+type Then = 'draft' | 'print' | 'till' | 'confirm';
+
 export function PrescriptionStep({
   c,
   chosen,
   onBack,
+  onDetails,
 }: {
   c: Consultation;
   chosen: Chosen[];
   onBack: () => void;
+  /** Back to step 1, to choose the customer. */
+  onDetails: () => void;
 }) {
   const nav = useNavigate();
+  const qc = useQueryClient();
+  const { me } = useAuth();
   const lines = chosen.map(lineBody);
   const blocked = c.mode === 'FARM' || !c.customerId;
   const q = useQuery({
@@ -394,44 +403,74 @@ export function PrescriptionStep({
   );
   const allTicked = needed.every((k) => ticks.includes(k));
 
-  const save = useAction<{ id: string }, void>(
-    () => ({
-      path: `/advisory/consultations/${c.id}/prescription`,
-      body: {
-        lines,
-        acknowledgements: ticks.map((t) => ({
-          protocolId: t.split('|')[0],
-          code: t.split('|')[1],
-        })),
-        ...(followUpValue ? { followUpDate: followUpValue } : {}),
-        ...(notes.trim() ? { notes: notes.trim() } : {}),
-      },
-    }),
-    { invalidate: ['/advisory'], onSuccess: (r) => nav(`/advisory/prescriptions/${r.id}`) },
-  );
+  // Saving, then (when asked) issuing it and making the till cart, in that order. A step that fails leaves what was done
+  // before it: a saved draft can be saved again, which replaces it.
+  const save = useMutation({
+    mutationFn: async (then: Then) => {
+      const r = await apiFetch<{ id: string }>(`/advisory/consultations/${c.id}/prescription`, {
+        method: 'POST',
+        body: {
+          lines,
+          acknowledgements: ticks.map((t) => ({
+            protocolId: t.split('|')[0],
+            code: t.split('|')[1],
+          })),
+          ...(followUpValue ? { followUpDate: followUpValue } : {}),
+          ...(notes.trim() ? { notes: notes.trim() } : {}),
+        },
+      });
+      if (then === 'print' || then === 'till')
+        await apiFetch(`/advisory/prescriptions/${r.id}/issue`, { method: 'POST' });
+      if (then === 'till')
+        await apiFetch(`/advisory/prescriptions/${r.id}/to-cart`, { method: 'POST' });
+      return { id: r.id, then };
+    },
+    onSuccess: async ({ id, then }) => {
+      clearChosen(c.id);
+      await qc.invalidateQueries({
+        predicate: (q) =>
+          typeof q.queryKey[0] === 'string' &&
+          (q.queryKey[0].startsWith('/advisory') || q.queryKey[0].startsWith('/sales')),
+      });
+      nav(
+        then === 'till'
+          ? '/sales'
+          : `/advisory/prescriptions/${id}${then === 'print' ? '?print=1' : ''}`,
+      );
+    },
+  });
 
+  // Each reason the prescription cannot be written yet comes with the way to put it right.
   if (c.mode === 'FARM')
     return (
-      <p className="text-sm text-muted-foreground">
-        A farm consultation has no prescription. Record what was applied as a treatment on the farm
-        (coming with the Farms screens).
-      </p>
+      <StepNote
+        text="A farm consultation has no prescription. Record what was applied as a treatment on the farm."
+        action="Back to the options"
+        onAction={onBack}
+      />
     );
   if (!c.customerId)
     return (
-      <p className="text-sm text-muted-foreground">
-        A prescription is for a customer. Go back to the details and choose one.
-      </p>
+      <StepNote
+        text="A prescription is for a customer. Choose one in the details."
+        action="Choose the customer"
+        onAction={onDetails}
+      />
     );
   if (lines.length === 0)
     return (
-      <p className="text-sm text-muted-foreground">
-        Choose at least one product on the options step.
-      </p>
+      <StepNote
+        text="Choose at least one product on the options step first."
+        action="Choose the products"
+        onAction={onBack}
+      />
     );
   if (q.isPending) return <Loading label="Checking the prescription…" />;
   if (q.error || !q.data) return <ErrorNote error={q.error} />;
   const p = q.data;
+  // A restricted product waits for the Admin; the Admin's own prescription is confirmed as it is saved (D24).
+  const waitsForAdmin = p.requiresAdminConfirmation && me?.role !== 'ADMIN';
+  const busy = save.isPending ? save.variables : null;
 
   return (
     <div className="grid max-w-3xl gap-5">
@@ -498,23 +537,92 @@ export function PrescriptionStep({
         </Field>
       </div>
       <ErrorNote error={save.error} />
+      {!allTicked && (
+        <p className="text-sm text-muted-foreground">Tick each warning to say you have read it.</p>
+      )}
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="outline" onClick={onBack}>
+        {waitsForAdmin ? (
+          <Button onClick={() => save.mutate('confirm')} disabled={!allTicked || save.isPending}>
+            {busy ? 'Sending…' : 'Send for Admin confirmation'}
+          </Button>
+        ) : (
+          <>
+            <Button onClick={() => save.mutate('till')} disabled={!allTicked || save.isPending}>
+              <ShoppingCart aria-hidden />
+              {busy === 'till' ? 'Making the cart…' : 'Issue and send to the till'}
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => save.mutate('print')}
+              disabled={!allTicked || save.isPending}
+            >
+              <Printer aria-hidden />
+              {busy === 'print' ? 'Issuing…' : 'Issue and print'}
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => save.mutate('draft')}
+              disabled={!allTicked || save.isPending}
+            >
+              <Save aria-hidden />
+              {busy === 'draft' ? 'Saving…' : 'Save as a draft'}
+            </Button>
+          </>
+        )}
+        <Button variant="ghost" onClick={onBack}>
           Back to the options
         </Button>
-        <Button onClick={() => save.mutate()} disabled={!allTicked || save.isPending}>
-          {save.isPending
-            ? 'Saving…'
-            : p.requiresAdminConfirmation
-              ? 'Send for Admin confirmation'
-              : 'Save prescription'}
-        </Button>
-        {!allTicked && (
-          <span className="text-sm text-muted-foreground">
-            Tick each warning to say you have read it.
-          </span>
-        )}
       </div>
+      {waitsForAdmin && (
+        <p className="text-sm text-muted-foreground">
+          Once the Admin confirms it, it can be issued, printed and sent to the till from the
+          prescription.
+        </p>
+      )}
     </div>
   );
+}
+
+/** A step that cannot go on yet: what is missing, and a button to the step that puts it right. */
+function StepNote({
+  text,
+  action,
+  onAction,
+}: {
+  text: string;
+  action: string;
+  onAction: () => void;
+}) {
+  return (
+    <div className="grid justify-items-start gap-3">
+      <p className="text-sm text-muted-foreground">{text}</p>
+      <Button variant="outline" onClick={onAction}>
+        {action}
+      </Button>
+    </div>
+  );
+}
+
+const chosenKey = (consultationId: string) => `gdas-rx-chosen-${consultationId}`;
+
+/** The products chosen on the options step, kept for this consultation so the steps bar and a reload do not lose them. */
+export function loadChosen(consultationId: string): Chosen[] {
+  try {
+    const raw = sessionStorage.getItem(chosenKey(consultationId));
+    const v: unknown = raw ? JSON.parse(raw) : [];
+    return Array.isArray(v) ? (v as Chosen[]) : [];
+  } catch {
+    return [];
+  }
+}
+export function storeChosen(consultationId: string, chosen: Chosen[]) {
+  try {
+    if (chosen.length === 0) sessionStorage.removeItem(chosenKey(consultationId));
+    else sessionStorage.setItem(chosenKey(consultationId), JSON.stringify(chosen));
+  } catch {
+    // Private browsing can refuse storage; the choice then lasts as long as the page.
+  }
+}
+function clearChosen(consultationId: string) {
+  storeChosen(consultationId, []);
 }

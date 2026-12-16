@@ -123,6 +123,15 @@ export class ApprovalsService {
       tx,
     );
 
+    // The Admin may decide every kind of request, their own included, so one they raise is approved there and then rather
+    // than waiting in their own inbox. It still goes through the same handler, so the work moves on exactly as if it had
+    // been approved from the inbox, and the audit log shows the Admin as the one who approved it.
+    const requester = await tx.user.findUnique({
+      where: { id: requestedBy.id },
+      select: { role: true },
+    });
+    if (requester?.role === Role.ADMIN) return this.approveOwn(tx, row, requestedBy.id);
+
     const needs = requiredApprover(input.type, input.amount ?? null, thresholds);
     const managers = await tx.user.findMany({
       where: {
@@ -165,6 +174,41 @@ export class ApprovalsService {
       );
     }
     return row;
+  }
+
+  /** A request the Admin raised: approved at once by that Admin, in the caller's transaction. */
+  private async approveOwn(
+    tx: Prisma.TransactionClient,
+    row: ApprovalRequest,
+    adminId: string,
+  ): Promise<ApprovalRequest> {
+    const decided = await tx.approvalRequest.update({
+      where: { id: row.id },
+      data: {
+        status: 'APPROVED',
+        decidedById: adminId,
+        decidedAt: new Date(),
+        decisionNote: 'Raised by an Admin and approved at once.',
+        version: { increment: 1 },
+      },
+    });
+    await this.audit.record(
+      {
+        action: 'APPROVAL_APPROVED',
+        entityType: 'ApprovalRequest',
+        entityId: row.id,
+        actorId: adminId,
+        before: { status: 'PENDING' },
+        after: {
+          status: 'APPROVED',
+          entity: `${row.entityType}:${row.entityId}`,
+          raisedByAdmin: true,
+        },
+      },
+      tx,
+    );
+    await this.handlers.get(row.type)?.onApproved?.(tx, decided, adminId);
+    return decided;
   }
 
   /** Inbox. Approvers see what they could decide; everyone sees their own requests. */

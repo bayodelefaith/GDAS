@@ -255,6 +255,8 @@ describe('the rest of the knowledge base', () => {
     expect(await screen.findByRole('heading', { name: 'Armyworm' })).toBeInTheDocument();
     await user.selectOptions(await screen.findByLabelText('Add a symptom'), 's2');
     await user.click(screen.getByRole('button', { name: 'Add' }));
+    // The new row is drawn after the click: wait for its weight select rather than assume it is there.
+    await waitFor(() => expect(document.getElementById('w-s2')).not.toBeNull());
     await user.selectOptions(document.getElementById('w-s2') as HTMLSelectElement, '5');
     await user.click(screen.getByRole('button', { name: 'Save symptoms' }));
     await waitFor(() =>
@@ -455,7 +457,7 @@ describe('prescriptions', () => {
     expect(await screen.findByText('Sent to ada@example.com.')).toBeInTheDocument();
     expect(calls.find((c) => c.path.endsWith('/email'))?.body).toEqual({});
 
-    await user.click(screen.getByRole('button', { name: 'Add to cart' }));
+    await user.click(screen.getByRole('button', { name: 'Send to the till' }));
     await waitFor(() => expect(calls.some((c) => c.path.endsWith('/to-cart'))).toBe(true));
   });
 
@@ -471,7 +473,7 @@ describe('prescriptions', () => {
     });
     renderAt('/advisory/prescriptions/rx1');
     expect(await screen.findByText('All bought')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Add to cart' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Send to the till' })).not.toBeInTheDocument();
   });
 
   it('a draft is issued with one press; the Admin sees a restricted one waiting and confirms it, an advisor can only wait', async () => {

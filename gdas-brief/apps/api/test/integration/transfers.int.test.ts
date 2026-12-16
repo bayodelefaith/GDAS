@@ -286,6 +286,26 @@ describe('transfers: full lifecycle', () => {
     expect(await onHand(p.id, oda)).toBe('8.000'); // the loss nets out; only what arrived is on hand
   });
 
+  it("the Admin's own transfer is approved as it is sent: nothing waits in the inbox", async () => {
+    const admin = await t.createUser({ role: Role.ADMIN });
+    const cAdmin = await t.as(admin);
+    const p = await mkProduct(t);
+    await stock(p.id, cat, '20', '5');
+    const c = await cAdmin.post('/transfers', {
+      fromLocationId: cat,
+      toLocationId: oda,
+      lines: [{ productId: p.id, qtyRequested: '4' }],
+    });
+    const s = await cAdmin.post(`/transfers/${c.body.id}/submit`);
+    expect(s.status, JSON.stringify(s.body)).toBe(200);
+    expect(s.body.status).toBe('APPROVED');
+    expect(
+      await t.prisma.approvalRequest.count({
+        where: { entityType: 'Transfer', entityId: c.body.id, status: 'PENDING' },
+      }),
+    ).toBe(0);
+  });
+
   it('cannot receive more than was sent', async () => {
     const { cOda, cOps } = await setup();
     const p = await mkProduct(t);

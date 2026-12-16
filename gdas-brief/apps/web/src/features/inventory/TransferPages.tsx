@@ -585,7 +585,7 @@ export function TransferDetailPage() {
       <div className="mt-5 flex flex-wrap gap-2">
         {tr.status === 'DRAFT' && (
           <Button onClick={() => submit.mutate()} disabled={submit.isPending}>
-            Send for approval
+            {me?.role === 'ADMIN' ? 'Approve now' : 'Send for approval'}
           </Button>
         )}
         {tr.status === 'PENDING_APPROVAL' && can('approve', 'Approval') && !mine && (
