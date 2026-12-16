@@ -31,7 +31,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { useState, type CSSProperties, type ReactNode } from 'react';
-import { dec } from '@gdas/shared';
+import { businessDate, dec } from '@gdas/shared';
 import { Link } from 'react-router';
 import { ErrorNote, Loading } from '@/components/common/common';
 import { BulletChart } from '@/components/charts/BulletChart';
@@ -49,6 +49,7 @@ import { useLocations } from '../inventory/shared';
 import { UnusedInputsCard } from '@/features/farms/UnusedInputs';
 import { PlotDrawing } from '@/features/farms/CycleSpotlight';
 import { glanceSentences } from './glance';
+import { CyclesGlance, RoleActions, useFarmScope } from './RoleCards';
 
 interface SalesSection {
   sales: number;
@@ -510,6 +511,10 @@ export function DashboardPage() {
   const s = data?.sections;
   const [customising, setCustomising] = useState(false);
   const [allAttention, setAllAttention] = useState(false);
+  const farmScope = useFarmScope();
+  // Farm managers and supply officers sell nothing: their actions and attention share the first row, and their own card
+  // (farm or supply) gets the full width.
+  const field = Boolean(data && !s?.sales);
   const pref = data?.preference ?? { hidden: [], order: [] };
   const sequence = [...pref.order, ...DEFAULT_ORDER.filter((k) => !pref.order.includes(k))];
   const pos = (k: string) => sequence.indexOf(k) + 1;
@@ -724,6 +729,12 @@ export function DashboardPage() {
               </ul>
             </LeafCard>
           )}
+          <RoleActions
+            heldCarts={s?.heldCarts}
+            tasksDueToday={s?.farm?.tasksDueToday}
+            className={field ? 'md:col-span-2 lg:col-span-6' : FULL}
+            style={{ order: s?.sales && vis('sales') ? pos('sales') : 0 }}
+          />
           {/* Attention comes first in the page, so a phone, a keyboard and a screen reader reach it before the chart; on a wide screen it sits in the right-hand column beside the chart. */}
           {data.attention && data.attention.length > 0 && (
             <LeafCard
@@ -732,7 +743,9 @@ export function DashboardPage() {
               className={
                 s?.salesTrend
                   ? 'md:col-span-2 lg:col-span-5 lg:col-start-8 xl:col-span-4 xl:col-start-9'
-                  : HALF
+                  : field
+                    ? 'md:col-span-2 lg:col-span-6'
+                    : HALF
               }
               style={{ order: attentionOrder }}
             >
@@ -785,7 +798,9 @@ export function DashboardPage() {
               className={
                 s?.salesTrend
                   ? 'md:col-span-2 lg:col-span-5 lg:col-start-8 xl:col-span-4 xl:col-start-9'
-                  : HALF
+                  : field
+                    ? 'md:col-span-2 lg:col-span-6'
+                    : HALF
               }
               style={{ order: attentionOrder }}
             >
@@ -946,34 +961,39 @@ export function DashboardPage() {
 
           {s?.farm && vis('farm') && (
             <LeafCard
-              className="md:col-span-1 lg:col-span-6 xl:col-span-5"
+              className={field ? FULL : 'md:col-span-1 lg:col-span-6 xl:col-span-5'}
               style={{ order: pos('farm') }}
             >
-              <TileHead sub="All farms" to="/farms" link="Open farm">
+              <TileHead sub={farmScope} to="/farms" link="Open farm">
                 Farms today
               </TileHead>
-              <FarmScene farm={s.farm} periodWord={PERIOD_WORD[period]} />
-              <dl className="grid grid-cols-2 gap-x-6 gap-y-3">
-                <Stat term="Tasks due today" value={s.farm.tasksDueToday} />
-                <Stat
-                  term="Treatments planned this week"
-                  value={s.farm.treatmentsPlannedThisWeek}
-                />
-                <Stat term="Not yet shared out (kg)" value={s.farm.toShareOutKg} />
-                {me?.role === 'FARM_MANAGER' && (
-                  <div className="col-span-2">
-                    <UnusedInputsCard compact />
-                  </div>
-                )}
-                <Stat term="Equipment due for service" value={s.farm.equipmentDueForService} />
-                <Stat term="Requisitions in progress" value={s.farm.requisitionsOpen} />
-              </dl>
-              {s.farm.sharedOutPct !== null && s.farm.sharedOutPct !== undefined && (
-                <ProgressBar
-                  value={s.farm.sharedOutPct}
-                  label="of what was harvested has been shared out"
-                />
-              )}
+              <div className={field ? 'grid items-start gap-4 lg:grid-cols-2' : 'contents'}>
+                <FarmScene farm={s.farm} periodWord={PERIOD_WORD[period]} />
+                <div className={field ? 'grid gap-4' : 'contents'}>
+                  <dl className="grid grid-cols-2 gap-x-6 gap-y-3">
+                    <Stat term="Tasks due today" value={s.farm.tasksDueToday} />
+                    <Stat
+                      term="Treatments planned this week"
+                      value={s.farm.treatmentsPlannedThisWeek}
+                    />
+                    <Stat term="Not yet shared out (kg)" value={s.farm.toShareOutKg} />
+                    {me?.role === 'FARM_MANAGER' && (
+                      <div className="col-span-2">
+                        <UnusedInputsCard compact />
+                      </div>
+                    )}
+                    <Stat term="Equipment due for service" value={s.farm.equipmentDueForService} />
+                    <Stat term="Requisitions in progress" value={s.farm.requisitionsOpen} />
+                  </dl>
+                  <CyclesGlance />
+                  {s.farm.sharedOutPct !== null && s.farm.sharedOutPct !== undefined && (
+                    <ProgressBar
+                      value={s.farm.sharedOutPct}
+                      label="of what was harvested has been shared out"
+                    />
+                  )}
+                </div>
+              </div>
             </LeafCard>
           )}
 
@@ -986,7 +1006,10 @@ export function DashboardPage() {
           )}
           {s?.supply && vis('supply') && (
             <div
-              className="grid content-start gap-3 md:col-span-1 lg:col-span-6 lg:gap-4 xl:col-span-3"
+              className={cn(
+                'grid content-start gap-3 lg:gap-4',
+                field ? FULL : 'md:col-span-1 lg:col-span-6 xl:col-span-3',
+              )}
               style={{ order: pos('supply') }}
             >
               {glance.length > 0 && <Glance sentences={glance} />}
@@ -1006,7 +1029,7 @@ export function DashboardPage() {
                     <p className="text-[11.5px] text-ink-3">Supplied (kg)</p>
                   </div>
                 </div>
-                <dl className="grid grid-cols-2 gap-x-6 gap-y-3">
+                <dl className={cn('grid grid-cols-2 gap-x-6 gap-y-3', field && 'lg:grid-cols-4')}>
                   <Stat term="Waiting to be sourced" value={s.supply.ordersOrdered} />
                   <Stat term="Sourced, ready to go" value={s.supply.ordersSourced} />
                   <Stat term="Out for delivery" value={s.supply.ordersOut} />
@@ -1276,20 +1299,14 @@ export function DashboardPage() {
                 )}
                 {s.myShift !== undefined &&
                   (s.myShift ? (
-                    <p className="text-[13.5px]">
-                      Your shift opened {dateTime(s.myShift.openedAt)}. The drawer should hold{' '}
-                      <strong className="font-semibold">{naira(s.myShift.expectedCashNow)}</strong>.{' '}
-                      <Link to="/sales" className={linkClass}>
-                        Open the till
-                      </Link>
-                    </p>
+                    <MyShift shift={s.myShift} />
                   ) : (
-                    <p className="text-[13.5px]">
-                      You have no open shift.{' '}
-                      <Link to="/sales" className={linkClass}>
-                        Open your till
-                      </Link>
-                    </p>
+                    <div className="grid justify-items-start gap-2">
+                      <p className="text-[13.5px]">You have no open shift.</p>
+                      <Button asChild variant="outline">
+                        <Link to="/sales">Open your till</Link>
+                      </Button>
+                    </div>
                   ))}
                 {s.heldCarts !== undefined && s.heldCarts > 0 && (
                   <p className="text-[13.5px] font-medium">
@@ -1327,6 +1344,43 @@ export function DashboardPage() {
         </div>
       )}
     </section>
+  );
+}
+
+/**
+ * Your own till (docs/modules/dashboards-reports §2): when it opened and what the drawer should hold. A shift opened on
+ * an earlier business day is flagged with a symbol and words and the button becomes "Close the day"; a shift left open
+ * means the cash for those days has not been counted.
+ */
+function MyShift({ shift }: { shift: { openedAt: string; expectedCashNow: string } }) {
+  const { can } = useAuth();
+  const today = businessDate();
+  const opened = businessDate(new Date(shift.openedAt));
+  const days = Math.round((Date.parse(today) - Date.parse(opened)) / 86_400_000);
+  const stale = days > 0;
+  return (
+    <div className="grid justify-items-start gap-2">
+      {stale && (
+        <LeafBadge tone="low">
+          Open for {days} {days === 1 ? 'day' : 'days'}
+        </LeafBadge>
+      )}
+      <p className="text-[13.5px]">
+        Your shift opened {dateTime(shift.openedAt)}. The drawer should hold{' '}
+        <strong className="font-semibold">{naira(shift.expectedCashNow)}</strong>.
+        {stale && ' Count the cash and close it before you start a new day.'}
+      </p>
+      <span className="flex flex-wrap gap-2">
+        {stale && can('update', 'Shift') && (
+          <Button asChild>
+            <Link to="/sales?close=1">Close the day</Link>
+          </Button>
+        )}
+        <Button asChild variant={stale ? 'outline' : 'default'}>
+          <Link to="/sales">Open the till</Link>
+        </Button>
+      </span>
+    </div>
   );
 }
 

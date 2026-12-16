@@ -31,7 +31,7 @@ type Tone = 'brand' | 'info' | 'warn' | 'plain' | 'danger';
  * One quick action (templates/store-home.html "Quick actions"): a tinted icon, the action, and a short line when there is
  * something to say. A till left open from an earlier day turns "Close the day" red.
  */
-function QuickAction({
+export function QuickAction({
   to,
   tone,
   icon: Icon,

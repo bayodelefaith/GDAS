@@ -322,7 +322,7 @@ Redis and S3, Playwright 15 (desktop and phone) plus 1 skipped by design. Lint, 
    (obsolete snapshots fail there). The Azure test site got the 2026-12-15 fixes on 2026-12-16; making payslips there has not
    been tried yet.
 3. **Dashboard redesign** (critique of 2026-12-16, 25/40): steps 1 (colour and contrast), 2 (bolder: farm drawing,
-   "This week at a glance", attention icons by kind) 3 (distill: no repeated figures) and 4 (layout) are done. Next, in order:
+   "This week at a glance", attention icons by kind) 3 (distill: no repeated figures), 4 (layout) and 5 (each role's job) are done. Next, in order:
    role-fit screens for attendants and field staff, larger touch targets and captions, clearer wording, motion, polish. The
    critique is in `apps/web/.impeccable/critique/`.
 4. **Phase 4: a first browser run** (phone and tablet widths included), the Playwright spec for the advisory journey, and GDAS entering
@@ -382,6 +382,23 @@ The tests create and drop their own databases; the dev database holds two throwa
 ## Session log
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
+
+### 2026-12-16 — Dashboard step 5: each role's dashboard fits their job
+
+- **Quick actions** (docs/modules/dashboards-reports §2), from the counter's own tile, each shown only if the person may do it:
+  store attendant: New sale, New consultation (advisors), Resume held cart (when there are any), Receive goods, Record
+  spoilage; supply officer: New supply order, New trip, Record on a trip (collection, delivery or waste are recorded on the
+  trip); farm manager: Today's tasks (with how many are due) and Crop cycles. Managers get none: their work starts from
+  "Needs your attention".
+- **A till left open from an earlier day is flagged** on the attendant's Tills card ("Open for 12 days", symbol and words) with
+  a full-size "Close the day" button; "Open the till" is a button too (it was a 16px link).
+- **Farms today** names the farm for a manager with one farm (it said "All farms") and lists the crop cycles going, plot, crop,
+  stage and days to harvest, soonest first (top five, then "See all").
+- **Farm managers and supply officers** (no sales) get actions and attention side by side in the first row and their own card
+  across the full width, the drawing beside the figures on a wide screen.
+- Assumption: "Record collection / delivery / waste" open the trips list, since those are recorded on a trip.
+- Checks: typecheck and lint clean; web tests 478 passed (3 new, `dashboard-roles.test.tsx`); farm (desktop and phone), supply
+  (desktop and phone), attendant (tablet) and admin dashboards looked at in the real app; the detector found nothing new.
 
 ### 2026-12-16 — Dashboard step 4: layout
 
