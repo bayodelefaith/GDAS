@@ -2,7 +2,7 @@
 
 ## Current phase
 
-**Phases 0 to 6 are built; GDAS feedback and decisions D29 to D42 have been worked through (updated 2026-12-14).** None of
+**Phases 0 to 6 are built; GDAS feedback and decisions D29 to D42 have been worked through (updated 2026-12-16).** None of
 Phases 1 to 6 has been accepted by GDAS yet (acceptance is a people decision: someone at GDAS has to try each one). `CLAUDE.md`
 says not to start a phase before the previous one's acceptance passes; Phases 2 to 6 were each started as a deliberate
 exception at the owner's request. If GDAS finds problems in an earlier phase, fix those first. Phase 7 (hardening) waits.
@@ -22,7 +22,9 @@ exception at the owner's request. If GDAS finds problems in an earlier phase, fi
 **Where the numbers are** (2026-12-14): shared unit 441, API unit 244 (+2 skipped), web 464; lint and typecheck clean.
 **API integration suite:** last run in full on 2026-12-10 on the local services (`TEST_PG_ADMIN_URL`, Redis database 5): every
 file passed except `files-s3`, which needs Docker (the counts were not written down). Since then only the files for changed
-endpoints have been run. CI has never run (see "Not yet verified").
+endpoints have been run. **CI** (`.github/workflows/ci.yml`, moved to the repository root on 2026-12-15) runs lint, format,
+types, unit, the whole integration suite on Testcontainers, the build, Playwright and the Docker image builds, on `main`, on
+pull requests and on `ci/**` branches; first green run on branch `ci/full-ci` (see the session log, 2026-12-15).
 **Branch:** `feat/stage-7` was merged into `main` on 2026-12-10 (merge commit `067a203`, done locally without a pull request); work continues from `main`.
 **Azure test site:** `main` at `454457d` (the Sales Manager role, D42) was deployed by hand on 2026-12-14 with
 `deploy/azure/deploy.sh build`, `migrate` (applied `20261218000000_sales_manager` and loaded `sales@demo.gdas.test`) and `apps`
@@ -43,7 +45,7 @@ Started 2026-11-24. Built in slices, calculations first (CLAUDE.md).
 
 **Azure test site, 2026-11-30:** the owner lifted the "do not deploy to Azure" hold and asked for automatic deploys of the
 **test** site on every push to `main`. The workflow is `.github/workflows/deploy-azure-test.yml` at the **repository root**
-(GitHub ignores `gdas-brief/.github/`, which is why `ci.yml` has never run). It runs typecheck and unit tests, then
+(GitHub ignores `gdas-brief/.github/`; `ci.yml` was moved to the root on 2026-12-15). It runs typecheck and unit tests, then
 `deploy/azure/deploy.sh build`, `migrate`, `apps`. The deploy job stays off until the repository variable `AZURE_CLIENT_ID`
 is set. **Blocked:** the Azure for Students subscription is disabled (read-only), so the deploy identity could not be
 created; the test database shows `Disabled` and the apps are stopped. The one-time setup steps are in the workflow's header.
@@ -316,8 +318,9 @@ Redis and S3, Playwright 15 (desktop and phone) plus 1 skipped by design. Lint, 
 
 1. **GDAS tries Phases 1 to 4** with the demo logins (or real data) and the acceptance lists in `docs/09`; fix what they find.
    The three open decisions that most change what staff see are under "Needs GDAS input".
-2. **Push to GitHub and make CI green** (it has never run): the `check` job runs the integration suite with Testcontainers,
-   the `e2e` job runs Playwright, the `docker` job builds the two images. Fix what the Docker build reveals.
+2. **Keep CI green.** It runs on every push to `main` and on pull requests. Before pushing, run the unit tests with `CI=true`
+   (obsolete snapshots fail there). The Azure test site still has the payslip and Lagos-midnight bugs fixed on 2026-12-15
+   until it is deployed again.
 3. **Phase 4: a first browser run** (phone and tablet widths included), the Playwright spec for the advisory journey, and GDAS entering
    or importing its real knowledge base (the demo content loads with `pnpm --filter @gdas/api db:seed:demo:advisory`). Then Phase 5.
 4. Before any real phone or inbox is used: Termii sender ID, SES sending domain, and the SES and SMS webhooks (Q10, Q11 and
@@ -344,12 +347,8 @@ Redis and S3, Playwright 15 (desktop and phone) plus 1 skipped by design. Lint, 
 
 What has still not been run anywhere:
 
-- **CI** (`.github/workflows/ci.yml`): none of the three jobs has ever executed.
-- **The Testcontainers path** of the integration tests and of `files-s3.int.test.ts` (both fall back to starting their
-  own containers when the `TEST_*` variables are absent; locally the variables are always set).
-- **Docker builds** of `docker/api.Dockerfile` and `docker/web.Dockerfile`, and `docker compose config` on the
-  production compose file. The new dependencies (`sharp`, `@node-rs/argon2`) ship native binaries: confirm they install
-  in the Debian-based image, and that the image has the fonts and libraries `sharp` needs (it bundles libvips).
+- CI, the Testcontainers path of the integration tests and the two Docker image builds now run in GitHub Actions (2026-12-15).
+  Still not run: the built images themselves (booting the api image, PDFs with its Chromium, payslips with its `qpdf`).
 - **`pnpm dev` all together** (shared watch + api + worker + web). The api and worker both run `nest start --watch`
   into the same `dist/`; if the two compilers fight, switch the worker to `tsc` output plus `node --watch`.
 - **Hand testing in a real browser against the real API.** The browser tests fake the API at the network layer, and
@@ -379,6 +378,31 @@ The tests create and drop their own databases; the dev database holds two throwa
 ## Session log
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
+
+### 2026-12-15 — CI runs for the first time, and what it found
+
+- `ci.yml` moved from `gdas-brief/.github/` (which GitHub ignores) to the repository root, its steps run in `gdas-brief/`, also
+  on `ci/**` branches. The check job gets Chromium (PDFs), `qpdf`, and rustfs and Mailpit as service containers, because the
+  integration tests use `.env.example` (storage on :9000, mail on :1025); it creates the `gdas-files` bucket. 90-minute limit.
+- The integration tests now start from `.env.example` like the unit tests (`apps/api/vitest.config.mts`): CI has no `.env`.
+  Locally, put `qpdf` on `PATH` for the payslip tests (the example settings say `QPDF_PATH=qpdf`).
+- Prettier: 12 drifted files formatted; `.claude` (vendored skill data) ignored. Obsolete role snapshots with a garbled "§"
+  removed (they failed the Azure workflow's unit tests on `main`).
+- Playwright: three journeys out of date with the app (no `?next=` after sign-in, the refusal heading, payroll lines and the
+  "Approve payroll run" button). Docker images build.
+- **Bug: payslips could not be made on Linux.** `encryptPdf` passed the password in a qpdf `@arguments` file, which the Ubuntu
+  build of qpdf 12.3 does not expand. It now uses `--job-json-file` (qpdf 10.6+). Payslip PDFs on the Azure site and in the
+  Docker image were affected; Windows (qpdf 12.4) was not.
+- **Bug: the first hour of every Lagos day was dated the day before.** The servers run in UTC. `dateToBd` took the UTC date
+  of timestamps; several dashboards and reports filtered timestamps by UTC days; four SQL queries converted
+  `timestamp` columns with `AT TIME ZONE 'Africa/Lagos'`, which goes the wrong way; web forms defaulted "today" from
+  `toISOString()`. All now use the Lagos day (`businessDate`, `startOfBusinessDay`, `endOfBusinessDay`, and
+  `AT TIME ZONE 'UTC' AT TIME ZONE 'Africa/Lagos'`). Two range filters (supply collections, upcoming farm treatments) also
+  left out most of their last day at any hour. Found because a CI run crossed 23:00 UTC; the suite passed when re-run across it.
+- **Bug: a stock alert could be announced twice.** Two dispatch runs in the same millisecond both read back the alert they
+  had stamped with `notifiedAt = now`. The claim now uses `updateManyAndReturn` (exactly the rows that run changed).
+- Four integration checks for hidden prices could match digits inside random ids; they now match only a quoted or keyed value.
+- Tests: `business-date.test.ts` (2). The qpdf unit test now runs in CI instead of skipping itself.
 
 ### 2026-12-14 — Sales Manager role (D42)
 

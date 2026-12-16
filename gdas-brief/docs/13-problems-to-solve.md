@@ -423,8 +423,7 @@ From `docs/PROGRESS.md` as of 2 Dec 2026:
 
 - **No phase has been accepted by GDAS.** Phases 1 to 6 are built and tested locally, but nobody at GDAS has tried them. Fixes
   from acceptance may change some of the items above.
-- **CI has never run.** The working workflow is the Azure deploy at the repository root. `gdas-brief/.github/workflows/ci.yml`
-  is ignored by GitHub.
+- ~~**CI has never run.**~~ Done 2026-12-15: `ci.yml` now runs from the repository root (see PROGRESS, session log).
 - **The test site is down.** The Azure for Students subscription is disabled, so nothing can be deployed for GDAS to try.
 - **Tax rules are unsigned.** The accountant must confirm PAYE bands, pension, NHF, NHIS, NSITF and rent relief before any
   real payroll.
