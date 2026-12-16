@@ -321,10 +321,9 @@ Redis and S3, Playwright 15 (desktop and phone) plus 1 skipped by design. Lint, 
 2. **Keep CI green.** It runs on every push to `main` and on pull requests. Before pushing, run the unit tests with `CI=true`
    (obsolete snapshots fail there). The Azure test site got the 2026-12-15 fixes on 2026-12-16; making payslips there has not
    been tried yet.
-3. **Dashboard redesign** (critique of 2026-12-16, 25/40): steps 1 (colour and contrast), 2 (bolder: farm drawing,
-   "This week at a glance", attention icons by kind) 3 (distill: no repeated figures), 4 (layout), 5 (each role's job), 6 (touch targets and small text), 7 (wording) and 8 (motion) are done. Next:
-   role-fit screens for attendants and field staff, larger touch targets and captions, clearer wording, motion, polish. The
-   critique is in `apps/web/.impeccable/critique/`.
+3. **Dashboard redesign** (critique of 2026-12-16): all nine steps are done on branch `feat/dashboard-redesign`; the re-critique
+   scores 32/40 (was 25). Next: GDAS looks at it, then merge and deploy. Left for later: sparse cards stretch to their row
+   height, no export or custom range, Customise has no reset. The critiques are in `apps/web/.impeccable/critique/`.
 4. **Phase 4: a first browser run** (phone and tablet widths included), the Playwright spec for the advisory journey, and GDAS entering
    or importing its real knowledge base (the demo content loads with `pnpm --filter @gdas/api db:seed:demo:advisory`). Then Phase 5.
 5. Before any real phone or inbox is used: Termii sender ID, SES sending domain, and the SES and SMS webhooks (Q10, Q11 and
@@ -382,6 +381,14 @@ The tests create and drop their own databases; the dev database holds two throwa
 ## Session log
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
+
+### 2026-12-16 — Dashboard step 9: polish and re-critique
+
+- "Open supply" and the other card links no longer wrap onto two lines in narrow columns; the margin chart's "Target 20%" sits
+  under its tick (it was in the middle with a "▏" glyph); the stock definitions line no longer leaves one word alone.
+- Checked: no control under 44px (48 on touch) for any role; 37 keyboard stops on the admin page, all with a visible ring; the
+  design detector finds only the known false positive (striped empty chart tracks).
+- Re-critique 32/40, up from 25 (`apps/web/.impeccable/critique/`). Typecheck, lint and 481 web tests pass.
 
 ### 2026-12-16 — Dashboard steps 7 and 8: clearer wording, and motion
 

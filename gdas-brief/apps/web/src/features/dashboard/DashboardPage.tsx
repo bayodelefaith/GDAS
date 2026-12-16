@@ -512,7 +512,7 @@ function TileHead({
       {to && link && (
         <Link
           to={to}
-          className="inline-flex min-h-11 items-center gap-1 rounded-[9px] pointer-coarse:min-h-12 border border-line-2 bg-surface px-3 text-[12.5px] font-medium hover:bg-surface-2"
+          className="inline-flex min-h-11 shrink-0 items-center gap-1 whitespace-nowrap rounded-[9px] pointer-coarse:min-h-12 border border-line-2 bg-surface px-3 text-[12.5px] font-medium hover:bg-surface-2"
         >
           {link}
           <ArrowUpRight className="size-3.5" aria-hidden />
@@ -915,7 +915,7 @@ export function DashboardPage() {
                   </div>
                 ))}
               </dl>
-              <p className="text-xs text-ink-3">
+              <p className="text-pretty text-xs text-ink-3">
                 Low: at or below its reorder level. Out soon: far below it. Out: none left.
               </p>
               <ul className="grid">

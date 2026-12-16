@@ -32,10 +32,14 @@ export function BulletChart({
           aria-hidden="true"
         />
       </div>
-      <div className="mt-1 flex justify-between text-xs font-bold" aria-hidden="true">
+      <div className="relative mt-2 flex justify-between text-xs font-bold" aria-hidden="true">
         <span>0{unit}</span>
-        <span>
-          Target ▏{target}
+        {/* Sits under the tick, so the word and the mark read as one. */}
+        <span
+          className="absolute top-0 -translate-x-1/2 whitespace-nowrap"
+          style={{ left: `calc(${s.targetPct}% + 2px)` }}
+        >
+          Target {target}
           {unit}
         </span>
         <span>
