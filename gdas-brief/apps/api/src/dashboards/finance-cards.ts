@@ -31,15 +31,29 @@ export async function financeCard(
   o: { role: Role; from: BusinessDate; to: BusinessDate },
 ) {
   const pnls = await figures.unitPnls({ from: o.from, to: o.to });
+  // `code` and `type` let the web app give each unit its colour (CATHEDRAL, ODA, every FARM, SUPPLY, PIGGERY).
   const units = pnls
-    .map((u) => ({ unitId: u.unitId, name: u.name, revenue: u.revenue, result: u.operatingResult }))
+    .map((u) => ({
+      unitId: u.unitId,
+      code: u.code,
+      type: u.type,
+      name: u.name,
+      revenue: u.revenue,
+      result: u.operatingResult,
+    }))
     .sort((a, b) => dec(b.result).comparedTo(dec(a.result)));
   const [awaitingConfirmation, awaitingApproval] = await Promise.all([
     prisma.expense.count({ where: { status: 'SUBMITTED' } }),
     prisma.expense.count({ where: { status: 'PENDING_APPROVAL' } }),
   ]);
   const card: Record<string, unknown> = {
-    revenueByUnit: units.map((u) => ({ unitId: u.unitId, name: u.name, revenue: u.revenue })),
+    revenueByUnit: units.map((u) => ({
+      unitId: u.unitId,
+      code: u.code,
+      type: u.type,
+      name: u.name,
+      revenue: u.revenue,
+    })),
     unitResults: units.map((u) => ({ unitId: u.unitId, name: u.name, result: u.result })),
     expensesAwaitingConfirmation: awaitingConfirmation,
     expensesAwaitingApproval: awaitingApproval,

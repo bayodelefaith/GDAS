@@ -763,8 +763,10 @@ describe('reports and dashboards', () => {
     it('an attendant gets the trend for their own store only, and nothing about profit, margin or stock value', async () => {
       const d = (await att.get('/dashboards/me')).body;
       expect(d.sections.salesTrend.series).toHaveLength(1);
+      // unitCode lets the web app draw the store in its own colour.
       expect(d.sections.salesTrend.series[0]).toMatchObject({
         locationId: cat,
+        unitCode: 'CATHEDRAL',
         name: 'Cathedral store',
       });
       expect(d.sections.sales).not.toHaveProperty('marginMtd');
