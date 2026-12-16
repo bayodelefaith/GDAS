@@ -2,9 +2,10 @@ import {
   ArrowUpRight,
   RefreshCw,
   Banknote,
-  BadgeCheck,
   Boxes,
   ChevronRight,
+  CircleAlert,
+  Info,
   ListChecks,
   Receipt,
   RotateCcw,
@@ -14,6 +15,7 @@ import {
   Stethoscope,
   Tag,
   TrendingUp,
+  TriangleAlert,
   Truck,
   Users,
   Wallet,
@@ -31,6 +33,7 @@ import { Kpi, LockedField, LeafBadge, LeafCard, LeafTitle } from '@/components/u
 import { useAuth } from '@/lib/auth';
 import { clock, date, dateTime, label, naira, qty } from '@/lib/format';
 import { useAction, useGet } from '@/lib/query';
+import { type UnitHue, unitColour, unitHue } from '@/lib/unit-colour';
 import { cn } from '@/lib/utils';
 import { useLocations } from '../inventory/shared';
 import { UnusedInputsCard } from '@/features/farms/UnusedInputs';
@@ -58,7 +61,7 @@ interface SalesSection {
 }
 interface SalesTrend {
   days: string[];
-  series: { locationId: string; name: string; values: string[] }[];
+  series: { locationId: string; unitCode?: string | null; name: string; values: string[] }[];
 }
 interface StockAlerts {
   total: number;
@@ -118,7 +121,7 @@ interface SupplySection {
   deliveredNotInvoiced?: number;
 }
 interface FinanceSection {
-  revenueByUnit: { unitId: string; name: string; revenue: string }[];
+  revenueByUnit: { unitId: string; code?: string; type?: string; name: string; revenue: string }[];
   unitResults: { unitId: string; name: string; result: string }[];
   expensesAwaitingConfirmation: number;
   expensesAwaitingApproval: number;
@@ -204,6 +207,21 @@ function collected(byMethod: Record<string, string>): string {
     .toFixed(2);
 }
 
+/** The icon tile on an attention row: what kind of problem, in the status colours (the badge beside it carries the word). */
+function SeverityIcon({ severity }: { severity: string }) {
+  const [Icon, tone] =
+    severity === 'critical'
+      ? [CircleAlert, 'bad']
+      : severity === 'warning'
+        ? [TriangleAlert, 'warn']
+        : [Info, 'info'];
+  return (
+    <span className={cn('list-ico', tone)}>
+      <Icon className="size-[18px]" aria-hidden />
+    </span>
+  );
+}
+
 const severityTone = (s: string) => (s === 'critical' ? 'out' : s === 'warning' ? 'low' : 'info');
 const SEVERITY_WORD: Record<string, string> = {
   critical: 'Urgent',
@@ -242,7 +260,7 @@ function Stat({
 }) {
   return (
     <div className={cn('min-w-0', className)}>
-      <dt className={cn('text-xs', inverse ? 'text-white/85' : 'text-ink-3')}>{term}</dt>
+      <dt className={cn('text-xs', inverse ? 'text-white' : 'text-ink-3')}>{term}</dt>
       <dd
         className={cn(
           'mt-0.5 break-words tabular-nums',
@@ -252,7 +270,7 @@ function Stat({
         {value}
       </dd>
       {hint && (
-        <dd className={cn('text-[11.5px]', inverse ? 'text-white/85' : 'text-ink-3')}>{hint}</dd>
+        <dd className={cn('text-[11.5px]', inverse ? 'text-white' : 'text-ink-3')}>{hint}</dd>
       )}
     </div>
   );
@@ -551,12 +569,12 @@ export function DashboardPage() {
                 caption={
                   <span className="flex flex-wrap items-center gap-x-1.5">
                     <ChangeChip pct={s.sales.changePct} />
-                    <span className="text-white/85">· internal transfers excluded</span>
+                    <span>· internal transfers excluded</span>
                   </span>
                 }
               >
                 <ul
-                  className="mt-2 flex flex-wrap gap-x-4 gap-y-0.5 border-t border-white/20 pt-2 text-[11.5px] text-white/85"
+                  className="mt-2 flex flex-wrap gap-x-4 gap-y-0.5 border-t border-white/30 pt-2 text-xs text-white"
                   aria-label="By payment method"
                 >
                   {Object.entries(s.sales.byMethod).map(([m, amt]) => (
@@ -696,6 +714,7 @@ export function DashboardPage() {
                 days={s.salesTrend.days}
                 series={s.salesTrend.series.map((x) => ({
                   key: x.locationId,
+                  unitCode: x.unitCode,
                   name: x.name,
                   values: x.values,
                 }))}
@@ -710,25 +729,23 @@ export function DashboardPage() {
 
           {data.attention && data.attention.length > 0 && (
             <LeafCard
-              tone="hero"
+              tone="attn"
               aria-label="Needs your attention"
               className={s?.salesTrend ? 'md:col-span-2 lg:col-span-4' : HALF}
               style={{ order: attentionOrder }}
             >
               <div>
                 <LeafTitle>Needs your attention</LeafTitle>
-                <p className="card-sub text-white/80">Most urgent first</p>
+                <p className="card-sub">Most urgent first</p>
               </div>
               <ul className="grid gap-2">
                 {data.attention.map((a) => (
                   <li key={a.key}>
                     <Link
                       to={a.link}
-                      className="flex min-h-14 items-center gap-3 rounded-xl bg-white/12 px-3 py-2.5 text-white no-underline hover:bg-white/20"
+                      className="flex min-h-14 items-center gap-3 rounded-xl bg-(--attn-row) px-3 py-2.5 text-white no-underline hover:bg-(--attn-row-hover)"
                     >
-                      <span className="list-ico bg-white text-brand">
-                        <BadgeCheck className="size-4" aria-hidden />
-                      </span>
+                      <SeverityIcon severity={a.severity} />
                       <span className="min-w-0 flex-1">
                         <span className="mb-0.5 block">
                           <LeafBadge tone={severityTone(a.severity)}>
@@ -1027,6 +1044,7 @@ export function DashboardPage() {
               <UnitMeters
                 rows={s.finance.revenueByUnit.map((u) => ({
                   id: u.unitId,
+                  hue: unitHue(u.code, u.type),
                   name: u.name,
                   value: u.revenue,
                 }))}
@@ -1254,8 +1272,15 @@ export function DashboardPage() {
   );
 }
 
-/** Revenue per unit as meter rows (template "Revenue by unit"): name, a bar against the biggest unit, and the amount. */
-function UnitMeters({ rows }: { rows: { id: string; name: string; value: string }[] }) {
+/**
+ * Revenue per unit as meter rows (template "Revenue by unit"): the unit's colour swatch and name, a bar in that colour
+ * against the biggest unit, and the amount.
+ */
+function UnitMeters({
+  rows,
+}: {
+  rows: { id: string; hue: UnitHue; name: string; value: string }[];
+}) {
   const max = Math.max(...rows.map((r) => Math.abs(Number(r.value))), 0);
   return (
     <ul className="grid gap-3.5">
@@ -1264,11 +1289,21 @@ function UnitMeters({ rows }: { rows: { id: string; name: string; value: string 
         return (
           <li
             key={r.id}
-            className="grid grid-cols-[minmax(0,110px)_1fr_auto] items-center gap-3 text-[12.5px]"
+            className="grid grid-cols-[minmax(0,148px)_1fr_auto] items-center gap-3 text-[12.5px]"
           >
-            <span className="truncate">{r.name}</span>
+            <span className="flex min-w-0 items-center gap-2">
+              <i
+                aria-hidden="true"
+                className="size-2.5 shrink-0 rounded-[3px]"
+                style={{ background: unitColour(r.hue) }}
+              />
+              <span className="truncate">{r.name}</span>
+            </span>
             <span className="progress h-4 rounded-md" aria-hidden="true">
-              <span className="rounded-md" style={{ width: `${pct}%` }} />
+              <span
+                className="rounded-md"
+                style={{ width: `${pct}%`, background: unitColour(r.hue) }}
+              />
             </span>
             <span className="text-right font-medium tabular-nums">{naira(r.value)}</span>
           </li>
@@ -1303,11 +1338,8 @@ function AgingBars({ buckets }: { buckets: Record<string, string | undefined> })
             <span className="flex h-24 w-full max-w-14 items-end">
               <span
                 aria-hidden="true"
-                className={cn(
-                  'w-full rounded-md',
-                  i === 0 ? 'bg-brand-bright' : i === 1 ? 'bg-brand-lime' : 'bg-yellow',
-                )}
-                style={{ height: `${pct}%` }}
+                className="w-full rounded-md"
+                style={{ height: `${pct}%`, background: `var(--age-${i})` }}
               />
             </span>
             <span className="text-[11.5px] text-ink-3">{b.label}</span>

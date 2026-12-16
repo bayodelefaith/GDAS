@@ -42,6 +42,44 @@
   --mute-fg: #4f574c;
 
   --red: #d4372c;
+
+  /* Green surfaces behind white text: the main-figure tile, and the deep-forest "Needs your attention" card and its rows. */
+  --brand-fill: var(--brand); /* 4.7:1 with white */
+  --attn: #1d4a15; /* 10.3:1 */
+  --attn-row: #315a2a; /* 7.9:1 */
+  --attn-row-hover: #41673a; /* 6.5:1 */
+  /* Single-colour bar charts: every bar >= 3:1 on white; the latest one darker. */
+  --bar: var(--brand);
+  --bar-hi: var(--attn);
+
+  /* Business units (palette option A "Harvest field", Dec 2026). One colour per unit, used the same way everywhere: chart
+     bars, legends, unit meters, labels. Solid >= 3:1 on white and the page; -text >= 4.5:1 on white and on -soft. Picked to
+     stay apart for red-, green- and blue-blind readers; charts still label every unit, so colour is never the only clue. */
+  --unit-cathedral: #d45f4d; /* terracotta */
+  --unit-cathedral-text: #bc402d;
+  --unit-cathedral-soft: #faecea;
+  --unit-oda: #ba7e07; /* harvest gold */
+  --unit-oda-text: #936306;
+  --unit-oda-soft: #f7f0e1;
+  --unit-farm: #377225; /* leaf green */
+  --unit-farm-text: #377225;
+  --unit-farm-soft: #e7eee5;
+  --unit-supply: #2890a7; /* river teal */
+  --unit-supply-text: #21778a;
+  --unit-supply-soft: #e5f2f4;
+  --unit-piggery: #58203c; /* deep plum */
+  --unit-piggery-text: #58203c;
+  --unit-piggery-soft: #ebe4e8;
+  --unit-other: #626a5e;
+  --unit-other-text: #4f574c;
+  --unit-other-soft: #eef0ec;
+
+  /* How late money owed is, oldest worst: each >= 3:1 on white. */
+  --age-0: var(--ok-fg);
+  --age-1: var(--warn-fg);
+  --age-2: #c4561a;
+  --age-3: var(--bad-fg);
+
   --dark: #1b1d1a;
   --on-dark: #ffffff;
 
@@ -86,6 +124,32 @@
   --info-fg: #9cc3f5;
   --mute-bg: #252b22;
   --mute-fg: #c2c9bd;
+  --brand-fill: #24640b; /* deeper than the light theme so it does not glare on the dark page: 7.2:1 with white */
+  --attn: #163810;
+  --attn-row: #2b4a26;
+  --attn-row-hover: #3b5836;
+  --bar: #3f8f1f;
+  --bar-hi: #8bd65f;
+  /* Units on the dark page: solid >= 3.6:1 on the dark surfaces, -text >= 4.5:1. */
+  --unit-cathedral: #d83921;
+  --unit-cathedral-text: #e56552;
+  --unit-cathedral-soft: #392017;
+  --unit-oda: #ffc247;
+  --unit-oda-text: #ffc247;
+  --unit-oda-soft: #40381e;
+  --unit-farm: #b0d5a6;
+  --unit-farm-text: #b0d5a6;
+  --unit-farm-soft: #323c2f;
+  --unit-supply: #47cce0;
+  --unit-supply-text: #47cce0;
+  --unit-supply-soft: #1f3a3a;
+  --unit-piggery: #d45b8a;
+  --unit-piggery-text: #d96f98;
+  --unit-piggery-soft: #38262a;
+  --unit-other: #9ba395;
+  --unit-other-text: #c2c9bd;
+  --unit-other-soft: #252b22;
+  --age-2: #f0915a;
   --dark: #eef1ec;
   --on-dark: #111410;
   --shadow: none;
@@ -123,15 +187,26 @@
   }
   .card.brand,
   .leaf-card-hero {
-    background: var(--brand);
+    background: var(--brand-fill);
     color: var(--on-brand);
     border-color: transparent;
   }
+  /* Quiet text on green stays solid white: any transparency drops it under 4.5:1 on this fill. */
   .card.brand .card-sub,
   .card.brand .muted,
+  .leaf-card-hero .card-sub,
   .leaf-card-hero .text-subtle,
   .leaf-card-hero .text-muted-foreground {
-    color: rgba(255, 255, 255, 0.82);
+    color: #fff;
+  }
+  /* "Needs your attention": deep forest, so white text and the rows inside stay well above 4.5:1. */
+  .leaf-card-attn {
+    background: var(--attn);
+    color: #fff;
+    border-color: transparent;
+  }
+  .leaf-card-attn .card-sub {
+    color: #fff;
   }
   /* The "needs you" tile: the template's yellow insight colour. */
   .leaf-card-cta {
@@ -236,13 +311,13 @@
     color: var(--ink-3);
   }
   .kpi.brand {
-    background: var(--brand);
+    background: var(--brand-fill);
     color: #fff;
   }
   .kpi.brand .kpi-label,
   .kpi.brand .kpi-cap,
   .kpi.brand .kpi-value small {
-    color: rgba(255, 255, 255, 0.86);
+    color: #fff;
   }
   .kpi.brand .kpi-ico {
     background: rgba(255, 255, 255, 0.16);
@@ -641,7 +716,7 @@
     display: block;
     height: 100%;
     border-radius: 999px;
-    background: var(--brand-bright);
+    background: var(--brand); /* >= 3:1 against the track and the card */
   }
   .progress.warn > span {
     background: #e0a21b;
@@ -849,13 +924,41 @@
   .bar {
     width: 100%;
     border-radius: 9px 9px 7px 7px;
-    background: var(--brand-lime);
+    background: var(--bar);
     position: relative;
     min-height: 4px;
     transition: height 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   .bar.hi {
-    background: var(--brand-bright);
+    background: var(--bar-hi);
+  }
+  /* A bar made of one block per unit (stores in the sales chart), coloured with the unit tokens. */
+  .bar.stack {
+    display: flex;
+    flex-direction: column-reverse;
+    gap: 2px;
+    background: transparent;
+  }
+  .bar.stack > i {
+    display: block;
+    width: 100%;
+    border-radius: 3px;
+  }
+  .bar.stack > i:last-of-type {
+    border-radius: 9px 9px 3px 3px;
+  }
+  .bar.stack > i:first-of-type {
+    border-radius: 3px 3px 7px 7px;
+  }
+  .bar.stack > i:only-of-type {
+    border-radius: 9px 9px 7px 7px;
+  }
+  .bar.stack:empty {
+    background: var(--line-2);
+  }
+  .bar-label.hi {
+    color: var(--ink);
+    font-weight: 600;
   }
   .bar-tag {
     position: absolute;

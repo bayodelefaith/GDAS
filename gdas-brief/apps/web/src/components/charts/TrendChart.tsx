@@ -1,10 +1,13 @@
 import { useState } from 'react';
 import { Table, Td, Th } from '@/components/ui/form';
 import { date, naira } from '@/lib/format';
+import { unitColour, unitHue } from '@/lib/unit-colour';
 
 export interface TrendSeries {
   key: string;
   name: string;
+  /** The business unit (CATHEDRAL, ODA ...), which picks the series' colour. */
+  unitCode?: string | null;
   /** Decimal strings from the API, one per day. Only used to size the bars; the table shows them exactly. */
   values: string[];
 }
@@ -21,8 +24,9 @@ const compact = (n: number): string =>
       : `₦${n}`;
 
 /**
- * Money by day as bars (templates/dashboard.html "Sales this week"): one bar per day for all the series together, the
- * latest day highlighted, and a "View as table" switch so the exact figures per series are always one press away.
+ * Money by day as bars (templates/dashboard.html "Sales this week"): one bar per day, stacked with one block per series in
+ * that unit's colour (named in the legend), the latest day's label and total picked out, and a "View as table" switch so
+ * the exact figures per series are always one press away.
  */
 export function TrendChart({
   days,
@@ -39,6 +43,7 @@ export function TrendChart({
   // Heights only: each day's total across the series, as a number to size the bar. The table shows the exact figures.
   const totals = days.map((_, i) => series.reduce((sum, s) => sum + Number(s.values[i] ?? 0), 0));
   const max = Math.max(...totals, 0);
+  const colours = series.map((s) => unitColour(unitHue(s.unitCode)));
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="mb-2 flex justify-end">
@@ -78,28 +83,36 @@ export function TrendChart({
         </Table>
       ) : (
         <div role="img" aria-label={description} className="w-full">
-          <div className="legend mb-3 justify-end">
-            <span>
-              <i className="sw" style={{ background: 'var(--brand-bright)' }} />
-              Latest day
-            </span>
-            <span>
-              <i className="sw" style={{ background: 'var(--brand-lime)' }} />
-              Other days
-            </span>
-          </div>
+          {series.length > 0 && (
+            <div className="legend mb-3 justify-end">
+              {series.map((s, k) => (
+                <span key={s.key}>
+                  <i className="sw" style={{ background: colours[k] }} />
+                  {s.name}
+                </span>
+              ))}
+            </div>
+          )}
           <div className="bars" aria-hidden="true">
             {totals.map((t, i) => (
               <div key={days[i]} className="bar-col">
                 <div className="bar-track">
                   <div
-                    className={i === last ? 'bar hi' : 'bar'}
+                    className={i === last ? 'bar stack hi' : 'bar stack'}
                     style={{ height: `${max > 0 ? Math.max(2, (t / max) * 100) : 2}%` }}
                   >
+                    {series.map((s, k) => {
+                      const v = Number(s.values[i] ?? 0);
+                      return v > 0 ? (
+                        <i key={s.key} style={{ flex: `${v} 1 0px`, background: colours[k] }} />
+                      ) : null;
+                    })}
                     {t > 0 && <span className="bar-tag">{compact(t)}</span>}
                   </div>
                 </div>
-                <span className="bar-label">{weekday(days[i]!)}</span>
+                <span className={i === last ? 'bar-label hi' : 'bar-label'}>
+                  {weekday(days[i]!)}
+                </span>
               </div>
             ))}
           </div>

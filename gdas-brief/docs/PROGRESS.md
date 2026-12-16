@@ -319,11 +319,15 @@ Redis and S3, Playwright 15 (desktop and phone) plus 1 skipped by design. Lint, 
 1. **GDAS tries Phases 1 to 4** with the demo logins (or real data) and the acceptance lists in `docs/09`; fix what they find.
    The three open decisions that most change what staff see are under "Needs GDAS input".
 2. **Keep CI green.** It runs on every push to `main` and on pull requests. Before pushing, run the unit tests with `CI=true`
-   (obsolete snapshots fail there). The Azure test site still has the payslip and Lagos-midnight bugs fixed on 2026-12-15
-   until it is deployed again.
-3. **Phase 4: a first browser run** (phone and tablet widths included), the Playwright spec for the advisory journey, and GDAS entering
+   (obsolete snapshots fail there). The Azure test site got the 2026-12-15 fixes on 2026-12-16; making payslips there has not
+   been tried yet.
+3. **Dashboard redesign** (critique of 2026-12-16, 25/40): step 1, colour and contrast, is done. Next, in order: bolder (farm
+   illustration, "This week at a glance", attention icons by kind), distill (one ranked "Needs you", no repeated figures), layout,
+   role-fit screens for attendants and field staff, larger touch targets and captions, clearer wording, motion, polish. The
+   critique is in `apps/web/.impeccable/critique/`.
+4. **Phase 4: a first browser run** (phone and tablet widths included), the Playwright spec for the advisory journey, and GDAS entering
    or importing its real knowledge base (the demo content loads with `pnpm --filter @gdas/api db:seed:demo:advisory`). Then Phase 5.
-4. Before any real phone or inbox is used: Termii sender ID, SES sending domain, and the SES and SMS webhooks (Q10, Q11 and
+5. Before any real phone or inbox is used: Termii sender ID, SES sending domain, and the SES and SMS webhooks (Q10, Q11 and
    the slice 6 notes).
 
 ## Phase 0 checklist (docs/10-delivery-plan.md)
@@ -378,6 +382,27 @@ The tests create and drop their own databases; the dev database holds two throwa
 ## Session log
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
+
+### 2026-12-16 — Dashboard colours: palette A "Harvest field", and the faint text on green fixed
+
+- A design critique of the role dashboards scored 25/40. GDAS asked for "more colourful and beautiful", warm and earthy, and
+  chose **palette A, Harvest field**, from three options (the preview sheets are PNGs in the `Optify` folder, outside the repo).
+- **Each business unit has a colour**, as Leaf tokens `--unit-<hue>`, `-text` and `-soft` in `gdas-leaf.css`, with their own
+  dark-theme values. The hues are Cathedral terracotta, Oda harvest gold, every farm leaf green, Supply river teal, Piggery deep
+  plum, and anything else neutral. The colours were checked for 3:1 (bars) and 4.5:1 (text) in both themes, and for separation
+  under red-, green- and blue-blindness. `src/lib/unit-colour.ts` picks the colour from the unit's code or type, so a new farm is
+  green automatically. A new store shows neutral until it is given a colour.
+- The sales chart stacks one block per store in its colour, with a legend naming each store. "Revenue by unit" draws each bar
+  and a swatch in its unit's colour. The API now sends `unitCode` on each sales-trend series and `code` and `type` on
+  `revenueByUnit`. Integration tests check both.
+- **Contrast fixes.** Text on the green tiles is solid white everywhere, not 80–86% white (it was 3.6–3.9:1, now 4.7:1). The
+  green tiles use `--brand-fill`, which is a deeper green in dark theme so they stop glaring. "Needs your attention" moves to
+  deep forest (`leaf-card-attn`, rows 7.9:1). Its rows show an icon and colour for the severity instead of the same tick on
+  every row. Single-colour bar charts (finance pages) and progress bars use green at 3:1 or more, not the pale lime (1.6:1).
+  The "money owed by age" bars run from green to red.
+- Checked: typecheck, lint, 466 web unit tests, and 57 dashboard and summary integration tests. Screenshots were taken in
+  light and dark. On the Admin and attendant dashboards, the design detector's low-contrast findings went from 4–5 per page to 0.
+  What is left is 11.5px captions (a later step) and the top bar's search placeholder.
 
 ### 2026-12-15 — CI runs for the first time, and what it found
 
