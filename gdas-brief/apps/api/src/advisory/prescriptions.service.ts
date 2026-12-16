@@ -7,6 +7,7 @@ import {
   dec,
   doNotMixConflicts,
   requiresAcknowledgement,
+  confirmsRestrictedThemselves,
   needsAdminConfirmation,
   suggestedFollowUp,
 } from '@gdas/shared';
@@ -493,7 +494,8 @@ export class PrescriptionsService implements OnModuleInit {
 
   /**
    * Writes the prescription as a draft (replacing any earlier draft for this consultation). Every WARNING must be ticked.
-   * A restricted product holds it for an Admin; an Admin writing it confirms it in the same step.
+   * A restricted product holds it for an Admin unless the writer confirms restricted products themselves (D44: the
+   * Admin, Operations Manager, Sales Manager and store attendants); an Admin writing it confirms it in the same step.
    */
   async create(
     consultationId: string,
@@ -535,6 +537,8 @@ export class PrescriptionsService implements OnModuleInit {
     ]);
     const now = new Date().toISOString();
     const adminWrites = user.role === Role.ADMIN;
+    // D44: attendants, the Sales Manager and the Operations Manager prescribe restricted products themselves.
+    const holdForAdmin = a.requiresAdmin && !confirmsRestrictedThemselves(user.role);
 
     return this.prisma.$transaction(async (tx) => {
       const existing = await tx.prescription.findUnique({ where: { consultationId } });
@@ -547,11 +551,11 @@ export class PrescriptionsService implements OnModuleInit {
         await this.approvals.cancelForEntity(tx, 'Prescription', existing.id);
         await tx.prescriptionLine.deleteMany({ where: { prescriptionId: existing.id } });
       }
-      const status = a.requiresAdmin && !adminWrites ? 'AWAITING_CONFIRMATION' : 'DRAFT';
+      const status = holdForAdmin ? 'AWAITING_CONFIRMATION' : 'DRAFT';
       const data = {
         createdById: user.id,
         status,
-        requiresAdminConfirmation: a.requiresAdmin,
+        requiresAdminConfirmation: holdForAdmin || (a.requiresAdmin && adminWrites),
         confirmedById: a.requiresAdmin && adminWrites ? user.id : null,
         confirmedAt: a.requiresAdmin && adminWrites ? new Date() : null,
         followUpDate: bdToDate(followUpDate),

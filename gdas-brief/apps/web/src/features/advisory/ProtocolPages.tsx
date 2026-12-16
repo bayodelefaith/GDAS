@@ -297,7 +297,7 @@ export function ProtocolPage() {
         <DemoBadge show={p.isDemo} />
         {!p.isActive && <Badge tone="neutral">Switched off</Badge>}
         {p.productIsRestricted && (
-          <Badge tone="warn">Restricted product: an Admin confirms every prescription</Badge>
+          <Badge tone="warn">Restricted product: check the dose and safety advice carefully</Badge>
         )}
         <span className="text-muted-foreground">
           Last reviewed {p.reviewedAt ? date(p.reviewedAt) : 'never'} · next review{' '}

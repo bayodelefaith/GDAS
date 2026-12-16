@@ -429,7 +429,7 @@ function Details({
           mustBatch ? 'Tracks batches (required for this category)' : 'Tracks batches',
         )}
         {check('tracksExpiry', 'Tracks expiry dates')}
-        {check('isRestricted', 'Restricted: an Admin confirms every sale')}
+        {check('isRestricted', 'Restricted: a farm treatment with it needs the Admin')}
         {check('sellAtStore', 'Sold at the stores')}
         {check('useOnFarm', 'Used on the farms')}
       </fieldset>

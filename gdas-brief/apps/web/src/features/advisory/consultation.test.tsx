@@ -330,7 +330,7 @@ describe('the consultation stepper', () => {
     expect(screen.getByText('Nothing suggested. Choose the problem below.')).toBeInTheDocument();
   });
 
-  it('a restricted product is held for the Admin and the button says so', async () => {
+  it('D44: an attendant prescribes a restricted product without waiting for the Admin', async () => {
     mockApi({
       ...attendant,
       'GET /advisory/consultations/c1': consultation({
@@ -379,10 +379,9 @@ describe('the consultation stepper', () => {
     renderAt('/advisory/consultations/c1?step=4');
     await user.click(await screen.findByLabelText('Prescribe Spray A'));
     await user.click(screen.getByRole('button', { name: /Review the prescription/ }));
-    expect(
-      await screen.findByText(/An Admin has to confirm it before it can be issued or sold/),
-    ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Send for Admin confirmation' })).toBeEnabled(); // CRITICAL needs an Admin, not a tick
+    expect(await screen.findByRole('button', { name: /Issue and send to the till/ })).toBeEnabled(); // CRITICAL needs no tick, and no Admin for store staff
+    expect(screen.queryByRole('button', { name: 'Send for Admin confirmation' })).toBeNull();
+    expect(screen.queryByText(/An Admin has to confirm/)).toBeNull();
   });
 
   it('a farm consultation has no prescription step, and a missing customer is explained', async () => {

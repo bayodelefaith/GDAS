@@ -1,3 +1,4 @@
+import { confirmsRestrictedThemselves } from '@gdas/shared';
 import { Printer, Save, ShoppingCart } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
@@ -468,13 +469,13 @@ export function PrescriptionStep({
   if (q.isPending) return <Loading label="Checking the prescription…" />;
   if (q.error || !q.data) return <ErrorNote error={q.error} />;
   const p = q.data;
-  // A restricted product waits for the Admin; the Admin's own prescription is confirmed as it is saved (D24).
-  const waitsForAdmin = p.requiresAdminConfirmation && me?.role !== 'ADMIN';
+  // D44: store advisors and managers prescribe restricted products themselves; anyone else waits for the Admin.
+  const waitsForAdmin = p.requiresAdminConfirmation && !confirmsRestrictedThemselves(me?.role);
   const busy = save.isPending ? save.variables : null;
 
   return (
     <div className="grid max-w-3xl gap-5">
-      {p.requiresAdminConfirmation && (
+      {waitsForAdmin && (
         <p role="note" className="rounded-xl bg-warn-bg text-warn-fg px-3 py-2 text-sm">
           This prescription includes a restricted product. An Admin has to confirm it before it can
           be issued or sold.

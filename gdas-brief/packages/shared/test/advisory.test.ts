@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  confirmsRestrictedThemselves,
   animalDose,
   areaInHectares,
   buildWarnings,
@@ -627,9 +628,17 @@ describe('building the warnings for one option', () => {
     expect(w!.message).toContain('29 Dec 2026');
   });
 
-  it('RESTRICTED_PRODUCT is critical: an Admin has to confirm', () => {
+  it('RESTRICTED_PRODUCT is critical', () => {
     const [w] = buildWarnings({ ...none, isRestricted: true });
     expect(w).toMatchObject({ code: 'RESTRICTED_PRODUCT', severity: 'CRITICAL' });
+    expect(w!.message).not.toMatch(/Admin/);
+  });
+
+  it('D44: store advisors and managers confirm restricted products themselves; a farm manager does not', () => {
+    for (const r of ['ADMIN', 'OPS_MANAGER', 'SALES_MANAGER', 'STORE_ATTENDANT'])
+      expect(confirmsRestrictedThemselves(r)).toBe(true);
+    for (const r of ['FARM_MANAGER', 'SUPPLY_OFFICER', null, undefined])
+      expect(confirmsRestrictedThemselves(r)).toBe(false);
   });
 
   it('NEAR_EXPIRY applies when the batch that would be sold expires within 30 days (and not when already past or later)', () => {

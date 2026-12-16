@@ -2,7 +2,7 @@
 
 ## Current phase
 
-**Phases 0 to 6 are built; GDAS feedback and decisions D29 to D43 have been worked through (updated 2026-12-16).** None of
+**Phases 0 to 6 are built; GDAS feedback and decisions D29 to D44 have been worked through (updated 2026-12-16).** None of
 Phases 1 to 6 has been accepted by GDAS yet (acceptance is a people decision: someone at GDAS has to try each one). `CLAUDE.md`
 says not to start a phase before the previous one's acceptance passes; Phases 2 to 6 were each started as a deliberate
 exception at the owner's request. If GDAS finds problems in an earlier phase, fix those first. Phase 7 (hardening) waits.
@@ -381,6 +381,20 @@ The tests create and drop their own databases; the dev database holds two throwa
 ## Session log
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
+
+### 2026-12-16 — Restricted products no longer need the Admin at the stores (D44)
+
+- Store attendants, the Sales Manager and the Operations Manager prescribe and sell restricted products without the
+  Admin's approval (owner, D44, narrowing D24). One rule in `packages/shared/src/calc/advisory.ts`
+  (`confirmsRestrictedThemselves`) is used by prescriptions (no `AWAITING_CONFIRMATION` hold, no approval request) and by
+  the till (`needsRestrictedApproval` is false for these cashiers). The restricted warning stays and now reads "Check the
+  dose and the safety advice carefully"; the prescription step offers issue, print and send to the till straight away.
+  Farm treatments with a restricted product still need the Admin (unchanged).
+- Tests: shared 1 new and 1 changed; integration: 3 old tests (held for the Admin, refusal, till approval) replaced by 3
+  for D44 (attendant prescribes, issues and sells; Operations Manager prescribes; attendant sells at the till); web 1
+  changed.
+- **Assumption made:** a prescription already waiting for the Admin when this went live stays waiting; the Admin can
+  confirm it, or the advisor can save it again, which no longer holds it.
 
 ### 2026-12-16 — Staff scorecards (KPI, D43)
 

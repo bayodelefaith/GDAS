@@ -493,31 +493,18 @@ describe('advisory prescriptions', () => {
   });
 
   describe('restricted products', () => {
-    it('are held for an Admin; cannot be issued or sold until confirmed; only an Admin confirms', async () => {
+    it('D44: an attendant prescribes one without the Admin, and the till sells it without asking', async () => {
       const farmer = await customer();
       const cid = await consult(cathedral, cropBody(farmer));
       const rx = await written(cathedral, cid, [lineOf(protoR)]);
-      expect(rx).toMatchObject({
-        status: 'AWAITING_CONFIRMATION',
-        requiresAdminConfirmation: true,
-      });
-      const request = await t.prisma.approvalRequest.findFirstOrThrow({
-        where: { entityType: 'Prescription', entityId: rx.id },
-      });
-      expect(request).toMatchObject({ type: 'RESTRICTED_PRODUCT', status: 'PENDING' });
-
-      const early = await cathedral.post(`/advisory/prescriptions/${rx.id}/issue`);
-      expect(early.status).toBe(409);
-      expect((early.body as { error: { code: string } }).error.code).toBe('APPROVAL_REQUIRED');
-      expect((await cathedral.post(`/advisory/prescriptions/${rx.id}/to-cart`)).status).toBe(409);
+      expect(rx).toMatchObject({ status: 'DRAFT', requiresAdminConfirmation: false });
       expect(
-        (await cathedral.post(`/advisory/prescriptions/${rx.id}/confirm-restricted`, {})).status,
-      ).toBe(403);
-      expect(
-        (await ops.post(`/advisory/prescriptions/${rx.id}/confirm-restricted`, {})).status,
-      ).toBe(403);
+        await t.prisma.approvalRequest.count({
+          where: { entityType: 'Prescription', entityId: rx.id },
+        }),
+      ).toBe(0);
+      expect((await issue(cathedral, rx.id)).status).toBe('ISSUED');
 
-      // a cart made for it directly still cannot be completed
       const sale = id(
         await cathedral.post('/sales', {
           locationId: loc['LOC-CAT'],
@@ -525,51 +512,23 @@ describe('advisory prescriptions', () => {
           prescriptionId: rx.id,
         }),
       );
-      await cathedral.put(`/sales/${sale}/lines`, { lines: [{ productId: R.id, qty: '1' }] });
-      const blocked = await cathedral
-        .post(`/sales/${sale}/complete`, { payments: [{ method: 'CASH', amount: '9000' }] })
-        .set('Idempotency-Key', `k-${tag}-1`);
-      expect(blocked.status).toBe(409);
-      expect((blocked.body as { error: { code: string } }).error.code).toBe('APPROVAL_REQUIRED');
-      await cathedral.post(`/sales/${sale}/void`, { reason: 'test' });
-
-      const confirmed = await admin.post(`/advisory/prescriptions/${rx.id}/confirm-restricted`, {
-        note: 'Checked the customer',
+      const lines = await cathedral.put(`/sales/${sale}/lines`, {
+        lines: [{ productId: R.id, qty: '1' }],
       });
-      expect(confirmed.status, JSON.stringify(confirmed.body)).toBe(200);
-      expect(confirmed.body).toMatchObject({ status: 'DRAFT', requiresAdminConfirmation: true });
-      expect(
-        (await t.prisma.prescription.findUniqueOrThrow({ where: { id: rx.id } })).confirmedById,
-      ).toBe(adminId);
-      expect((await issue(cathedral, rx.id)).status).toBe('ISSUED');
-      for (const action of [
-        'PRESCRIPTION_DRAFTED',
-        'PRESCRIPTION_RESTRICTED_CONFIRMED',
-        'PRESCRIPTION_ISSUED',
-      ])
+      expect(lines.status, JSON.stringify(lines.body)).toBe(200);
+      expect(lines.body.requirements.needsRestrictedApproval).toBe(false);
+      await cathedral.post(`/sales/${sale}/void`, { reason: 'test' });
+      for (const action of ['PRESCRIPTION_DRAFTED', 'PRESCRIPTION_ISSUED'])
         expect(await t.prisma.auditLog.count({ where: { action, entityId: rx.id } }), action).toBe(
           1,
         );
     });
 
-    it('an Admin refusing it cancels that prescription, and the advisor can write another', async () => {
-      const cid = await consult(cathedral, cropBody(await customer()));
-      const rx = await written(cathedral, cid, [lineOf(protoR)]);
-      const request = await t.prisma.approvalRequest.findFirstOrThrow({
-        where: { entityId: rx.id, status: 'PENDING' },
-      });
-      expect((await admin.post(`/approvals/${request.id}/reject`, {})).status).toBe(400); // a reason is needed
-      expect([200, 201]).toContain(
-        (await admin.post(`/approvals/${request.id}/reject`, { note: 'Not for this customer' }))
-          .status,
-      );
-      const after = (await cathedral.get(`/advisory/prescriptions/${rx.id}`)).body as Rx & {
-        cancelReason: string;
-      };
-      expect(after.status).toBe('CANCELLED');
-      expect(after.cancelReason).toContain('Not for this customer');
-      const other = await written(cathedral, cid, [lineOf(protoB)]); // the consultation is still open
-      expect(other).toMatchObject({ id: rx.id, status: 'DRAFT' });
+    it('D44: the Operations Manager prescribes one without the Admin too', async () => {
+      const cid = await consult(ops, cropBody(await customer()));
+      const rx = await written(ops, cid, [lineOf(protoR)]);
+      expect(rx).toMatchObject({ status: 'DRAFT', requiresAdminConfirmation: false });
+      expect((await issue(ops, rx.id)).status).toBe('ISSUED');
     });
 
     it('an Admin who writes one confirms it in the same step', async () => {
