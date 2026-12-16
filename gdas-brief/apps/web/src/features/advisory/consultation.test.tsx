@@ -5,6 +5,7 @@ import { consultation, page, prescription, rxLine } from '@/test/advisoryFixture
 import { apiError, meOf, mockApi, renderAt } from '@/test/mockApi';
 
 afterEach(() => {
+  sessionStorage.clear(); // the products picked for a consultation are kept there
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -214,7 +215,7 @@ describe('the consultation stepper', () => {
 
     // prescription: the warning must be ticked before it can be saved
     expect(await screen.findByText(/Spraying today means waiting until 7 Dec/)).toBeInTheDocument();
-    const save = screen.getByRole('button', { name: 'Save prescription' });
+    const save = screen.getByRole('button', { name: /Save as a draft/ });
     expect(save).toBeDisabled();
     expect(screen.getByText('Tick each warning to say you have read it.')).toBeInTheDocument();
     expect(screen.getByLabelText('Follow-up date')).toHaveValue('2026-11-30');
@@ -476,9 +477,91 @@ describe('the consultation stepper', () => {
     renderAt('/advisory/consultations/c1?step=4');
     await user.click(await screen.findByLabelText('Prescribe Spray A'));
     await user.click(screen.getByRole('button', { name: /Review the prescription/ }));
-    await user.click(await screen.findByRole('button', { name: 'Save prescription' }));
+    await user.click(await screen.findByRole('button', { name: /Save as a draft/ }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Tick each warning to say you have read it.',
     );
+  });
+});
+
+describe('finishing the prescription', () => {
+  const preview = (restricted = false) => ({
+    followUpDate: '2026-11-30',
+    requiresAdminConfirmation: restricted,
+    lines: [
+      {
+        protocolId: 'pr1',
+        productName: 'Spray A',
+        packName: '250 ml',
+        rounds: 3,
+        packsToBuy: 4,
+        dose: option().dose,
+        warnings: [],
+        doseText: ['Total 900 ml.'],
+      },
+    ],
+  });
+  const routes = (restricted = false) => ({
+    'GET /advisory/consultations/c1': consultation({
+      confirmedProblemId: 'pb1',
+      confirmedProblemName: 'Armyworm',
+    }),
+    'POST /advisory/consultations/c1/options': { options: [option()], skipped: [] },
+    'POST /advisory/consultations/c1/prescription-preview': preview(restricted),
+    'POST /advisory/consultations/c1/prescription': { id: 'rx1' },
+    'POST /advisory/prescriptions/rx1/issue': prescription(),
+    'POST /advisory/prescriptions/rx1/to-cart': { id: 's1' },
+    'GET /advisory/prescriptions/rx1': prescription(),
+  });
+
+  it('with nothing chosen, the step says so and offers the way back instead of a dead end', async () => {
+    const user = userEvent.setup();
+    mockApi({ ...attendant, ...routes() });
+    renderAt('/advisory/consultations/c1?step=5');
+    await user.click(await screen.findByRole('button', { name: 'Choose the products' }));
+    expect(await screen.findByLabelText('Prescribe Spray A')).toBeInTheDocument();
+  });
+
+  it('remembers the products picked when the steps bar is used to come back', async () => {
+    const user = userEvent.setup();
+    mockApi({ ...attendant, ...routes() });
+    renderAt('/advisory/consultations/c1?step=4');
+    await user.click(await screen.findByLabelText('Prescribe Spray A'));
+    await user.click(screen.getByRole('button', { name: /Details$/ }));
+    await user.click(screen.getByRole('button', { name: /Prescription$/ }));
+    expect(await screen.findByRole('button', { name: /Issue and print/ })).toBeEnabled();
+  });
+
+  it('saves, issues and sends it to the till in one press', async () => {
+    const user = userEvent.setup();
+    const calls = mockApi({ ...attendant, ...routes() });
+    renderAt('/advisory/consultations/c1?step=4');
+    await user.click(await screen.findByLabelText('Prescribe Spray A'));
+    await user.click(screen.getByRole('button', { name: /Review the prescription/ }));
+    await user.click(await screen.findByRole('button', { name: /Issue and send to the till/ }));
+    await waitFor(() =>
+      expect(calls.some((c) => c.path === '/advisory/prescriptions/rx1/to-cart')).toBe(true),
+    );
+    expect(
+      calls
+        .filter((c) => c.method === 'POST' && /prescription$|issue$|to-cart$/.test(c.path))
+        .map((c) => c.path),
+    ).toEqual([
+      '/advisory/consultations/c1/prescription',
+      '/advisory/prescriptions/rx1/issue',
+      '/advisory/prescriptions/rx1/to-cart',
+    ]);
+  });
+
+  it('the Admin is not asked to send a restricted product to themselves', async () => {
+    const user = userEvent.setup();
+    mockApi({ ...attendant, 'GET /auth/me': meOf('ADMIN'), ...routes(true) });
+    renderAt('/advisory/consultations/c1?step=4');
+    await user.click(await screen.findByLabelText('Prescribe Spray A'));
+    await user.click(screen.getByRole('button', { name: /Review the prescription/ }));
+    expect(await screen.findByRole('button', { name: /Issue and print/ })).toBeEnabled();
+    expect(
+      screen.queryByRole('button', { name: 'Send for Admin confirmation' }),
+    ).not.toBeInTheDocument();
   });
 });

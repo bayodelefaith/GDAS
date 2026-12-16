@@ -17,7 +17,13 @@ import { date, dateTime, initials, label } from '@/lib/format';
 import { type Page, useAction, useGet } from '@/lib/query';
 import { cn } from '@/lib/utils';
 import { type Consultation, ConsultationForm, type Match } from './ConsultationForm';
-import { OptionsStep, PrescriptionStep, type Chosen } from './PrescribeSteps';
+import {
+  loadChosen,
+  OptionsStep,
+  PrescriptionStep,
+  storeChosen,
+  type Chosen,
+} from './PrescribeSteps';
 import { DemoBadge, linkClass, type Problem, Status, type Symptom } from './shared';
 import { PhotoPicker, PhotoStrip } from '@/components/common/PhotoPicker';
 import { useUrlState } from '@/lib/url-state';
@@ -169,7 +175,12 @@ export function ConsultationPage() {
   const [params, setParams] = useSearchParams();
   const q = useGet<Consultation>(`/advisory/consultations/${id}`);
   const c = q.data;
-  const [chosen, setChosen] = useState<Chosen[]>([]);
+  // Kept for this consultation, so moving between steps or reloading the page does not lose what was picked.
+  const [chosen, setChosenState] = useState<Chosen[]>(() => loadChosen(id));
+  const setChosen = (next: Chosen[]) => {
+    setChosenState(next);
+    storeChosen(id, next);
+  };
   const [closing, setClosing] = useState<'close' | 'cancel' | null>(null);
   const [reason, setReason] = useState('');
   const refresh = [`/advisory/consultations`];
@@ -317,7 +328,14 @@ export function ConsultationPage() {
               {step === 4 && (
                 <OptionsStep c={c} chosen={chosen} setChosen={setChosen} onNext={() => go(5)} />
               )}
-              {step === 5 && <PrescriptionStep c={c} chosen={chosen} onBack={() => go(4)} />}
+              {step === 5 && (
+                <PrescriptionStep
+                  c={c}
+                  chosen={chosen}
+                  onBack={() => go(4)}
+                  onDetails={() => go(1)}
+                />
+              )}
             </div>
           </div>
         </>

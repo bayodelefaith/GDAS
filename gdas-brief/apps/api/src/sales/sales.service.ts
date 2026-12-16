@@ -672,7 +672,7 @@ export class SalesService {
       creditAmount?: string | undefined;
     },
   ) {
-    const requestId = await this.prisma.$transaction(async (tx) => {
+    const request = await this.prisma.$transaction(async (tx) => {
       const sale = await this.lockAndLoad(tx, id);
       this.assertLocation(user, sale.locationId);
       this.assertCashier(user, sale);
@@ -761,12 +761,13 @@ export class SalesService {
         },
         tx,
       );
-      return req.id;
+      return { id: req.id, status: req.status };
     });
 
-    // On-the-spot approval runs in its own transaction, after the request is safely stored.
-    if (input.approver) {
-      await this.approvals.decide(user, requestId, 'APPROVED', {
+    // On-the-spot approval runs in its own transaction, after the request is safely stored. An Admin's own request is
+    // already approved.
+    if (input.approver && request.status === 'PENDING') {
+      await this.approvals.decide(user, request.id, 'APPROVED', {
         ...(input.note ? { note: input.note } : {}),
         approver: input.approver,
       });

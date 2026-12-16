@@ -334,7 +334,7 @@ export function NewAdjustmentPage() {
             disabled={!valid || create.isPending || uploader.busy}
             onClick={() => create.mutate()}
           >
-            Send for approval
+            {me?.role === 'ADMIN' ? 'Save and approve' : 'Send for approval'}
           </Button>
         </div>
       </div>
@@ -415,7 +415,7 @@ export function AdjustmentDetailPage() {
       <div className="mt-5 flex flex-wrap gap-2">
         {a.status === 'DRAFT' && (
           <Button onClick={() => submit.mutate()} disabled={submit.isPending}>
-            Send for approval
+            {me?.role === 'ADMIN' ? 'Approve now' : 'Send for approval'}
           </Button>
         )}
         {a.status === 'PENDING_APPROVAL' &&

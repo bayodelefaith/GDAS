@@ -284,7 +284,7 @@ export function NewRequisitionPage() {
         <ErrorNote error={create.error ?? submit.error} />
         <div className="flex gap-2">
           <Button disabled={!valid || create.isPending} onClick={() => void go(true)}>
-            Send for approval
+            {me?.role === 'ADMIN' ? 'Save and approve' : 'Send for approval'}
           </Button>
           <Button
             variant="outline"
@@ -393,7 +393,7 @@ export function RequisitionDetailPage() {
             <Status status={r.status} />
             {r.status === 'DRAFT' && (
               <Button onClick={() => submit.mutate()} disabled={submit.isPending}>
-                Send for approval
+                {me?.role === 'ADMIN' ? 'Approve now' : 'Send for approval'}
               </Button>
             )}
             {r.status === 'SUBMITTED' && overseer && (

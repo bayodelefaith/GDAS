@@ -382,6 +382,27 @@ The tests create and drop their own databases; the dev database holds two throwa
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
 
+### 2026-12-16 — Prescriptions finish in one place; the Admin's own requests need no approval
+
+- **Prescription step** (consultation step 5): the products picked on the options step are kept for the consultation
+  (session storage), so the steps bar or a reload no longer leaves step 5 empty. Every "cannot go on" message has a button to
+  the step that fixes it (farm visit, no customer, nothing picked); before, these were dead ends. The step now finishes in
+  one press: **Issue and send to the till** (save, issue, make the cart, open the till), **Issue and print** (save, issue,
+  open the prescription with its PDF started) or **Save as a draft**. Only a non-Admin with a restricted product gets
+  "Send for Admin confirmation"; the Admin's own is confirmed as it is saved (D24, already so on the server). On the
+  prescription, "Add to cart" reads "Send to the till".
+- **The Admin's own requests are approved as they are raised** (`ApprovalsService.request`): stock adjustments and write-offs,
+  count differences, requisitions, transfers and transit losses, farm produce requests, till exceptions and cash
+  differences. The same approval handler runs in the same transaction, so the work moves on at once; the request is kept
+  as APPROVED by that Admin with an `APPROVAL_APPROVED` audit row (`raisedByAdmin: true`), and nobody is notified. The
+  Admin could already approve their own requests (only a second press). Buttons read "Save and approve" / "Approve now"
+  for the Admin on adjustments, requisitions and transfers. Unchanged: payroll runs (D22, their own approval), purchase
+  orders (the Admin already approves them directly; Send still needs a press, D11), vendor returns (approving asks for the
+  credit amount, so it stays one more step).
+- Tests: 4 web (no dead end, products kept, save-issue-till in order, the Admin is not asked to confirm their own), 1 new
+  and 2 changed integration tests. Integration run: everything passes except the payslip PDFs (no `qpdf` on this machine)
+  and the S3 test (no Docker), both local set-up, not this change.
+
 ### 2026-12-16 — Dashboard: your own dates, Excel export, layout reset, no stretched short cards
 
 - **Your own dates** (Admin and Operations Manager): a Dates button beside Today / This week / This month opens From and To.
@@ -2376,6 +2397,9 @@ no route-level code splitting (web bundle is 564 kB / 179 kB gzip; do it when re
 
 ## Assumptions made
 
+- The Admin's own approval requests are approved as they are raised (2026-12-16, owner asked that the Admin not send for
+  approval). The Admin could already approve their own; this removes the second press. Payroll runs keep their final
+  Admin approval (D22) and Send buttons still wait for a person (D11).
 - Supply order PDF (2026-12-03, open question to GDAS): an order to our own store shows the value at cost (the
   transfer's cost per kg) to the Admin and Operations Manager, marked as not a sale; the supply officer's copy has
   quantities only. Change if GDAS wants own-store deliveries without amounts.

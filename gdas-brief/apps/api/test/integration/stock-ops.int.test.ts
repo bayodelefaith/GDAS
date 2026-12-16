@@ -343,7 +343,7 @@ describe('stock counts, adjustments, batches, stock views', () => {
       expect(m.reason).toBe('Spoiled in the heat');
     });
 
-    it('Ops cannot approve their own adjustment; Admin can (and may approve their own)', async () => {
+    it("Ops cannot approve their own adjustment; Admin can, and the Admin's own goes straight through", async () => {
       const { cOps, cAdmin } = await people();
       const p = await mkProduct(t);
       await seed(p.id, cat, '10', '10');
@@ -366,9 +366,9 @@ describe('stock counts, adjustments, batches, stock views', () => {
         lines: [{ productId: p.id, qtyChange: '-1' }],
         submit: true,
       });
-      expect((await cAdmin.post(`/stock-adjustments/${own.body.id}/approve`)).body.status).toBe(
-        'APPROVED',
-      );
+      // No second press: sending it is approving it, and the stock moves at once.
+      expect(own.body.status).toBe('APPROVED');
+      expect(await onHand(p.id, cat)).toBe('11.000');
     });
 
     it('expiry write-off accepts only expired batches, and posts from the expired batch', async () => {
