@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import {
   averageSale,
   businessDate,
+  customRange,
   dec,
   ErrorCode,
   periodRange,
@@ -10,8 +11,19 @@ import {
   stockAlertLevel,
   toMoneyString,
   type DashboardPeriod,
+  type PeriodRange,
 } from '@gdas/shared';
+
+/** What `GET /dashboards/me` and its export are asked for. */
+export interface DashboardQueryInput {
+  period: DashboardPeriod;
+  locationId?: string | undefined;
+  from?: string | undefined;
+  to?: string | undefined;
+}
 import { ApprovalsService } from '../approvals/approvals.service';
+import { AuditService } from '../audit/audit.service';
+import { dashboardWorkbook } from './dashboard-export';
 import { locationScope } from '../authz/abilities';
 import { AppError } from '../common/app-error';
 import { bdToDate, dateToBd } from '../common/business-date';
@@ -68,6 +80,7 @@ export class DashboardsService {
     private readonly receivables: ReceivablesService,
     private readonly figures: FinanceFiguresService,
     private readonly settings: SettingsService,
+    private readonly audit: AuditService,
   ) {}
 
   /** A number from settings, with the interim default from docs/12 when it has not been seeded yet. */
@@ -89,9 +102,24 @@ export class DashboardsService {
     return scope;
   }
 
-  async me(user: AuthUser, q: { period: DashboardPeriod; locationId?: string | undefined }) {
+  /**
+   * The period's dates. A custom period is for the Admin and Operations Manager only, and cannot run past today: there are
+   * no figures yet for days to come.
+   */
+  private range(user: AuthUser, q: DashboardQueryInput, today: string): PeriodRange {
+    if (q.period !== 'custom') return periodRange(q.period, today);
+    if (!MANAGERS.includes(user.role))
+      throw new AppError(ErrorCode.FORBIDDEN, 'Choosing your own dates is for managers.');
+    if (!q.from || !q.to)
+      throw new AppError(ErrorCode.VALIDATION_FAILED, 'Choose both a start and an end date.');
+    if (q.to > today)
+      throw new AppError(ErrorCode.VALIDATION_FAILED, 'The end date cannot be after today.');
+    return customRange(q.from, q.to);
+  }
+
+  async me(user: AuthUser, q: DashboardQueryInput) {
     const today = businessDate();
-    const range = periodRange(q.period, today);
+    const range = this.range(user, q, today);
     const isManager = MANAGERS.includes(user.role);
     // D42: the Sales Manager gets the managers' sales, margin, stock-value and advisory cards for their own stores, but no
     // company-wide receivables, credit limits, reminders, farm, supply, finance or payroll.
@@ -454,6 +482,39 @@ export class DashboardsService {
         : null,
       mySales: { sales: totals.sales, takings: totals.netRevenue },
     };
+  }
+
+  /**
+   * The caller's dashboard as an Excel workbook (Admin and Operations Manager). Built from the same figures as the screen,
+   * so nothing leaves that the person could not see; the export is audited.
+   */
+  async exportWorkbook(user: AuthUser, q: DashboardQueryInput) {
+    if (!MANAGERS.includes(user.role))
+      throw new AppError(ErrorCode.FORBIDDEN, 'Exporting the dashboard is for managers.');
+    const d = await this.me(user, q);
+    const location = q.locationId
+      ? await this.prisma.location.findUnique({
+          where: { id: q.locationId },
+          select: { name: true },
+        })
+      : null;
+    const madeAt = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Africa/Lagos',
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    }).format(new Date(d.updatedAt));
+    const wb = dashboardWorkbook(d, { locationName: location?.name ?? null, madeAt });
+    await this.audit.record({
+      action: 'DASHBOARD_EXPORTED',
+      entityType: 'Dashboard',
+      after: {
+        period: q.period,
+        from: d.range.from,
+        to: d.range.to,
+        locationId: q.locationId ?? null,
+      },
+    });
+    return { wb, filename: `dashboard-${d.range.from}-to-${d.range.to}.xlsx` };
   }
 
   /** Which cards this person hid, and the order they chose (docs/modules/dashboards-reports §1). Stored on the server. */

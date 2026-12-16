@@ -4,7 +4,9 @@ import {
   Banknote,
   BellRing,
   Boxes,
+  CalendarRange,
   CalendarX,
+  Download,
   ChevronRight,
   CircleAlert,
   CircleCheck,
@@ -38,7 +40,8 @@ import { BulletChart } from '@/components/charts/BulletChart';
 import { ProgressBar } from '@/components/charts/ProgressBar';
 import { TrendChart } from '@/components/charts/TrendChart';
 import { Button } from '@/components/ui/button';
-import { Select } from '@/components/ui/form';
+import { Field, Select } from '@/components/ui/form';
+import { Input } from '@/components/ui/input';
 import { SubtleNumber } from '@/components/ui/SubtleNumber';
 import { Kpi, LockNote, LeafBadge, LeafCard, LeafTitle } from '@/components/ui/leaf';
 import { useAuth } from '@/lib/auth';
@@ -168,6 +171,7 @@ interface Sections {
   byStore?: {
     label: string;
     sales?: number;
+    netAfterReturns?: string;
     netRevenue?: string;
     revenue?: string;
     amount?: string;
@@ -211,7 +215,102 @@ const PERIODS = [
   ['month', 'This month'],
 ] as const;
 
-const PERIOD_WORD = { today: 'today', week: 'this week', month: 'this month' } as const;
+const PERIOD_WORD = {
+  today: 'today',
+  week: 'this week',
+  month: 'this month',
+  custom: 'in these dates',
+} as const;
+type Period = keyof typeof PERIOD_WORD;
+/** Longest custom period, in days: the API's DASHBOARD_MAX_DAYS. */
+const MAX_DAYS = 366;
+const daysFrom = (a: string, b: string) => (Date.parse(b) - Date.parse(a)) / 86_400_000 + 1;
+const shortDate = (d: string) =>
+  new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  });
+
+/**
+ * Your own dates (Admin and Operations Manager): from and to, both included, up to today and at most a year. The figures are
+ * compared with the same number of days just before.
+ */
+function CustomDates({
+  initial,
+  onApply,
+  onCancel,
+}: {
+  initial: { from: string; to: string };
+  onApply: (r: { from: string; to: string }) => void;
+  onCancel: () => void;
+}) {
+  const today = businessDate();
+  const [from, setFrom] = useState(initial.from);
+  const [to, setTo] = useState(initial.to);
+  const [error, setError] = useState<string>();
+  return (
+    <LeafCard className="mb-4 gap-3">
+      <div>
+        <LeafTitle>Choose your dates</LeafTitle>
+        <p className="card-sub">
+          Both days are included. The figures are compared with the same number of days just before.
+        </p>
+      </div>
+      <form
+        className="flex flex-wrap items-end gap-3"
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!from || !to) return setError('Choose both a start and an end date.');
+          if (from > to) return setError('The end date cannot be before the start date.');
+          if (to > today) return setError('The end date cannot be after today.');
+          if (daysFrom(from, to) > MAX_DAYS) return setError(`Choose ${MAX_DAYS} days or fewer.`);
+          setError(undefined);
+          onApply({ from, to });
+        }}
+      >
+        <Field label="From" htmlFor="dash-from" className="w-44">
+          <Input
+            id="dash-from"
+            type="date"
+            max={today}
+            value={from}
+            onChange={(e) => setFrom(e.target.value)}
+          />
+        </Field>
+        <Field label="To" htmlFor="dash-to" className="w-44">
+          <Input
+            id="dash-to"
+            type="date"
+            max={today}
+            value={to}
+            onChange={(e) => setTo(e.target.value)}
+          />
+        </Field>
+        <span className="flex gap-2">
+          <Button type="submit" className="pointer-coarse:min-h-12">
+            Show these dates
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="pointer-coarse:min-h-12"
+            onClick={onCancel}
+          >
+            Cancel
+          </Button>
+        </span>
+      </form>
+      {error && (
+        <p role="alert" className="flex items-center gap-1.5 text-[13px] text-bad-fg">
+          <CircleAlert className="size-4 shrink-0" aria-hidden />
+          {error}
+        </p>
+      )}
+    </LeafCard>
+  );
+}
 
 /** What each attention item is about, by its key from the API, so a row can be told apart before it is read. */
 const ATTENTION_ICON: Record<string, LucideIcon> = {
@@ -423,6 +522,8 @@ function Customise({
   ];
   const [seq, setSeq] = useState<string[]>(start);
   const [off, setOff] = useState<string[]>(hidden.filter((k) => available.includes(k)));
+  const defaults = DEFAULT_ORDER.filter((k) => available.includes(k));
+  const isDefault = off.length === 0 && seq.every((k, i) => k === defaults[i]);
   const save = useAction(
     () => ({ path: '/dashboards/preferences', method: 'PUT', body: { hidden: off, order: seq } }),
     {
@@ -479,12 +580,24 @@ function Customise({
         ))}
       </ul>
       <ErrorNote error={save.error} />
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Button disabled={save.isPending} onClick={() => save.mutate()}>
           Save
         </Button>
         <Button variant="outline" onClick={onClose}>
           Cancel
+        </Button>
+        {/* Puts every card back, in the usual order; nothing is kept until Save. */}
+        <Button
+          variant="ghost"
+          className="sm:ml-auto"
+          disabled={isDefault}
+          onClick={() => {
+            setSeq(defaults);
+            setOff([]);
+          }}
+        >
+          <RotateCcw aria-hidden /> Back to the usual layout
         </Button>
       </div>
     </LeafCard>
@@ -525,15 +638,37 @@ function TileHead({
 /** One dashboard per role (decision D25): the KPI strip and attention items first, then the cards that role may see. */
 export function DashboardPage() {
   const { me } = useAuth();
-  const [period, setPeriod] = useState<'today' | 'week' | 'month'>('today');
+  const [period, setPeriod] = useState<Period>('today');
+  const [dates, setDates] = useState<{ from: string; to: string } | null>(null);
+  const [picking, setPicking] = useState(false);
   const [locationId, setLocationId] = useState('');
+  const query = {
+    period,
+    locationId: locationId || undefined,
+    from: period === 'custom' ? dates?.from : undefined,
+    to: period === 'custom' ? dates?.to : undefined,
+  };
   const { data, isPending, error, refetch, isFetching } = useGet<Dashboard>(
     '/dashboards/me',
-    {
-      period,
-      locationId: locationId || undefined,
-    },
+    query,
     { keepPrevious: true },
+  );
+  // Choosing dates and exporting are for the Admin and Operations Manager (the API refuses anyone else).
+  const manager = me?.role === 'ADMIN' || me?.role === 'OPS_MANAGER';
+  const exportXlsx = useAction<Blob, void>(
+    () => ({ path: '/dashboards/me/export.xlsx', method: 'GET', query, parse: 'blob' }),
+    {
+      onSuccess: (blob) => {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = data?.range
+          ? `dashboard-${data.range.from}-to-${data.range.to}.xlsx`
+          : 'dashboard.xlsx';
+        a.click();
+        URL.revokeObjectURL(url);
+      },
+    },
   );
   const { locations } = useLocations();
   // Someone who looks after one store has nothing to switch; a manager or a person with several stores gets the select.
@@ -564,6 +699,51 @@ export function DashboardPage() {
   const rangeText = data?.range
     ? ` · ${date(data.range.from)}${data.range.from === data.range.to ? '' : ` to ${date(data.range.to)}`}`
     : '';
+  const tillsShown = Boolean(
+    s && (s.shifts || s.myShift !== undefined || s.heldCarts !== undefined) && vis('myShift'),
+  );
+  const stackTills =
+    tillsShown &&
+    Boolean(s?.shifts) &&
+    s?.myShift === undefined &&
+    Boolean(s?.advisory && vis('advisory'));
+  // Tills: the cashier's own till, or for a manager one line of counts. That line is too little for a card of its own, so it
+  // sits under Advisory in one column when both are shown, instead of stretching beside a taller card.
+  // Margin shares its row with By store or the overdue customers; with neither (and no Tills beside it) it takes the whole
+  // row rather than leave half of it empty.
+  const marginFull =
+    !(s?.byStore && s.byStore.length > 0 && vis('byStore')) &&
+    !(s?.overdueCredit && s.overdueCredit.length > 0 && vis('overdueCredit')) &&
+    !(tillsShown && !stackTills);
+  const tillsCard = (className?: string, style?: CSSProperties) =>
+    s && (
+      <LeafCard className={className} style={style}>
+        <TileHead sub="Shifts and held carts">Tills</TileHead>
+        {s.shifts && (
+          <p className="text-[13.5px] font-medium">
+            {s.shifts.open} open · {s.shifts.waitingForApproval} waiting for approval
+          </p>
+        )}
+        {s.myShift !== undefined &&
+          (s.myShift ? (
+            <MyShift shift={s.myShift} />
+          ) : (
+            <div className="grid justify-items-start gap-2">
+              <p className="text-[13.5px]">You have no open shift.</p>
+              <Button asChild variant="outline" className="pointer-coarse:min-h-12">
+                <Link to="/sales">Open your till</Link>
+              </Button>
+            </div>
+          ))}
+        {s.heldCarts !== undefined && s.heldCarts > 0 && (
+          <p className="text-[13.5px] font-medium">
+            {s.heldCarts === 1
+              ? '1 held cart is waiting to be completed.'
+              : `${s.heldCarts} held carts are waiting to be completed.`}
+          </p>
+        )}
+      </LeafCard>
+    );
   return (
     <section className="mx-auto max-w-[1400px]">
       <header className="mb-[18px] flex flex-wrap items-end justify-between gap-4">
@@ -583,12 +763,37 @@ export function DashboardPage() {
                   key={k}
                   type="button"
                   aria-pressed={period === k}
-                  onClick={() => setPeriod(k)}
+                  onClick={() => {
+                    setPeriod(k);
+                    setPicking(false);
+                  }}
                   className="flex-1 justify-center sm:flex-none"
                 >
                   {name}
                 </button>
               ))}
+              {manager && (
+                <button
+                  type="button"
+                  aria-pressed={period === 'custom'}
+                  aria-expanded={picking}
+                  aria-controls="dash-dates"
+                  onClick={() => setPicking(!picking)}
+                  className="flex-1 justify-center gap-1.5 sm:flex-none"
+                >
+                  <CalendarRange className="size-4" aria-hidden />
+                  {period === 'custom' && dates ? (
+                    <span>
+                      <span className="sr-only">Your dates: </span>
+                      {dates.from === dates.to
+                        ? shortDate(dates.from)
+                        : `${shortDate(dates.from)} – ${shortDate(dates.to)}`}
+                    </span>
+                  ) : (
+                    'Dates'
+                  )}
+                </button>
+              )}
             </div>
           )}
           {mine.length > 1 && (
@@ -627,10 +832,34 @@ export function DashboardPage() {
               Customise
             </Button>
           )}
+          {data && manager && (
+            <Button
+              variant="outline"
+              className="pointer-coarse:min-h-12"
+              disabled={exportXlsx.isPending}
+              onClick={() => exportXlsx.mutate()}
+            >
+              <Download aria-hidden /> {exportXlsx.isPending ? 'Exporting…' : 'Export'}
+            </Button>
+          )}
         </div>
       </header>
+      {picking && (
+        <div id="dash-dates">
+          <CustomDates
+            initial={dates ?? { from: data?.range?.from ?? businessDate(), to: businessDate() }}
+            onApply={(r) => {
+              setDates(r);
+              setPeriod('custom');
+              setPicking(false);
+            }}
+            onCancel={() => setPicking(false)}
+          />
+        </div>
+      )}
       {isPending && <Loading />}
       <ErrorNote error={error} />
+      <ErrorNote error={exportXlsx.error} />
       {data && customising && (
         <div className="mb-4">
           <Customise
@@ -725,12 +954,21 @@ export function DashboardPage() {
           )}
 
           {s?.sales && vis('sales') && s.sales.marginMtd && (
-            <LeafCard className={cn(HALF, 'md:col-span-1')} style={{ order: pos('byStore') }}>
+            <LeafCard
+              className={marginFull ? FULL : cn(HALF, 'md:col-span-1')}
+              style={{ order: pos('byStore') }}
+            >
               <TileHead sub="Gross profit as a share of sales, month to date, against the target">
                 Margin this month
               </TileHead>
               {s.sales.marginMtd && (
-                <>
+                <div
+                  className={
+                    marginFull
+                      ? 'grid gap-3 lg:grid-cols-[auto_minmax(0,1fr)] lg:items-center lg:gap-10'
+                      : 'contents'
+                  }
+                >
                   <p className="flex flex-wrap items-baseline gap-x-2">
                     <span className="text-[30px] font-light tracking-[-0.03em] tabular-nums">
                       {s.sales.marginMtd.pct === null ? '—' : `${s.sales.marginMtd.pct}%`}
@@ -748,7 +986,7 @@ export function DashboardPage() {
                   ) : (
                     <p className="text-[13px] text-ink-3">No sales this month yet.</p>
                   )}
-                </>
+                </div>
               )}
             </LeafCard>
           )}
@@ -970,7 +1208,7 @@ export function DashboardPage() {
                   <li key={r.label} className={rowClass}>
                     <span>{r.label}</span>
                     <span className="font-medium tabular-nums">
-                      {naira(r.netRevenue ?? r.revenue ?? r.amount)}
+                      {naira(r.netAfterReturns ?? r.netRevenue ?? r.revenue ?? r.amount)}
                     </span>
                   </li>
                 ))}
@@ -1112,72 +1350,85 @@ export function DashboardPage() {
           )}
 
           {s?.advisory && vis('advisory') && (
-            <LeafCard
-              className="md:col-span-1 lg:col-span-6 xl:col-span-4"
+            <div
+              className={cn(
+                'md:col-span-1 lg:col-span-6 xl:col-span-4',
+                stackTills && 'grid content-start gap-3 lg:gap-4',
+              )}
               style={{ order: pos('advisory') }}
             >
-              <TileHead
-                sub={rangeText ? rangeText.slice(3) : undefined}
-                to="/advisory"
-                link="Open advisory"
-              >
-                Advisory
-              </TileHead>
-              {s.advisory.consultations !== undefined && (
-                <dl className="grid grid-cols-3 gap-4">
-                  <Stat big term="Consultations" value={s.advisory.consultations} />
-                  <Stat big term="Prescriptions" value={s.advisory.prescriptions ?? 0} />
-                  <Stat
-                    big
-                    term="Led to a sale"
-                    value={
-                      s.advisory.conversionPct === null || s.advisory.conversionPct === undefined
-                        ? '—'
-                        : `${s.advisory.conversionPct}%`
-                    }
-                  />
-                </dl>
-              )}
-              <p className="flex flex-wrap items-center gap-2 text-[13px]">
-                <Stethoscope className="size-4 text-ink-3" aria-hidden />
-                <Link to="/advisory/follow-ups" className={linkClass}>
-                  {s.advisory.followUpsDueThisWeek} follow-up
-                  {s.advisory.followUpsDueThisWeek === 1 ? '' : 's'} due this week
-                </Link>
-                {s.advisory.followUpsOverdue > 0 && `, ${s.advisory.followUpsOverdue} already late`}
-              </p>
-              {s.advisory.topProblems && s.advisory.topProblems.length > 0 && (
-                <ul className={listClass} aria-label="Most common problems">
-                  {s.advisory.topProblems.map((p) => (
-                    <li key={`${p.problem}-${p.host}`} className={rowClass}>
-                      <span>
-                        {p.problem}
-                        <span className="text-ink-3"> · {p.host}</span>
-                      </span>
-                      <span className="font-medium">
-                        {p.consultations}{' '}
-                        <span className="font-normal text-ink-3">
-                          ({p.trend === 'Up' ? 'rising' : p.trend === 'Down' ? 'falling' : 'steady'}
-                          )
+              {/* With a manager's one-line Tills underneath, the two share this column. */}
+              <LeafCard className={stackTills ? undefined : 'h-full'}>
+                <TileHead
+                  sub={rangeText ? rangeText.slice(3) : undefined}
+                  to="/advisory"
+                  link="Open advisory"
+                >
+                  Advisory
+                </TileHead>
+                {s.advisory.consultations !== undefined && (
+                  <dl className="grid grid-cols-3 gap-4">
+                    <Stat big term="Consultations" value={s.advisory.consultations} />
+                    <Stat big term="Prescriptions" value={s.advisory.prescriptions ?? 0} />
+                    <Stat
+                      big
+                      term="Led to a sale"
+                      value={
+                        s.advisory.conversionPct === null || s.advisory.conversionPct === undefined
+                          ? '—'
+                          : `${s.advisory.conversionPct}%`
+                      }
+                    />
+                  </dl>
+                )}
+                <p className="flex flex-wrap items-center gap-2 text-[13px]">
+                  <Stethoscope className="size-4 text-ink-3" aria-hidden />
+                  <Link to="/advisory/follow-ups" className={linkClass}>
+                    {s.advisory.followUpsDueThisWeek} follow-up
+                    {s.advisory.followUpsDueThisWeek === 1 ? '' : 's'} due this week
+                  </Link>
+                  {s.advisory.followUpsOverdue > 0 &&
+                    `, ${s.advisory.followUpsOverdue} already late`}
+                </p>
+                {s.advisory.topProblems && s.advisory.topProblems.length > 0 && (
+                  <ul className={listClass} aria-label="Most common problems">
+                    {s.advisory.topProblems.map((p) => (
+                      <li key={`${p.problem}-${p.host}`} className={rowClass}>
+                        <span>
+                          {p.problem}
+                          <span className="text-ink-3"> · {p.host}</span>
                         </span>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {s.advisory.recentPrescriptions && s.advisory.recentPrescriptions.length > 0 && (
-                <ul className={listClass} aria-label="Prescriptions you issued">
-                  {s.advisory.recentPrescriptions.map((r) => (
-                    <li key={r.id} className={rowClass}>
-                      <Link to={`/advisory/prescriptions/${r.id}`} className={linkClass}>
-                        {r.number}
-                      </Link>
-                      <span className="text-ink-3">· {r.customerName ?? 'no customer'}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </LeafCard>
+                        <span className="font-medium">
+                          {p.consultations}{' '}
+                          <span className="font-normal text-ink-3">
+                            (
+                            {p.trend === 'Up'
+                              ? 'rising'
+                              : p.trend === 'Down'
+                                ? 'falling'
+                                : 'steady'}
+                            )
+                          </span>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {s.advisory.recentPrescriptions && s.advisory.recentPrescriptions.length > 0 && (
+                  <ul className={listClass} aria-label="Prescriptions you issued">
+                    {s.advisory.recentPrescriptions.map((r) => (
+                      <li key={r.id} className={rowClass}>
+                        <Link to={`/advisory/prescriptions/${r.id}`} className={linkClass}>
+                          {r.number}
+                        </Link>
+                        <span className="text-ink-3">· {r.customerName ?? 'no customer'}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </LeafCard>
+              {stackTills && tillsCard()}
+            </div>
           )}
 
           {s?.finance && vis('finance') && (
@@ -1343,35 +1594,7 @@ export function DashboardPage() {
             </LeafCard>
           )}
 
-          {(s?.shifts || s?.myShift !== undefined || s?.heldCarts !== undefined) &&
-            vis('myShift') && (
-              <LeafCard className={HALF} style={{ order: pos('myShift') }}>
-                <TileHead sub="Shifts and held carts">Tills</TileHead>
-                {s.shifts && (
-                  <p className="text-[13.5px] font-medium">
-                    {s.shifts.open} open · {s.shifts.waitingForApproval} waiting for approval
-                  </p>
-                )}
-                {s.myShift !== undefined &&
-                  (s.myShift ? (
-                    <MyShift shift={s.myShift} />
-                  ) : (
-                    <div className="grid justify-items-start gap-2">
-                      <p className="text-[13.5px]">You have no open shift.</p>
-                      <Button asChild variant="outline" className="pointer-coarse:min-h-12">
-                        <Link to="/sales">Open your till</Link>
-                      </Button>
-                    </div>
-                  ))}
-                {s.heldCarts !== undefined && s.heldCarts > 0 && (
-                  <p className="text-[13.5px] font-medium">
-                    {s.heldCarts === 1
-                      ? '1 held cart is waiting to be completed.'
-                      : `${s.heldCarts} held carts are waiting to be completed.`}
-                  </p>
-                )}
-              </LeafCard>
-            )}
+          {tillsShown && !stackTills && tillsCard(HALF, { order: pos('myShift') })}
 
           {s?.overdueCredit && s.overdueCredit.length > 0 && vis('overdueCredit') && (
             <LeafCard className={HALF} style={{ order: pos('overdueCredit') }}>

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { periodRange } from '../src/calc/periods';
+import { customRange, periodRange } from '../src/calc/periods';
+import { dashboardQuerySchema } from '../src/report-schemas';
 
 describe('dashboard periods and what they are compared with (docs/modules/dashboards-reports §1)', () => {
   it('today is compared with yesterday', () => {
@@ -75,5 +76,35 @@ describe('dashboard periods and what they are compared with (docs/modules/dashbo
       prevTo: '2026-12-25',
     });
     expect(periodRange('today', '2027-01-01').prevFrom).toBe('2026-12-31');
+  });
+});
+
+describe('a custom dashboard period (Admin and Operations Manager)', () => {
+  it('is compared with the same number of days just before it', () => {
+    expect(customRange('2027-03-01', '2027-03-10')).toEqual({
+      from: '2027-03-01',
+      to: '2027-03-10',
+      prevFrom: '2027-02-19',
+      prevTo: '2027-02-28',
+    });
+  });
+
+  it('one day is compared with the day before, across a year end', () => {
+    expect(customRange('2027-01-01', '2027-01-01')).toEqual({
+      from: '2027-01-01',
+      to: '2027-01-01',
+      prevFrom: '2026-12-31',
+      prevTo: '2026-12-31',
+    });
+  });
+
+  it('needs both dates, in order, at most 366 days apart, and only for a custom period', () => {
+    const ok = (q: object) => dashboardQuerySchema.safeParse(q).success;
+    expect(ok({ period: 'custom', from: '2026-01-01', to: '2026-12-31' })).toBe(true);
+    expect(ok({ period: 'custom', from: '2026-01-01' })).toBe(false);
+    expect(ok({ period: 'custom', from: '2026-02-01', to: '2026-01-01' })).toBe(false);
+    expect(ok({ period: 'custom', from: '2025-01-01', to: '2026-12-31' })).toBe(false);
+    expect(ok({ period: 'week', from: '2026-01-01', to: '2026-01-02' })).toBe(false);
+    expect(ok({ period: 'week' })).toBe(true);
   });
 });

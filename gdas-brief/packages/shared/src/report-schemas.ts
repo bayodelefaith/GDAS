@@ -77,10 +77,54 @@ export const reportQuerySchema = z
   .strict();
 export type ReportQuery = z.infer<typeof reportQuerySchema>;
 
-export const DASHBOARD_PERIODS = ['today', 'week', 'month'] as const;
+export const DASHBOARD_PERIODS = ['today', 'week', 'month', 'custom'] as const;
+/** Longest stretch a custom dashboard period may cover, in days. */
+export const DASHBOARD_MAX_DAYS = 366;
+/**
+ * The dashboard's period. `custom` (Admin and Operations Manager) takes `from` and `to`, both business dates, at most
+ * DASHBOARD_MAX_DAYS apart; the server also refuses a `to` after today.
+ */
 export const dashboardQuerySchema = z
-  .object({ period: z.enum(DASHBOARD_PERIODS).default('today'), locationId: idStr.optional() })
-  .strict();
+  .object({
+    period: z.enum(DASHBOARD_PERIODS).default('today'),
+    locationId: idStr.optional(),
+    from: businessDateStr.optional(),
+    to: businessDateStr.optional(),
+  })
+  .strict()
+  .superRefine((v, ctx) => {
+    if (v.period !== 'custom') {
+      if (v.from || v.to)
+        ctx.addIssue({
+          code: 'custom',
+          path: ['from'],
+          message: 'Dates are only for a custom period.',
+        });
+      return;
+    }
+    if (!v.from || !v.to) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['from'],
+        message: 'Choose both a start and an end date.',
+      });
+      return;
+    }
+    if (v.from > v.to)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['to'],
+        message: 'The end date cannot be before the start date.',
+      });
+    const days = (Date.parse(v.to) - Date.parse(v.from)) / 86_400_000 + 1;
+    if (days > DASHBOARD_MAX_DAYS)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['to'],
+        message: `Choose ${DASHBOARD_MAX_DAYS} days or fewer.`,
+      });
+  });
+export type DashboardQuery = z.infer<typeof dashboardQuerySchema>;
 
 /** The cashier's counter screen: one store, the signed-in person's own till and sales for today. */
 export const counterQuerySchema = z.object({ locationId: idStr.optional() }).strict();
