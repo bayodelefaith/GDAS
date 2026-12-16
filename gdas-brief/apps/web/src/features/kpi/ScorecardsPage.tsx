@@ -65,8 +65,8 @@ export function ScorecardsPage() {
   return (
     <section>
       <PageHeader
-        title="Scorecards"
-        description="Each month's score is worked out from the records you already keep. Compliance weighs 45%, performance 35% and your supervisor's rating 20%. Scores are for reviews, not pay."
+        title="KPI dashboard"
+        description="Staff scorecards, separate from the business dashboard. Each month's score is worked out from the records you already keep. Compliance weighs 45%, performance 35% and your supervisor's rating 20%. Scores are for reviews, not pay."
         actions={
           <>
             <MonthField value={month} onChange={setMonth} />
@@ -129,6 +129,7 @@ export function ScorecardsPage() {
           }
         />
       )}
+      {team.length > 0 && <TeamSummary rows={team} toRate={toRate} />}
       {mine.map((c) => (
         <Panel
           key={c.id}
@@ -207,6 +208,90 @@ export function ScorecardsPage() {
               ))}
             </tbody>
           </Table>
+        </Panel>
+      )}
+    </section>
+  );
+}
+
+// The badge draws its own symbol for each tone, so colour is never the only signal.
+const COLOUR_WORDS: Record<Colour, { word: string; tone: 'good' | 'warn' | 'bad' }> = {
+  GREEN: { word: 'Green: 75 and over', tone: 'good' },
+  YELLOW: { word: 'Yellow: 60 to 74', tone: 'warn' },
+  RED: { word: 'Red: below 60', tone: 'bad' },
+};
+
+const average = (xs: number[]) =>
+  xs.length ? Math.round((xs.reduce((s, v) => s + v, 0) / xs.length) * 10) / 10 : null;
+
+/** The month at a glance for the people this viewer sees: how many are scored, the average, the spread and what is waiting. */
+function TeamSummary({ rows, toRate }: { rows: Row[]; toRate: number }) {
+  const scored = rows.filter((r) => r.total !== null);
+  const avg = average(scored.map((r) => r.total!));
+  const count = (c: Colour) => scored.filter((r) => r.colour === c).length;
+  const appeals = rows.filter((r) => r.appeal === 'OPEN' || r.appeal === 'COMMENTED').length;
+  const roles = [...new Set(rows.map((r) => r.kpiRole))]
+    .map((role) => {
+      const mine = scored.filter((r) => r.kpiRole === role);
+      return {
+        role,
+        people: rows.filter((r) => r.kpiRole === role).length,
+        avg: average(mine.map((r) => r.total!)),
+      };
+    })
+    .sort((a, b) => (ROLE_WORDS[a.role] ?? a.role).localeCompare(ROLE_WORDS[b.role] ?? b.role));
+  return (
+    <section
+      aria-label="This month at a glance"
+      className={roles.length > 1 ? 'grid gap-3' : 'mb-6 grid gap-3'}
+    >
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="kpi white">
+          <div className="kpi-label">Average score</div>
+          <div className="kpi-value">{avg ?? '—'}</div>
+          <div className="text-[13px] text-ink-3">
+            {scored.length} of {rows.length} {rows.length === 1 ? 'person' : 'people'} scored
+          </div>
+        </div>
+        <div className="kpi white">
+          <div className="kpi-label">How the scores spread</div>
+          <ul className="mt-3 grid gap-1.5 text-sm">
+            {(['GREEN', 'YELLOW', 'RED'] as const).map((c) => (
+              <li key={c} className="flex items-center justify-between gap-2">
+                <Badge tone={COLOUR_WORDS[c].tone}>{COLOUR_WORDS[c].word}</Badge>
+                <span className="font-medium tabular-nums">{count(c)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className="kpi white">
+          <div className="kpi-label">Waiting for a rating</div>
+          <div className="kpi-value">{rows.filter((r) => !r.rated).length}</div>
+          <div className="text-[13px] text-ink-3">
+            {toRate > 0 ? `${toRate} for you to rate` : 'None for you to rate'}
+          </div>
+        </div>
+        <div className="kpi white">
+          <div className="kpi-label">Appeals open</div>
+          <div className="kpi-value">{appeals}</div>
+          <div className="text-[13px] text-ink-3">Decided by the Admin</div>
+        </div>
+      </div>
+      {roles.length > 1 && (
+        <Panel title="Average by role">
+          <ul className="grid gap-x-10 gap-y-1 text-sm sm:grid-cols-2">
+            {roles.map((r) => (
+              <li key={r.role} className="flex items-center justify-between gap-2 border-b py-2">
+                <span>
+                  {ROLE_WORDS[r.role] ?? r.role}{' '}
+                  <span className="text-ink-3">
+                    ({r.people} {r.people === 1 ? 'person' : 'people'})
+                  </span>
+                </span>
+                <span className="font-medium tabular-nums">{r.avg ?? 'Not scored yet'}</span>
+              </li>
+            ))}
+          </ul>
         </Panel>
       )}
     </section>
