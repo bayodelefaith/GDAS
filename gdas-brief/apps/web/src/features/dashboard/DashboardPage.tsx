@@ -282,7 +282,9 @@ const SEVERITY_WORD: Record<string, string> = {
 const HALF = 'lg:col-span-6';
 const FULL = 'md:col-span-2 lg:col-span-12';
 
-const linkClass = 'font-medium text-brand-text underline-offset-4 hover:underline';
+/** A text link with a 44px tall tap area, 48px on a touch screen (CLAUDE.md: touch targets 44px, 48+ on tablets). */
+const linkClass =
+  'inline-flex min-h-11 items-center font-medium pointer-coarse:min-h-12 text-brand-text underline-offset-4 hover:underline';
 const listClass = 'grid text-[13px]';
 const rowClass =
   'flex items-center justify-between gap-3 border-b border-line py-2.5 last:border-b-0';
@@ -315,9 +317,7 @@ function Stat({
       >
         {value}
       </dd>
-      {hint && (
-        <dd className={cn('text-[11.5px]', inverse ? 'text-white' : 'text-ink-3')}>{hint}</dd>
-      )}
+      {hint && <dd className={cn('text-xs', inverse ? 'text-white' : 'text-ink-3')}>{hint}</dd>}
     </div>
   );
 }
@@ -430,7 +430,6 @@ function Customise({
             <span className="flex gap-2">
               <Button
                 variant="outline"
-                size="sm"
                 aria-label={`Move ${SECTION_LABEL[k] ?? k} up`}
                 disabled={i === 0}
                 onClick={() => move(i, -1)}
@@ -439,7 +438,6 @@ function Customise({
               </Button>
               <Button
                 variant="outline"
-                size="sm"
                 aria-label={`Move ${SECTION_LABEL[k] ?? k} down`}
                 disabled={i === seq.length - 1}
                 onClick={() => move(i, 1)}
@@ -484,7 +482,7 @@ function TileHead({
       {to && link && (
         <Link
           to={to}
-          className="inline-flex min-h-10 items-center gap-1 rounded-[9px] border border-line-2 bg-surface px-3 text-[12.5px] font-medium hover:bg-surface-2"
+          className="inline-flex min-h-11 items-center gap-1 rounded-[9px] pointer-coarse:min-h-12 border border-line-2 bg-surface px-3 text-[12.5px] font-medium hover:bg-surface-2"
         >
           {link}
           <ArrowUpRight className="size-3.5" aria-hidden />
@@ -562,7 +560,7 @@ export function DashboardPage() {
           {mine.length > 1 && (
             <Select
               aria-label="Location"
-              className="h-10 w-auto min-w-44 flex-1 rounded-[9px] border-line-2 bg-surface text-[12.5px] sm:flex-none"
+              className="h-11 w-auto min-w-44 pointer-coarse:h-12 flex-1 rounded-[9px] border-line-2 bg-surface text-[12.5px] sm:flex-none"
               value={locationId}
               onChange={(e) => setLocationId(e.target.value)}
             >
@@ -579,7 +577,7 @@ export function DashboardPage() {
           {data && (
             <Button
               variant="outline"
-              size="sm"
+              className="pointer-coarse:min-h-12"
               disabled={isFetching}
               onClick={() => void refetch()}
             >
@@ -587,7 +585,11 @@ export function DashboardPage() {
             </Button>
           )}
           {data && available.length > 1 && !customising && (
-            <Button variant="outline" size="sm" onClick={() => setCustomising(true)}>
+            <Button
+              variant="outline"
+              className="pointer-coarse:min-h-12"
+              onClick={() => setCustomising(true)}
+            >
               Customise
             </Button>
           )}
@@ -782,7 +784,7 @@ export function DashboardPage() {
                   type="button"
                   aria-expanded={allAttention}
                   onClick={() => setAllAttention(!allAttention)}
-                  className="min-h-11 rounded-xl px-3 text-left text-[13px] font-medium text-white underline-offset-4 hover:underline"
+                  className="min-h-11 rounded-xl px-3 text-left pointer-coarse:min-h-12 text-[13px] font-medium text-white underline-offset-4 hover:underline"
                 >
                   {allAttention
                     ? 'Show only the most urgent'
@@ -875,7 +877,7 @@ export function DashboardPage() {
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-[13px] font-medium">{i.name}</span>
-                      <span className="block text-[11.5px] text-ink-3">{i.locationName}</span>
+                      <span className="block text-xs text-ink-3">{i.locationName}</span>
                     </span>
                     <LeafBadge tone={i.level === 'LOW' ? 'low' : 'out'}>
                       {i.level === 'OUT' ? 'Out' : i.level === 'OUT_SOON' ? 'Out soon' : 'Low'} ·{' '}
@@ -894,7 +896,7 @@ export function DashboardPage() {
                       {naira(s.sales.stockValue.total)}
                     </span>
                   </p>
-                  <p className="text-[11.5px] text-ink-3">At weighted average cost</p>
+                  <p className="text-xs text-ink-3">At weighted average cost</p>
                   <ul
                     className="mt-1.5 grid gap-0.5 text-[12.5px]"
                     aria-label="Stock value by place"
@@ -1026,7 +1028,7 @@ export function DashboardPage() {
                     <p className="text-[30px] font-light tracking-[-0.03em] tabular-nums">
                       {s.supply.suppliedKg}
                     </p>
-                    <p className="text-[11.5px] text-ink-3">Supplied (kg)</p>
+                    <p className="text-xs text-ink-3">Supplied (kg)</p>
                   </div>
                 </div>
                 <dl className={cn('grid grid-cols-2 gap-x-6 gap-y-3', field && 'lg:grid-cols-4')}>
@@ -1142,7 +1144,7 @@ export function DashboardPage() {
                   value: u.revenue,
                 }))}
               />
-              <p className="text-[11.5px] text-ink-3">
+              <p className="text-xs text-ink-3">
                 Stock moved between GDAS units is valued at cost and left out of revenue (D15).
               </p>
             </LeafCard>
@@ -1275,7 +1277,7 @@ export function DashboardPage() {
                           >
                             {r.number}
                           </Link>
-                          <span className="block text-[11.5px] text-ink-3">
+                          <span className="block text-xs text-ink-3">
                             {label(r.frequency)} · pay date {date(r.payDate)}
                           </span>
                         </span>
@@ -1303,7 +1305,7 @@ export function DashboardPage() {
                   ) : (
                     <div className="grid justify-items-start gap-2">
                       <p className="text-[13.5px]">You have no open shift.</p>
-                      <Button asChild variant="outline">
+                      <Button asChild variant="outline" className="pointer-coarse:min-h-12">
                         <Link to="/sales">Open your till</Link>
                       </Button>
                     </div>
@@ -1365,18 +1367,18 @@ function MyShift({ shift }: { shift: { openedAt: string; expectedCashNow: string
           Open for {days} {days === 1 ? 'day' : 'days'}
         </LeafBadge>
       )}
-      <p className="text-[13.5px]">
+      <p className="text-[13.5px] text-pretty">
         Your shift opened {dateTime(shift.openedAt)}. The drawer should hold{' '}
         <strong className="font-semibold">{naira(shift.expectedCashNow)}</strong>.
         {stale && ' Count the cash and close it before you start a new day.'}
       </p>
       <span className="flex flex-wrap gap-2">
         {stale && can('update', 'Shift') && (
-          <Button asChild>
+          <Button asChild className="pointer-coarse:min-h-12">
             <Link to="/sales?close=1">Close the day</Link>
           </Button>
         )}
-        <Button asChild variant={stale ? 'outline' : 'default'}>
+        <Button asChild variant={stale ? 'outline' : 'default'} className="pointer-coarse:min-h-12">
           <Link to="/sales">Open the till</Link>
         </Button>
       </span>
@@ -1532,9 +1534,7 @@ function AgingBars({ buckets }: { buckets: Record<string, string | undefined> })
         const pct = max > 0 ? Math.max(4, Math.round((Number(b.value) / max) * 100)) : 4;
         return (
           <li key={b.key} className="grid justify-items-center gap-1.5 text-center">
-            <span className="text-[11px] font-medium tabular-nums">
-              {naira(b.value.toFixed(2))}
-            </span>
+            <span className="text-xs font-medium tabular-nums">{naira(b.value.toFixed(2))}</span>
             <span className="flex h-24 w-full max-w-14 items-end">
               <span
                 aria-hidden="true"
@@ -1542,7 +1542,7 @@ function AgingBars({ buckets }: { buckets: Record<string, string | undefined> })
                 style={{ height: `${pct}%`, background: `var(--age-${i})` }}
               />
             </span>
-            <span className="text-[11.5px] text-ink-3">{b.label}</span>
+            <span className="text-xs text-ink-3">{b.label}</span>
           </li>
         );
       })}

@@ -307,7 +307,7 @@
     margin-left: 3px;
   }
   .kpi-cap {
-    font-size: 11.5px;
+    font-size: 12px; /* the smallest reading size on every screen */
     color: var(--ink-3);
   }
   .kpi.brand {
@@ -328,7 +328,7 @@
     display: inline-flex;
     align-items: center;
     gap: 3px;
-    font-size: 11.5px;
+    font-size: 12px;
     font-weight: 600;
   }
   .trend.up {
@@ -400,7 +400,7 @@
   }
   .seg > button,
   .seg > a {
-    min-height: 30px;
+    min-height: 44px; /* touch targets of at least 44px (CLAUDE.md) */
     padding: 0 12px;
     border-radius: 8px;
     border: 0;
@@ -413,6 +413,12 @@
     align-items: center;
     gap: 6px;
     white-space: nowrap;
+  }
+  @media (pointer: coarse) {
+    .seg > button,
+    .seg > a {
+      min-height: 48px; /* 48px on a touch screen */
+    }
   }
   .seg > .on,
   .seg > [aria-pressed='true'],
@@ -525,7 +531,7 @@
     border-radius: 7px;
     background: var(--surface-2);
     border: 1px solid var(--line);
-    font-size: 11.5px;
+    font-size: 12px;
     color: var(--ink-2);
     white-space: nowrap;
   }
@@ -965,7 +971,7 @@
     bottom: calc(100% + 6px);
     left: 50%;
     transform: translateX(-50%);
-    font-size: 10.5px;
+    font-size: 11.5px; /* a figure on a bar, not reading text */
     font-weight: 500;
     padding: 1px 6px;
     border-radius: 999px;
@@ -980,7 +986,7 @@
     border-color: transparent;
   }
   .bar-label {
-    font-size: 11.5px;
+    font-size: 12px;
     color: var(--ink-3);
     white-space: nowrap;
   }
@@ -988,7 +994,7 @@
     display: flex;
     gap: 14px;
     flex-wrap: wrap;
-    font-size: 11.5px;
+    font-size: 12px;
     color: var(--ink-2);
   }
   .legend span {
@@ -1356,7 +1362,7 @@
   }
   .week-bars .wb-label {
     text-align: center;
-    font-size: 11.5px;
+    font-size: 12px;
     color: var(--ink-3);
   }
   .dark .tint-green {
@@ -1618,7 +1624,7 @@
     width: 210px;
   }
   .shell-topbar .pill input::placeholder {
-    color: rgba(255, 255, 255, 0.62);
+    color: #bfe0a6; /* leaf-tinted, not grey: 6.1:1 on the pill */
   }
   .shell-topbar .icon-btn {
     background: rgba(255, 255, 255, 0.1);
@@ -1804,7 +1810,9 @@
     border: 0;
     background: none;
     color: var(--rail-fg);
-    font-size: 10.5px;
+    font-size: 12px;
+    line-height: 1.15;
+    text-align: center;
     font-weight: 500;
   }
   .shell-tabbar a[aria-current='page'] {

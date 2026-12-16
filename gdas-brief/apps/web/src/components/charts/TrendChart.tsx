@@ -51,7 +51,7 @@ export function TrendChart({
           type="button"
           aria-pressed={asTable}
           onClick={() => setAsTable((v) => !v)}
-          className="min-h-10 px-1 text-[12.5px] font-medium text-brand-text underline-offset-4 hover:underline"
+          className="min-h-11 px-1 text-[12.5px] pointer-coarse:min-h-12 font-medium text-brand-text underline-offset-4 hover:underline"
         >
           {asTable ? 'View as chart' : 'View as table'}
         </button>

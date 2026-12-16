@@ -65,7 +65,7 @@ export function QuickAction({
       <span className="flex flex-col gap-0.5">
         <span className="text-[14.5px] font-medium">{title}</span>
         {hint && (
-          <span className={cn('text-[11.5px]', tone === 'danger' ? 'text-white/85' : 'text-ink-3')}>
+          <span className={cn('text-xs', tone === 'danger' ? 'text-white/85' : 'text-ink-3')}>
             {hint}
           </span>
         )}

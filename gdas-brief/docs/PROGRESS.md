@@ -322,7 +322,7 @@ Redis and S3, Playwright 15 (desktop and phone) plus 1 skipped by design. Lint, 
    (obsolete snapshots fail there). The Azure test site got the 2026-12-15 fixes on 2026-12-16; making payslips there has not
    been tried yet.
 3. **Dashboard redesign** (critique of 2026-12-16, 25/40): steps 1 (colour and contrast), 2 (bolder: farm drawing,
-   "This week at a glance", attention icons by kind) 3 (distill: no repeated figures), 4 (layout) and 5 (each role's job) are done. Next, in order:
+   "This week at a glance", attention icons by kind) 3 (distill: no repeated figures), 4 (layout), 5 (each role's job) and 6 (touch targets and small text) are done. Next, in order:
    role-fit screens for attendants and field staff, larger touch targets and captions, clearer wording, motion, polish. The
    critique is in `apps/web/.impeccable/critique/`.
 4. **Phase 4: a first browser run** (phone and tablet widths included), the Playwright spec for the advisory journey, and GDAS entering
@@ -382,6 +382,21 @@ The tests create and drop their own databases; the dev database holds two throwa
 ## Session log
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
+
+### 2026-12-16 — Dashboard step 6: touch targets and small text
+
+- **Every control on the dashboards is at least 44px tall, 48px on a touch screen** (CLAUDE.md: 44px, 48+ on tablets), measured
+  in the real app on desktop, phone and tablet: the period switch (was 30px), Refresh and Customise (32px), the location
+  select (40px), card links such as "Open finance" and "View as table" (40px), text links such as "Stock value (at cost)" and
+  "0 follow-ups due this week" (19px), and the till buttons. The 48px uses the `pointer-coarse:` variant.
+- **12px is the smallest reading size**: KPI captions, trend words, tags, chart day labels and legends, the week bars and the
+  phone tab bar labels (10.5px) were raised in `gdas-leaf.css`, and the dashboard's 11 and 11.5px text became 12px. The value
+  tag on a chart bar stays at 11.5px (a figure, not reading text).
+- **These Leaf changes apply on every screen**, not just the dashboards: the period/segment switch (`.seg`) is now 44px (48px on
+  touch), and the captions, tags, legends and tab bar labels are 12px.
+- The top bar search placeholder is a leaf-tinted #bfe0a6 (6.1:1) instead of faint grey.
+- Checks: typecheck and lint clean; web tests 478 passed; no control under 44px (48 on touch) on the admin, sales, farm, supply
+  and attendant dashboards; the detector finds nothing but the striped empty chart tracks (a false positive).
 
 ### 2026-12-16 — Dashboard step 5: each role's dashboard fits their job
 

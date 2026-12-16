@@ -188,7 +188,7 @@ export function CyclesGlance({ limit = 5 }: { limit?: number }) {
             <span className="min-w-0 flex-1">
               <Link
                 to={`/farms/cycles/${c.id}`}
-                className="block text-[13px] font-medium text-brand-text underline-offset-4 hover:underline"
+                className="flex min-h-11 items-center text-[13px] font-medium text-brand-text pointer-coarse:min-h-12 underline-offset-4 hover:underline"
               >
                 Plot {c.plotCode} · {c.cropName}
               </Link>
