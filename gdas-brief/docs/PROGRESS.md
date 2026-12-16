@@ -321,8 +321,9 @@ Redis and S3, Playwright 15 (desktop and phone) plus 1 skipped by design. Lint, 
 2. **Keep CI green.** It runs on every push to `main` and on pull requests. Before pushing, run the unit tests with `CI=true`
    (obsolete snapshots fail there). The Azure test site got the 2026-12-15 fixes on 2026-12-16; making payslips there has not
    been tried yet.
-3. **Dashboard redesign** (critique of 2026-12-16, 25/40): step 1 (colour and contrast) and step 2 (bolder: farm drawing,
-   "This week at a glance", attention icons by kind) are done. Next, in order: distill (one ranked "Needs you", no repeated figures), layout,
+3. **Dashboard redesign** (critique of 2026-12-16, 25/40): steps 1 (colour and contrast), 2 (bolder: farm drawing,
+   "This week at a glance", attention icons by kind) and 3 (distill: no repeated figures) are done. Next, in order: layout (the
+   sales chart card now stretches beside a long attention list),
    role-fit screens for attendants and field staff, larger touch targets and captions, clearer wording, motion, polish. The
    critique is in `apps/web/.impeccable/critique/`.
 4. **Phase 4: a first browser run** (phone and tablet widths included), the Playwright spec for the advisory journey, and GDAS entering
@@ -382,6 +383,22 @@ The tests create and drop their own databases; the dev database holds two throwa
 ## Session log
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
+
+### 2026-12-16 — Dashboard step 3: no repeated figures
+
+- **"Needs your attention" is the one list of things to act on.** The row of tiles at the bottom of every dashboard is gone: each
+  tile was either an attention row already or a zero. When nothing needs the person, the card says "Nothing needs you right
+  now" instead of disappearing. (The API still sends `tiles`; the web app no longer shows them.)
+- **The top strip no longer repeats.** "Approvals waiting" left it (it is an attention row); Returns, with discounts under it,
+  took its place. Roles that may not see money get Average sale instead of Gross profit, and the lock note is one line under
+  the strip instead of a half-width card.
+- **The sales chart card lost its four figures** (money in, cash, credit, profit), which repeated the top strip.
+- **Farms today** lost its three boxes (cycles, due today, late), now on the drawing's chips or in the list below it.
+  **Supply** lost the waste chip, which repeated the waste figure.
+- **Revenue by unit and Result by unit** show only units with something in the period; the rest are named in one line
+  ("Nothing yet for Oyo farm.") or, when all are empty, "No revenue in this period yet."
+- The admin page went from 2,913 to 2,458 px tall. Checks: typecheck and lint clean; web tests 474 passed (3 new); admin, sales,
+  farm, supply and attendant dashboards looked at in the real app; the detector found nothing new.
 
 ### 2026-12-16 — Dashboard step 2: the farm drawing, "This week at a glance" and attention icons
 

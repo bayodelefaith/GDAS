@@ -7,6 +7,7 @@ import {
   CalendarX,
   ChevronRight,
   CircleAlert,
+  CircleCheck,
   ClipboardList,
   Info,
   ListChecks,
@@ -32,13 +33,13 @@ import {
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { dec } from '@gdas/shared';
 import { Link } from 'react-router';
-import { Empty, ErrorNote, Loading } from '@/components/common/common';
+import { ErrorNote, Loading } from '@/components/common/common';
 import { BulletChart } from '@/components/charts/BulletChart';
 import { ProgressBar } from '@/components/charts/ProgressBar';
 import { TrendChart } from '@/components/charts/TrendChart';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/form';
-import { Kpi, LockedField, LeafBadge, LeafCard, LeafTitle } from '@/components/ui/leaf';
+import { Kpi, LockNote, LeafBadge, LeafCard, LeafTitle } from '@/components/ui/leaf';
 import { useAuth } from '@/lib/auth';
 import { clock, date, dateTime, label, naira, qty } from '@/lib/format';
 import { useAction, useGet } from '@/lib/query';
@@ -209,14 +210,6 @@ const PERIODS = [
 ] as const;
 
 const PERIOD_WORD = { today: 'today', week: 'this week', month: 'this month' } as const;
-
-/** Money taken in anything but credit (template "Cash collected"). Exact decimals, never floating point. */
-function collected(byMethod: Record<string, string>): string {
-  return Object.entries(byMethod)
-    .filter(([m]) => m !== 'CREDIT')
-    .reduce((sum, [, v]) => sum.plus(v), dec(0))
-    .toFixed(2);
-}
 
 /** What each attention item is about, by its key from the API, so a row can be told apart before it is read. */
 const ATTENTION_ICON: Record<string, LucideIcon> = {
@@ -512,7 +505,6 @@ export function DashboardPage() {
     ? locations.filter((l) => me.locationIds.includes(l.id))
     : locations;
   const s = data?.sections;
-  const approvals = data?.tiles.find((t) => t.key === 'pendingApprovals');
   const [customising, setCustomising] = useState(false);
   const pref = data?.preference ?? { hidden: [], order: [] };
   const sequence = [...pref.order, ...DEFAULT_ORDER.filter((k) => !pref.order.includes(k))];
@@ -643,20 +635,23 @@ export function DashboardPage() {
                 value={s.sales.sales}
                 unit="sales"
                 caption={
-                  <span className="flex flex-wrap gap-x-1.5">
-                    {s.sales.avgBasket && (
-                      <span>
-                        Average sale{' '}
-                        <span className="font-medium text-ink-2">{naira(s.sales.avgBasket)}</span>
-                      </span>
-                    )}
+                  s.sales.avgBasket && s.sales.grossProfit !== undefined ? (
                     <span>
-                      Returns {naira(s.sales.returns)} · discounts {naira(s.sales.discounts)}
+                      Average sale{' '}
+                      <span className="font-medium text-ink-2">{naira(s.sales.avgBasket)}</span>
                     </span>
-                  </span>
+                  ) : undefined
                 }
               />
-              {s.sales.grossProfit !== undefined ? (
+              {s.sales.grossProfit === undefined && (
+                <Kpi
+                  tone="white"
+                  icon={ShoppingBasket}
+                  label="Average sale"
+                  value={naira(s.sales.avgBasket ?? null)}
+                />
+              )}
+              {s.sales.grossProfit !== undefined && (
                 <Kpi
                   tone="white"
                   icon={TrendingUp}
@@ -664,32 +659,19 @@ export function DashboardPage() {
                   value={naira(s.sales.grossProfit)}
                   caption={s.sales.marginPct ? `${s.sales.marginPct}% margin` : undefined}
                 />
-              ) : (
-                <Kpi tone="white" icon={RotateCcw} label="Returns" value={naira(s.sales.returns)} />
               )}
-              {approvals ? (
-                <Link to={approvals.link} className="kpi white no-underline hover:border-line-2">
-                  <span className="kpi-label">
-                    <span className="kpi-ico">
-                      <ListChecks className="size-3.5" aria-hidden />
-                    </span>
-                    Approvals waiting
-                  </span>
-                  <span className="kpi-value">
-                    {approvals.value}
-                    <span className="kpi-unit"> items</span>
-                  </span>
-                  <span className="kpi-cap inline-flex items-center gap-1">
-                    Open the inbox <ArrowUpRight className="size-3" aria-hidden />
-                  </span>
-                </Link>
-              ) : (
-                <Kpi
-                  tone="white"
-                  icon={Tag}
-                  label="Discounts given"
-                  value={naira(s.sales.discounts)}
-                />
+              <Kpi
+                tone="white"
+                className="col-span-2 lg:col-span-1"
+                icon={RotateCcw}
+                label="Returns"
+                value={naira(s.sales.returns)}
+                caption={`Discounts given ${naira(s.sales.discounts)}`}
+              />
+              {s.sales.grossProfit === undefined && (
+                <p className="col-span-2 lg:col-span-4">
+                  <LockNote>Profit, margin and stock value aren&apos;t sent to your role.</LockNote>
+                </p>
               )}
             </section>
           )}
@@ -738,30 +720,11 @@ export function DashboardPage() {
               </ul>
             </LeafCard>
           )}
-          {s?.sales && vis('sales') && s.sales.grossProfit === undefined && (
-            <LockedField className={HALF} style={{ order: pos('sales') }}>
-              Profit, margin and stock value aren&apos;t sent to your role.
-            </LockedField>
-          )}
-
           {s?.salesTrend && vis('salesTrend') && (
             <LeafCard className="md:col-span-2 lg:col-span-8" style={{ order: pos('salesTrend') }}>
               <TileHead sub="Money in each day for 14 days, by store, selling prices">
                 Sales
               </TileHead>
-              {s.sales && (
-                <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-                  <Stat
-                    term={`Money in ${PERIOD_WORD[period]}`}
-                    value={naira(s.sales.netRevenue)}
-                  />
-                  <Stat term="Cash collected" value={naira(collected(s.sales.byMethod))} />
-                  <Stat term="On credit" value={naira(s.sales.byMethod.CREDIT ?? '0')} />
-                  {s.sales.grossProfit !== undefined && (
-                    <Stat term="Profit" value={naira(s.sales.grossProfit)} />
-                  )}
-                </dl>
-              )}
               <TrendChart
                 days={s.salesTrend.days}
                 series={s.salesTrend.series.map((x) => ({
@@ -812,6 +775,22 @@ export function DashboardPage() {
                   </li>
                 ))}
               </ul>
+            </LeafCard>
+          )}
+
+          {(!data.attention || data.attention.length === 0) && (
+            <LeafCard
+              aria-label="Needs your attention"
+              className={s?.salesTrend ? 'md:col-span-2 lg:col-span-4' : HALF}
+              style={{ order: attentionOrder }}
+            >
+              <LeafTitle>Needs your attention</LeafTitle>
+              <p className="flex items-center gap-3 text-[13.5px]">
+                <span className="list-ico ok">
+                  <CircleCheck className="size-[18px]" aria-hidden />
+                </span>
+                Nothing needs you right now.
+              </p>
             </LeafCard>
           )}
 
@@ -938,25 +917,8 @@ export function DashboardPage() {
                 Farms today
               </TileHead>
               <FarmScene farm={s.farm} periodWord={PERIOD_WORD[period]} />
-              <div className="grid grid-cols-3 gap-2.5">
-                <Kpi
-                  icon={Sprout}
-                  label="Crop cycles going"
-                  value={s.farm.activeCycles}
-                  className="[&_.kpi-value]:my-2 [&_.kpi-value]:text-2xl"
-                />
-                <Kpi
-                  label="Tasks due today"
-                  value={s.farm.tasksDueToday}
-                  className="[&_.kpi-value]:my-2 [&_.kpi-value]:text-2xl"
-                />
-                <Kpi
-                  label="Tasks that are late"
-                  value={s.farm.tasksOverdue}
-                  className="[&_.kpi-value]:my-2 [&_.kpi-value]:text-2xl"
-                />
-              </div>
               <dl className="grid grid-cols-2 gap-x-6 gap-y-3">
+                <Stat term="Tasks due today" value={s.farm.tasksDueToday} />
                 <Stat
                   term="Treatments planned this week"
                   value={s.farm.treatmentsPlannedThisWeek}
@@ -1007,12 +969,6 @@ export function DashboardPage() {
                     </p>
                     <p className="text-[11.5px] text-ink-3">Supplied (kg)</p>
                   </div>
-                  {s.supply.wastePct && (
-                    <span className="chip ok">
-                      <Truck className="size-3.5" aria-hidden />
-                      Waste {s.supply.wastePct}%
-                    </span>
-                  )}
                 </div>
                 <dl className="grid grid-cols-2 gap-x-6 gap-y-3">
                   <Stat term="Waiting to be sourced" value={s.supply.ordersOrdered} />
@@ -1155,20 +1111,30 @@ export function DashboardPage() {
                 </dl>
               )}
               <ul className={listClass} aria-label="Result by unit, best first">
-                {s.finance.unitResults.map((u) => (
-                  <li key={u.unitId} className={rowClass}>
-                    <span>{u.name}</span>
-                    <span
-                      className={cn(
-                        'font-medium tabular-nums',
-                        Number(u.result) < 0 && 'text-bad-fg',
-                      )}
-                    >
-                      {naira(u.result)}
-                    </span>
-                  </li>
-                ))}
+                {s.finance.unitResults
+                  .filter((u) => !dec(u.result).isZero())
+                  .map((u) => (
+                    <li key={u.unitId} className={rowClass}>
+                      <span>{u.name}</span>
+                      <span
+                        className={cn(
+                          'font-medium tabular-nums',
+                          Number(u.result) < 0 && 'text-bad-fg',
+                        )}
+                      >
+                        {naira(u.result)}
+                      </span>
+                    </li>
+                  ))}
               </ul>
+              <NothingYet
+                names={s.finance.unitResults
+                  .filter((u) => dec(u.result).isZero())
+                  .map((u) => u.name)}
+                all={s.finance.unitResults.length}
+                empty="No results in this period yet."
+              />
+
               {s.finance.company && (
                 <p className="mt-auto flex items-baseline justify-between gap-3 border-t border-line pt-3">
                   <span className="text-[13.5px] font-medium">Net result</span>
@@ -1307,39 +1273,11 @@ export function DashboardPage() {
             </LeafCard>
           )}
 
-          {data.tiles.length > 0 && (
-            <ul
-              className={cn(FULL, 'grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 lg:gap-4')}
-              style={{ order: 100 }}
-            >
-              {data.tiles
-                .filter((t) => !(approvals && t.key === 'pendingApprovals'))
-                .map((t) => (
-                  <li key={t.key}>
-                    <Link
-                      to={t.link}
-                      className="kpi white h-full no-underline transition-colors hover:border-line-2"
-                    >
-                      <span className="kpi-label">{t.label}</span>
-                      <span className="kpi-value">{t.value}</span>
-                      <span className="kpi-cap inline-flex items-center gap-1">
-                        Open <ArrowUpRight className="size-3" aria-hidden />
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-            </ul>
-          )}
           {data.placeholder && (
             <p className={cn(FULL, 'insight flex items-start gap-2')} style={{ order: 101 }}>
               <Sparkles className="mt-0.5 size-4 shrink-0" aria-hidden />
               More information will appear here as the other parts of the system are switched on.
             </p>
-          )}
-          {data.tiles.length === 0 && !s?.sales && (
-            <div className={FULL}>
-              <Empty title="Nothing to show yet" />
-            </div>
           )}
         </div>
       )}
@@ -1390,7 +1328,7 @@ function Glance({
 }) {
   return (
     <section
-      className={cn('insight grid content-start gap-2', className)}
+      className={cn('insight grid content-start gap-2 self-start', className)}
       style={style}
       aria-labelledby="glance-title"
     >
@@ -1426,35 +1364,53 @@ function UnitMeters({
 }: {
   rows: { id: string; hue: UnitHue; name: string; value: string }[];
 }) {
-  const max = Math.max(...rows.map((r) => Math.abs(Number(r.value))), 0);
+  const shown = rows.filter((r) => !dec(r.value).isZero());
+  const max = Math.max(...shown.map((r) => Math.abs(Number(r.value))), 0);
   return (
-    <ul className="grid gap-3.5">
-      {rows.map((r) => {
-        const pct = max > 0 ? Math.round((Math.abs(Number(r.value)) / max) * 100) : 0;
-        return (
-          <li
-            key={r.id}
-            className="grid grid-cols-[minmax(0,148px)_1fr_auto] items-center gap-3 text-[12.5px]"
-          >
-            <span className="flex min-w-0 items-center gap-2">
-              <i
-                aria-hidden="true"
-                className="size-2.5 shrink-0 rounded-[3px]"
-                style={{ background: unitColour(r.hue) }}
-              />
-              <span className="truncate">{r.name}</span>
-            </span>
-            <span className="progress h-4 rounded-md" aria-hidden="true">
-              <span
-                className="rounded-md"
-                style={{ width: `${pct}%`, background: unitColour(r.hue) }}
-              />
-            </span>
-            <span className="text-right font-medium tabular-nums">{naira(r.value)}</span>
-          </li>
-        );
-      })}
-    </ul>
+    <>
+      <ul className="grid gap-3.5">
+        {shown.map((r) => {
+          const pct = max > 0 ? Math.round((Math.abs(Number(r.value)) / max) * 100) : 0;
+          return (
+            <li
+              key={r.id}
+              className="grid grid-cols-[minmax(0,148px)_1fr_auto] items-center gap-3 text-[12.5px]"
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <i
+                  aria-hidden="true"
+                  className="size-2.5 shrink-0 rounded-[3px]"
+                  style={{ background: unitColour(r.hue) }}
+                />
+                <span className="truncate">{r.name}</span>
+              </span>
+              <span className="progress h-4 rounded-md" aria-hidden="true">
+                <span
+                  className="rounded-md"
+                  style={{ width: `${pct}%`, background: unitColour(r.hue) }}
+                />
+              </span>
+              <span className="text-right font-medium tabular-nums">{naira(r.value)}</span>
+            </li>
+          );
+        })}
+      </ul>
+      <NothingYet
+        names={rows.filter((r) => dec(r.value).isZero()).map((r) => r.name)}
+        all={rows.length}
+        empty="No revenue in this period yet."
+      />
+    </>
+  );
+}
+
+/** Units with nothing to show in the period, named in one quiet line instead of a row of zeros each. */
+function NothingYet({ names, all, empty }: { names: string[]; all: number; empty: string }) {
+  if (names.length === 0) return null;
+  return (
+    <p className="text-[12.5px] text-ink-3">
+      {names.length === all ? empty : `Nothing yet for ${names.join(', ')}.`}
+    </p>
   );
 }
 

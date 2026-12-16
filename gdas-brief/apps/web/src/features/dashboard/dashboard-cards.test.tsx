@@ -102,3 +102,33 @@ describe('dashboard money and payroll cards', () => {
     expect(put?.body).toEqual({ hidden: ['payroll'], order: ['finance', 'payroll'] });
   });
 });
+
+describe('dashboard without repeats', () => {
+  it('names units with nothing yet in one line instead of a row of zeros each', async () => {
+    const d = dashboard();
+    d.sections.finance.revenueByUnit.push({ unitId: 'u2', name: 'Oyo farm', revenue: '0.00' });
+    mockApi({ ...ops, 'GET /dashboards/me': d });
+    renderAt('/');
+    expect(await screen.findByText('Nothing yet for Oyo farm.')).toBeInTheDocument();
+    expect(screen.queryByText('₦0.00')).not.toBeInTheDocument();
+  });
+
+  it('does not repeat attention items as tiles at the bottom', async () => {
+    const d = {
+      ...dashboard(),
+      tiles: [
+        { key: 'lowStock', label: 'Items at or below reorder level', value: 3, link: '/inventory' },
+      ],
+    };
+    mockApi({ ...ops, 'GET /dashboards/me': d });
+    renderAt('/');
+    expect(await screen.findByText('Payroll runs waiting for your approval')).toBeInTheDocument();
+    expect(screen.queryByText('Items at or below reorder level')).not.toBeInTheDocument();
+  });
+
+  it('says so when nothing needs you', async () => {
+    mockApi({ ...ops, 'GET /dashboards/me': { ...dashboard(), attention: [] } });
+    renderAt('/');
+    expect(await screen.findByText('Nothing needs you right now.')).toBeInTheDocument();
+  });
+});
