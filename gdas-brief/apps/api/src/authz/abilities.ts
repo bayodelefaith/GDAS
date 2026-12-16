@@ -154,6 +154,9 @@ export function buildAbility(
   // Everyone may see their own approvals and notifications; scoping to "own" is applied in the service.
   can([A.Create, A.Read], S.Approval);
   can([A.Read, A.Update], S.Notification);
+  // D43: everyone has a scorecard (the Admin excepted) and may appeal it; managers rate their team. Which scorecards a
+  // person may see or rate is decided in the KPI service from the reporting line.
+  can([A.Read, A.Create, A.Update], S.Scorecard);
 
   // Approval rights come from the role (docs/03 §3) ...
   // A Sales Manager approves only store kinds for their own stores; the approvals service applies that (D42).

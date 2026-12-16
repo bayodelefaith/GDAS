@@ -4181,3 +4181,117 @@ model OfflineEntry {
   @@index([userId, status])
   @@map("offline_entries")
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Staff KPI scorecards (D43, the KPI proposal)
+// ---------------------------------------------------------------------------------------------------------------
+
+enum KpiScorecardStatus {
+  OPEN // the month is still running, or has not been worked out since it ended
+  FINAL // worked out after the month ended; the appeal window runs from finalisedAt
+}
+
+enum KpiAppealStatus {
+  OPEN // raised by the staff member, waiting for their supervisor's comment
+  COMMENTED // the supervisor has commented, waiting for the Admin
+  CONFIRMED // the Admin kept the score
+  CHANGED // the Admin changed the score, with a reason
+}
+
+/// One person's scorecard for one month. Worked out from the records; nobody types a result in. The rules it was scored
+/// under are kept with it, so a later change of targets, bands or weights never changes a past scorecard.
+/// The person is a user (staff who use the app) or an employee who does not (userId null, employeeId set).
+model KpiScorecard {
+  id            String             @id @default(cuid())
+  month         String // YYYY-MM, a calendar month on Lagos time
+  kpiRole       String // STORE_ATTENDANT, SALES_MANAGER, OPS_MANAGER, FARM_MANAGER, SUPPLY_OFFICER or NO_APP
+  userId        String?
+  employeeId    String?
+  name          String
+  unitId        String?
+  locationIds   String[]           @default([])
+  status        KpiScorecardStatus @default(OPEN)
+  trial         Boolean            @default(false)
+  /// Per KPI: key, part, value, target, score, weight, a plain note and the records behind it.
+  results       Json
+  /// Per part: score and weight.
+  parts         Json
+  total         Decimal?           @db.Decimal(5, 1)
+  rating        String?
+  colour        String?
+  /// Every part has a score (the supervisor has rated).
+  complete      Boolean            @default(false)
+  /// The score after an appeal the Admin decided by changing it. The worked-out total stays beside it.
+  adjustedTotal Decimal?           @db.Decimal(5, 1)
+  rules         Json
+  computedAt    DateTime
+  finalisedAt   DateTime?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  supervisorRating KpiRating?
+  appeal           KpiAppeal?
+
+  @@unique([month, userId])
+  @@unique([month, employeeId])
+  @@index([month, kpiRole])
+  @@map("kpi_scorecards")
+}
+
+/// The supervisor's rating of what the app cannot see: each point 1 to 5 (null = not rated) and a written comment, which
+/// the person rated can read. For staff who do not use the app it also holds their quality of work.
+model KpiRating {
+  id          String       @id @default(cuid())
+  scorecardId String       @unique
+  scorecard   KpiScorecard @relation(fields: [scorecardId], references: [id], onDelete: Restrict)
+  raterId     String
+  points      Json
+  quality     Int?
+  comment     String
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@map("kpi_ratings")
+}
+
+/// An appeal against a month's scorecard: the staff member's reason, their supervisor's comment, the Admin's decision. It
+/// stays on record whatever the outcome.
+model KpiAppeal {
+  id                String          @id @default(cuid())
+  scorecardId       String          @unique
+  scorecard         KpiScorecard    @relation(fields: [scorecardId], references: [id], onDelete: Restrict)
+  raisedById        String
+  reason            String
+  status            KpiAppealStatus @default(OPEN)
+  supervisorId      String?
+  supervisorComment String?
+  supervisorAt      DateTime?
+  decidedById       String?
+  decidedAt         DateTime?
+  decisionReason    String?
+  totalBefore       Decimal?        @db.Decimal(5, 1)
+  totalAfter        Decimal?        @db.Decimal(5, 1)
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  @@index([status])
+  @@map("kpi_appeals")
+}
+
+/// A target the Admin sets, from a month on: sales per store (subjectId = location) and per attendant (user), group sales
+/// and gross margin (no subject), expected yield per crop (crop, in kg per hectare). Rows are never edited; a new row from a
+/// later month replaces it from then.
+model KpiTarget {
+  id        String   @id @default(cuid())
+  kind      String // STORE_SALES, ATTENDANT_SALES, GROUP_SALES, GROSS_MARGIN, EXPECTED_YIELD
+  subjectId String   @default("")
+  fromMonth String // YYYY-MM
+  value     Decimal  @db.Decimal(18, 4)
+  setById   String
+  note      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([kind, subjectId, fromMonth])
+  @@map("kpi_targets")
+}

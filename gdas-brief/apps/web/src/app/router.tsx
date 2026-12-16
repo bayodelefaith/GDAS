@@ -124,6 +124,9 @@ import {
 } from '@/features/payroll/OtherPages';
 import { RunDetailPage, RunsPage } from '@/features/payroll/RunPages';
 import { PayrollLayout } from '@/features/payroll/shared';
+import { KpiSettingsPage } from '@/features/kpi/KpiSettingsPage';
+import { ScorecardDetailPage } from '@/features/kpi/ScorecardDetailPage';
+import { ScorecardsPage } from '@/features/kpi/ScorecardsPage';
 import { CycleDetailPage, CyclesPage, NewCyclePage } from '@/features/farms/CyclePages';
 import { EquipmentDetailPage, EquipmentPage } from '@/features/farms/EquipmentPages';
 import { FarmAttendancePage } from '@/features/farms/AttendancePage';
@@ -512,6 +515,16 @@ export const routes: RouteObject[] = [
                   { path: 'tax-rules', element: <TaxRulesPage /> },
                 ],
               },
+            ],
+          },
+          {
+            // D43: everyone may open these; the API decides whose scorecards each person sees.
+            path: 'scorecards',
+            element: <RequireAbility action="read" subject="Scorecard" />,
+            children: [
+              { index: true, element: <ScorecardsPage /> },
+              { path: 'settings', element: <KpiSettingsPage /> },
+              { path: ':id', element: <ScorecardDetailPage /> },
             ],
           },
           { path: '*', element: <NotFoundPage /> },

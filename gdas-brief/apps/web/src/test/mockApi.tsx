@@ -173,7 +173,9 @@ export function meOf(role: Me['role'], over: Partial<Me> = {}): Me {
   };
   // Everyone may read and mark their own notifications (the server grants this to every role).
   const own = { action: ['read', 'update'], subject: 'Notification' };
-  return { ...base, abilityRules: [...rules[role], own], ...over };
+  // Everyone has a scorecard; the server decides whose they may see (D43).
+  const scorecard = { action: ['read', 'create', 'update'], subject: 'Scorecard' };
+  return { ...base, abilityRules: [...rules[role], own, scorecard], ...over };
 }
 
 export const emptyDashboard = (title = 'Store dashboard') => ({

@@ -46,3 +46,5 @@ export * from './piggery-schemas';
 export * from './calc/summaries';
 export * from './calc/dashboard';
 export * from './calc/counter';
+export * from './calc/kpi';
+export * from './kpi-schemas';
