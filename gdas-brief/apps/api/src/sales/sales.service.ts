@@ -3,6 +3,7 @@ import { Injectable } from '@nestjs/common';
 import {
   checkCredit,
   computeCart,
+  confirmsRestrictedThemselves,
   dec,
   discountNeedsApproval,
   ErrorCode,
@@ -489,7 +490,9 @@ export class SalesService {
     return {
       needsDiscountApproval: overLimit || belowCost,
       needsRestrictedApproval:
-        cashier?.role !== Role.ADMIN && sale.lines.some((l) => l.product.isRestricted),
+        // D44: store staff and managers sell restricted products without the Admin's confirmation.
+        !confirmsRestrictedThemselves(cashier?.role) &&
+        sale.lines.some((l) => l.product.isRestricted),
     };
   }
 

@@ -613,27 +613,19 @@ describe('sales: cart, approvals, completion', () => {
       expect((await complete(ops, mid, [{ method: 'CASH', amount: '800' }])).status).toBe(201);
     });
 
-    it('restricted products need the Admin: an Ops Manager cannot approve, the Admin can', async () => {
+    it('D44: an attendant sells restricted products without asking the Admin', async () => {
       const p = await mk({ qty: '10', price: '9000', restricted: true });
       const id = await sale();
       await lines(att, id, [{ productId: p.id, qty: '1' }]);
-      expect((await att.get(`/sales/${id}`)).body.requirements.needsRestrictedApproval).toBe(true);
-      expect((await complete(att, id, [{ method: 'CASH', amount: '9000' }])).body.error.code).toBe(
-        'APPROVAL_REQUIRED',
-      );
+      expect((await att.get(`/sales/${id}`)).body.requirements.needsRestrictedApproval).toBe(false);
       expect(
         (
           await att.post(`/sales/${id}/approvals`, {
             type: 'RESTRICTED_PRODUCT',
-            approver: { identifier: opsUser.email, pin: '2580' },
+            approver: { identifier: adminUser.email, pin: '1357' },
           })
         ).status,
-      ).toBeGreaterThanOrEqual(400);
-      const ok = await att.post(`/sales/${id}/approvals`, {
-        type: 'RESTRICTED_PRODUCT',
-        approver: { identifier: adminUser.email, pin: '1357' },
-      });
-      expect(ok.status, JSON.stringify(ok.body)).toBe(201);
+      ).toBe(409); // nothing to confirm
       expect((await complete(att, id, [{ method: 'CASH', amount: '9000' }])).status).toBe(201);
     });
   });

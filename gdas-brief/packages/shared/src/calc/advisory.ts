@@ -453,7 +453,7 @@ export function buildWarnings(f: WarningFacts): Warning[] {
       code: 'RESTRICTED_PRODUCT',
       severity: 'CRITICAL',
       message:
-        'This is a restricted product. An Admin has to confirm the prescription before it is issued or sold.',
+        'This is a restricted product. Check the dose and the safety advice carefully with the customer.',
     });
   }
   if (f.fefoExpiry && f.fefoExpiry >= f.today && f.fefoExpiry <= plusDays(f.today, 30)) {
@@ -479,6 +479,19 @@ export function buildWarnings(f: WarningFacts): Warning[] {
 /** A WARNING has to be ticked by the advisor; INFO needs nothing; CRITICAL needs an Admin, not a tick. */
 export const requiresAcknowledgement = (w: Warning): boolean => w.severity === 'WARNING';
 export const needsAdminConfirmation = (w: Warning): boolean => w.severity === 'CRITICAL';
+
+/**
+ * D44: the people who advise and sell at the stores prescribe and sell restricted products without the Admin's
+ * confirmation. A farm manager recording a treatment still needs the Admin (unchanged).
+ */
+export const RESTRICTED_SELF_CONFIRM_ROLES = [
+  'ADMIN',
+  'OPS_MANAGER',
+  'SALES_MANAGER',
+  'STORE_ATTENDANT',
+] as const;
+export const confirmsRestrictedThemselves = (role: string | null | undefined): boolean =>
+  !!role && (RESTRICTED_SELF_CONFIRM_ROLES as readonly string[]).includes(role);
 
 // ------------------------------------------------------------------------------------------------ outcomes (docs/modules/advisory.md §5)
 
