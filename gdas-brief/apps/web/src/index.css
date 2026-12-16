@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import './styles/gdas-leaf.css';
+@import './styles/motion.css';
 
 @custom-variant dark (&:is(.dark *));
 

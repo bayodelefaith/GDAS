@@ -39,6 +39,7 @@ import { ProgressBar } from '@/components/charts/ProgressBar';
 import { TrendChart } from '@/components/charts/TrendChart';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/form';
+import { SubtleNumber } from '@/components/ui/SubtleNumber';
 import { Kpi, LockNote, LeafBadge, LeafCard, LeafTitle } from '@/components/ui/leaf';
 import { useAuth } from '@/lib/auth';
 import { clock, date, dateTime, label, naira, qty } from '@/lib/format';
@@ -265,6 +266,32 @@ function AttentionIcon({ kind, severity }: { kind: string; severity: string }) {
   );
 }
 
+type AttentionItem = NonNullable<Dashboard['attention']>[number];
+
+/** One row of "Needs your attention": what it is about, how serious, the words, the count, and where it leads. */
+function AttentionRow({ a }: { a: AttentionItem }) {
+  return (
+    <li>
+      <Link
+        to={a.link}
+        className="flex min-h-14 items-center gap-3 rounded-xl bg-(--attn-row) px-3 py-2.5 text-white no-underline hover:bg-(--attn-row-hover)"
+      >
+        <AttentionIcon kind={a.key} severity={a.severity} />
+        <span className="min-w-0 flex-1">
+          <span className="mb-0.5 block">
+            <LeafBadge tone={severityTone(a.severity)}>
+              {SEVERITY_WORD[a.severity] ?? 'Note'}
+            </LeafBadge>
+          </span>
+          <span className="block font-medium">{a.label}</span>
+        </span>
+        <span className="text-xl font-light tabular-nums">{a.count}</span>
+        <ChevronRight className="size-4 shrink-0" aria-hidden />
+      </Link>
+    </li>
+  );
+}
+
 /** How many attention items show before "Show more": enough for a day's work, short enough to sit beside the chart. */
 const ATTENTION_SHOWN = 5;
 
@@ -321,6 +348,9 @@ function Stat({
     </div>
   );
 }
+
+/** "1 customer", "3 customers". */
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** "Up 12% on the last period" in words, never colour alone. */
 function change(pct: string | number | null | undefined): string | null {
@@ -497,10 +527,14 @@ export function DashboardPage() {
   const { me } = useAuth();
   const [period, setPeriod] = useState<'today' | 'week' | 'month'>('today');
   const [locationId, setLocationId] = useState('');
-  const { data, isPending, error, refetch, isFetching } = useGet<Dashboard>('/dashboards/me', {
-    period,
-    locationId: locationId || undefined,
-  });
+  const { data, isPending, error, refetch, isFetching } = useGet<Dashboard>(
+    '/dashboards/me',
+    {
+      period,
+      locationId: locationId || undefined,
+    },
+    { keepPrevious: true },
+  );
   const { locations } = useLocations();
   // Someone who looks after one store has nothing to switch; a manager or a person with several stores gets the select.
   const mine = me?.locationIds?.length
@@ -608,7 +642,10 @@ export function DashboardPage() {
         </div>
       )}
       {data && (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-flow-dense lg:grid-cols-12 lg:gap-4">
+        <div
+          aria-busy={isFetching}
+          className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-flow-dense lg:grid-cols-12 lg:gap-4"
+        >
           {s?.sales && vis('sales') && (
             <section
               aria-label={`Sales${rangeText}`}
@@ -620,7 +657,7 @@ export function DashboardPage() {
                 className="col-span-2 lg:col-span-1"
                 icon={ShoppingCart}
                 label={`Revenue ${PERIOD_WORD[period]} (after returns)`}
-                value={naira(s.sales.netRevenue)}
+                value={<SubtleNumber value={naira(s.sales.netRevenue)} />}
                 caption={
                   <span className="flex flex-wrap items-center gap-x-1.5">
                     <ChangeChip pct={s.sales.changePct} />
@@ -643,7 +680,7 @@ export function DashboardPage() {
                 tone="white"
                 icon={Receipt}
                 label="Transactions"
-                value={s.sales.sales}
+                value={<SubtleNumber value={String(s.sales.sales)} />}
                 unit="sales"
                 caption={
                   s.sales.avgBasket && s.sales.grossProfit !== undefined ? (
@@ -659,7 +696,7 @@ export function DashboardPage() {
                   tone="white"
                   icon={ShoppingBasket}
                   label="Average sale"
-                  value={naira(s.sales.avgBasket ?? null)}
+                  value={<SubtleNumber value={naira(s.sales.avgBasket ?? null)} />}
                 />
               )}
               {s.sales.grossProfit !== undefined && (
@@ -667,7 +704,7 @@ export function DashboardPage() {
                   tone="white"
                   icon={TrendingUp}
                   label="Gross profit"
-                  value={naira(s.sales.grossProfit)}
+                  value={<SubtleNumber value={naira(s.sales.grossProfit)} />}
                   caption={s.sales.marginPct ? `${s.sales.marginPct}% margin` : undefined}
                 />
               )}
@@ -676,7 +713,7 @@ export function DashboardPage() {
                 className="col-span-2 lg:col-span-1"
                 icon={RotateCcw}
                 label="Returns"
-                value={naira(s.sales.returns)}
+                value={<SubtleNumber value={naira(s.sales.returns)} />}
                 caption={`Discounts given ${naira(s.sales.discounts)}`}
               />
               {s.sales.grossProfit === undefined && (
@@ -689,7 +726,9 @@ export function DashboardPage() {
 
           {s?.sales && vis('sales') && s.sales.marginMtd && (
             <LeafCard className={cn(HALF, 'md:col-span-1')} style={{ order: pos('byStore') }}>
-              <TileHead sub="Month to date, against the target">Margin this month</TileHead>
+              <TileHead sub="Gross profit as a share of sales, month to date, against the target">
+                Margin this month
+              </TileHead>
               {s.sales.marginMtd && (
                 <>
                   <p className="flex flex-wrap items-baseline gap-x-2">
@@ -756,40 +795,47 @@ export function DashboardPage() {
                 <p className="card-sub">Most urgent first</p>
               </div>
               <ul className="grid gap-2">
-                {(allAttention ? data.attention : data.attention.slice(0, ATTENTION_SHOWN)).map(
-                  (a) => (
-                    <li key={a.key}>
-                      <Link
-                        to={a.link}
-                        className="flex min-h-14 items-center gap-3 rounded-xl bg-(--attn-row) px-3 py-2.5 text-white no-underline hover:bg-(--attn-row-hover)"
-                      >
-                        <AttentionIcon kind={a.key} severity={a.severity} />
-                        <span className="min-w-0 flex-1">
-                          <span className="mb-0.5 block">
-                            <LeafBadge tone={severityTone(a.severity)}>
-                              {SEVERITY_WORD[a.severity] ?? 'Note'}
-                            </LeafBadge>
-                          </span>
-                          <span className="block font-medium">{a.label}</span>
-                        </span>
-                        <span className="text-xl font-light tabular-nums">{a.count}</span>
-                        <ChevronRight className="size-4 shrink-0" aria-hidden />
-                      </Link>
-                    </li>
-                  ),
-                )}
+                {data.attention.slice(0, ATTENTION_SHOWN).map((a) => (
+                  <AttentionRow key={a.key} a={a} />
+                ))}
               </ul>
               {data.attention.length > ATTENTION_SHOWN && (
-                <button
-                  type="button"
-                  aria-expanded={allAttention}
-                  onClick={() => setAllAttention(!allAttention)}
-                  className="min-h-11 rounded-xl px-3 text-left pointer-coarse:min-h-12 text-[13px] font-medium text-white underline-offset-4 hover:underline"
-                >
-                  {allAttention
-                    ? 'Show only the most urgent'
-                    : `Show ${data.attention.length - ATTENTION_SHOWN} more`}
-                </button>
+                <div className="t-acc" data-open={allAttention}>
+                  {/* The rest of the list folds open (transitions.dev "accordion expand"); while folded it cannot be reached. */}
+                  <div className="t-acc-panel" id="attention-more" inert={!allAttention}>
+                    <div className="t-acc-panel-inner">
+                      <ul className="grid gap-2 pt-2">
+                        {data.attention.slice(ATTENTION_SHOWN).map((a) => (
+                          <AttentionRow key={a.key} a={a} />
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    aria-expanded={allAttention}
+                    aria-controls="attention-more"
+                    onClick={() => setAllAttention(!allAttention)}
+                    className="t-acc-head mt-1 inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 text-left text-[13px] font-medium text-white underline-offset-4 pointer-coarse:min-h-12 hover:underline"
+                  >
+                    {allAttention
+                      ? 'Show only the most urgent'
+                      : `Show ${data.attention.length - ATTENTION_SHOWN} more`}
+                    <span className="t-acc-chevron" aria-hidden="true">
+                      <svg
+                        viewBox="0 0 16 16"
+                        className="size-4"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.6"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <path d="M4 6.5L8 10.5L12 6.5" />
+                      </svg>
+                    </span>
+                  </button>
+                </div>
               )}
             </LeafCard>
           )}
@@ -869,6 +915,9 @@ export function DashboardPage() {
                   </div>
                 ))}
               </dl>
+              <p className="text-xs text-ink-3">
+                Low: at or below its reorder level. Out soon: far below it. Out: none left.
+              </p>
               <ul className="grid">
                 {s.stockAlerts.items.map((i) => (
                   <li key={`${i.productId}-${i.locationName}`} className="list-row">
@@ -944,9 +993,13 @@ export function DashboardPage() {
                 <Stat
                   term="Overdue"
                   value={<span className="text-bad-fg">{naira(s.receivables.overdue)}</span>}
-                  hint={`${s.receivables.overdueCustomers} customers`}
+                  hint={plural(s.receivables.overdueCustomers, 'customer')}
                 />
-                <Stat term="Credit paused" value={s.receivables.pausedCustomers} hint="customers" />
+                <Stat
+                  term="Credit paused"
+                  value={s.receivables.pausedCustomers}
+                  hint={s.receivables.pausedCustomers === 1 ? 'customer' : 'customers'}
+                />
               </dl>
               {s.receivables.buckets && <AgingBars buckets={s.receivables.buckets} />}
               {s.receivables.nearLimit.length > 0 && (
@@ -978,7 +1031,7 @@ export function DashboardPage() {
                       term="Treatments planned this week"
                       value={s.farm.treatmentsPlannedThisWeek}
                     />
-                    <Stat term="Not yet shared out (kg)" value={s.farm.toShareOutKg} />
+                    <Stat term="Not yet shared out (kg)" value={qty(s.farm.toShareOutKg)} />
                     {me?.role === 'FARM_MANAGER' && (
                       <div className="col-span-2">
                         <UnusedInputsCard compact />
@@ -1026,7 +1079,7 @@ export function DashboardPage() {
                 <div className="flex flex-wrap items-end gap-6">
                   <div>
                     <p className="text-[30px] font-light tracking-[-0.03em] tabular-nums">
-                      {s.supply.suppliedKg}
+                      {qty(s.supply.suppliedKg)}
                     </p>
                     <p className="text-xs text-ink-3">Supplied (kg)</p>
                   </div>
@@ -1041,14 +1094,14 @@ export function DashboardPage() {
                   />
                   <Stat
                     term="Waste (kg)"
-                    value={s.supply.wasteKg}
+                    value={qty(s.supply.wasteKg)}
                     hint={
                       s.supply.wastePct ? `${s.supply.wastePct}% of what was collected` : undefined
                     }
                   />
                   <Stat
                     term="Available from our farms (kg)"
-                    value={s.supply.availableFromFarmsKg}
+                    value={qty(s.supply.availableFromFarmsKg)}
                   />
                   {s.supply.deliveredNotInvoiced !== undefined && (
                     <Stat term="Delivered, not invoiced" value={s.supply.deliveredNotInvoiced} />
@@ -1145,7 +1198,7 @@ export function DashboardPage() {
                 }))}
               />
               <p className="text-xs text-ink-3">
-                Stock moved between GDAS units is valued at cost and left out of revenue (D15).
+                Stock moved between GDAS units is valued at cost and left out of revenue.
               </p>
             </LeafCard>
           )}
@@ -1256,7 +1309,7 @@ export function DashboardPage() {
                   className="[&_.kpi-value]:my-2 [&_.kpi-value]:text-2xl"
                 />
                 <Kpi
-                  label="Weekly staff with no attendance"
+                  label="Weekly-paid staff with no attendance"
                   value={s.payroll.weeklyAttendanceMissing}
                   className="[&_.kpi-value]:my-2 [&_.kpi-value]:text-2xl"
                 />
@@ -1312,7 +1365,9 @@ export function DashboardPage() {
                   ))}
                 {s.heldCarts !== undefined && s.heldCarts > 0 && (
                   <p className="text-[13.5px] font-medium">
-                    {s.heldCarts} held carts are waiting to be completed.
+                    {s.heldCarts === 1
+                      ? '1 held cart is waiting to be completed.'
+                      : `${s.heldCarts} held carts are waiting to be completed.`}
                   </p>
                 )}
               </LeafCard>

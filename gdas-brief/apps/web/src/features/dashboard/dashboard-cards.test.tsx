@@ -138,9 +138,14 @@ describe('dashboard without repeats', () => {
     mockApi({ ...ops, 'GET /dashboards/me': { ...dashboard(), attention } });
     renderAt('/');
     expect(await screen.findByText('Item 5')).toBeInTheDocument();
-    expect(screen.queryByText('Item 6')).not.toBeInTheDocument();
+    // The rest is folded away and cannot be reached until it is opened.
+    expect(screen.getByText('Item 6').closest('[inert]')).not.toBeNull();
     await user.click(screen.getByRole('button', { name: 'Show 2 more' }));
-    expect(screen.getByText('Item 7')).toBeInTheDocument();
+    expect(screen.getByText('Item 7').closest('[inert]')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Show only the most urgent' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
   });
 
   it('says so when nothing needs you', async () => {

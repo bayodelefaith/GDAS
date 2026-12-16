@@ -93,9 +93,9 @@ export function TrendChart({
               ))}
             </div>
           )}
-          <div className="bars lg:h-auto lg:min-h-[234px] lg:flex-1" aria-hidden="true">
+          <div className="bars t-bars-grow lg:h-auto lg:min-h-[234px] lg:flex-1" aria-hidden="true">
             {totals.map((t, i) => (
-              <div key={days[i]} className="bar-col">
+              <div key={days[i]} className="bar-col" style={{ '--i': i } as React.CSSProperties}>
                 <div className="bar-track">
                   <div
                     className={i === last ? 'bar stack hi' : 'bar stack'}

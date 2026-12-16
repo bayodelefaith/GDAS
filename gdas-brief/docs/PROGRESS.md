@@ -322,7 +322,7 @@ Redis and S3, Playwright 15 (desktop and phone) plus 1 skipped by design. Lint, 
    (obsolete snapshots fail there). The Azure test site got the 2026-12-15 fixes on 2026-12-16; making payslips there has not
    been tried yet.
 3. **Dashboard redesign** (critique of 2026-12-16, 25/40): steps 1 (colour and contrast), 2 (bolder: farm drawing,
-   "This week at a glance", attention icons by kind) 3 (distill: no repeated figures), 4 (layout), 5 (each role's job) and 6 (touch targets and small text) are done. Next, in order:
+   "This week at a glance", attention icons by kind) 3 (distill: no repeated figures), 4 (layout), 5 (each role's job), 6 (touch targets and small text), 7 (wording) and 8 (motion) are done. Next:
    role-fit screens for attendants and field staff, larger touch targets and captions, clearer wording, motion, polish. The
    critique is in `apps/web/.impeccable/critique/`.
 4. **Phase 4: a first browser run** (phone and tablet widths included), the Playwright spec for the advisory journey, and GDAS entering
@@ -382,6 +382,28 @@ The tests create and drop their own databases; the dev database holds two throwa
 ## Session log
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
+
+### 2026-12-16 — Dashboard steps 7 and 8: clearer wording, and motion
+
+- **Wording (step 7):** "(D15)" is gone from the Revenue by unit note; "1 customers" and "1 held carts" read correctly; kilogram
+  figures read "0" and "12.5", not "0.000"; Stock health says what Low, Out soon and Out mean ("Out soon" is "far below" the
+  reorder level, because the exact fraction is the `inventory.outSoonFraction` setting); Margin says it is gross profit as a share of
+  sales; "Weekly staff with no attendance" is "Weekly-paid staff with no attendance"; the top bar says "Home" on the dashboard
+  (it said "Operations overview" for every role; the tab bar already said Home). Decision codes such as "(D15)" are still shown on
+  the Money flow page and in some PDFs: not changed here.
+- **Motion (step 8)**, from the transitions.dev skill, in `styles/motion.css` with its motion tokens:
+  - the sales chart's bars grow up from the baseline one after another the first time it is drawn (500ms each, 40ms apart);
+    each value tag fades in once its bar has landed. This is the page's one entrance moment.
+  - "Show N more" on Needs your attention folds the rest open and shut (accordion expand) with a flipping chevron; folded rows
+    are `inert`, so a keyboard or screen reader cannot land on them.
+  - The top figures change quietly when the period or place changes (number subtle change, `components/ui/SubtleNumber.tsx`):
+    only the changed characters cross-fade, rising when the figure went up.
+  - To make that possible the dashboard keeps the last figures on screen while the next period loads (`useGet(..., {
+    keepPrevious: true })`, TanStack `keepPreviousData`) instead of blanking the page; the grid is `aria-busy` meanwhile.
+  - Reduced motion: every snippet keeps its own guard, and index.css already switches all motion off; checked in the browser
+    (no transform on the bars, the old digits hidden).
+- Checks: typecheck and lint clean; web tests 481 passed (3 new for SubtleNumber, the Show more test now checks `inert` and
+  `aria-expanded`); the motion was checked frame by frame in the real app with and without reduced motion.
 
 ### 2026-12-16 — Dashboard step 6: touch targets and small text
 
