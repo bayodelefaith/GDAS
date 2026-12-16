@@ -382,6 +382,20 @@ The tests create and drop their own databases; the dev database holds two throwa
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
 
+### 2026-12-16 — KPI dashboard of its own; the test site was not being updated
+
+- **Why the owner could not see it:** the Azure test site still runs the build deployed by hand at 02:41 on 2026-12-16.
+  The "Deploy test site (Azure)" workflow passes, but its deploy job is **skipped** because the repository variable
+  `AZURE_CLIENT_ID` is not set, so the pushes of the KPI work (`0902973`) and D44 (`39aceff`) never reached it. A deploy
+  has to be run by hand (`deploy/azure/deploy.sh build`, `migrate`, `apps`) until that variable is set.
+- **And on a normal screen the Admin would not have found it:** the menu listed Scorecards last, below Reports, and the
+  Admin's menu scrolls, so it was out of view. It is now **KPI dashboard**, second in the menu for every role (after the
+  business Dashboard), also reachable at `/kpi`.
+- The page opens with the month at a glance for the people the viewer sees: average score, how the scores spread
+  (green, yellow, red, each with symbol and word), how many wait for a rating (and how many for you), open appeals, and
+  the average by role.
+- Tests: 1 web test (menu position for every role, `/kpi`, the summary figures).
+
 ### 2026-12-16 — Restricted products no longer need the Admin at the stores (D44)
 
 - Store attendants, the Sales Manager and the Operations Manager prescribe and sell restricted products without the

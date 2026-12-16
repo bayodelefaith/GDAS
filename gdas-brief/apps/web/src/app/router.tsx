@@ -527,6 +527,8 @@ export const routes: RouteObject[] = [
               { path: ':id', element: <ScorecardDetailPage /> },
             ],
           },
+          // The KPI dashboard is also reachable as /kpi.
+          { path: 'kpi', element: <Navigate to="/scorecards" replace /> },
           { path: '*', element: <NotFoundPage /> },
         ],
       },

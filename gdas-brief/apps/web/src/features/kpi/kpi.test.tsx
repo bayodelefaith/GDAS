@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { navFor } from '@/app/navigation';
 import { meOf, mockApi, renderAt } from '@/test/mockApi';
 
 afterEach(() => {
@@ -194,5 +195,47 @@ describe('staff scorecards', () => {
         reason: 'The short shift was a counting error.',
       }),
     );
+  });
+
+  it('is its own dashboard, second in the menu for every role, also at /kpi', async () => {
+    for (const role of [
+      'ADMIN',
+      'OPS_MANAGER',
+      'SALES_MANAGER',
+      'STORE_ATTENDANT',
+      'FARM_MANAGER',
+      'SUPPLY_OFFICER',
+    ] as const)
+      expect(
+        navFor(role)
+          .map((n) => n.label)
+          .slice(0, 2),
+        role,
+      ).toEqual(['Dashboard', 'KPI dashboard']);
+    mockApi({
+      'GET /auth/me': meOf('SALES_MANAGER'),
+      'GET /kpi/scorecards': list([
+        row(),
+        row({
+          id: 'k2',
+          name: 'Tunde',
+          rated: true,
+          total: 58,
+          rating: 'Needs improvement',
+          colour: 'RED',
+        }),
+        row({ id: 'k3', name: 'Ade', kpiRole: 'NO_APP', total: null, rating: null, colour: null }),
+      ]),
+      'GET /kpi/appeals': { items: [] },
+    });
+    renderAt('/kpi');
+    expect(await screen.findByRole('heading', { name: 'KPI dashboard' })).toBeInTheDocument();
+    const glance = await screen.findByRole('region', { name: 'This month at a glance' });
+    expect(within(glance).getAllByText('70.3')).toHaveLength(2); // (82.5 + 58) / 2, overall and for the attendants
+    expect(within(glance).getByText('2 of 3 people scored')).toBeInTheDocument();
+    expect(within(glance).getByText('Green: 75 and over')).toBeInTheDocument();
+    expect(within(glance).getByText('Red: below 60')).toBeInTheDocument();
+    expect(within(glance).getByText('2 for you to rate')).toBeInTheDocument();
+    expect(within(glance).getByText('Staff without the app')).toBeInTheDocument();
   });
 });

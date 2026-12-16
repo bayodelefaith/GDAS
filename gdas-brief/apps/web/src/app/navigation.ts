@@ -53,6 +53,8 @@ const STAFF_WITH_STOCK = [
 
 export const NAV_ITEMS: readonly NavItem[] = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, roles: ALL },
+  // D43: staff scorecards, a dashboard of their own next to the business one. Everyone has a scorecard or a team to rate.
+  { to: '/scorecards', label: 'KPI dashboard', icon: Gauge, roles: ALL },
   // The cashier's home on the counter tablet: big tiles for what they do all day.
   { to: '/counter', label: 'Counter', icon: Store, roles: [STORE_ATTENDANT] },
   {
@@ -104,8 +106,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
     icon: FileBarChart,
     roles: ALL,
   },
-  // D43: everyone has a scorecard, or a team to rate. The Admin sees everyone.
-  { to: '/scorecards', label: 'Scorecards', icon: Gauge, roles: ALL },
   { to: '/settings', label: 'Settings', icon: Settings, roles: [ADMIN] },
 ];
 
