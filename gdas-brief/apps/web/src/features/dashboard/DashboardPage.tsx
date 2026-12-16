@@ -2,13 +2,20 @@ import {
   ArrowUpRight,
   RefreshCw,
   Banknote,
+  BellRing,
   Boxes,
+  CalendarX,
   ChevronRight,
   CircleAlert,
+  ClipboardList,
   Info,
   ListChecks,
+  type LucideIcon,
+  MailWarning,
+  PackageX,
   Receipt,
   RotateCcw,
+  ShoppingBasket,
   ShoppingCart,
   Sparkles,
   Sprout,
@@ -17,10 +24,12 @@ import {
   TrendingUp,
   TriangleAlert,
   Truck,
+  UserX,
   Users,
   Wallet,
+  Wrench,
 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import { dec } from '@gdas/shared';
 import { Link } from 'react-router';
 import { Empty, ErrorNote, Loading } from '@/components/common/common';
@@ -37,6 +46,8 @@ import { type UnitHue, unitColour, unitHue } from '@/lib/unit-colour';
 import { cn } from '@/lib/utils';
 import { useLocations } from '../inventory/shared';
 import { UnusedInputsCard } from '@/features/farms/UnusedInputs';
+import { PlotDrawing } from '@/features/farms/CycleSpotlight';
+import { glanceSentences } from './glance';
 
 interface SalesSection {
   sales: number;
@@ -207,14 +218,52 @@ function collected(byMethod: Record<string, string>): string {
     .toFixed(2);
 }
 
-/** The icon tile on an attention row: what kind of problem, in the status colours (the badge beside it carries the word). */
-function SeverityIcon({ severity }: { severity: string }) {
-  const [Icon, tone] =
+/** What each attention item is about, by its key from the API, so a row can be told apart before it is read. */
+const ATTENTION_ICON: Record<string, LucideIcon> = {
+  pendingApprovals: ListChecks,
+  cashVariance: Wallet,
+  noShift: Wallet,
+  heldCarts: ShoppingCart,
+  lowStock: Boxes,
+  expiredBatches: PackageX,
+  overdue: Users,
+  pausedCredit: UserX,
+  reminders: BellRing,
+  failedMessages: MailWarning,
+  expensesToApprove: Receipt,
+  expensesToConfirm: Receipt,
+  expenseReports: Receipt,
+  expenseQueried: Receipt,
+  payrollToApprove: Banknote,
+  payrollUnpaid: Banknote,
+  attendanceMissing: CalendarX,
+  followUpsOverdue: Stethoscope,
+  openFlags: Stethoscope,
+  protocolsOverdueReview: Stethoscope,
+  supplyDue: Truck,
+  supplyNotSourced: Truck,
+  supplyNotInvoiced: Truck,
+  supplyTripCost: Truck,
+  supplyUnpriced: Truck,
+  farmTasksOverdue: Sprout,
+  harvestToShareOut: ShoppingBasket,
+  farmSalesUnpriced: Tag,
+  equipmentService: Wrench,
+  requisitions: ClipboardList,
+};
+
+/**
+ * The icon tile on an attention row: the icon says what it is about, the tile colour how serious it is (the badge
+ * beside it carries the word). An item with no icon of its own falls back to the severity icon.
+ */
+function AttentionIcon({ kind, severity }: { kind: string; severity: string }) {
+  const [Fallback, tone] =
     severity === 'critical'
       ? [CircleAlert, 'bad']
       : severity === 'warning'
         ? [TriangleAlert, 'warn']
         : [Info, 'info'];
+  const Icon = ATTENTION_ICON[kind] ?? Fallback;
   return (
     <span className={cn('list-ico', tone)}>
       <Icon className="size-[18px]" aria-hidden />
@@ -476,6 +525,9 @@ export function DashboardPage() {
   );
   // "Needs your attention" sits beside the sales trend when there is one (as in the design), otherwise it leads the page.
   const attentionOrder = s?.salesTrend && vis('salesTrend') ? pos('salesTrend') : 0;
+  const glance = glanceSentences({ series: s?.salesTrend?.series });
+  // With a supply card the glance sits on top of it in one narrow column, as in the design; otherwise it stands alone.
+  const supplyShown = Boolean(s?.supply && vis('supply'));
   const rangeText = data?.range
     ? ` · ${date(data.range.from)}${data.range.from === data.range.to ? '' : ` to ${date(data.range.to)}`}`
     : '';
@@ -745,7 +797,7 @@ export function DashboardPage() {
                       to={a.link}
                       className="flex min-h-14 items-center gap-3 rounded-xl bg-(--attn-row) px-3 py-2.5 text-white no-underline hover:bg-(--attn-row-hover)"
                     >
-                      <SeverityIcon severity={a.severity} />
+                      <AttentionIcon kind={a.key} severity={a.severity} />
                       <span className="min-w-0 flex-1">
                         <span className="mb-0.5 block">
                           <LeafBadge tone={severityTone(a.severity)}>
@@ -885,6 +937,7 @@ export function DashboardPage() {
               <TileHead sub="All farms" to="/farms" link="Open farm">
                 Farms today
               </TileHead>
+              <FarmScene farm={s.farm} periodWord={PERIOD_WORD[period]} />
               <div className="grid grid-cols-3 gap-2.5">
                 <Kpi
                   icon={Sprout}
@@ -908,7 +961,6 @@ export function DashboardPage() {
                   term="Treatments planned this week"
                   value={s.farm.treatmentsPlannedThisWeek}
                 />
-                <Stat term="Harvested (kg)" value={s.farm.harvestedKg} />
                 <Stat term="Not yet shared out (kg)" value={s.farm.toShareOutKg} />
                 {me?.role === 'FARM_MANAGER' && (
                   <div className="col-span-2">
@@ -927,43 +979,66 @@ export function DashboardPage() {
             </LeafCard>
           )}
 
+          {glance.length > 0 && !supplyShown && (
+            <Glance
+              sentences={glance}
+              className="md:col-span-1 lg:col-span-4"
+              style={{ order: pos('stockAlerts') }}
+            />
+          )}
           {s?.supply && vis('supply') && (
-            <LeafCard className="md:col-span-1 lg:col-span-3" style={{ order: pos('supply') }}>
-              <TileHead sub="Produce to buyers and our own stores" to="/supply" link="Open supply">
-                Supply {PERIOD_WORD[period]}
-              </TileHead>
-              <div className="flex flex-wrap items-end gap-6">
-                <div>
-                  <p className="text-[30px] font-light tracking-[-0.03em] tabular-nums">
-                    {s.supply.suppliedKg}
-                  </p>
-                  <p className="text-[11.5px] text-ink-3">Supplied (kg)</p>
+            <div
+              className="grid content-start gap-3 md:col-span-1 lg:col-span-3 lg:gap-4"
+              style={{ order: pos('supply') }}
+            >
+              {glance.length > 0 && <Glance sentences={glance} />}
+              <LeafCard>
+                <TileHead
+                  sub="Produce to buyers and our own stores"
+                  to="/supply"
+                  link="Open supply"
+                >
+                  Supply {PERIOD_WORD[period]}
+                </TileHead>
+                <div className="flex flex-wrap items-end gap-6">
+                  <div>
+                    <p className="text-[30px] font-light tracking-[-0.03em] tabular-nums">
+                      {s.supply.suppliedKg}
+                    </p>
+                    <p className="text-[11.5px] text-ink-3">Supplied (kg)</p>
+                  </div>
+                  {s.supply.wastePct && (
+                    <span className="chip ok">
+                      <Truck className="size-3.5" aria-hidden />
+                      Waste {s.supply.wastePct}%
+                    </span>
+                  )}
                 </div>
-                {s.supply.wastePct && (
-                  <span className="chip ok">
-                    <Truck className="size-3.5" aria-hidden />
-                    Waste {s.supply.wastePct}%
-                  </span>
-                )}
-              </div>
-              <dl className="grid grid-cols-2 gap-x-6 gap-y-3">
-                <Stat term="Waiting to be sourced" value={s.supply.ordersOrdered} />
-                <Stat term="Sourced, ready to go" value={s.supply.ordersSourced} />
-                <Stat term="Out for delivery" value={s.supply.ordersOut} />
-                <Stat term="Due today or tomorrow" value={s.supply.deliveriesDueTodayOrTomorrow} />
-                <Stat
-                  term="Waste (kg)"
-                  value={s.supply.wasteKg}
-                  hint={
-                    s.supply.wastePct ? `${s.supply.wastePct}% of what was collected` : undefined
-                  }
-                />
-                <Stat term="Available from our farms (kg)" value={s.supply.availableFromFarmsKg} />
-                {s.supply.deliveredNotInvoiced !== undefined && (
-                  <Stat term="Delivered, not invoiced" value={s.supply.deliveredNotInvoiced} />
-                )}
-              </dl>
-            </LeafCard>
+                <dl className="grid grid-cols-2 gap-x-6 gap-y-3">
+                  <Stat term="Waiting to be sourced" value={s.supply.ordersOrdered} />
+                  <Stat term="Sourced, ready to go" value={s.supply.ordersSourced} />
+                  <Stat term="Out for delivery" value={s.supply.ordersOut} />
+                  <Stat
+                    term="Due today or tomorrow"
+                    value={s.supply.deliveriesDueTodayOrTomorrow}
+                  />
+                  <Stat
+                    term="Waste (kg)"
+                    value={s.supply.wasteKg}
+                    hint={
+                      s.supply.wastePct ? `${s.supply.wastePct}% of what was collected` : undefined
+                    }
+                  />
+                  <Stat
+                    term="Available from our farms (kg)"
+                    value={s.supply.availableFromFarmsKg}
+                  />
+                  {s.supply.deliveredNotInvoiced !== undefined && (
+                    <Stat term="Delivered, not invoiced" value={s.supply.deliveredNotInvoiced} />
+                  )}
+                </dl>
+              </LeafCard>
+            </div>
           )}
 
           {s?.advisory && vis('advisory') && (
@@ -1268,6 +1343,76 @@ export function DashboardPage() {
           )}
         </div>
       )}
+    </section>
+  );
+}
+
+/**
+ * The farms drawn as a plot (templates/dashboard.html "Farms today"): the plants show how far things are (bearing fruit
+ * when something was harvested in the period, growing while a cycle is going, bare when none is), and chips on the
+ * drawing carry the figures to act on: the harvest and any late tasks.
+ */
+function FarmScene({ farm, periodWord }: { farm: FarmSection; periodWord: string }) {
+  const harvested = dec(farm.harvestedKg || '0');
+  const status = harvested.gt(0) ? 'HARVESTING' : farm.activeCycles > 0 ? 'GROWING' : 'CLOSED';
+  return (
+    <div className="plot-scene [&_svg]:mx-auto [&_svg]:max-h-[220px]">
+      <PlotDrawing status={status} />
+      <span className="scene-chip left-3 top-3">
+        <Sprout className="size-3.5 text-brand-text" aria-hidden />
+        {farm.activeCycles} crop {farm.activeCycles === 1 ? 'cycle' : 'cycles'} going
+      </span>
+      {farm.tasksOverdue > 0 && (
+        <span className="scene-chip right-3 top-[38%]">
+          <TriangleAlert className="size-3.5 text-warn-fg" aria-hidden />
+          {farm.tasksOverdue} {farm.tasksOverdue === 1 ? 'task' : 'tasks'} late
+        </span>
+      )}
+      <span className="scene-chip bottom-3 left-3">
+        <ShoppingBasket className="size-3.5 text-brand-text" aria-hidden />
+        {harvested.gt(0)
+          ? `Harvested ${qty(farm.harvestedKg)} kg ${periodWord}`
+          : `No harvest ${periodWord}`}
+      </span>
+    </div>
+  );
+}
+
+/** "This week at a glance" (templates/dashboard.html): a few true sentences from figures already on the page. */
+function Glance({
+  sentences,
+  className,
+  style,
+}: {
+  sentences: ReturnType<typeof glanceSentences>;
+  className?: string;
+  style?: CSSProperties;
+}) {
+  return (
+    <section
+      className={cn('insight grid content-start gap-2', className)}
+      style={style}
+      aria-labelledby="glance-title"
+    >
+      <h2 id="glance-title" className="flex items-center gap-2 text-[14px] font-semibold">
+        <Sparkles className="size-4" aria-hidden />
+        This week at a glance
+      </h2>
+      <ul className="grid gap-1.5 text-[13px] leading-normal">
+        {sentences.map((parts, i) => (
+          <li key={i}>
+            {parts.map((p, j) =>
+              typeof p === 'string' ? (
+                p
+              ) : (
+                <strong key={j} className="font-semibold">
+                  {p.strong}
+                </strong>
+              ),
+            )}
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

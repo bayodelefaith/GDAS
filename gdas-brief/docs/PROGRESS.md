@@ -321,8 +321,8 @@ Redis and S3, Playwright 15 (desktop and phone) plus 1 skipped by design. Lint, 
 2. **Keep CI green.** It runs on every push to `main` and on pull requests. Before pushing, run the unit tests with `CI=true`
    (obsolete snapshots fail there). The Azure test site got the 2026-12-15 fixes on 2026-12-16; making payslips there has not
    been tried yet.
-3. **Dashboard redesign** (critique of 2026-12-16, 25/40): step 1, colour and contrast, is done. Next, in order: bolder (farm
-   illustration, "This week at a glance", attention icons by kind), distill (one ranked "Needs you", no repeated figures), layout,
+3. **Dashboard redesign** (critique of 2026-12-16, 25/40): step 1 (colour and contrast) and step 2 (bolder: farm drawing,
+   "This week at a glance", attention icons by kind) are done. Next, in order: distill (one ranked "Needs you", no repeated figures), layout,
    role-fit screens for attendants and field staff, larger touch targets and captions, clearer wording, motion, polish. The
    critique is in `apps/web/.impeccable/critique/`.
 4. **Phase 4: a first browser run** (phone and tablet widths included), the Playwright spec for the advisory journey, and GDAS entering
@@ -382,6 +382,22 @@ The tests create and drop their own databases; the dev database holds two throwa
 ## Session log
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
+
+### 2026-12-16 — Dashboard step 2: the farm drawing, "This week at a glance" and attention icons
+
+- **Farms today** opens with the plot drawing from the farm screens (`PlotDrawing`), drawn bearing fruit when something was
+  harvested in the period, growing while a cycle is going, bare when none is. Chips on it give the cycles going, late tasks
+  (only when there are any) and the harvest; the separate "Harvested (kg)" figure below it was removed as a repeat.
+- **This week at a glance**, the yellow insight card from the template, says only what no other card shows: the last 7 days of
+  sales against the 7 before, and the store that grew most (or took the most, if none grew). Worked out exactly in
+  `features/dashboard/glance.ts` from the 14-day trend already sent; hidden when there is nothing to say. It sits on top of the
+  supply card when there is one, as in the template. Assumption: no sentence about the Saturday summary email, because its
+  time is a setting (rule 9) the dashboard is not sent.
+- **Needs your attention** rows show what each item is about (stock, payroll, supply, customers, messages and so on, by its key);
+  the tile colour and the Urgent / Check / Note badge still carry how serious it is.
+- Checks: typecheck and lint clean; web tests 471 passed (5 new for the glance sentences); admin light and dark, sales, farm,
+  supply and attendant dashboards looked at in the real app; the detector found nothing new (only the 11.5px captions for
+  step 6, the top-bar search placeholder and the stripes false positive).
 
 ### 2026-12-16 — Dashboard colours: palette A "Harvest field", and the faint text on green fixed
 
