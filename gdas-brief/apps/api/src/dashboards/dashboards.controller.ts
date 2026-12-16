@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Put, Query, Req } from '@nestjs/common';
+import { Body, Controller, Get, Put, Query, Req, Res } from '@nestjs/common';
 import {
   Action,
   Subject,
@@ -6,6 +6,7 @@ import {
   dashboardPreferenceSchema,
   dashboardQuerySchema,
 } from '@gdas/shared';
+import type { Response } from 'express';
 import type { AuthedRequest } from '../auth/auth.guard';
 import { CheckAbility } from '../auth/decorators';
 import { createZodDto } from '../common/zod';
@@ -24,6 +25,27 @@ export class DashboardsController {
   @CheckAbility(Action.Read, Subject.Dashboard)
   me(@Query() q: DashboardQueryDto, @Req() req: AuthedRequest) {
     return this.dashboards.me(req.user!, q);
+  }
+
+  /**
+   * The same dashboard as an Excel workbook, for the Admin and Operations Manager (refused for anyone else in the service).
+   * The export is audited.
+   */
+  @Get('me/export.xlsx')
+  @CheckAbility(Action.Read, Subject.Dashboard)
+  async export(
+    @Query() q: DashboardQueryDto,
+    @Req() req: AuthedRequest,
+    @Res() res: Response,
+  ): Promise<void> {
+    const { wb, filename } = await this.dashboards.exportWorkbook(req.user!, q);
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    await wb.xlsx.write(res);
+    res.end();
   }
 
   /**

@@ -321,9 +321,9 @@ Redis and S3, Playwright 15 (desktop and phone) plus 1 skipped by design. Lint, 
 2. **Keep CI green.** It runs on every push to `main` and on pull requests. Before pushing, run the unit tests with `CI=true`
    (obsolete snapshots fail there). The Azure test site got the 2026-12-15 fixes on 2026-12-16; making payslips there has not
    been tried yet.
-3. **Dashboard redesign** (critique of 2026-12-16): all nine steps are done on branch `feat/dashboard-redesign`; the re-critique
-   scores 32/40 (was 25). Next: GDAS looks at it, then merge and deploy. Left for later: sparse cards stretch to their row
-   height, no export or custom range, Customise has no reset. The critiques are in `apps/web/.impeccable/critique/`.
+3. **Dashboard redesign** (critique of 2026-12-16): all nine steps are on `main` (re-critique 32/40, was 25). The three
+   leftovers (short cards stretching, no export or own dates, no layout reset) are fixed on `feat/dashboard-followups`.
+   Next: GDAS looks at it, then merge and deploy. The critiques are in `apps/web/.impeccable/critique/`.
 4. **Phase 4: a first browser run** (phone and tablet widths included), the Playwright spec for the advisory journey, and GDAS entering
    or importing its real knowledge base (the demo content loads with `pnpm --filter @gdas/api db:seed:demo:advisory`). Then Phase 5.
 5. Before any real phone or inbox is used: Termii sender ID, SES sending domain, and the SES and SMS webhooks (Q10, Q11 and
@@ -381,6 +381,24 @@ The tests create and drop their own databases; the dev database holds two throwa
 ## Session log
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
+
+### 2026-12-16 — Dashboard: your own dates, Excel export, layout reset, no stretched short cards
+
+- **Your own dates** (Admin and Operations Manager): a Dates button beside Today / This week / This month opens From and To.
+  Both days are included, up to today and at most 366 days (`DASHBOARD_MAX_DAYS`), and the figures are compared with the same
+  number of days just before (`customRange` in `packages/shared/src/calc/periods.ts`). `GET /dashboards/me?period=custom&from&to`;
+  the API refuses it for other roles (403) and refuses an end date after today (400). The 14-day trend and the month-to-date
+  margin keep their own fixed spans.
+- **Export** (Admin and Operations Manager): `GET /dashboards/me/export.xlsx` with the same filters gives a workbook built only
+  from what the screen shows (`apps/api/src/dashboards/dashboard-export.ts`): a Summary sheet of figures, and sheets for Needs
+  attention, Sales by day, Sales by store, By unit and Stock alerts. Numbers are stored as numbers. Each export writes a
+  `DASHBOARD_EXPORTED` audit row. Other roles get 403.
+- **Customise** has "Back to the usual layout": every card shown again in the usual order; Save keeps it.
+- **Short cards:** a manager's one-line Tills card sits under Advisory in the same column instead of stretching beside a taller
+  card; Margin this month takes the whole row when nothing shares it. Also fixed: the By store card read the wrong field and
+  would have shown blank amounts once there were sales (`netAfterReturns`).
+- Tests: 3 shared (custom range and its checks), 4 integration (custom period, refusals, workbook and audit, managers only),
+  6 web (dates, wrong dates, not for attendants, export, reset, Tills under Advisory).
 
 ### 2026-12-16 — Dashboard step 9: polish and re-critique
 

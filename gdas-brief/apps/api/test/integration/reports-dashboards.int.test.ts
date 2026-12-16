@@ -739,6 +739,92 @@ describe('reports and dashboards', () => {
   });
 
   // ------------------------------------------------------------------------------------------------------------
+  describe('dashboard: your own dates, and the Excel export (Admin and Operations Manager)', () => {
+    const today = () => businessDate();
+    const download = (c: Client, path: string) =>
+      c
+        .get(path)
+        .buffer(true)
+        .parse((r, cb) => {
+          const chunks: Buffer[] = [];
+          r.on('data', (x: Buffer) => chunks.push(x));
+          r.on('end', () => cb(null, Buffer.concat(chunks)));
+        });
+
+    it('a custom period covers the days chosen and is compared with as many days just before', async () => {
+      const from = addBusinessDays(today(), -6);
+      const res = await ops.get(`/dashboards/me?period=custom&from=${from}&to=${today()}`);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      expect(res.body.period).toBe('custom');
+      expect(res.body.range).toEqual({
+        from,
+        to: today(),
+        prevFrom: addBusinessDays(today(), -13),
+        prevTo: addBusinessDays(today(), -7),
+      });
+      // Everything in this test was sold today, so the seven days hold the same money as today.
+      const day = (await ops.get('/dashboards/me')).body.sections.sales;
+      expect(res.body.sections.sales).toMatchObject({
+        sales: day.sales,
+        netRevenue: day.netRevenue,
+      });
+    });
+
+    it('refuses an end date after today, dates out of order, and anyone but a manager', async () => {
+      const tomorrow = addBusinessDays(today(), 1);
+      expect(
+        (await ops.get(`/dashboards/me?period=custom&from=${today()}&to=${tomorrow}`)).status,
+      ).toBe(400);
+      expect(
+        (
+          await ops.get(
+            `/dashboards/me?period=custom&from=${today()}&to=${addBusinessDays(today(), -1)}`,
+          )
+        ).status,
+      ).toBe(400);
+      expect((await ops.get('/dashboards/me?period=custom')).status).toBe(400);
+      expect(
+        (await att.get(`/dashboards/me?period=custom&from=${today()}&to=${today()}`)).status,
+      ).toBe(403);
+    });
+
+    it('exports a workbook of what the screen shows, with numbers as numbers, and audits it', async () => {
+      const before = await t.prisma.auditLog.count({ where: { action: 'DASHBOARD_EXPORTED' } });
+      const res = await download(admin, '/dashboards/me/export.xlsx?period=today');
+      expect(res.status).toBe(200);
+      expect(res.headers['content-type']).toMatch(/spreadsheetml/);
+      expect(res.headers['content-disposition']).toContain(
+        `dashboard-${today()}-to-${today()}.xlsx`,
+      );
+      const wb = new ExcelJS.Workbook();
+      await wb.xlsx.load(res.body as unknown as ExcelJS.Buffer);
+      const sum = wb.getWorksheet('Summary')!;
+      const value = (label: string) => {
+        let v: unknown;
+        sum.eachRow((r) => {
+          if (r.getCell(1).value === label) v = r.getCell(2).value;
+        });
+        return v;
+      };
+      const screen = (await admin.get('/dashboards/me')).body.sections;
+      expect(value('Revenue after returns')).toBe(Number(screen.sales.netRevenue));
+      expect(value('Gross profit')).toBe(Number(screen.sales.grossProfit));
+      expect(typeof value('Gross profit')).toBe('number');
+      expect(value('Transactions')).toBe(screen.sales.sales);
+      expect(value('Tills open')).toBe(screen.shifts.open);
+      expect(wb.getWorksheet('Sales by day')!.rowCount).toBe(15); // header and 14 days
+      expect(await t.prisma.auditLog.count({ where: { action: 'DASHBOARD_EXPORTED' } })).toBe(
+        before + 1,
+      );
+    });
+
+    it('the export is for managers only', async () => {
+      expect((await att.get('/dashboards/me/export.xlsx')).status).toBe(403);
+      expect((await supply.get('/dashboards/me/export.xlsx')).status).toBe(403);
+      expect((await farm.get('/dashboards/me/export.xlsx')).status).toBe(403);
+    });
+  });
+
   describe('dashboard tiles from the design (trend, margin target, stock value, alerts)', () => {
     it('the sales trend has 14 business days ending today, a line per store, and agrees with "money in" for the day', async () => {
       const d = (await admin.get('/dashboards/me')).body;
