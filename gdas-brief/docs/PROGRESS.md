@@ -403,6 +403,24 @@ The tests create and drop their own databases; the dev database holds two throwa
   clean. Two files need settings here: `payslips-piggery` needs `qpdf` on `PATH`, `files-s3` needs
   `TEST_S3_ENDPOINT=http://localhost:9000`.
 
+### 2026-12-29 — Backup scripts, nginx and the VPS runbook corrected
+
+- **`backup-db.sh`:** old copies are pruned and it exits 0 only when the dump, the upload and the pruning all worked; an empty folder is
+  not an error; Prisma's `?schema=public` is taken off the address for `pg_dump`; it finds the AWS CLI when run from cron.
+- **`restore-test.sh`** restores into a throwaway Postgres container, so it needs only Docker and openssl and cannot touch the live
+  database. Usage is now `restore-test.sh <dump file>`.
+- **nginx (all three templates):** the security headers now reach the app's own pages, not only `/api`. The general template also
+  allows uploads to S3 (`connect-src`), which its policy would have blocked. Assets no longer say `immutable` (still cached a year).
+- **Certificates:** the web image reloads nginx once a day (`docker/reload-nginx-daily.sh`), so a renewed certificate is used.
+- **Runbook 17:** the app is one folder down in the repository, so `/opt/gdas` is now a link to `gdas-brief`; AWS CLI install; the
+  `BACKUP_*` settings live in `.env.production`, so the backup before a release works too; a log file the deploy user can write; how to
+  run the restore test; a weekly look at the backup log, because nobody is told when a backup fails.
+- **Checked on this PC:** both scripts against local Postgres and storage (pruning, empty folder, wrong passphrase, database or storage
+  down, first of the month) and the restore of a real dump, with a stand-in for `docker`; the templates in nginx 1.27.5; the built app
+  in Chromium behind the VPS template as Admin (21 pages, photo upload) and store attendant (7 pages, receipt frame): nothing it needs
+  is blocked. **Not checked, because there is no Docker here:** building the web image, the daily reload inside it, the compose file.
+- The scripts are committed as executable, so cron can run them. A new script added from Windows needs `git add --chmod=+x`.
+
 ### 2026-12-29 — Project review
 
 - **Checks on `main` (`6ed012f`):** types, lint and format clean; unit tests shared 468, API 255 (+2 skipped), web 496 of 497. The one
@@ -418,6 +436,21 @@ The tests create and drop their own databases; the dev database holds two throwa
   nginx is never reloaded after a certificate renewal; the nginx security headers are lost on
   the app's own pages because `location` blocks set their own `add_header` (all three templates).
 - **Needs the owner:** the GitHub repository is public and shows the demo password. No keys, workbooks or staff details were found in it.
+
+### 2026-12-20 — Go-live review and checklist
+
+- Reviewed readiness: not ready for a full launch. Every blocker is now one row in `docs/16-go-live-checklist.md`, with an
+  owner (A = GDAS has to act, B = engineering and infrastructure) and a tick box.
+- Added `scripts/ops/backup-db.sh` (nightly encrypted `pg_dump` to an off-site bucket, 35 days daily and 12 months monthly) and
+  `scripts/ops/restore-test.sh` (quarterly restore into a scratch database). Both only syntax-checked (`bash -n`); **neither has
+  been run against a real database or bucket**.
+- **Hosting decision (owner, 2026-12-20): launch on a Contabo VPS, not Azure.** Added `docker/docker-compose.vps.yml` (Postgres
+  and Redis in containers, nothing but 80 and 443 published), `docker/nginx.vps.conf.template` (CSP names one `S3_PUBLIC_HOST`),
+  and `docs/17-contabo-vps-runbook.md`; `backup-db.sh` can dump from the Postgres container. None of it has been run or built.
+  The older "managed Postgres" runbook text in this file no longer applies. Open: object storage provider and its CORS, a second
+  provider for backups, region and latency (Q21).
+- Not done, and why: test-site redeploy (needs the owner's go-ahead and an enabled Azure subscription), production server,
+  image boot test (no Docker on this machine), Sentry wiring, and everything under A (needs GDAS).
 
 ### 2026-12-16 — KPI dashboard of its own; the test site was not being updated
 
@@ -2672,7 +2705,7 @@ Draft for Phase 7. Untested; nothing has been deployed. Region and sizing per `d
 3. Provision: managed PostgreSQL (automated daily backups and point-in-time recovery **on**), a private S3 bucket
    (`S3_BUCKET`) with the lifecycle rule from `02` §6, an SES identity for the sending domain, and a second bucket or
    account for off-site dumps.
-4. Clone the repo to `/opt/gdas`. Create `/opt/gdas/.env.production` from `.env.example`:
+4. Clone the repo to `/opt/gdas-repo` and link its `gdas-brief` folder: `ln -s /opt/gdas-repo/gdas-brief /opt/gdas`. Create `/opt/gdas/.env.production` from `.env.example`:
    real `SESSION_SECRET` (64 random chars), `CSRF_SECRET` (32+), `FIELD_ENCRYPTION_KEY` (`openssl rand -base64 32`,
    prefixed `base64:`), `DATABASE_URL` (managed Postgres, `sslmode=require`), `EMAIL_PROVIDER=ses`,
    `SMS_PROVIDER=termii`, `SMS_ALLOWLIST` empty, plus `SERVER_NAME`, `IMAGE_TAG`, `REDIS_PASSWORD`.
@@ -2689,8 +2722,8 @@ docker run --rm -p 80:80 -v gdas_letsencrypt:/etc/letsencrypt certbot/certbot ce
   --standalone -d "$SERVER_NAME" -m <ops-email> --agree-tos --no-eff-email
 ```
 
-The `certbot` service then renews every 12 hours using the shared `certbot-www` webroot. Reload nginx after renewal
-(`docker compose ... exec nginx nginx -s reload`, or schedule it weekly).
+The `certbot` service then checks every 12 hours, using the shared `certbot-www` webroot, and nginx reloads once a day to pick up a
+new certificate (`docker/reload-nginx-daily.sh`, in the web image).
 
 ### Deploy a release
 
@@ -2710,7 +2743,7 @@ back code, redeploy the previous `IMAGE_TAG` (only safe if the migration was add
 
 - Managed Postgres: automated daily backups + point-in-time recovery.
 - Nightly encrypted `pg_dump` to the separate bucket/account, retained 35 days, monthly dumps kept 12 months (cron on
-  the VM or a scheduled job; script to be added in Phase 7).
+  the VM: `scripts/ops/backup-db.sh`).
 - S3 files bucket: versioning on.
 
 ### Restore test (quarterly)
