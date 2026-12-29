@@ -21,6 +21,15 @@ export interface SessionData {
 
 const SESS = (id: string) => `gdas:sess:${id}`;
 const USER_SESS = (userId: string) => `gdas:usess:${userId}`;
+/**
+ * Writes the session only if it still is what the caller read. A request that was running while the session was signed out,
+ * locked or changed must not put the old copy back.
+ */
+const SAVE_IF_UNCHANGED = `
+if redis.call('GET', KEYS[1]) == ARGV[1] then
+  return redis.call('SET', KEYS[1], ARGV[2], 'EX', ARGV[3])
+end
+return false`;
 /** Half-signed-in sessions (password ok, 2FA still to do) live for 10 minutes only. */
 const PENDING_TTL_SECONDS = 600;
 
@@ -51,7 +60,7 @@ export class SessionService {
       ip: opts.ip,
       userAgent: opts.userAgent,
     };
-    await this.save(id, data);
+    await this.redis.set(SESS(id), JSON.stringify(data), 'EX', this.ttl(data));
     await this.redis.sadd(USER_SESS(userId), id);
     await this.redis.expire(USER_SESS(userId), opts.absoluteSeconds);
     return { id, data };
@@ -73,22 +82,36 @@ export class SessionService {
     return data;
   }
 
-  /** Slides the idle window. Called on every authenticated request. */
+  /**
+   * Slides the idle window. Called on every authenticated request with the session exactly as `get` returned it. When it has
+   * changed since, nothing is written: another request has just slid the window, or the session has ended or been locked.
+   */
   async touch(id: string, data: SessionData): Promise<void> {
+    const asRead = JSON.stringify(data);
     data.lastSeenAt = Date.now();
-    await this.save(id, data);
+    await this.redis.eval(
+      SAVE_IF_UNCHANGED,
+      1,
+      SESS(id),
+      asRead,
+      JSON.stringify(data),
+      this.ttl(data),
+    );
   }
 
+  /** Changes a session that is still there (locked, unlocked, a sign-in step done). One that has ended stays ended. */
   async save(id: string, data: SessionData): Promise<void> {
+    await this.redis.set(SESS(id), JSON.stringify(data), 'EX', this.ttl(data), 'XX');
+  }
+
+  private ttl(data: SessionData): number {
     const remainingAbsolute = Math.max(
       1,
       data.absoluteSeconds - Math.floor((Date.now() - data.createdAt) / 1000),
     );
-    const ttl =
-      data.pending.length > 0
-        ? Math.min(PENDING_TTL_SECONDS, remainingAbsolute)
-        : Math.min(data.idleSeconds, remainingAbsolute);
-    await this.redis.set(SESS(id), JSON.stringify(data), 'EX', ttl);
+    return data.pending.length > 0
+      ? Math.min(PENDING_TTL_SECONDS, remainingAbsolute)
+      : Math.min(data.idleSeconds, remainingAbsolute);
   }
 
   async destroy(id: string, userId?: string): Promise<void> {

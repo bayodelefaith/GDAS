@@ -273,6 +273,36 @@ describe('auth (real HTTP, Postgres, Redis)', () => {
     expect((await client.get('/auth/me')).status).toBe(401);
   });
 
+  it('a request still running when its session ends or locks cannot undo that', async () => {
+    const user = await t.createUser({ role: Role.STORE_ATTENDANT, locationCodes: ['LOC-CAT'] });
+    const start = async () =>
+      (await t.sessions.create(user.id, { idleSeconds: 3600, absoluteSeconds: 43200 })).id;
+
+    // Signed out everywhere (a password reset, say) after the request read the session but before it finished.
+    const gone = await start();
+    const readBefore = (await t.sessions.get(gone))!;
+    await t.sessions.destroyAllForUser(user.id);
+    await t.sessions.touch(gone, readBefore);
+    expect(await t.sessions.get(gone)).toBeNull();
+    // Nor can a change to the session itself, such as locking the till.
+    await t.sessions.save(gone, { ...readBefore, locked: true });
+    expect(await t.sessions.get(gone)).toBeNull();
+
+    // The till was locked in the meantime: it stays locked.
+    const till = await start();
+    const unlocked = (await t.sessions.get(till))!;
+    await t.sessions.save(till, { ...unlocked, locked: true });
+    await t.sessions.touch(till, unlocked);
+    expect((await t.sessions.get(till))!.locked).toBe(true);
+
+    // An ordinary request still keeps the session alive.
+    const busy = await start();
+    const before = (await t.sessions.get(busy))!;
+    await t.sessions.save(busy, { ...before, lastSeenAt: before.lastSeenAt - 60_000 });
+    await t.sessions.touch(busy, (await t.sessions.get(busy))!);
+    expect(Date.now() - (await t.sessions.get(busy))!.lastSeenAt).toBeLessThan(5_000);
+  });
+
   it('lists your own signed-in devices, signs one out, and signs out all the others', async () => {
     const u = await t.createUser({ role: Role.STORE_ATTENDANT, locationCodes: ['LOC-CAT'] });
     const here = await t.loginAs(u.email);
