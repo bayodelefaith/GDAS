@@ -399,6 +399,9 @@ The tests create and drop their own databases; the dev database holds two throwa
   delegates to see it.
 - Tests: 12 new integration tests (each failed before the fix) plus one that attendants still see discounts, refunds and cash
   differences; 4 new unit tests.
+- **Full local run with these fixes:** all 74 integration files (1,171 tests), web 497, API unit 259 (+2 skipped); types, lint and format
+  clean. Two files need settings here: `payslips-piggery` needs `qpdf` on `PATH`, `files-s3` needs
+  `TEST_S3_ENDPOINT=http://localhost:9000`.
 
 ### 2026-12-29 — Project review
 
