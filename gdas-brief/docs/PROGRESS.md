@@ -382,6 +382,40 @@ The tests create and drop their own databases; the dev database holds two throwa
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
 
+### 2026-12-29 — Cost no longer shown on approval requests; sessions stay ended (branch `fix/approval-cost-leak-and-session-race`)
+
+- **Approval amounts follow the role (rule 1, D08, D12).** Each kind of request now says what kind of money its amount is
+  (`AMOUNT_CLASS` in `approval-rules.ts`), and `visibleTo` removes it from every answer (list, one request, approve, reject, cancel) for
+  roles that may not see that kind, on their own requests too. An unclassified kind is hidden from everyone. Besides adjustments,
+  write-offs and counts this closes two more: an expense a farm manager reported, once a manager enters its amount, and a priced
+  purchase order an attendant submits.
+- **No cost in the wording.** The summary of an adjustment, write-off or count no longer states its value, so neither do the
+  notifications made from it. Approvers read the value in the Amount box. Requests and notifications made before this keep their
+  old wording; only demo data has any.
+- **Sessions.** A request that finishes late can no longer bring back a session that was signed out, or unlock a locked till:
+  `touch` writes only if the session is unchanged since it was read, and `save` only if it still exists.
+- **Assumption:** someone lent the Admin's approvals (a delegation) sees amounts by their own role, as docs/03 §4 says, so an
+  attendant or farm manager acting as a delegate decides a purchase order or expense without seeing its amount. Tell us if GDAS wants
+  delegates to see it.
+- Tests: 12 new integration tests (each failed before the fix) plus one that attendants still see discounts, refunds and cash
+  differences; 4 new unit tests.
+
+### 2026-12-29 — Project review
+
+- **Checks on `main` (`6ed012f`):** types, lint and format clean; unit tests shared 468, API 255 (+2 skipped), web 496 of 497. The one
+  web failure (`advisory.test.tsx`, "symptoms are weighted") passes alone; it times out when this machine is short of memory. The
+  integration suite was not run in full here; CI passed on this commit on 2026-12-16.
+- **Fixed the same day, see above (rule 1, D08, D12):** an approval request for a stock adjustment, write-off or count carried its
+  value at cost in `amount` and in the summary text. The store attendant or farm manager who raised it could read it from
+  `GET /approvals` and in the "Request approved" notification.
+- **Fixed the same day, see above:** `SessionService.touch` could bring back a session that was just signed out, or unlock a till that
+  was just locked, when another request was in flight.
+- **Fixed the same day, see above (files of 2026-12-20):** `backup-db.sh` exits 1 after pruning daily copies, so monthly copies are
+  never pruned; its `DATABASE_URL` mode fails on `?schema=public`; the cron line logs to `/var/log`, which the deploy user cannot write;
+  nginx is never reloaded after a certificate renewal; the nginx security headers are lost on
+  the app's own pages because `location` blocks set their own `add_header` (all three templates).
+- **Needs the owner:** the GitHub repository is public and shows the demo password. No keys, workbooks or staff details were found in it.
+
 ### 2026-12-16 — KPI dashboard of its own; the test site was not being updated
 
 - **Why the owner could not see it:** the Azure test site still runs the build deployed by hand at 02:41 on 2026-12-16.

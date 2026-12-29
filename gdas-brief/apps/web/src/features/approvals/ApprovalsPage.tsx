@@ -52,7 +52,8 @@ interface Approval {
   status: string;
   entityType: string;
   entityId: string;
-  amount: string | null;
+  /** Missing when the person may not see this kind of money; null when the request has no amount. */
+  amount?: string | null;
   payload: { summary?: string };
   requestedByName: string | null;
   decidedByName: string | null;
@@ -118,7 +119,7 @@ const LINKS: Record<string, (id: string) => string> = {
 /** One plain sentence on who decides and why (the amount rule, docs/03 §3). */
 function whoDecides(a: Approval, t: Inbox['thresholds']): string {
   const limit = a.type === 'PO' ? t?.po : a.type === 'EXPENSE' ? t?.expense : undefined;
-  if (limit && a.amount !== null) {
+  if (limit && a.amount) {
     const verb = a.type === 'PO' ? 'approves and sends' : 'approves';
     return a.requiredApprover === 'ADMIN'
       ? `Above the ${naira(limit)} threshold, so Admin ${verb}.`
@@ -317,7 +318,7 @@ export function ApprovalsPage() {
                       </span>
                       <span className="flex flex-none flex-col items-end gap-0.5 text-right">
                         <span className="text-[13px] font-semibold tabular-nums">
-                          {a.amount !== null ? naira(a.amount) : '—'}
+                          {a.amount ? naira(a.amount) : '—'}
                         </span>
                         {a.status === 'PENDING' ? (
                           <span className="text-xs text-ink-3">
@@ -444,7 +445,7 @@ function Detail({
         )}
       </div>
 
-      {a.amount !== null && (
+      {a.amount && (
         <div className="amount-box mt-4">
           <p className="text-[12.5px] text-ink-3">Amount</p>
           <p className="v">{naira(a.amount)}</p>

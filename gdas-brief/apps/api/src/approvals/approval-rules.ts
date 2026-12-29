@@ -1,4 +1,4 @@
-import { Role } from '@gdas/shared';
+import { FieldClass, Role, fieldVisibility } from '@gdas/shared';
 
 export type ApprovalTypeName =
   | 'DISCOUNT'
@@ -57,6 +57,47 @@ export const SALES_MANAGER_TYPES: ReadonlySet<ApprovalTypeName> = new Set([
   'COUNT_VARIANCE',
   'PO',
 ]);
+
+/**
+ * What kind of money a request's amount is (docs/03 §4). Every type is listed, so a new one cannot be added without saying.
+ * Types that carry no amount today are given the class one would have.
+ */
+const AMOUNT_CLASS: Readonly<Record<ApprovalTypeName, FieldClass>> = {
+  DISCOUNT: FieldClass.SELLING_PRICE_STORE,
+  REFUND: FieldClass.SELLING_PRICE_STORE,
+  RESTRICTED_PRODUCT: FieldClass.SELLING_PRICE_STORE,
+  CASH_VARIANCE: FieldClass.SELLING_PRICE_STORE,
+  CLOSED_DAY_EDIT: FieldClass.SELLING_PRICE_STORE,
+  REMINDER_BATCH: FieldClass.SELLING_PRICE_STORE,
+  CREDIT_EXCEPTION: FieldClass.CREDIT_CONTROL,
+  STOCK_ADJUSTMENT: FieldClass.COST,
+  WRITE_OFF: FieldClass.COST,
+  COUNT_VARIANCE: FieldClass.COST,
+  TRANSFER: FieldClass.COST,
+  REQUISITION: FieldClass.COST,
+  ISSUE_TO_PIGGERY: FieldClass.COST,
+  FARM_STOCK_REQUEST: FieldClass.COST,
+  FARM_PRODUCE_REQUEST: FieldClass.COST,
+  PO: FieldClass.VENDOR_PRICE,
+  EXPENSE: FieldClass.FARM_MONEY,
+  CYCLE_ABANDONMENT: FieldClass.FARM_MONEY,
+  PAYROLL_RUN: FieldClass.PAYROLL,
+  BANK_DETAIL_REVIEW: FieldClass.PAYROLL,
+};
+
+/**
+ * A request as `role` may receive it: the amount is removed when they may not see that kind of money, on their own requests
+ * too. The response filter cannot do this by name, because "amount" is a cost on one request and a selling price on another.
+ */
+export function visibleTo<T extends { type: string; amount: unknown }>(
+  request: T,
+  role: Role,
+): Omit<T, 'amount'> & Partial<Pick<T, 'amount'>> {
+  const cls = AMOUNT_CLASS[request.type as ApprovalTypeName] as FieldClass | undefined;
+  if (cls && fieldVisibility(role, cls) !== 'NONE') return request;
+  const { amount: _hidden, ...rest } = request;
+  return rest;
+}
 
 /** A Sales Manager may decide only when the request names a place and every place it names is one of theirs. */
 export function withinPlaces(

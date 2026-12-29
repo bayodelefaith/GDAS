@@ -296,4 +296,69 @@ describe('approvals framework', () => {
     expect(mine.byType).toEqual({ TRANSFER: 1, PO: 1 });
     expect(mine.thresholds).toBeUndefined();
   });
+
+  describe('the amount is hidden from roles that may not see that kind of money, on their own requests too', () => {
+    const asker = (role: Role) =>
+      t.createUser({
+        role,
+        locationCodes: role === Role.STORE_ATTENDANT ? ['LOC-CAT'] : [],
+        pin: '4821',
+      });
+
+    it.each([
+      [Role.STORE_ATTENDANT, 'STOCK_ADJUSTMENT'],
+      [Role.STORE_ATTENDANT, 'COUNT_VARIANCE'],
+      [Role.STORE_ATTENDANT, 'PO'],
+      [Role.STORE_ATTENDANT, 'EXPENSE'],
+      [Role.FARM_MANAGER, 'WRITE_OFF'],
+      [Role.FARM_MANAGER, 'EXPENSE'],
+      [Role.SUPPLY_OFFICER, 'EXPENSE'],
+    ] as const)('%s never gets the amount of a %s request', async (role, type) => {
+      const user = await asker(role);
+      const mine = await t.as(user);
+      const manager = await t.as(await t.createUser({ role: Role.OPS_MANAGER }));
+      const req = await ask(user, { type, entityType: 'Probe', amount: '1234.56' });
+
+      const list = await mine.get('/approvals');
+      expect(list.body.items.map((i: { id: string }) => i.id)).toEqual([req.id]);
+      expect(list.body.items[0]).not.toHaveProperty('amount');
+      const one = await mine.get(`/approvals/${req.id}`);
+      expect(one.status).toBe(200);
+      expect(one.body).not.toHaveProperty('amount');
+      const cancelled = await mine.post(`/approvals/${req.id}/cancel`);
+      expect(cancelled.status).toBe(200);
+      expect(cancelled.body).not.toHaveProperty('amount');
+
+      // The manager who decides it still sees what it is worth.
+      const again = await ask(user, { type, entityType: 'Probe', amount: '1234.56' });
+      expect((await manager.get(`/approvals/${again.id}`)).body.amount).toBe('1234.56');
+    });
+
+    it("approving on the requester's own device does not show them the amount", async () => {
+      approvals.register('STOCK_ADJUSTMENT', {});
+      const att = await asker(Role.STORE_ATTENDANT);
+      const ops = await t.createUser({ role: Role.OPS_MANAGER, pin: '7391' });
+      const req = await ask(att, {
+        type: 'STOCK_ADJUSTMENT',
+        entityType: 'Probe',
+        amount: '1234.56',
+      });
+      const res = await (
+        await t.as(att)
+      ).post(`/approvals/${req.id}/approve`, {
+        approver: { identifier: ops.email, pin: '7391' },
+      });
+      expect(res.status).toBe(200);
+      expect(res.body.status).toBe('APPROVED');
+      expect(res.body).not.toHaveProperty('amount');
+    });
+
+    it('an attendant still sees selling-price amounts: discounts, refunds and cash differences', async () => {
+      const att = await asker(Role.STORE_ATTENDANT);
+      for (const type of ['DISCOUNT', 'REFUND', 'CASH_VARIANCE'] as const)
+        await ask(att, { type, entityType: 'Probe', amount: '500.00' });
+      const items = (await (await t.as(att)).get('/approvals')).body.items;
+      expect(items.map((i: { amount: string }) => i.amount)).toEqual(['500', '500', '500']);
+    });
+  });
 });

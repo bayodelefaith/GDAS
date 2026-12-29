@@ -16,6 +16,7 @@ import {
   requiredApprover,
   SALES_MANAGER_TYPES,
   type Thresholds,
+  visibleTo,
   withinPlaces,
 } from './approval-rules';
 
@@ -40,6 +41,10 @@ export interface RequestApprovalInput {
   entityId: string;
   amount?: string | null;
   payload?: Record<string, unknown>;
+  /**
+   * One line naming the request. The person who asked reads it, and it is repeated in their notification, so it must not
+   * mention money they may not see (docs/03 §4): put that in `amount`, which is shown only to roles allowed it.
+   */
   summary: string;
   /**
    * D42: the place the request concerns (a sale's or count's store, an order's delivery place, a transfer's source) and,
@@ -48,6 +53,9 @@ export interface RequestApprovalInput {
   locationId?: string | null;
   toLocationId?: string | null;
 }
+
+/** A request as a person receives it: without the amount when their role may not see it. */
+type VisibleRequest = Omit<ApprovalRequest, 'amount'> & Partial<Pick<ApprovalRequest, 'amount'>>;
 
 export interface DecideInput {
   note?: string;
@@ -253,7 +261,7 @@ export class ApprovalsService {
     const thresholds = await this.thresholds();
     return {
       items: rows.map((r) => ({
-        ...r,
+        ...visibleTo(r, user.role),
         requestedByName: nameOf.get(r.requestedById) ?? null,
         decidedByName: r.decidedById ? (nameOf.get(r.decidedById) ?? null) : null,
         requiredApprover: requiredApprover(
@@ -295,7 +303,7 @@ export class ApprovalsService {
       withinPlaces(r, user.locationIds);
     if (r.requestedById !== user.id && !seesAll && !seesAsSales)
       throw new AppError(ErrorCode.FORBIDDEN, 'You do not have permission to see this request.');
-    return r;
+    return visibleTo(r, user.role);
   }
 
   /** Resolves who is deciding: the signed-in user, or an approver identified by PIN on the requester's device. */
@@ -338,7 +346,7 @@ export class ApprovalsService {
     id: string,
     decision: 'APPROVED' | 'REJECTED',
     input: DecideInput,
-  ): Promise<ApprovalRequest> {
+  ): Promise<VisibleRequest> {
     const approver = await this.resolveApprover(user, input);
     const delegations = await this.abilities.activeDelegations(approver.id);
     const thresholds = await this.thresholds();
@@ -419,11 +427,12 @@ export class ApprovalsService {
         },
         tx,
       );
-      return decided;
+      // `user` is whoever is signed in: when an approver used their PIN here, that is still the person who asked.
+      return visibleTo(decided, user.role);
     });
   }
 
-  async cancel(user: AuthUser, id: string): Promise<ApprovalRequest> {
+  async cancel(user: AuthUser, id: string): Promise<VisibleRequest> {
     return this.prisma.$transaction(async (tx) => {
       const req = await tx.approvalRequest.findUnique({ where: { id } });
       if (!req) throw new AppError(ErrorCode.NOT_FOUND, 'Approval request not found.');
@@ -444,7 +453,7 @@ export class ApprovalsService {
       );
       const row = await tx.approvalRequest.findUniqueOrThrow({ where: { id } });
       await this.handlers.get(req.type)?.onCancelled?.(tx, row);
-      return row;
+      return visibleTo(row, user.role);
     });
   }
 

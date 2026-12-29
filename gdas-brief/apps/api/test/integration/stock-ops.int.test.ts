@@ -312,6 +312,28 @@ describe('stock counts, adjustments, batches, stock views', () => {
     });
   });
 
+  it('an attendant who counts never learns what the difference is worth', async () => {
+    const { cAtt, cOps } = await people();
+    const p = await mkProduct(t);
+    await seed(p.id, cat, '10', '1234.56');
+    const c = await cAtt.post('/stock-counts', {
+      locationId: cat,
+      scope: 'SELECTED',
+      productIds: [p.id],
+    });
+    await cAtt.put(`/stock-counts/${c.body.id}/lines`, {
+      lines: [{ lineId: c.body.lines[0].id, countedQty: '9' }],
+    });
+    expect((await cAtt.post(`/stock-counts/${c.body.id}/submit`)).status).toBe(200);
+    const own = await cAtt.get('/approvals');
+    expect(own.body.items).toHaveLength(1);
+    expect((await cOps.get(`/approvals/${own.body.items[0].id}`)).body.amount).toBe('1234.56');
+    expect((await cOps.post(`/stock-counts/${c.body.id}/approve`)).status).toBe(200);
+    const told = await cAtt.get('/notifications');
+    expect(JSON.stringify(told.body)).toContain(c.body.number);
+    for (const res of [own, told]) expect(JSON.stringify(res.body)).not.toMatch(/1,?234\.56|₦/);
+  });
+
   describe('adjustments and write-offs', () => {
     it('waste: attendant records with a reason, Ops approves, WASTE posts at average cost', async () => {
       const { cAtt, cOps } = await people();
@@ -342,6 +364,42 @@ describe('stock counts, adjustments, batches, stock views', () => {
       expect(m.totalCost.toFixed(2)).toBe('975.00'); // 3.25 x 300
       expect(m.reason).toBe('Spoiled in the heat');
     });
+
+    it.each([
+      [Role.STORE_ATTENDANT, 'STORE'],
+      [Role.FARM_MANAGER, 'FARM'],
+    ] as const)(
+      '%s never learns the cost of what they adjust, from the request or the message about it',
+      async (role, type) => {
+        const place = await t.prisma.location.findFirstOrThrow({ where: { type } });
+        const user = await t.createUser({ role, locationCodes: [place.code] });
+        const mine = await t.as(user);
+        const ops = await t.as(await t.createUser({ role: Role.OPS_MANAGER }));
+        const p = await mkProduct(t);
+        await seed(p.id, place.id, '10', '1234.56');
+        const made = await mine.post('/stock-adjustments', {
+          locationId: place.id,
+          kind: 'ADJUSTMENT',
+          reason: 'Counted one short',
+          lines: [{ productId: p.id, qtyChange: '-1' }],
+          submit: true,
+        });
+        expect(made.status).toBe(201);
+
+        const own = await mine.get('/approvals');
+        expect(own.body.items).toHaveLength(1);
+        expect(own.body.items[0].payload.summary).toContain(made.body.number);
+        // The manager sees what it is worth, beside the summary.
+        const seen = await ops.get(`/approvals/${own.body.items[0].id}`);
+        expect(seen.body.amount).toBe('1234.56');
+
+        expect((await ops.post(`/stock-adjustments/${made.body.id}/approve`)).status).toBe(200);
+        const told = await mine.get('/notifications');
+        expect(JSON.stringify(told.body)).toContain(made.body.number);
+        for (const res of [made, own, told])
+          expect(JSON.stringify(res.body)).not.toMatch(/1,?234\.56|₦/);
+      },
+    );
 
     it("Ops cannot approve their own adjustment; Admin can, and the Admin's own goes straight through", async () => {
       const { cOps, cAdmin } = await people();
