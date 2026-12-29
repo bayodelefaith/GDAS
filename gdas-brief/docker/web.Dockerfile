@@ -25,6 +25,8 @@ RUN pnpm --filter @gdas/shared build \
 FROM nginx:1.27-alpine AS runtime
 # The official image renders /etc/nginx/templates/*.template with envsubst at start-up.
 COPY docker/nginx.conf.template /etc/nginx/templates/default.conf.template
+# It also runs the scripts in this folder, before nginx.
+COPY --chmod=755 docker/reload-nginx-daily.sh /docker-entrypoint.d/50-reload-daily.sh
 COPY --from=build /repo/apps/web/dist /usr/share/nginx/html
 ENV SERVER_NAME=localhost \
     API_UPSTREAM=api:3000

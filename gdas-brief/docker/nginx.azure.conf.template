@@ -9,6 +9,7 @@ server {
     server_tokens off;
     client_max_body_size 12m;
 
+    # Sent with every answer. A location with an add_header of its own would lose all of these, so none has one: use "expires".
     add_header Strict-Transport-Security "max-age=63072000; includeSubDomains" always;
     add_header X-Content-Type-Options "nosniff" always;
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
@@ -43,12 +44,11 @@ server {
 
     location /assets/ {
         expires 1y;
-        add_header Cache-Control "public, immutable";
         try_files $uri =404;
     }
 
     location / {
-        add_header Cache-Control "no-cache";
+        expires -1; # sends Cache-Control: no-cache
         try_files $uri /index.html;
     }
 }
