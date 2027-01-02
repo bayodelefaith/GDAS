@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { businessDate } from '@gdas/shared';
 import type { TestApp } from './harness';
 
 /** Creates a product (and category if needed) straight in the database. For ledger tests that do not exercise the catalogue API. */
@@ -36,6 +37,12 @@ export async function mkProduct(
 
 export const locationId = async (t: TestApp, code: string) =>
   (await t.prisma.location.findUniqueOrThrow({ where: { code } })).id;
+
+/**
+ * A date this many days from today (Lagos), as YYYY-MM-DD. Batches in tests expire on these: a fixed date passes one day, and
+ * then expired stock is rightly refused.
+ */
+export const inDays = (n: number): string => businessDate(new Date(Date.now() + n * 86_400_000));
 
 export async function mkBatch(
   t: TestApp,

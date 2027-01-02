@@ -5,7 +5,7 @@ import { InventoryService } from '../../src/inventory/inventory.service';
 import { BackupsService } from '../../src/system/backups.service';
 import { SystemOperationsService } from '../../src/system/system-operations.service';
 import { CLEARED_ON_RESET, KEPT_ON_RESET, SYSTEM_TABLES } from '../../src/system/table-classes';
-import { ledgerSum, locationId, mkBatch, mkProduct } from '../helpers/fixtures';
+import { inDays, ledgerSum, locationId, mkBatch, mkProduct } from '../helpers/fixtures';
 import { startTestApp, type TestApp } from '../helpers/harness';
 
 /** Opening stock, straight through the ledger. */
@@ -128,8 +128,8 @@ describe('resetting one place: zero stock, history kept', () => {
     const unit = await t.prisma.unit.findUniqueOrThrow({ where: { code: 'ODA' } });
     const plain = await mkProduct(t, { name: 'Reset plain' });
     const batched = await mkProduct(t, { name: 'Reset batched', tracksBatch: true });
-    const b1 = await mkBatch(t, batched.id, 'B1', { expiry: '2027-06-01' });
-    const b2 = await mkBatch(t, batched.id, 'B2', { expiry: '2027-09-01' });
+    const b1 = await mkBatch(t, batched.id, 'B1', { expiry: inDays(150) });
+    const b2 = await mkBatch(t, batched.id, 'B2', { expiry: inDays(240) });
     await opening(t, plain.id, oda, '10', adminUser.id);
     await opening(t, batched.id, oda, '4', adminUser.id, b1.id);
     await opening(t, batched.id, oda, '6', adminUser.id, b2.id);
