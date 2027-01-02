@@ -42,7 +42,6 @@ export const envSchema = z
     SEED_ADMIN_EMAIL: z.email(),
     SEED_ADMIN_PHONE: z.string().regex(/^\+\d{10,15}$/, 'must be E.164, e.g. +2348000000000'),
     SEED_ADMIN_PASSWORD: z.string().min(10),
-    DEMO_USER_PASSWORD: z.string().min(10).optional(),
 
     S3_ENDPOINT: z.url().optional(),
     S3_REGION: z.string().min(1),

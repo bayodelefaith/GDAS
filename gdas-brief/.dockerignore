@@ -17,7 +17,6 @@ docs
 deploy
 .claude
 **/.env
-**/dist-seed
 **/*.log
 **/*.pem
 **/*.key

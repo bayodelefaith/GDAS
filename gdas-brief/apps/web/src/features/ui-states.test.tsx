@@ -261,7 +261,7 @@ describe('7. a session that runs out', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Your session has ended' });
     expect(dialog).toHaveTextContent('What you typed on this page is kept');
     expect(screen.getByLabelText('Name')).toHaveValue('Bisi'); // still on the page underneath
-    await userEvent.type(within(dialog).getByLabelText('Password'), 'Demo-Pass-2026!');
+    await userEvent.type(within(dialog).getByLabelText('Password'), 'Some-Pass-2026!');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Sign in and carry on' }));
     // The save that failed went through after signing in, with what was typed.
     await waitFor(() =>
@@ -272,7 +272,7 @@ describe('7. a session that runs out', () => {
     expect(await screen.findByText('Bisi is a customer now')).toBeInTheDocument();
     expect(calls.find((c) => c.path === '/auth/login')?.body).toMatchObject({
       identifier: expect.any(String),
-      password: 'Demo-Pass-2026!',
+      password: 'Some-Pass-2026!',
     });
   });
 

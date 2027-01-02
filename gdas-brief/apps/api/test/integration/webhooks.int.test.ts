@@ -7,7 +7,6 @@ import { exampleEnv } from '../helpers/env';
 import { startTestApp, type TestApp } from '../helpers/harness';
 
 const TOPIC = 'arn:aws:sns:eu-west-1:123456789012:gdas-ses';
-const SECRET = 'a-long-enough-shared-secret';
 const CERT_URL = 'https://sns.eu-west-1.amazonaws.com/SimpleNotificationService-test.pem';
 const SUBSCRIBE_URL = 'https://sns.eu-west-1.amazonaws.com/?Action=ConfirmSubscription&Token=abc';
 
