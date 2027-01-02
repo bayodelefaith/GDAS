@@ -128,7 +128,7 @@ const products: ImportType<ProductPlan> = {
     {
       name: 'sku',
       required: true,
-      note: 'Your stock code. Unique. Existing SKUs are updated.',
+      note: 'Your stock code. Unique. An existing SKU is updated: a blank cell leaves that detail as it is.',
       example: 'AGR-000001',
     },
     { name: 'name', required: true, note: 'Product name.', example: 'Insecticide X 250 ml' },
@@ -241,6 +241,9 @@ const products: ImportType<ProductPlan> = {
         };
         if (!sku || !name || !catName || !type || !baseUom) return;
         if (dupInFile(r, seen, sku, 'sku')) return;
+        // A blank cell (or a column left out) keeps what is saved; only a new product falls back to the defaults. Otherwise a
+        // sheet meant to rename a product would also clear its barcode and its restricted mark.
+        const have = bySku.get(sku);
         const cat = catByName.get(norm(catName));
         if (!cat)
           return r.fail(
@@ -259,7 +262,9 @@ const products: ImportType<ProductPlan> = {
             {
               type,
               baseUom,
-              ...Object.fromEntries(Object.entries(flags).filter(([, v]) => v !== undefined)),
+              allowDecimalQty: flags.allowDecimalQty ?? have?.allowDecimalQty,
+              tracksBatch: flags.tracksBatch ?? have?.tracksBatch,
+              tracksExpiry: flags.tracksExpiry ?? have?.tracksExpiry,
             },
             cat.kind,
           );
@@ -272,21 +277,20 @@ const products: ImportType<ProductPlan> = {
           type,
           baseUom,
           ...norms,
-          barcode: barcode ?? null,
-          brand: rest.brand ?? null,
-          formulation: rest.formulation ?? null,
-          nafdacNo: rest.nafdacNo ?? null,
-          notes: rest.notes ?? null,
-          isRestricted: rest.isRestricted ?? false,
-          sellAtStore: rest.sellAtStore ?? true,
-          useOnFarm: rest.useOnFarm ?? false,
+          barcode: barcode ?? have?.barcode ?? null,
+          brand: rest.brand ?? have?.brand ?? null,
+          formulation: rest.formulation ?? have?.formulation ?? null,
+          nafdacNo: rest.nafdacNo ?? have?.nafdacNo ?? null,
+          notes: rest.notes ?? have?.notes ?? null,
+          isRestricted: rest.isRestricted ?? have?.isRestricted ?? false,
+          sellAtStore: rest.sellAtStore ?? have?.sellAtStore ?? true,
+          useOnFarm: rest.useOnFarm ?? have?.useOnFarm ?? false,
           isFeedOrVet: ['VET_DRUG', 'VACCINE', 'FEED'].includes(cat.kind),
-          withdrawalDaysMeat: days.withdrawalDaysMeat ?? null,
-          withdrawalDaysMilk: days.withdrawalDaysMilk ?? null,
-          withdrawalDaysEggs: days.withdrawalDaysEggs ?? null,
-          sellWithinDays: days.sellWithinDays ?? null,
+          withdrawalDaysMeat: days.withdrawalDaysMeat ?? have?.withdrawalDaysMeat ?? null,
+          withdrawalDaysMilk: days.withdrawalDaysMilk ?? have?.withdrawalDaysMilk ?? null,
+          withdrawalDaysEggs: days.withdrawalDaysEggs ?? have?.withdrawalDaysEggs ?? null,
+          sellWithinDays: days.sellWithinDays ?? have?.sellWithinDays ?? null,
         };
-        const have = bySku.get(sku);
         if (!have) {
           plan.create.push({ ...data, sku } as ProductData);
           counts.create += 1;
@@ -376,7 +380,7 @@ const packs: ImportType<PackPlan> = {
     {
       name: 'packName',
       required: true,
-      note: 'For example bottle, carton, 25kg bag.',
+      note: 'For example bottle, carton, 25kg bag. An existing pack is updated: a blank cell leaves that detail as it is.',
       example: 'bottle',
     },
     { name: 'uom', required: true, note: `One of: ${UOM_VALUES.join(', ')}.`, example: 'BOTTLE' },
@@ -451,10 +455,11 @@ const packs: ImportType<PackPlan> = {
         const data = {
           uom,
           unitsPerPack: units,
-          barcode: barcode ?? null,
-          isSellable: sellable ?? true,
-          isPurchasable: purchasable ?? true,
-          isDefaultSale: isDefault ?? false,
+          // As for products: blank keeps what is saved.
+          barcode: barcode ?? have?.barcode ?? null,
+          isSellable: sellable ?? have?.isSellable ?? true,
+          isPurchasable: purchasable ?? have?.isPurchasable ?? true,
+          isDefaultSale: isDefault ?? have?.isDefaultSale ?? false,
         };
         if (!have) {
           plan.create.push({ productId: product.id, name: packName, ...data });
@@ -477,7 +482,8 @@ const packs: ImportType<PackPlan> = {
             'unitsPerPack',
             'This product already has stock movements, so the pack size cannot change. Add a new pack instead.',
           );
-        plan.update.push({ id: have.id, data });
+        // Left blank, the default mark is not written at all: another pack in this file may be taking it over.
+        plan.update.push({ id: have.id, data: { ...data, isDefaultSale: isDefault } });
         counts.update += 1;
       },
       counts,

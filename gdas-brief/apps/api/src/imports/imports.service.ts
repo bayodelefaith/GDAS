@@ -19,6 +19,7 @@ import {
   type PlanOutcome,
   type RowIssue,
 } from './import-types';
+import { cellText } from './parsers';
 
 /** Larger files should go through the worker queue; until then the limit keeps a request fast and a transaction short. */
 const MAX_ROWS = 5000;
@@ -116,7 +117,12 @@ export class ImportsService {
       matrix = [];
       ws.eachRow({ includeEmpty: true }, (row) => {
         const cells: unknown[] = [];
-        row.eachCell({ includeEmpty: true }, (cell, col) => (cells[col - 1] = cell.value));
+        row.eachCell({ includeEmpty: true }, (cell, col) => {
+          const v = cell.value;
+          // Formatted words, links and formulas arrive as objects; every import reads plain values (a SKU is also looked up).
+          cells[col - 1] =
+            v !== null && typeof v === 'object' && !(v instanceof Date) ? cellText(v) : v;
+        });
         matrix[row.number - 1] = cells;
       });
     } else {
