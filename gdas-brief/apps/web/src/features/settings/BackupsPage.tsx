@@ -35,6 +35,20 @@ interface Operation {
   error: string | null;
   backupPoint: { id: string; label: string | null; createdAt: string } | null;
 }
+interface Export {
+  id: string;
+  status: Point['status'];
+  sizeBytes: number | null;
+  rowCount: number | null;
+  fileCount: number | null;
+  missingFiles: number | null;
+  error: string | null;
+  requestedByName: string;
+  createdAt: string;
+  expiresAt: string | null;
+  /** The Zip is there to fetch: made, and not yet deleted. */
+  available: boolean;
+}
 interface Unit {
   id: string;
   name: string;
@@ -600,6 +614,100 @@ function OperationsHistory({ items }: { items: Operation[] }) {
   );
 }
 
+/** One Zip of every record and file (D46). Made by the worker, told to the other Admins, deleted after a day. */
+function DownloadEverything() {
+  const q = useGet<{ items: Export[] }>('/system/exports');
+  const [asking, setAsking] = useState(false);
+  const last = q.data?.items[0];
+  const busy = last?.status === 'PENDING' || last?.status === 'RUNNING';
+  useEffect(() => {
+    if (!busy) return;
+    const t = setInterval(() => void q.refetch(), 3000);
+    return () => clearInterval(t);
+  }, [busy, q]);
+  const make = useAction(() => ({ path: '/system/exports', body: {} }), {
+    invalidate: ['/system/exports'],
+    onSuccess: () => setAsking(false),
+  });
+  const fetchIt = useAction<{ url: string }>(
+    () => ({ path: `/system/exports/${last?.id}/download`, body: {} }),
+    {
+      onSuccess: (r) => {
+        // The link answers as a download, so the page stays where it is.
+        if ('url' in r) window.location.assign(r.url);
+      },
+    },
+  );
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">Download everything</CardTitle>
+        <CardDescription>
+          One Zip folder with every record as Excel workbooks, every photo and document, and an
+          encrypted copy that can put the system back on a new server.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-3">
+        {q.isPending && <Loading />}
+        <ErrorNote error={q.error} />
+        {busy && (
+          <p role="status" className="text-sm">
+            <Badge tone="info">Being made</Badge> This takes a minute or more, longer with many
+            photos. You can leave this page and come back.
+          </p>
+        )}
+        {last?.status === 'FAILED' && (
+          <p role="alert" className="text-sm">
+            <Badge tone="bad">Failed</Badge> The last Zip could not be made: {last.error}
+          </p>
+        )}
+        {last?.available && (
+          <div className="text-sm">
+            <p>
+              <Badge tone="good">Ready</Badge> Made {dateTime(last.createdAt)} for{' '}
+              {last.requestedByName}: {(last.rowCount ?? 0).toLocaleString('en-GB')} records,{' '}
+              {plural(last.fileCount ?? 0, 'file')}, {size(last.sizeBytes)}.
+            </p>
+            <p className="mt-1 text-xs text-ink-2">
+              It is deleted from the system {dateTime(last.expiresAt)}.
+              {last.missingFiles
+                ? ` ${plural(last.missingFiles, 'file')} could not be found; READ ME.txt lists them.`
+                : ''}
+            </p>
+          </div>
+        )}
+        <ErrorNote error={fetchIt.error} />
+        <div className="flex flex-wrap gap-2">
+          {last?.available && (
+            <Button disabled={fetchIt.isPending} onClick={() => fetchIt.mutate()}>
+              {fetchIt.isPending ? 'Opening…' : 'Download the Zip'}
+            </Button>
+          )}
+          {q.data && !busy && (
+            <Button
+              variant={last?.available ? 'outline' : 'default'}
+              onClick={() => setAsking(true)}
+            >
+              {last?.available ? 'Make a new one' : 'Make the Zip'}
+            </Button>
+          )}
+        </div>
+      </CardContent>
+      <ConfirmDialog
+        open={asking}
+        title="Make a Zip of everything?"
+        body="Anyone who opens it can read your customers, prices, costs, salaries and staff details, so keep it somewhere safe. The other Admins are told, and the Zip is deleted from the system after 24 hours."
+        confirmLabel="Make the Zip"
+        busy={make.isPending}
+        onConfirm={() => make.mutate()}
+        onCancel={() => setAsking(false)}
+      >
+        <ErrorNote error={make.error} />
+      </ConfirmDialog>
+    </Card>
+  );
+}
+
 /** Backups and reset (GDAS, 4 Dec 2026). Admin only. */
 export function BackupsPage() {
   const ops = useGet<{ items: Operation[] }>('/system/operations');
@@ -608,7 +716,7 @@ export function BackupsPage() {
     <section className="mx-auto grid max-w-4xl gap-4">
       <PageHeader
         title="Backups and reset"
-        description="Restore points of all the data, and starting a place or everything again."
+        description="Download all the data, restore points, and starting a place or everything again."
         back={{ to: '/settings/overview', label: 'Settings' }}
       />
       {waiting?.status === 'SCHEDULED' && <Waiting op={waiting} />}
@@ -618,6 +726,7 @@ export function BackupsPage() {
         </p>
       )}
       <ErrorNote error={ops.error} />
+      <DownloadEverything />
       <RestorePoints waiting={!!waiting} />
       <ResetPlace />
       <ResetAll waiting={!!waiting} />

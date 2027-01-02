@@ -22,6 +22,7 @@ const base = {
   'GET /approvals/pending-count': { count: 0 },
   'GET /system/backups': { items: [point] },
   'GET /system/operations': { items: [] },
+  'GET /system/exports': { items: [] },
   'GET /units': {
     items: [
       { id: 'u-oda', name: 'Oda store', type: 'STORE' },
@@ -34,6 +35,62 @@ const preview = (inTransit: { id: string; number: string }[] = []) => ({
   locations: [{ id: 'l1', name: 'Oda store', type: 'STORE', products: 3, value: '125000.00' }],
   inTransit,
   willCancel: { transfers: 1, counts: 0, adjustments: 0 },
+});
+
+describe('download everything (Admin)', () => {
+  const made = {
+    id: 'x1',
+    status: 'READY',
+    sizeBytes: 5_242_880,
+    rowCount: 12_345,
+    fileCount: 87,
+    missingFiles: 0,
+    error: null,
+    requestedByName: 'Ada Admin',
+    createdAt: '2027-01-02T09:00:00.000Z',
+    expiresAt: '2027-01-03T09:01:00.000Z',
+    available: true,
+  };
+
+  it('warns what is in the Zip before it is made', async () => {
+    const calls = mockApi({ ...base, 'POST /system/exports': { id: 'x1', status: 'PENDING' } });
+    renderAt('/settings/backups');
+    await userEvent.click(await screen.findByRole('button', { name: 'Make the Zip' }));
+    const ask = within(screen.getByRole('dialog', { name: 'Make a Zip of everything?' }));
+    expect(ask.getByText(/salaries/)).toBeInTheDocument();
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
+    await userEvent.click(ask.getByRole('button', { name: 'Make the Zip' }));
+    await waitFor(() =>
+      expect(calls.some((c) => c.method === 'POST' && c.path === '/system/exports')).toBe(true),
+    );
+  });
+
+  it('says what is in a finished Zip and when it goes, and fetches it', async () => {
+    const calls = mockApi({
+      ...base,
+      'GET /system/exports': { items: [made] },
+      'POST /system/exports/x1/download': { url: '#zip', expiresInSeconds: 300 },
+    });
+    renderAt('/settings/backups');
+    expect(await screen.findByText(/12,345 records, 87 files, 5.0 MB/)).toBeInTheDocument();
+    expect(screen.getByText(/It is deleted from the system 3 Jan 2027/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Download the Zip' }));
+    await waitFor(() =>
+      expect(calls.some((c) => c.path === '/system/exports/x1/download')).toBe(true),
+    );
+  });
+
+  it('a Zip that could not be made says why, and can be asked for again', async () => {
+    mockApi({
+      ...base,
+      'GET /system/exports': {
+        items: [{ ...made, status: 'FAILED', available: false, error: 'Storage is not set up' }],
+      },
+    });
+    renderAt('/settings/backups');
+    expect(await screen.findByText(/Storage is not set up/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Make the Zip' })).toBeEnabled();
+  });
 });
 
 describe('backups and reset (Admin)', () => {

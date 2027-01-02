@@ -85,7 +85,7 @@ export const SECTIONS = [
   {
     to: '/settings/backups',
     title: 'Backups and reset',
-    text: 'Restore points, and starting a place or everything again.',
+    text: 'Download everything in a Zip, restore points, and starting a place or everything again.',
   },
 ];
 
