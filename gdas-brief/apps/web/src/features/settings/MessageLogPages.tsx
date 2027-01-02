@@ -52,7 +52,7 @@ const STATUSES = ['QUEUED', 'SENT', 'DELIVERED', 'FAILED', 'BOUNCED', 'SUPPRESSE
 const who = (m: Pick<MessageRow, 'to' | 'toName'>) =>
   `${m.toName ? `${m.toName} · ` : ''}${m.to[0] ?? ''}${m.to.length > 1 ? ` +${m.to.length - 1}` : ''}`;
 
-function SmsBalanceCard() {
+export function SmsBalanceCard() {
   const q = useGet<SmsBalance>('/messages/sms-balance');
   if (q.isPending) return null;
   if (q.error || !q.data) return <ErrorNote error={q.error} />;

@@ -68,6 +68,11 @@ export const SECTIONS = [
     text: 'Load products, prices and opening stock from a spreadsheet.',
   },
   {
+    to: '/settings/sms',
+    title: 'Text messages',
+    text: 'The SMS company, your API key with them, and the sender ID.',
+  },
+  {
     to: '/settings/messages',
     title: 'Message log',
     text: 'Every email and text sent, whether it arrived, and send it again.',
