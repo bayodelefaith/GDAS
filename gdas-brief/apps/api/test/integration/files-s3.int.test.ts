@@ -1,4 +1,7 @@
 import { randomBytes } from 'node:crypto';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { CreateBucketCommand, S3Client } from '@aws-sdk/client-s3';
 import { GenericContainer, type StartedTestContainer, Wait } from 'testcontainers';
 import sharp from 'sharp';
@@ -105,6 +108,18 @@ describe('file storage against a real S3 server', () => {
     });
     expect(wrongType.ok).toBe(false);
     expect(await storage.head('probe/signed.bin')).toBeNull();
+  });
+
+  it('stores a file from disk', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'gdas-s3-'));
+    const body = randomBytes(6 * 1024 * 1024); // larger than one read, so it really is streamed
+    try {
+      await writeFile(join(dir, 'big.zip'), body);
+      await storage.putFile('probe/big.zip', join(dir, 'big.zip'), 'application/zip');
+      expect((await storage.get('probe/big.zip')).equals(body)).toBe(true);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 
   it('a download link expires', async () => {

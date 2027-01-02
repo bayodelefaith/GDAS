@@ -5,7 +5,12 @@
  */
 
 /** Never in a backup and never cleared or replaced: the list of restore points and resets must survive both. */
-export const SYSTEM_TABLES = ['_prisma_migrations', 'backup_points', 'system_operations'] as const;
+export const SYSTEM_TABLES = [
+  '_prisma_migrations',
+  'backup_points',
+  'system_operations',
+  'system_exports',
+] as const;
 
 /**
  * Kept by a whole-system reset (GDAS, 4 Dec 2026: "keep users and setup"): people, places, products and prices,

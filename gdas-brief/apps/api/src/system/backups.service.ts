@@ -15,6 +15,7 @@ import {
   sealBackup,
   writeBackupText,
 } from './backup-file';
+import type { TableFacts } from './export-workbooks';
 import { SYSTEM_TABLES, ident } from './table-classes';
 
 type Tx = Prisma.TransactionClient;
@@ -105,20 +106,7 @@ export class BackupsService {
     });
     if (claimed.count === 0) return this.prisma.backupPoint.findUniqueOrThrow({ where: { id } });
     try {
-      // One snapshot for every table, so the copy is consistent even while people keep working.
-      const dump = await this.prisma.$transaction(
-        async (tx) => {
-          const schemaVersion = await this.schemaVersion(tx);
-          const tables = await this.dataTables(tx);
-          const sections: BackupSection[] = [];
-          for (const table of tables) {
-            const columns = (await this.columns(tx, table)).map((c) => c.name);
-            sections.push({ table, columns, rows: await this.readTable(tx, table, columns) });
-          }
-          return { schemaVersion, sections };
-        },
-        { ...LONG_TX, isolationLevel: 'RepeatableRead' },
-      );
+      const dump = await this.snapshot();
       const text = writeBackupText(
         { createdAt: new Date().toISOString(), schemaVersion: dump.schemaVersion },
         dump.sections,
@@ -146,6 +134,42 @@ export class BackupsService {
         data: { status: 'FAILED', error: message.slice(0, 500) },
       });
     }
+  }
+
+  /** Every data table at one moment, so the copy is consistent even while people keep working. */
+  snapshot(): Promise<{ schemaVersion: string; sections: BackupSection[] }> {
+    return this.prisma.$transaction(
+      async (tx) => {
+        const schemaVersion = await this.schemaVersion(tx);
+        const sections: BackupSection[] = [];
+        for (const table of await this.dataTables(tx)) {
+          const columns = (await this.columns(tx, table)).map((c) => c.name);
+          sections.push({ table, columns, rows: await this.readTable(tx, table, columns) });
+        }
+        return { schemaVersion, sections };
+      },
+      { ...LONG_TX, isolationLevel: 'RepeatableRead' },
+    );
+  }
+
+  /** Each column's type, and the table each linking column points at, for showing a copy to a person. */
+  async tableFacts(): Promise<TableFacts> {
+    const types = await this.prisma.$queryRaw<{ c: string; type: string }[]>`
+      SELECT k.relname || '.' || a.attname AS c, format_type(a.atttypid, a.atttypmod) AS type
+      FROM pg_attribute a JOIN pg_class k ON k.oid = a.attrelid
+      WHERE k.relkind = 'r' AND k.relnamespace = 'public'::regnamespace
+        AND a.attnum > 0 AND NOT a.attisdropped`;
+    const links = await this.prisma.$queryRaw<{ c: string; parent: string }[]>`
+      SELECT k.relname || '.' || a.attname AS c, p.relname AS parent
+      FROM pg_constraint f
+      JOIN pg_class k ON k.oid = f.conrelid
+      JOIN pg_class p ON p.oid = f.confrelid
+      JOIN pg_attribute a ON a.attrelid = f.conrelid AND a.attnum = f.conkey[1]
+      WHERE f.contype = 'f' AND cardinality(f.conkey) = 1 AND k.relnamespace = 'public'::regnamespace`;
+    return {
+      types: new Map(types.map((t) => [t.c, t.type])),
+      links: new Map(links.map((l) => [l.c, l.parent])),
+    };
   }
 
   /** A table's columns in order, with their exact types (an enum, numeric(18,2), text[] ...). */
