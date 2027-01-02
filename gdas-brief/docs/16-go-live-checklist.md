@@ -12,7 +12,7 @@ done and checked, then record the date in `PROGRESS.md`.
 | A3 | SMS sender ID (Q10) | GDAS | Open a Termii account, register sender ID "GDAS" for Nigerian networks (long lead time: start now) | [ ] |
 | A4 | Email domain (Q11) | GDAS + whoever holds the DNS | Choose the sending domain, add the SPF, DKIM and DMARC records Brevo gives (D36), verify the sender | [ ] |
 | A5 | Company details and logo (Q12) | GDAS | Legal name, RC number, addresses, phones, email, logo, bank details for customer payments | [ ] |
-| A6 | Hosting (Q21) | GDAS owner | Decided: one Contabo VPS (see `17-contabo-vps-runbook.md`). Still to confirm: region and data-residency expectations, who pays, and a second provider for off-site backups | [ ] |
+| A6 | Hosting (Q21) | GDAS owner | Decided: one Contabo VPS run by Dokploy (see `17-contabo-vps-runbook.md`). Still to confirm: region and data-residency expectations, who pays, and a second provider for off-site backups | [ ] |
 | A7 | Real data to import | GDAS | Selling prices; opening stock per place (quantity, batch, expiry); reorder levels; vendors; customers with credit limits; opening receivables and payables; employees with bank details; go-live date (Q24) | [ ] |
 | A8 | Advisory knowledge base (Q19, Q20) | GDAS agronomist | Crops, problems, protocols with sources (product label), restricted product list, safety statement wording. Settle the four contradictory products in the workbook (Dragon super, Finis, Total force, Miaohaha) | [ ] |
 | A9 | Second Admin (Q22) | GDAS | Name a second Admin so nobody is locked out | [ ] |
@@ -23,10 +23,10 @@ done and checked, then record the date in `PROGRESS.md`.
 | # | Blocker | What exactly | Done |
 |---|---------|--------------|------|
 | B1 | Azure is not the launch route | Azure was only a test site. Use the Contabo VPS instead; the Azure deploy workflow can be left off or removed. A rehearsal on a throwaway subdomain comes first | [ ] |
-| B2 | Production server | Order the VPS, domain and DNS, object storage with CORS; set up the server, firewall, TLS as in `docs/17-contabo-vps-runbook.md` (`docker/docker-compose.vps.yml`, written 2026-12-20, never run) | [ ] |
-| B3 | Backups | `scripts/ops/backup-db.sh` (written 2026-12-20) from cron, with `BACKUP_DOCKER_CONTAINER`; bucket at a different provider from the VPS, because one server holds the only copy otherwise; `BACKUP_PASSPHRASE` kept in the password manager | [ ] |
+| B2 | Production server | VPS with Dokploy, and the app's domain pointing at it: done (2027-01-02). Then work through `docs/17-contabo-vps-runbook.md` §2 to §5 in order (server, files storage with CORS, the app in Dokploy, first deployment) | [ ] |
+| B3 | Backups | `scripts/ops/backup-db.sh` from cron, with its settings in `/root/gdas-backup.env` (`docs/17` §7); bucket at a different provider from the VPS, because one server holds the only copy otherwise; `BACKUP_PASSPHRASE` kept in the password manager | [ ] |
 | B4 | Restore test | Run `scripts/ops/restore-test.sh` on a real dump, record the result in the runbook table | [ ] |
-| B5 | Built images never booted | Boot the api and web images (`docker/docker-compose.prod.yml`), make a PDF and an encrypted payslip inside the api image | [ ] |
+| B5 | Built images never booted | CI now starts the whole Dokploy stack, signs in and makes a PDF and an encrypted payslip (written 2027-01-02; tick this when that step has passed) | [ ] |
 | B6 | Browser run against the real API | Click through sign-in, a sale, a transfer, an import, a payslip, with both running (phone and tablet widths too) | [ ] |
 | B7 | Monitoring | Uptime check on `/api/v1/health`, disk and CPU alarms, `SENTRY_DSN_API` and `SENTRY_DSN_WEB` (the variables exist, Sentry is not wired), failed-job alert | [ ] |
 | B8 | Real products on a server | The 134 real products are only in the local database; import them on the new server through Settings > Imports | [ ] |

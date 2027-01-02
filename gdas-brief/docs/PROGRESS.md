@@ -316,6 +316,8 @@ Redis and S3, Playwright 15 (desktop and phone) plus 1 skipped by design. Lint, 
 
 ## Next steps
 
+0. **Launch (since 2027-01-02):** merge `feat/dokploy-deploy` once its CI run has started the stack, then follow `docs/17-contabo-vps-runbook.md`
+   from §2 as a rehearsal. `docs/16-go-live-checklist.md` has everything else that stops a launch.
 1. **GDAS tries Phases 1 to 4** with the demo logins (or real data) and the acceptance lists in `docs/09`; fix what they find.
    The three open decisions that most change what staff see are under "Needs GDAS input".
 2. **Keep CI green.** It runs on every push to `main` and on pull requests. Before pushing, run the unit tests with `CI=true`
@@ -381,6 +383,23 @@ The tests create and drop their own databases; the dev database holds two throwa
 ## Session log
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
+
+### 2027-01-02 — Deployment files adapted to Dokploy (branch `feat/dokploy-deploy`)
+
+- **Why:** the VPS runs Dokploy (owner's choice), whose proxy holds ports 80 and 443, so the 2026-12-20 setup could not start there.
+- **Compose:** `docker-compose.vps.yml` is now `docker-compose.dokploy.yml`. No published ports, no certbot; Dokploy connects the domain to
+  `web` on port 80. `migrate` runs the migrations and the base seed on every deploy before the api starts. The addresses of the app,
+  database, Redis and storage are worked out from a few settings (`docker/dokploy.env.example`), and a missing one stops the deploy.
+- **nginx:** `nginx.vps.conf.template` is now `nginx.dokploy.conf.template`, baked into the web image (`NGINX_TEMPLATE` build setting), because
+  Dokploy deletes the checkout on each deploy. It passes on the visitor's address from Dokploy's proxy; with the old template the audit
+  log would have recorded the proxy's, and all tills would have shared one sign-in limit. It also finds replaced api containers by itself.
+- **Also fixed:** the worker no longer shows as unhealthy (the image's check asks for the api's port); container logs are capped at 50 MB each.
+- **Backups:** `backup-db.sh` now reads `/root/gdas-backup.env` by default, so the app does not hold the backup key.
+- **Runbook 17** rewritten for Dokploy, with securing the panel first; checklist 16 updated.
+- **Checked on this PC:** the compose file with Compose 5.8.1 after the same rewriting Dokploy 0.32.3 does to it; the settings against the app's
+  production rules; the template in nginx 1.27.5 with two stand-in api copies (addresses, headers, both copies used, a replaced copy
+  found in 9 seconds). **Not checked here (no Docker):** building and starting the real stack. CI has a new step that does it, signs in
+  and makes a PDF and a locked payslip. **It has not run yet**, nor has anything been put on the server.
 
 ### 2026-12-29 — Cost no longer shown on approval requests; sessions stay ended (branch `fix/approval-cost-leak-and-session-race`)
 
@@ -2695,7 +2714,8 @@ Phase 1 decisions (GDAS to review the first three):
 
 <!-- deployment, backup, restore test, rotation of secrets -->
 
-Draft for Phase 7. Untested; nothing has been deployed. Region and sizing per `docs/02` §6 and open item Q21.
+**For the real server use `docs/17-contabo-vps-runbook.md` (Contabo VPS with Dokploy).** The set-up, TLS and deploy steps below are the
+older plan with a managed database (`docker-compose.prod.yml`), kept for reference; the restore test table and secret rotation still apply.
 
 ### One-time server setup
 

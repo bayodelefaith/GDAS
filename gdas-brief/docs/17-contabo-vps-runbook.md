@@ -1,149 +1,141 @@
-# 17. Production on a Contabo VPS (replaces the Azure and managed-database assumptions)
+# 17. Production on a Contabo VPS with Dokploy
 
-Written 2026-12-20. **Untested: nothing here has been run on a real server yet.** It supersedes the "One-time server setup"
-in `PROGRESS.md`, which assumed managed Postgres. The Azure test site is not the launch route.
+Rewritten 2027-01-02 for Dokploy (owner's choice; the version before it set up nginx and certbot by hand). It replaces the Azure
+and managed-database assumptions. **Not yet run on the real server.** Treat the first deployment as a rehearsal.
 
-Topology: one VPS runs nginx (TLS), 2 api, 1 worker, Redis and PostgreSQL in Docker (`docker/docker-compose.vps.yml`).
-Uploads, PDFs and restore points go to **S3-compatible storage outside the VPS**. Everything else is on the VPS disk,
-so **off-server backups are not optional**: if the VPS is lost, only what is copied elsewhere survives.
+One VPS runs everything. Dokploy's proxy (Traefik) holds ports 80 and 443, gets the certificate and passes the domain to our `web`
+container. Behind it, in `docker/docker-compose.dokploy.yml`: 2 api, 1 worker, Redis and PostgreSQL, none of them reachable from
+outside. Uploads, PDFs and restore points go to **S3-compatible storage outside the VPS**. Everything else is on the VPS disk, so
+**off-server backups are not optional**: if the VPS is lost, only what is copied elsewhere survives.
 
-## 1. What to order
+## 1. What is needed
 
 | Item | Suggestion | Why |
 |------|------------|-----|
-| VPS | 4 vCPU, 8 GB RAM, NVMe (Contabo "Cloud VPS 10 or 20" class), Ubuntu 24.04 LTS | Chromium for PDFs, 2 api, Postgres and Redis together need more than 4 GB to be comfortable |
-| Region | Closest EU region offered unless Contabo has a nearer one | Nigeria has no Contabo site; latency is the cost of this choice (Q21 still to confirm with GDAS) |
-| Object storage | Contabo Object Storage (S3-compatible), a separate small subscription, **or** Backblaze B2 / Cloudflare R2 | App files must not live only on the VPS |
-| Backup storage | A **second** provider or account (e.g. Backblaze B2) | Contabo VPS snapshots live in the same account; a locked account would take both |
-| Domain | One name for the app, e.g. `ops.<gdas-domain>`; the DNS A record points at the VPS IP | TLS and email links |
+| VPS | 4 vCPU, 8 GB RAM, NVMe, Ubuntu 24.04 LTS, with Dokploy | Chromium for PDFs, 2 api, Postgres, Redis and Dokploy itself, plus building the images on the server |
+| Files storage | Contabo Object Storage, Backblaze B2 or Cloudflare R2; one private bucket | App files must not live only on the VPS |
+| Backup storage | A bucket at a **second** provider | VPS snapshots live in the Contabo account; a locked account would take both |
+| Two DNS names | One for the app, one for the Dokploy panel (e.g. `panel.<domain>`), both A records to the VPS | The panel needs HTTPS too |
+| Email | Brevo account, sending domain with its SPF, DKIM and DMARC records (D36) | The app does not start in production without an email key |
 
-## 2. Server set-up (one time)
+## 2. Make the server and the panel safe (one time)
 
-1. Log in as root, create a normal user in the `sudo` and `docker` groups, copy your SSH key to it.
-2. `/etc/ssh/sshd_config`: `PermitRootLogin no`, `PasswordAuthentication no`; restart `sshd` (keep a second session open while testing).
-3. Firewall: `ufw default deny incoming`, `ufw allow 22/tcp`, `ufw allow 80/tcp`, `ufw allow 443/tcp`, `ufw enable`.
-   Postgres (5432) and Redis (6379) are not published by the compose file and must stay closed.
-   Docker bypasses ufw for published ports, which is why only 80 and 443 are published at all.
-4. `apt install fail2ban unattended-upgrades`; enable both. Set the timezone: `timedatectl set-timezone Africa/Lagos`.
-5. Install Docker Engine and the compose plugin from Docker's own apt repository.
-6. Add 2 GB swap (`fallocate -l 2G /swapfile`, `mkswap`, `swapon`, add to `/etc/fstab`).
-7. As root, make the folder the deploy user will own: `install -d -o <deploy-user> -g <deploy-user> /opt/gdas-repo`.
-   Then, as the deploy user, `git clone <repository> /opt/gdas-repo`. The app is in the repository's `gdas-brief` folder, so
-   point `/opt/gdas` at it (as root): `ln -s /opt/gdas-repo/gdas-brief /opt/gdas`. Every path below uses `/opt/gdas`.
-8. Install the AWS CLI (used by the backups, with any S3-compatible provider) from Amazon's own installer:
+Whoever can open the Dokploy panel can read every password in it and delete the database. Do this before any real setting goes in.
+
+1. In the panel's web server settings, enter a real address for Let's Encrypt, then give the panel its own domain with HTTPS on.
+2. Open the panel at that domain. Once it works, close the plain port: **Infrastructure > Dokploy Server > Server > Disable Port 3000**
+   (keep the recovery command it shows). If the panel was ever used over `http://<ip>:3000`, change its password now.
+3. Turn on two-factor sign-in for the Dokploy account, and keep its password in the password manager.
+4. SSH: sign in with a key, then set `PasswordAuthentication no` in `/etc/ssh/sshd_config` and restart `ssh` (keep a second session
+   open while testing).
+5. `apt install fail2ban unattended-upgrades`, enable both, and `timedatectl set-timezone Africa/Lagos`.
+6. Firewall: `ufw default deny incoming`, allow 22, 80 and 443, `ufw enable`. **ufw does not cover ports that Docker publishes**, which
+   is why step 2 closes port 3000 in Dokploy and why our compose file publishes none.
+7. Add 2 GB of swap (`fallocate -l 2G /swapfile`, `chmod 600`, `mkswap`, `swapon`, add to `/etc/fstab`).
+
+## 3. Settings
+
+`docker/dokploy.env.example` lists every setting with a note on each. Fill it in inside Dokploy's **Environment** tab (§4), never in
+the repository. The app refuses to start with a missing or placeholder value, and its log says which one.
+
+- Keep `SESSION_SECRET`, `FIELD_ENCRYPTION_KEY`, `POSTGRES_PASSWORD` and the backup passphrase (§7) in a password manager **off the
+  server**. Losing `FIELD_ENCRYPTION_KEY` makes bank details unreadable.
+- `POSTGRES_PASSWORD` is fixed when the database is first created. Changing it here later does not change it in the database.
+- **Rehearsal is the default:** `EMAIL_ALLOWLIST` and `SMS_ALLOWLIST` keep messages away from real people. Put test addresses there.
+  An **empty** list means everyone: empty them only to go live (SMS only once Termii has approved the sender ID).
+- Files bucket: private, with a CORS rule allowing `PUT` and `GET` from `https://<SERVER_NAME>`. Browsers upload photos straight to
+  storage, so without that rule uploads fail.
+
+## 4. Create the app in Dokploy (one time)
+
+1. **Create a project, then a service of type Compose**, compose type **Docker Compose** (not Stack).
+2. **Source:** the Git repository, branch `main`, compose path `./gdas-brief/docker/docker-compose.dokploy.yml`. For a private repository,
+   make an SSH key in Dokploy and have the repository's owner add it as a read-only deploy key.
+3. **Auto deploy: off.** A release is a person's decision, taken after a backup (§6).
+4. **Environment:** paste `docker/dokploy.env.example` and fill it in.
+5. **Domains:** the app's domain, service `web`, port `80`, HTTPS on, certificate Let's Encrypt. `SERVER_NAME` must be the same name.
+6. Leave **Isolated Deployment** off and add no **Mounts** (they change what the file's paths are relative to).
+7. Write down the service's **app name** (like `gdas-app-x1y2z3`): the backups need it.
+
+## 5. First deployment
+
+Press **Deploy**. The first build takes several minutes. In order: Postgres and Redis start, `migrate` creates the tables, loads the base
+seed (roles, units, places, settings, templates, the first Admin) and stops, then the api, the worker and the web page start.
+`migrate` showing as "exited (0)" is right.
+
+Check, in this order:
+
+1. `https://<SERVER_NAME>/api/v1/health` answers `"status":"ok"`.
+2. Sign in as the first Admin and change the password when asked. The sign-in history must show **your own** address, not one starting
+   `10.` or `172.`; if it does not, stop and fix it, because the audit log and the sign-in limits depend on it.
+3. Make a sale with a receipt PDF, upload a photo, and make a payslip that opens only with its password.
+4. Run the first backup and the restore test (§7).
+
+**Never run `db:seed:demo` here.** Demo knowledge-base rows must never be loaded (rule 8).
+
+## 6. Deploying a release
+
+Do it when the stores are closed: the app is away while the containers are replaced.
+
+1. Merge to `main` with CI green. CI starts this same stack, signs in and makes a PDF.
+2. On the server: `<path to backup-db.sh, §7>`. It must end with `done:`. Always, because migrations run by themselves in step 3.
+3. Press **Deploy**, then check the health address and sign in.
+
+To go back, revert the change on `main` and deploy again. Migrations only go forward, so that is safe only if the release's migration
+just added things; otherwise restore the backup from step 2.
+
+## 7. Backups (the part that protects GDAS)
+
+Once, as root on the server:
+
+1. Install the AWS CLI (it works with any S3-compatible provider), then `aws configure` with the key of the **backup** storage:
 
    ```
-   sudo apt install -y unzip && cd /tmp
+   apt install -y unzip && cd /tmp
    curl -fsSLO https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip
-   unzip -q awscli-exe-linux-x86_64.zip && sudo ./aws/install && aws --version
+   unzip -q awscli-exe-linux-x86_64.zip && ./aws/install && aws --version
    ```
 
-   As the deploy user, run `aws configure` with the key of the **backup** storage (not the files storage).
+2. Create `/root/gdas-backup.env` and `chmod 600` it. It is kept apart from Dokploy so that the app never holds the backup key:
 
-## 3. Configuration
+   ```
+   BACKUP_DOCKER_CONTAINER=<app name>-postgres-1
+   BACKUP_S3_BUCKET=<bucket at the second provider>
+   BACKUP_S3_ENDPOINT=https://<that provider's S3 address>
+   BACKUP_PASSPHRASE=<openssl rand -hex 32, also in the password manager>
+   ```
 
-Create `/opt/gdas/.env.production` from `.env.example` and `chmod 600` it. Besides the usual variables:
+3. Run it by hand; it must end with `done:`. Then add it to `crontab -e`:
 
-```
-SERVER_NAME=ops.example.com
-S3_PUBLIC_HOST=<host part of S3_ENDPOINT, e.g. eu2.contabostorage.com>
-S3_ENDPOINT=https://<that host>
-S3_FORCE_PATH_STYLE=true
-S3_BUCKET=gdas-files
-S3_ACCESS_KEY_ID=...  S3_SECRET_ACCESS_KEY=...   (bucket private)
-POSTGRES_PASSWORD=<random 32+ chars>
-DATABASE_URL=postgresql://gdas:<POSTGRES_PASSWORD>@postgres:5432/gdas?schema=public
-REDIS_PASSWORD=<random>
-SESSION_SECRET (64 chars)  CSRF_SECRET (32+)  FIELD_ENCRYPTION_KEY=base64:<openssl rand -base64 32>
-EMAIL_PROVIDER=brevo   BREVO_API_KEY=...   (D36)
-SMS_PROVIDER=termii    SMS_ALLOWLIST=      (empty only when the sender ID is approved)
-IMAGE_TAG=<git short hash>
-BACKUP_DOCKER_CONTAINER=gdas-postgres-1
-BACKUP_S3_BUCKET=<bucket in the second provider or account>
-BACKUP_S3_ENDPOINT=https://<that provider's S3 address>
-BACKUP_PASSPHRASE=<random 32+ letters and digits>
-```
+   ```
+   15 2 * * *  /etc/dokploy/compose/<app name>/code/gdas-brief/scripts/ops/backup-db.sh >> /root/gdas-backup.log 2>&1
+   ```
 
-The backup script reads this file as shell, so put double quotes around any value with a space or a symbol in it.
-Check the container name with `docker ps` after the first boot.
-
-Back up `SESSION_SECRET`, `FIELD_ENCRYPTION_KEY` and `BACKUP_PASSPHRASE` in a password manager **off the server**. Losing
-`FIELD_ENCRYPTION_KEY` makes bank details unreadable. The app refuses to start with any `change-me` placeholder.
-
-Create the bucket and set a CORS rule that allows `PUT` and `GET` from `https://<SERVER_NAME>` (browsers upload photos
-straight to storage through signed links). If the provider has no CORS setting, uploads from the browser will fail:
-test one photo upload before relying on it.
-
-## 4. First boot (TLS)
-
-nginx needs certificates before it can start, so issue them first (DNS must already point here):
-
-```
-export SERVER_NAME=ops.example.com
-docker run --rm -p 80:80 -v gdas_letsencrypt:/etc/letsencrypt certbot/certbot certonly \
-  --standalone -d "$SERVER_NAME" -m <ops-email> --agree-tos --no-eff-email
-cd /opt/gdas
-export IMAGE_TAG=$(git rev-parse --short HEAD)
-C="docker compose -f docker/docker-compose.vps.yml --env-file .env.production"
-$C build
-$C up -d postgres redis
-$C --profile tools run --rm migrate
-$C up -d
-curl -fsS https://$SERVER_NAME/api/v1/health
-```
-
-The certificate renews by itself (the `certbot` service), and nginx picks up the new one within a day (`docker/reload-nginx-daily.sh`).
-
-Then create the first Admin and load the base seed (roles, units, places, settings, templates) as in `PROGRESS.md`.
-**Do not run `db:seed:demo` in production.** Demo knowledge-base rows must never be loaded (rule 8).
-
-## 5. Deploying a release
-
-```
-cd /opt/gdas && git pull
-export SERVER_NAME=ops.example.com IMAGE_TAG=$(git rev-parse --short HEAD)
-C="docker compose -f docker/docker-compose.vps.yml --env-file .env.production"
-scripts/ops/backup-db.sh                       # always before a release that has a migration
-$C build && $C --profile tools run --rm migrate && $C up -d
-curl -fsS https://$SERVER_NAME/api/v1/health
-```
-
-Migrations only go forward. To roll back code, redeploy the previous `IMAGE_TAG`, which is safe only if the migration was additive.
-
-## 6. Backups (the part that protects GDAS)
-
-Cron for the deploy user (`crontab -e`):
-
-```
-15 2 * * *  /opt/gdas/scripts/ops/backup-db.sh >> $HOME/gdas-backup.log 2>&1
-```
-
-It uses the `BACKUP_*` settings from §3 and the `aws configure` key from §2. Run it once by hand first: it must end with `done:`.
 It keeps 35 days of nightly copies and 12 monthly ones, and exits with an error if the dump, the upload or the clean-up fails.
-**Nobody is told when it fails**, so check it weekly (§7). The nightly restore points made by the app (D35) are an extra copy, not a replacement.
-Also switch on Contabo's own snapshot as a third layer.
-**Run the restore test once before go-live**, and every quarter; record it in the table in `PROGRESS.md`. It restores into a
-throwaway container, so it can run on the server without touching the live database:
+**Nobody is told when it fails**, so check it weekly (§8). The nightly restore points made by the app (D35) are an extra copy, not a
+replacement. Also switch on Contabo's own snapshot as a third layer.
+
+**Run the restore test once before go-live**, and every quarter; record it in the table in `PROGRESS.md`. It restores into a throwaway
+container, so it can run on the server without touching the live database:
 
 ```
 aws --endpoint-url <BACKUP_S3_ENDPOINT> s3 ls s3://<BACKUP_S3_BUCKET>/daily/
 aws --endpoint-url <BACKUP_S3_ENDPOINT> s3 cp s3://<BACKUP_S3_BUCKET>/daily/<newest file> .
 read -rs BACKUP_PASSPHRASE && export BACKUP_PASSPHRASE      # paste it from the password manager: that tests the saved copy too
-/opt/gdas/scripts/ops/restore-test.sh <newest file> && rm <newest file>
+/etc/dokploy/compose/<app name>/code/gdas-brief/scripts/ops/restore-test.sh <newest file> && rm <newest file>
 ```
 
-## 7. Watching it
+## 8. Watching it
 
 - Uptime check on `https://<SERVER_NAME>/api/v1/health` (a free external monitor, alert to two phones).
-- `docker compose ... ps` shows unhealthy services; `df -h` weekly until alarms exist (a full disk stops Postgres and Redis).
-- Weekly: `tail ~/gdas-backup.log` ends with `done:` and last night's date.
-- Disk: Postgres, Redis and Docker images share one disk. Prune old images after each release: `docker image prune -f`.
+- Weekly: `tail /root/gdas-backup.log` ends with `done:` and last night's date, and `df -h` shows room (a full disk stops Postgres and
+  Redis). Dokploy's image and build-cache clean-up is safe to use.
+- **Never use Dokploy's volume clean-up, and never tick "delete volumes" when deleting the app.** The database is a volume, and the
+  clean-up removes every volume that no container is using at that moment.
 - Sentry: still to wire (needs a DSN).
 
-## 8. Known risks of this choice
+## 9. Known risks of this choice
 
 - One server is one point of failure. Expect downtime when the VPS reboots or Contabo has an incident; backups cover data, not uptime.
+- The Dokploy panel is a second way in, as powerful as root on the server. Keep Dokploy updated, and keep its accounts few.
 - Latency from Europe to Nigeria is higher than a Cape Town region; check the till and day-close screens on a real Nigerian connection.
-- The compose file has not been run, and the web image has not been built with its daily reload. The nginx template and the backup and
-  restore scripts were tried on a Windows PC on 29 Dec 2026 (local Postgres and storage, no Docker), not on a server. Treat the first boot as a rehearsal on a throwaway VPS or a
-  temporary subdomain before the real launch.
