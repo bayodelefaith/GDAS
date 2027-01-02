@@ -3,6 +3,8 @@
 Rewritten 2027-01-02 for Dokploy (owner's choice; the version before it set up nginx and certbot by hand). It replaces the Azure
 and managed-database assumptions. **Not yet run on the real server.** Treat the first deployment as a rehearsal.
 
+**Setting it up for the first time? Follow `18-go-live-steps.md`**; this file has the reasons, releases, backups and risks.
+
 One VPS runs everything. Dokploy's proxy (Traefik) holds ports 80 and 443, gets the certificate and passes the domain to our `web`
 container. Behind it, in `docker/docker-compose.dokploy.yml`: 2 api, 1 worker, Redis and PostgreSQL, none of them reachable from
 outside. Uploads, PDFs and restore points go to **S3-compatible storage outside the VPS**. Everything else is on the VPS disk, so

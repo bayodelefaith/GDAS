@@ -313,8 +313,8 @@ Redis and S3, Playwright 15 (desktop and phone) plus 1 skipped by design. Lint, 
 
 ## Next steps
 
-0. **Launch (since 2027-01-02):** merge `feat/dokploy-deploy` once its CI run has started the stack, then follow `docs/17-contabo-vps-runbook.md`
-   from §2 as a rehearsal. `docs/16-go-live-checklist.md` has everything else that stops a launch.
+0. **Launch (since 2027-01-02):** merge the pull request for `feat/go-live-setup` once its CI run has started the Dokploy stack (it
+   includes PR 15 and the Dokploy and import branches), then follow `docs/18-go-live-steps.md` from step 3.
 1. **Go-live list** (`docs/16`): the phases are signed off; what is left is the server, the accounts and GDAS's real data.
    The three open decisions that most change what staff see are under "Needs GDAS input".
 2. **Keep CI green.** It runs on every push to `main` and on pull requests. Before pushing, run the unit tests with `CI=true`
