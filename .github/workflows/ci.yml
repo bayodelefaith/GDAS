@@ -120,6 +120,8 @@ jobs:
           context: gdas-brief
           file: gdas-brief/docker/api.Dockerfile
           push: false
+          load: true
+          tags: gdas-ci-api:latest
           cache-from: type=gha,scope=api
           cache-to: type=gha,scope=api,mode=max
       - name: Build web image
@@ -130,3 +132,57 @@ jobs:
           push: false
           cache-from: type=gha,scope=web
           cache-to: type=gha,scope=web,mode=max
+      # Production (docs/17): the same page build with the nginx setup for Dokploy. Then the whole stack is really started, which
+      # cannot be done on the development PC (no Docker there).
+      - name: Build web image for Dokploy
+        uses: docker/build-push-action@v6
+        with:
+          context: gdas-brief
+          file: gdas-brief/docker/web.Dockerfile
+          build-args: NGINX_TEMPLATE=docker/nginx.dokploy.conf.template
+          push: false
+          load: true
+          tags: gdas-ci-web:latest
+          cache-from: type=gha,scope=web
+      - name: Start the Dokploy stack and sign in
+        shell: bash
+        timeout-minutes: 8
+        run: |
+          cp docker/dokploy.env.example docker/.env
+          put() { sed -i "s|^$1=.*|$1=$2|" docker/.env; }
+          for key in POSTGRES_PASSWORD REDIS_PASSWORD SESSION_SECRET CSRF_SECRET; do put "$key" "$(openssl rand -hex 32)"; done
+          put FIELD_ENCRYPTION_KEY "base64:$(openssl rand -base64 32)"
+          put SERVER_NAME ci.example.com
+          put S3_PUBLIC_HOST storage.example.com
+          for key in S3_REGION S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY BREVO_API_KEY; do put "$key" not-used-here; done
+          put SEED_ADMIN_NAME 'CI Admin'
+          put SEED_ADMIN_EMAIL admin@example.com
+          put SEED_ADMIN_PHONE +2348000000000
+          put SEED_ADMIN_PASSWORD Ci-Smoke-Pass-1
+          dc() { docker compose -p gdas-ci --env-file docker/.env -f docker/docker-compose.dokploy.yml "$@"; }
+          trap 'code=$?; if [ "$code" != 0 ]; then dc ps -a; dc logs --tail 80; fi' EXIT
+          # Twice: the second is a redeploy, where the migrations and the base seed must be harmless.
+          dc up -d --no-build
+          dc up -d --no-build --force-recreate
+          web="http://$(docker inspect -f '{{(index .NetworkSettings.Networks "gdas-ci_default").IPAddress}}' "$(dc ps -q web)")"
+          curl -fsS --retry 15 --retry-delay 2 --retry-all-errors "$web/" | grep 'id="root"'
+          curl -fsS --retry 15 --retry-delay 2 --retry-all-errors -D headers.txt "$web/api/v1/health"
+          csrf="$(sed -n 's/^set-cookie: gdas_csrf=\([^;]*\).*/\1/Ip' headers.txt | tail -1)"
+          # The Admin from the base seed signs in, and the visitor's address (from Dokploy's proxy) is the one recorded.
+          curl -fsS -o /dev/null "$web/api/v1/auth/login" -H 'Content-Type: application/json' -H 'X-Forwarded-For: 203.0.113.7' \
+            -H "Cookie: gdas_csrf=$csrf" -H "X-CSRF-Token: $csrf" -d '{"identifier":"admin@example.com","password":"Ci-Smoke-Pass-1"}'
+          ip="$(dc exec -T postgres psql -U gdas -d gdas -tAc 'select ip from login_events order by at desc limit 1')"
+          echo "signed in from $ip"; test "$ip" = 203.0.113.7
+          # A PDF and a locked payslip, made by the worker's own Chromium and qpdf.
+          dc exec -T worker node -e "
+            const { PlaywrightPdfRenderer } = require('./dist/pdf/pdf-renderer.js');
+            const { encryptPdf } = require('./dist/pdf/qpdf.js');
+            (async () => {
+              const renderer = new PlaywrightPdfRenderer();
+              const pdf = await renderer.render('<h1>Payslip</h1>', { layout: 'A4' });
+              const locked = await encryptPdf(pdf, 'a-test-password');
+              await renderer.close();
+              if (!locked.includes('/Encrypt')) throw new Error('the payslip is not locked');
+              console.log('PDF', pdf.length, 'bytes; locked', locked.length, 'bytes');
+            })().catch((e) => { console.error(e); process.exit(1); });"
+          test "$(docker inspect -f '{{.State.Status}} {{.RestartCount}}' "$(dc ps -q worker)")" = 'running 0'
