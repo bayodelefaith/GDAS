@@ -420,6 +420,63 @@ describe('the rest of the knowledge base', () => {
       screen.getByText(/Every protocol needs its source and the date it was checked/),
     ).toBeInTheDocument();
   });
+
+  it('after an import, the page opened a moment ago shows the new rows', async () => {
+    let saved = false;
+    const job = {
+      id: 'j1',
+      type: 'kb-crops',
+      status: 'VALID',
+      summary: { totalRows: 1, create: 1, update: 0, skip: 0, errorCount: 0 },
+      errors: [],
+      createdAt: '2027-01-02T10:00:00Z',
+      committedAt: null,
+    };
+    mockApi({
+      ...ops,
+      'GET /advisory/crops': () =>
+        page(saved ? [crop, { ...crop, id: 'cr2', name: 'Yam' }] : [crop]),
+      'GET /advisory/species': page([]),
+      'GET /imports/types': {
+        items: [{ key: 'kb-crops', label: 'Knowledge base: crops', columns: [] }],
+      },
+      'GET /imports': page([]),
+      'POST /files/presign': { key: 'k.upload', uploadUrl: '/api/v1/storage-put', headers: {} },
+      'PUT /storage-put': {},
+      'POST /files/confirm': { id: 'f1', key: 'k', originalName: 'c.xlsx', mimeType: 'x' },
+      'POST /imports': job,
+      'POST /imports/j1/commit': () => {
+        saved = true;
+        return { ...job, status: 'COMMITTED' };
+      },
+    });
+    const user = userEvent.setup();
+    renderAt('/advisory/crops-animals');
+    expect(await screen.findByText('Maize')).toBeInTheDocument();
+    await user.click(screen.getByRole('link', { name: 'Import' }));
+    await user.upload(await screen.findByLabelText(/Choose your file/), new File(['x'], 'c.xlsx'));
+    await user.click(screen.getByRole('button', { name: 'Check the file' }));
+    await user.click(await screen.findByRole('button', { name: 'Save import' }));
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Save import' }),
+    );
+    expect(await screen.findByText(/Saved: 1 added/)).toBeInTheDocument();
+    await user.click(screen.getByRole('link', { name: 'Crops and animals' }));
+    expect(await screen.findByText('Yam')).toBeInTheDocument();
+  });
+
+  it('the Sales Manager adds and edits by hand, and is not offered an import the server refuses', async () => {
+    mockApi({
+      'GET /auth/me': meOf('SALES_MANAGER'),
+      'GET /approvals/pending-count': { count: 0 },
+      'GET /advisory/crops': page([crop]),
+      'GET /advisory/species': page([]),
+    });
+    renderAt('/advisory/crops-animals');
+    expect(await screen.findByLabelText('New crop')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Review queue' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Import' })).not.toBeInTheDocument();
+  });
 });
 
 describe('prescriptions', () => {

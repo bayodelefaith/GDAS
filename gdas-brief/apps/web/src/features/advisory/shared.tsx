@@ -243,7 +243,8 @@ const TABS: {
   { to: '/advisory/crops-animals', label: 'Crops and animals', ability: ['read', 'KnowledgeBase'] },
   { to: '/advisory/ingredients', label: 'Ingredients', ability: ['read', 'KnowledgeBase'] },
   { to: '/advisory/review', label: 'Review queue', editors: true },
-  { to: '/advisory/import', label: 'Import', editors: true },
+  // Not for every editor: the Sales Manager edits the knowledge base by hand, but imports are for the Admin and Operations.
+  { to: '/advisory/import', label: 'Import', ability: ['create', 'Import'] },
 ];
 
 /** A tab strip above whichever advisory page is open. Each person sees only the tabs they can use. */

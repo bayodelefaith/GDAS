@@ -86,7 +86,7 @@ export function ImportsPage({ scope = 'all' }: { scope?: 'all' | 'knowledge-base
   const type = sorted.find((t) => t.key === typeKey) ?? sorted[0];
 
   const commit = useAction<Job>(() => ({ path: `/imports/${job!.id}/commit` }), {
-    invalidate: ['/imports', '/products', '/stock', '/categories'],
+    invalidate: ['/'], // an import can change any list (products, vendors, plots, the whole knowledge base)
     onSuccess: (j) => {
       setJob(j);
       setConfirm(false);

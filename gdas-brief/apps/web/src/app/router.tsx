@@ -360,8 +360,11 @@ export const routes: RouteObject[] = [
                   { path: 'protocols/new', element: <NewProtocolPage /> },
                   { path: 'problems/new', element: <NewProblemPage /> },
                   { path: 'review', element: <ReviewQueuePage /> },
-                  { path: 'import', element: <ImportsPage scope="knowledge-base" /> },
                 ],
+              },
+              {
+                element: <RequireAbility action="create" subject="Import" />,
+                children: [{ path: 'import', element: <ImportsPage scope="knowledge-base" /> }],
               },
             ],
           },
