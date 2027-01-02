@@ -41,8 +41,10 @@ the repository. The app refuses to start with a missing or placeholder value, an
 - Keep `SESSION_SECRET`, `FIELD_ENCRYPTION_KEY`, `POSTGRES_PASSWORD` and the backup passphrase (§7) in a password manager **off the
   server**. Losing `FIELD_ENCRYPTION_KEY` makes bank details unreadable.
 - `POSTGRES_PASSWORD` is fixed when the database is first created. Changing it here later does not change it in the database.
-- **Rehearsal is the default:** `EMAIL_ALLOWLIST` and `SMS_ALLOWLIST` keep messages away from real people. Put test addresses there.
-  An **empty** list means everyone: empty them only to go live (SMS only once Termii has approved the sender ID).
+- **Rehearsal is the default:** `EMAIL_ALLOWLIST` keeps email away from real people. Put test addresses there; an **empty** list means
+  everyone, so empty it only to go live.
+- **Texts** need nothing here. None goes out until the Admin enters the SMS company, API key and sender ID in Settings > Text messages
+  (D45). To rehearse with real texts first, list the only numbers that may get them in `SMS_ALLOWLIST`.
 - Files bucket: private, with a CORS rule allowing `PUT` and `GET` from `https://<SERVER_NAME>`. Browsers upload photos straight to
   storage, so without that rule uploads fail.
 
@@ -71,7 +73,7 @@ Check, in this order:
 3. Make a sale with a receipt PDF, upload a photo, and make a payslip that opens only with its password.
 4. Run the first backup and the restore test (§7).
 
-**Never run `db:seed:demo` here.** Demo knowledge-base rows must never be loaded (rule 8).
+There is no demo data to load (D47): the seed adds only the setup the app needs to start.
 
 ## 6. Deploying a release
 
@@ -124,6 +126,16 @@ aws --endpoint-url <BACKUP_S3_ENDPOINT> s3 cp s3://<BACKUP_S3_BUCKET>/daily/<new
 read -rs BACKUP_PASSPHRASE && export BACKUP_PASSPHRASE      # paste it from the password manager: that tests the saved copy too
 /etc/dokploy/compose/<app name>/code/gdas-brief/scripts/ops/restore-test.sh <newest file> && rm <newest file>
 ```
+
+**The Admin's own copy (D46).** Settings > Backups and reset > Download everything gives one Zip: Excel workbooks, every file, and
+`Restore copy/*.gdasbk`. To put the system back on a new server from it, deploy the same version with the **same**
+`FIELD_ENCRYPTION_KEY`, copy the Zip's `Files/` folder into the storage bucket as it is, then from the api container:
+
+```
+pnpm db:restore-copy /path/to/gdas-<date>.gdasbk --replace-everything
+```
+
+It replaces everything in that database and refuses a copy made by a different version.
 
 ## 8. Watching it
 

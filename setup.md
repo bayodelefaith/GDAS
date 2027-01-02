@@ -1,7 +1,7 @@
 # GDAS: setting up a new development PC (no Docker)
 
 This file is written for an AI coding agent (or a developer) setting up the GDAS Operations Platform on a fresh
-Windows PC, from `git clone` to a running app with demo data. Follow the steps in order. Each step says how to check
+Windows PC, from `git clone` to a running app. Follow the steps in order. Each step says how to check
 that it worked. Do not skip the checks.
 
 **Docker is not used.** Postgres, Redis, S3 storage and the email catcher run as native Windows programs, managed by
@@ -239,17 +239,10 @@ The base seed is required. It adds roles, units, locations, settings, templates 
 pnpm db:seed
 ```
 
-The demo seed is for development only. It adds staff in every role, catalogue, stock, customers, sales, vendors,
-purchase orders and flagged demo advisory content:
+There is no demo or sample data (D47). The database starts empty apart from the setup above: add users in Settings > Users,
+and load products, prices, stock and the advisory knowledge base in Settings > Imports with the Excel templates.
 
-```powershell
-pnpm db:seed:demo
-```
-
-The demo seed runs through the real services, so it takes a few minutes. It refuses to run twice on the same database,
-and it refuses to run in production. Never run it against a production database.
-
-**Check:** both commands finish without an error.
+**Check:** the command finishes without an error.
 
 ---
 
@@ -282,21 +275,12 @@ The manual equivalent, with services already running, is `pnpm dev`. It builds `
 (Invoke-WebRequest http://localhost:5173 -UseBasicParsing).StatusCode                 # 200
 ```
 
-### Demo logins (after `pnpm db:seed:demo`)
-
-The password for every demo account is `Demo-Pass-2026!`.
-
-| Account | Notes |
-|---|---|
-| `admin@demo.gdas.test`, `ops@demo.gdas.test` | Need a two-step code. Run `pnpm --filter @gdas/api demo:code` and use it within 30 seconds |
-| `attendant.cathedral@demo.gdas.test`, `attendant.oda@demo.gdas.test` | Store attendants, till PIN `1234` |
-| `farm.akure@demo.gdas.test`, `supply@demo.gdas.test` | Farm and supply roles |
+### Signing in
 
 The base-seed admin comes from `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` in `.env`. That user must change the
 password at first login.
 
-**Final check:** sign in as `attendant.cathedral@demo.gdas.test`, then as `admin@demo.gdas.test` with a code from
-`demo:code`. Both should reach their home screens.
+**Final check:** sign in as that Admin and change the password. The home screen opens.
 
 ---
 
@@ -358,7 +342,7 @@ Two people push to the same repository, so:
 - Never edit a migration that is already on GitHub. Change `schema.prisma` and create a new migration with
   `pnpm db:migrate`, then commit the new folder under `apps/api/prisma/migrations/`. If both builders add a migration
   at the same time, the later one may need recreating: talk to each other before pushing schema changes.
-- Each PC has its own database. Demo data and anything typed into the local app is not shared through git.
+- Each PC has its own database. Anything typed into the local app is not shared through git.
 - Never commit `.env`, `.local/` or anything under `.azure/`. The `.gitignore` already excludes them; do not force-add
   them.
 
@@ -379,7 +363,6 @@ Two people push to the same repository, so:
 | PDFs fail with a Chromium or browser launch error | Run `pnpm exec playwright install chromium` (step 4). |
 | Bucket errors on upload | S3 storage started without the bucket. Run `pnpm --filter @gdas/api exec tsx scripts/make-bucket.ts`. |
 | App stops answering while `services.ps1 status` shows everything up | Usually a full disk. Free space, then run `start-gdas.bat`. Look in `.local\app.log`. |
-| `db:seed:demo` says the demo data already exists | It only runs once per database. This is expected on a second run. |
 | Lots of `gdas_t_*` databases | Left behind by integration test runs that were killed. They are safe to drop (`DROP DATABASE ... WITH (FORCE)` on port 5433). |
 
 To start again with an empty database, ask the person first, because this deletes all local data. Then stop

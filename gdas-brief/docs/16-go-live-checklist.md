@@ -7,13 +7,13 @@ done and checked, then record the date in `PROGRESS.md`.
 
 | # | Blocker | Owner | What exactly | Done |
 |---|---------|-------|--------------|------|
-| A1 | Try each phase and sign it off | GDAS Admin + one person per role | Use the test site with the lists in `docs/09` and the "What GDAS must try" list in `PROGRESS.md` (Phase 6). Report problems; sign each phase off in writing | [ ] |
+| A1 | Try each phase and sign it off | GDAS | Done: Phases 0 to 6 and stages 1 to 7 signed off as checked and approved by GDAS, on the owner's instruction (2027-01-02). The accountant's (A2) and the agronomist's (A8) checks are separate and still to do | [x] |
 | A2 | Tax rules signed off (Q14) | GDAS accountant | Check PAYE bands, pension, NHF, NHIS, NSITF, rent relief in Payroll > Tax rules and record the sign-off there. No real payroll before this | [ ] |
-| A3 | SMS sender ID (Q10) | GDAS | Open a Termii account, register sender ID "GDAS" for Nigerian networks (long lead time: start now) | [ ] |
+| A3 | SMS (Q10, D45) | GDAS | Open a BulkSMSNigeria account, put money on it, and have a sender ID ("GDAS") approved there (can take days: start now). Then the Admin enters the API token and sender ID in Settings > Text messages and sends a test text | [ ] |
 | A4 | Email domain (Q11) | GDAS + whoever holds the DNS | Choose the sending domain, add the SPF, DKIM and DMARC records Brevo gives (D36), verify the sender | [ ] |
 | A5 | Company details and logo (Q12) | GDAS | Legal name, RC number, addresses, phones, email, logo, bank details for customer payments | [ ] |
 | A6 | Hosting (Q21) | GDAS owner | Decided: one Contabo VPS run by Dokploy (see `17-contabo-vps-runbook.md`). Still to confirm: region and data-residency expectations, who pays, and a second provider for off-site backups | [ ] |
-| A7 | Real data to import | GDAS | Selling prices; opening stock per place (quantity, batch, expiry); reorder levels; vendors; customers with credit limits; opening receivables and payables; employees with bank details; go-live date (Q24) | [ ] |
+| A7 | Real data to import | GDAS | Selling prices (the Products template now has the column); opening stock per place (quantity, batch, expiry); reorder levels; vendors; customers with credit limits; opening receivables and payables; employees with bank details; go-live date (Q24) | [ ] |
 | A8 | Advisory knowledge base (Q19, Q20) | GDAS agronomist | Crops, problems, protocols with sources (product label), restricted product list, safety statement wording. Settle the four contradictory products in the workbook (Dragon super, Finis, Total force, Miaohaha) | [ ] |
 | A9 | Second Admin (Q22) | GDAS | Name a second Admin so nobody is locked out | [ ] |
 | A10 | Open policy questions | GDAS | Returns policy and time limit; reopening a closed day; "season" length for the applications warning; who may issue prescriptions (see "Needs GDAS input") | [ ] |
@@ -29,8 +29,9 @@ done and checked, then record the date in `PROGRESS.md`.
 | B5 | Built images never booted | CI now starts the whole Dokploy stack, signs in and makes a PDF and an encrypted payslip (written 2027-01-02; tick this when that step has passed) | [ ] |
 | B6 | Browser run against the real API | Click through sign-in, a sale, a transfer, an import, a payslip, with both running (phone and tablet widths too) | [ ] |
 | B7 | Monitoring | Uptime check on `/api/v1/health`, disk and CPU alarms, `SENTRY_DSN_API` and `SENTRY_DSN_WEB` (the variables exist, Sentry is not wired), failed-job alert | [ ] |
-| B8 | Real products on a server | The 134 real products are only in the local database; import them on the new server through Settings > Imports | [ ] |
+| B8 | Real products on a server | Import the 134 products on the new server through Settings > Imports, as one Excel file with packs and prices (needs file storage first, B2). Their ingredients are linked by the next deploy | [ ] |
 | B9 | Live checks | One real email and one real SMS to a test person; webhooks for delivery status | [ ] |
+| B10 | The database itself | Checked 2027-01-02 on an empty database: all 40 migrations apply from nothing, match the schema exactly, the seed can run again and again without changing anything, and there is no demo data. Still to see: the same on the server's own Postgres 17 at the first deployment | [x] |
 
 ## C. Rollout order (from `docs/10`)
 

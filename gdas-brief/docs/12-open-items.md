@@ -16,7 +16,7 @@ Build with the defaults below. Items marked **GDAS** need confirmation from GDAS
 | Q07 | Expense approval threshold (Ops ≤, Admin >) | ₦100,000 | Phase 5 |
 | Q08 | Receipt printer model(s) and paper width (58/80 mm); barcode scanners | Browser print, 80 mm and 58 mm styles | Phase 2 |
 | Q09 | Store opening hours (for quiet hours and day close expectations) | Quiet hours 07:00–20:00 | Phase 2 |
-| Q10 | SMS provider account and **sender ID registration** ("GDAS") — long lead time | Termii; start registration in Phase 0 | Phase 2 |
+| Q10 | SMS provider account and **sender ID registration** ("GDAS") — long lead time | BulkSMSNigeria (D45), set up by the Admin in the app; the account and sender ID approval are still GDAS's to do | Phase 2 |
 | Q11 | Email sending domain and DNS access (SPF/DKIM/DMARC) | `notifications@<gdas-domain>` | Phase 2 |
 | Q12 | Company details for documents: legal name, RC number, addresses, phones, email, logo, bank details for customer payments | placeholders | Phase 2 |
 | Q13 | Payslip password scheme | Per-employee 6-digit code set by Admin/Ops, given in person | Phase 6 |

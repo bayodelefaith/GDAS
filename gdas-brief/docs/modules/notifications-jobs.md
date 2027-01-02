@@ -8,10 +8,15 @@ Channels: **EMAIL, SMS, IN_APP**. No WhatsApp. All sends go through queues; noth
   Implementations: `SesEmailProvider` (production/staging), `SmtpEmailProvider` → Mailpit (development).
   Domain must have SPF, DKIM, DMARC (deployment checklist). Bounce/complaint notifications via SES → SNS → webhook
   `POST /webhooks/ses` (verify signature) → update `OutboundMessage.status` BOUNCED, flag contact.
-- `SmsProvider` interface: `send({to, text, senderId}) → providerMessageId`, `balance()`.
-  Implementations: `TermiiSmsProvider`, `LogSmsProvider` (development). Staging: allowlist of test numbers only
-  (`SMS_ALLOWLIST`), others SUPPRESSED. Delivery reports via provider webhook if available (`POST /webhooks/sms`).
-  Sender ID "GDAS" (registration is an open item; long lead time).
+- `SmsProvider` interface: `send({to, text}) → providerMessageId`, `balance()`, `problem()`. `ConfiguredSmsProvider` sends through
+  the company the Admin set up in Settings > Text messages (D45, table `sms_accounts`, API `/sms-settings`, Admin only), read at
+  each send: `BulkSmsNigeriaProvider` (GDAS's own) or `TermiiSmsProvider`. With none set up, texts are SUPPRESSED with the reason in
+  production and written to the log in development. `SMS_ALLOWLIST` limits texts to test numbers.
+  Another company is one more class behind `SmsGateway` and one more value in `SmsCompany`.
+- Texts are put in plain SMS characters before sending (₦ becomes N, curly quotes straight), so a page holds 160 characters, not 70.
+  The message log keeps the original wording.
+- Delivery reports: `POST /webhooks/sms?token=...`. The token is worked out from `FIELD_ENCRYPTION_KEY`. BulkSMSNigeria is given the
+  address with every text; for Termii the Admin pastes it on the Termii dashboard (the page shows it).
 - In-app: `InAppNotification` rows + bell count; polling every 60 s (no websockets needed in v1).
 
 ## 2. Templates

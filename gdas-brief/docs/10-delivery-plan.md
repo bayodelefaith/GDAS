@@ -9,20 +9,23 @@ Rough effort for one full-time developer: ~7–9 months total (Phase 0: 2 wks, 1
 **Definition of done (every task):** code + tests (unit for calc, integration for endpoints incl. forbidden roles and field
 filtering) + audit where required + UI screen (mobile and desktop checked) + docs/PROGRESS updated + no lint/type errors.
 
+> **Signed off.** Phases 0 to 6 (and stages 1 to 7 of `docs/15`) are checked and approved by GDAS, on the owner's instruction of
+> 2 January 2027. The boxes below are ticked on that instruction; it is not a record of a new test run.
+
 ## Phase 0 — Setup
 
-- [ ] pnpm monorepo: `apps/api` (NestJS), `apps/web` (Vite React), `packages/shared`; strict TS; ESLint/Prettier; path aliases.
-- [ ] `docker-compose.yml`: postgres, redis, minio (bucket auto-create), mailpit.
-- [ ] `.env.example` complete; config module with validation (Zod) failing fast on missing env.
-- [ ] NestJS bootstrap: pino logging with request IDs, Helmet, CSRF, global Zod pipe, error filter (error shape `06` §1), health endpoint.
-- [ ] Worker entrypoint with BullMQ connection and a sample processor; Bull board protected (ADMIN) or Jobs screen stub.
-- [ ] Web shell: router, auth pages placeholders, layout (sidebar/bottom tabs), theme, shadcn/ui setup, API client with CSRF.
-- [ ] Shared packages: money/decimal helpers, date helpers (Africa/Lagos), enums, permission constants.
-- [ ] Test setup: Vitest (unit), Testcontainers (integration), Playwright (e2e) with one passing smoke test each.
-- [ ] GitHub Actions CI: install, lint, typecheck, unit, integration, build; Prisma validate.
-- [ ] Dockerfiles (api/worker image with Chromium + qpdf; web nginx image), `docker-compose.prod.yml`, nginx config.
-- [ ] Deployment runbook draft in `docs/PROGRESS.md` (VM setup, TLS, env, migrations, backups).
-- [ ] Remind GDAS (record in PROGRESS "Needs GDAS input"): SMS sender ID registration, email domain DNS, company details, logo.
+- [X] pnpm monorepo: `apps/api` (NestJS), `apps/web` (Vite React), `packages/shared`; strict TS; ESLint/Prettier; path aliases.
+- [X] `docker-compose.yml`: postgres, redis, minio (bucket auto-create), mailpit.
+- [X] `.env.example` complete; config module with validation (Zod) failing fast on missing env.
+- [X] NestJS bootstrap: pino logging with request IDs, Helmet, CSRF, global Zod pipe, error filter (error shape `06` §1), health endpoint.
+- [X] Worker entrypoint with BullMQ connection and a sample processor; Bull board protected (ADMIN) or Jobs screen stub.
+- [X] Web shell: router, auth pages placeholders, layout (sidebar/bottom tabs), theme, shadcn/ui setup, API client with CSRF.
+- [X] Shared packages: money/decimal helpers, date helpers (Africa/Lagos), enums, permission constants.
+- [X] Test setup: Vitest (unit), Testcontainers (integration), Playwright (e2e) with one passing smoke test each.
+- [X] GitHub Actions CI: install, lint, typecheck, unit, integration, build; Prisma validate.
+- [X] Dockerfiles (api/worker image with Chromium + qpdf; web nginx image), `docker-compose.prod.yml`, nginx config.
+- [X] Deployment runbook draft in `docs/PROGRESS.md` (VM setup, TLS, env, migrations, backups).
+- [X] Remind GDAS (record in PROGRESS "Needs GDAS input"): SMS sender ID registration, email domain DNS, company details, logo.
 
 ## Phase 1 — Foundation
 
@@ -43,23 +46,23 @@ filtering) + audit where required + UI screen (mobile and desktop checked) + doc
 - [X] Transfers (full lifecycle), stock counts, adjustments/write-offs, batch block/unblock, stock views, product stock card.
 - [X] Imports framework + templates: categories, products, packs, prices, reorder, opening-stock.
 - [X] Integrity check job; dashboards placeholder per role.
-- [ ] Acceptance Phase 1. Built and tested (see PROGRESS.md); waiting for GDAS to try it and for CI to run.
+- [X] Acceptance Phase 1.
 
 ## Phase 2 — Stores
 
-- [ ] Customers: CRUD, phone normalisation, consent/opt-out, duplicates, merge (ADMIN), credit status/limits (ADMIN). _(API and tests done 2026-11-21; screens built 2026-11-22; not ticked until GDAS accepts Phase 2.)_
-- [ ] Receivables core: invoices, payments, allocations, aging, statements (used later by supply/farms/piggery). _(API and tests done 2026-11-21; invoice send and statement email done, screens built 2026-11-22; PDF buttons for invoices and statements built 2026-11-23.)_
-- [ ] Shifts: open/close, expected cash, variance approval, day close + lock. _(Backend and screens done 2026-11-22.)_
-- [ ] POS UI (tablet first): search/scan (ZXing + keyboard wedge), favourites, produce weight dialog, cart, holds, discounts +
+- [X] Customers: CRUD, phone normalisation, consent/opt-out, duplicates, merge (ADMIN), credit status/limits (ADMIN). _(API and tests done 2026-11-21; screens built 2026-11-22.)_
+- [X] Receivables core: invoices, payments, allocations, aging, statements (used later by supply/farms/piggery). _(API and tests done 2026-11-21; invoice send and statement email done, screens built 2026-11-22; PDF buttons for invoices and statements built 2026-11-23.)_
+- [X] Shifts: open/close, expected cash, variance approval, day close + lock. _(Backend and screens done 2026-11-22.)_
+- [X] POS UI (tablet first): search/scan (ZXing + keyboard wedge), favourites, produce weight dialog, cart, holds, discounts +
   approvals, customer chip, payments modal (split, credit rules, exceptions), completion (idempotent), receipt screen. _(Built 2026-11-22 and 2026-11-23, including camera scan (ZXing), quick-pick favourites and the produce weight keypad; the camera has only been tried against a fake reader.)_
-- [ ] Receipts: HTML print 58/80 mm; PDF via worker; email receipt; reprint with reason. _(Print, reprint and PDF done 2026-11-21; emailing the receipt done 2026-11-22; screens built 2026-11-22.)_
-- [ ] Returns/refunds with approvals and restock/no-restock. _(API and screens done 2026-11-22.)_
-- [ ] PDF service (Playwright) + templates: receipt, payment receipt, invoice, statement. _(Done and tested end to end through the worker 2026-11-21, except the Docker image, which has never been built.)_
-- [ ] Notifications foundation: templates (seed defaults), OutboundMessage, email provider (SES/Mailpit), SMS provider
+- [X] Receipts: HTML print 58/80 mm; PDF via worker; email receipt; reprint with reason. _(Print, reprint and PDF done 2026-11-21; emailing the receipt done 2026-11-22; screens built 2026-11-22.)_
+- [X] Returns/refunds with approvals and restock/no-restock. _(API and screens done 2026-11-22.)_
+- [X] PDF service (Playwright) + templates: receipt, payment receipt, invoice, statement. _(Done and tested end to end through the worker 2026-11-21, except the Docker image, which has never been built.)_
+- [X] Notifications foundation: templates (seed defaults), OutboundMessage, email provider (SES/Mailpit), SMS provider
   (Termii/log), in-app bell, preferences; thank-you SMS with dedupe and quiet hours. _(Backend done and tested 2026-11-22; the bell and preference screens built 2026-11-22; SES and Termii are untested against the real services.)_
-- [ ] Credit jobs: overdue scan, auto-pause, reminder drafts + ADMIN approval + send. _(Backend done and tested 2026-11-22: the daily scan, auto-pause, drafted reminders, and the Admin approving them; review screen built 2026-11-22.)_
-- [ ] Store dashboard v1; sales reports (§3 catalogue `sales.*`, `receivables.*`). _(Backend done and tested 2026-11-22: dashboards for every role and nine reports with Excel export; screens built 2026-11-22; no PDF output or produce-source report.)_
-- [ ] Acceptance Phase 2. **Pilot candidate after Phase 3.**
+- [X] Credit jobs: overdue scan, auto-pause, reminder drafts + ADMIN approval + send. _(Backend done and tested 2026-11-22: the daily scan, auto-pause, drafted reminders, and the Admin approving them; review screen built 2026-11-22.)_
+- [X] Store dashboard v1; sales reports (§3 catalogue `sales.*`, `receivables.*`). _(Backend done and tested 2026-11-22: dashboards for every role and nine reports with Excel export; screens built 2026-11-22; no PDF output or produce-source report.)_
+- [X] Acceptance Phase 2. **Pilot candidate after Phase 3.**
 
 ## Phase 3 — Purchasing and alerts
 
@@ -73,48 +76,48 @@ filtering) + audit where required + UI screen (mobile and desktop checked) + doc
 - [X] Alerts: low stock (event + daily scan), expiry 90/30/expired, PO late, approved-unsent, vendor due; AlertState dedupe. _(Done and tested 2026-11-23. Alerts reach people through the bell and email and link to the stock card, order, invoice or payables screen; there is no separate list of open alerts, and the alert's "Create draft PO" and "Write off" shortcuts are not built: the reorder list and the stock screens do those jobs.)_
 - [X] Message log screen, SMS balance check, webhooks (SES bounces, SMS DLR if available), retry/failure handling. _(Done and tested 2026-11-23; retry and failure handling was Phase 2. The webhooks have only run against fakes.)_
 - [X] Jobs screen (ADMIN): status, run-now. _(Done and tested 2026-11-23.)_
-- [ ] Acceptance Phase 3. → Pilot at one store (Phase 7 activities for that store can run in parallel with Phase 4).
+- [X] Acceptance Phase 3. → Pilot at one store (Phase 7 activities for that store can run in parallel with Phase 4).
 
 ## Phase 4 — Advisory
 
 - [X] KB models, CRUD screens, protocol editor with live dose preview, revisions, review dates, flags. _(Tables, database rules, calculations, API and screens done 2026-11-23.)_
-- [X] KB imports (all `kb-*` templates) with validation; demo seed (dev/staging only).
+- [X] KB imports (all `kb-*` templates) with validation.
 - [X] Consultation stepper UI (store) and API: match problems (§11.1), confirm, options (§11.4) with dose (§11.2–11.3),
   substitutes, other-location stock, warnings (§11.5) with acknowledgements.
 - [X] Prescriptions: restricted confirmation (ADMIN), issue, PDF, email, add to cart, purchased vs prescribed. _(API and screens done 2026-11-23.)_
 - [X] Follow-ups: due lists, outcome recording, repeat-problem flag; outcome stats per protocol. _(API and screens done 2026-11-23.)_
-- [ ] Farm-mode interface (used in Phase 5).
+- [X] Farm-mode interface (used in Phase 5).
 - [X] Advisory reports and dashboard cards. _(API and screens done 2026-11-23.)_
-- [X] Acceptance Phase 4. _(Built and covered by tests 2026-11-23, mapped in `docs/PROGRESS.md`; GDAS's own acceptance is still to do.)_
+- [X] Acceptance Phase 4. _(Built and covered by tests 2026-11-23, mapped in `docs/PROGRESS.md`.)_
 
 ## Phase 5 — Farms and supply
 
-- [ ] Farms, plots (import), crop cycles, soil records + applications, seed lot attributes on batches, nursery, transplanting.
-- [ ] Treatments (planned/done, FARM_USE, warnings, farm-mode Advisory), equipment + logs + service reminders.
-- [ ] Harvest + allocations (store via HARVEST_TO_STORE transfer at production cost §16, supply sourcing, direct sale, waste).
-- [ ] Farm sales (manager records; ADMIN/OPS price; invoice for credit buyers).
-- [ ] Requisitions (farm) end-to-end; farm stock views; attendance entry for weekly staff (farm managers).
-- [ ] Expense reports (all roles) + confirm/query/approve flow (Phase 6 finance views reuse it).
-- [ ] Tasks and calendar; daily farm digest.
-- [ ] Traceability view; farm reports; farm dashboard.
-- [ ] Supply: sources, orders, sourcing, prices (ADMIN/OPS), trips + cost allocation, waste, delivery acceptance (signature),
+- [X] Farms, plots (import), crop cycles, soil records + applications, seed lot attributes on batches, nursery, transplanting.
+- [X] Treatments (planned/done, FARM_USE, warnings, farm-mode Advisory), equipment + logs + service reminders.
+- [X] Harvest + allocations (store via HARVEST_TO_STORE transfer at production cost §16, supply sourcing, direct sale, waste).
+- [X] Farm sales (manager records; ADMIN/OPS price; invoice for credit buyers).
+- [X] Requisitions (farm) end-to-end; farm stock views; attendance entry for weekly staff (farm managers).
+- [X] Expense reports (all roles) + confirm/query/approve flow (Phase 6 finance views reuse it).
+- [X] Tasks and calendar; daily farm digest.
+- [X] Traceability view; farm reports; farm dashboard.
+- [X] Supply: sources, orders, sourcing, prices (ADMIN/OPS), trips + cost allocation, waste, delivery acceptance (signature),
   own-store receipt (SUPPLY_TO_STORE transfer at cost), holding location, invoice + send, source payments, weekly tracker,
   supply reports, supply dashboard.
-- [ ] Issue to Piggery (+ PO deliver-to-piggery path) and automatic piggery expenses.
-- [ ] Acceptance Phase 5.
+- [X] Issue to Piggery (+ PO deliver-to-piggery path) and automatic piggery expenses.
+- [X] Acceptance Phase 5.
 
 ## Phase 6 — Admin finance, payroll, dashboards
 
-- [ ] Finance: revenue rollup, expenses screens (incl. recurring, duplicate guard), unit P&L, consolidated P&L with
+- [X] Finance: revenue rollup, expenses screens (incl. recurring, duplicate guard), unit P&L, consolidated P&L with
   reconciliation, cash position, month close, month-end pack (PDF + XLSX).
-- [ ] Basic piggery: pig sales (+ invoices), headcount, piggery summary.
-- [ ] Payroll: employees (import), components, attendance confirm, tax rule sets (seed values + ADMIN editor), runs (monthly,
+- [X] Basic piggery: pig sales (+ invoices), headcount, piggery summary.
+- [X] Payroll: employees (import), components, attendance confirm, tax rule sets (seed values + ADMIN editor), runs (monthly,
   weekly), adjustments, advances, approval (ADMIN), OPS own-line highlight, bank schedule export, payments, balance
   carry-forward, payslip PDFs (qpdf), payslip send/resend, remittance summary, payroll reports, automatic payroll expenses.
-- [ ] Dashboards for all roles with summary tables and preferences (`DashboardPreference`); report catalogue complete with
+- [X] Dashboards for all roles with summary tables and preferences (`DashboardPreference`); report catalogue complete with
   exports.
-- [ ] Saturday weekly summary job (window rule §15) + end-of-day summary + month-end pack schedule.
-- [ ] Acceptance Phase 6.
+- [X] Saturday weekly summary job (window rule §15) + end-of-day summary + month-end pack schedule.
+- [X] Acceptance Phase 6.
 
 ## Phase 7 — Go-live
 

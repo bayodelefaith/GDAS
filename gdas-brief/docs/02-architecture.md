@@ -16,7 +16,7 @@ Staff devices (phone, tablet, desktop)
         │                                                                         │
    S3-compatible storage (PDFs, photos, imports) ◄────────────────────────────────┤
                                                                                   ├── Amazon SES (email)
-                                                                                  └── Termii (SMS)
+                                                                                  └── SMS company (D45)
 ```
 
 Principles:
@@ -58,7 +58,7 @@ Principles:
 | PDF encryption | `qpdf` CLI in worker image | Payslips only |
 | Excel import/export | `exceljs` | |
 | Email | Amazon SES (SDK v3) behind `EmailProvider` | Mailpit in development |
-| SMS | Termii behind `SmsProvider` | Console/log provider in development |
+| SMS | BulkSMSNigeria or Termii behind `SmsProvider`, set up by the Admin (D45) | Console/log provider in development |
 | Storage | S3 API behind `FileStorage` | MinIO in development |
 | Logging | pino (`nestjs-pino`), JSON logs | Request ID on every log line |
 | Errors | Sentry (api, worker, web) | DSN via env |
@@ -94,7 +94,7 @@ Principles:
 │           ├─ payroll.ts, supply-costing.ts, po-threshold.ts, units.ts
 ├─ apps/
 │  ├─ api/
-│  │  ├─ prisma/schema.prisma, migrations/, seed.ts, seed-demo.ts
+│  │  ├─ prisma/schema.prisma, migrations/, seed/
 │  │  ├─ templates/                # handlebars: pdf/*.hbs, email/*.hbs, sms/*.txt (defaults; DB overrides)
 │  │  └─ src/
 │  │     ├─ main.ts                # HTTP
@@ -157,8 +157,8 @@ on final failure mark the related record's delivery status `FAILED` and raise an
 
 | Environment | Purpose | Data |
 |---|---|---|
-| Development | Local, docker compose | Base seed + demo seed |
-| Staging | GDAS user testing and training | Base seed + anonymised or demo data; SMS goes to an allowlist only |
+| Development | Local, docker compose | Base seed (no demo data, D47) |
+| Staging | GDAS user testing and training | Base seed + anonymised data; SMS goes to an allowlist only |
 | Production | Live | Base seed + imports from GDAS |
 
 Production (version 1):
@@ -175,7 +175,7 @@ Production (version 1):
 ## 7. Environment variables
 
 See `/.env.example` for the full list. Required groups: app (`NODE_ENV`, `APP_URL`, `API_URL`, `TZ=Africa/Lagos`),
-database, redis, session secret, field encryption key, S3, SES, Termii, Sentry, seed admin credentials.
+database, redis, session secret, field encryption key, S3, email provider, Sentry, seed admin credentials.
 
 ## 8. Cross-cutting implementation details
 

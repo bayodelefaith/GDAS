@@ -2,24 +2,23 @@
 
 ## Current phase
 
-**Phases 0 to 6 are built; GDAS feedback and decisions D29 to D44 have been worked through (updated 2026-12-16).** None of
-Phases 1 to 6 has been accepted by GDAS yet (acceptance is a people decision: someone at GDAS has to try each one). `CLAUDE.md`
-says not to start a phase before the previous one's acceptance passes; Phases 2 to 6 were each started as a deliberate
-exception at the owner's request. If GDAS finds problems in an earlier phase, fix those first. Phase 7 (hardening) waits.
+**Phases 0 to 6 are built, checked and approved by GDAS (signed off 2027-01-02 on the owner's instruction), and so are decisions D29
+to D47.** Phase 7 (go-live) is next: `docs/16-go-live-checklist.md` says what is left. The sign-off does not cover the accountant's
+check of the tax rules (A2) or the agronomist's review of the advisory content (A8): those are named people's own checks.
 
-| Phase | State on 2026-12-09 |
+| Phase | State on 2027-01-02 |
 | ----- | ------------------- |
 | 0 Scaffold | Done |
-| 1 Foundation (auth, users, catalogue, inventory, imports) | Built and tested. **Acceptance not signed off** |
-| 2 Stores (POS, customers, receivables, returns, notifications, dashboards, reports) | Built and tested, screens included. **Acceptance not signed off** |
-| 3 Purchasing and alerts (vendors, orders, send, receiving, invoices, payments, alerts, message log, jobs) | Built and tested, screens included; LPOs and payment tracking added (D41). **Acceptance not signed off** |
-| 4 Advisory (knowledge base, imports, consultation, prescriptions, follow-ups, reports, screens) | Built and tested, screens included. **Acceptance not signed off**; the real knowledge base is still needed from GDAS |
-| 5 Farms and supply | Built and tested, screens included; field mode (D37), approval to abandon a cycle (D39) and water pumped (D40) added. **Acceptance not signed off** |
-| 6 Finance, payroll, piggery, dashboards | All 8 slices done (see "Phase 6" below). **Acceptance not signed off** |
-| GDAS feedback (docs/15 stages 1 to 7, feedback stages A to C, D29 to D41) | Done (session log, 2026-12-02 to 2026-12-09) |
-| 7 Hardening | Not started |
+| 1 Foundation (auth, users, catalogue, inventory, imports) | Built and tested. **Accepted by GDAS 2027-01-02** |
+| 2 Stores (POS, customers, receivables, returns, notifications, dashboards, reports) | Built and tested, screens included. **Accepted by GDAS 2027-01-02** |
+| 3 Purchasing and alerts (vendors, orders, send, receiving, invoices, payments, alerts, message log, jobs) | Built and tested, screens included; LPOs and payment tracking added (D41). **Accepted by GDAS 2027-01-02** |
+| 4 Advisory (knowledge base, imports, consultation, prescriptions, follow-ups, reports, screens) | Built and tested, screens included. **Accepted by GDAS 2027-01-02**; the real knowledge base is still needed from GDAS |
+| 5 Farms and supply | Built and tested, screens included; field mode (D37), approval to abandon a cycle (D39) and water pumped (D40) added. **Accepted by GDAS 2027-01-02** |
+| 6 Finance, payroll, piggery, dashboards | All 8 slices done (see "Phase 6" below). **Accepted by GDAS 2027-01-02** |
+| GDAS feedback (docs/15 stages 1 to 7, feedback stages A to C, D29 to D41) | Done, **accepted by GDAS 2027-01-02** (session log, 2026-12-02 to 2026-12-09) |
+| 7 Go-live | Under way (`docs/16-go-live-checklist.md`) |
 
-**Where the numbers are** (2026-12-14): shared unit 441, API unit 244 (+2 skipped), web 464; lint and typecheck clean.
+**Where the numbers are** (2027-01-02): shared unit 468, API unit 268 (+2 skipped), web 507; lint, format and typecheck clean.
 **API integration suite:** last run in full on 2026-12-10 on the local services (`TEST_PG_ADMIN_URL`, Redis database 5): every
 file passed except `files-s3`, which needs Docker (the counts were not written down). Since then only the files for changed
 endpoints have been run. **CI** (`.github/workflows/ci.yml`, moved to the repository root on 2026-12-15) runs lint, format,
@@ -28,16 +27,14 @@ pull requests and on `ci/**` branches; first green run on branch `ci/full-ci` (s
 **Branch:** `feat/stage-7` was merged into `main` on 2026-12-10 (merge commit `067a203`, done locally without a pull request); work continues from `main`.
 **Azure test site:** `main` at `454457d` (the Sales Manager role, D42) was deployed by hand on 2026-12-14 with
 `deploy/azure/deploy.sh build`, `migrate` (applied `20261218000000_sales_manager` and loaded `sales@demo.gdas.test`) and `apps`
-(sign-in details: `deploy.sh info`; the demo accounts use `Demo-Pass-2026!`, not `DEMO_USER_PASSWORD`). On a flaky connection `apps`
+(sign-in details: `deploy.sh info`). On a flaky connection `apps`
 can stop between deleting an app and creating it again, leaving it missing (it did, for `gdas-api`, and a late re-run did it to `gdas-minio`): never leave a second `apps` run going, and check `az containerapp list`
 afterwards and re-run. Interrupted runs also leave `.azure/<app>.json`, `secrets.txt` and `env.txt` holding secrets; delete them.
 In Git Bash `az` is not on the PATH: add `/c/Program Files/Microsoft SDKs/Azure/CLI2/wbin` first. The migrate job now gets 4 GB: with 2 GB
 Node ran out of memory compiling the demo seed. The GitHub deploy on pushes to `main` is still off (`AZURE_CLIENT_ID` not set).
 **Running it** (Windows, no Docker): double-click `start-gdas.bat` (stop with `stop-gdas.bat`). The app is at
-http://localhost:5173 and emails land in Mailpit at http://localhost:8025. Demo accounts (all with the password
-`Demo-Pass-2026!`): `admin@demo.gdas.test`, `ops@demo.gdas.test` (no code needed while two-step is off, D38),
-`attendant.cathedral@demo.gdas.test`, `attendant.oda@demo.gdas.test` (till PIN 1234), `farm.akure@demo.gdas.test`,
-`supply@demo.gdas.test`, `sales@demo.gdas.test` (Sales Manager, D42). `pnpm db:seed:demo` loads the demo data (once per database).
+http://localhost:5173 and emails land in Mailpit at http://localhost:8025. There are no demo accounts (D47): sign in as the Admin in
+`.env` (`SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`; the password must be changed the first time) and add people in Settings > Users.
 
 ### Phase 6 — Finance, payroll, piggery, dashboards
 
@@ -227,8 +224,8 @@ with `FARM_USE`, `HARVEST_IN`, `SUPPLY_RECEIPT` and `ISSUE_TO_PIGGERY` movement 
 
 Staff-assisted recommendations from a knowledge base that GDAS owns: **rule-based and deterministic, every recommendation
 traceable to a protocol a person entered and reviewed** (`docs/modules/advisory.md`, `docs/05` §11). **No advisory content
-is ever invented** (CLAUDE.md rule 8): the production database starts with an empty knowledge base, and demo rows are flagged
-`isDemo`, labelled "DEMO – not for use" in the screens, and never loaded outside development.
+is ever invented** (CLAUDE.md rule 8): the production database starts with an empty knowledge base, and there is
+no demo content to load anywhere (D47).
 
 | Slice | Contents | State |
 | ----- | -------- | ----- |
@@ -308,7 +305,7 @@ Not built in Phase 1 (decided or left for later): notification **delivery** (ema
 until the Phase 2 workers and providers exist, so password-reset and invite links are shown to the Admin and not yet
 emailed), template editing screen, location switcher and notification bell in the header, edit-user screen
 (role/flags/locations have API but no form), category management screen, login-history screen, requisitions and
-piggery issues (Phase 3 and 5 in the plan), demo seed (`db:seed:demo` is still a stub).
+piggery issues (Phase 3 and 5 in the plan).
 
 Test totals: unit and component 223 (shared 53, api 129, web 41), integration 172 over 14 files against real Postgres,
 Redis and S3, Playwright 15 (desktop and phone) plus 1 skipped by design. Lint, Prettier, typecheck, build and
@@ -318,7 +315,7 @@ Redis and S3, Playwright 15 (desktop and phone) plus 1 skipped by design. Lint, 
 
 0. **Launch (since 2027-01-02):** merge `feat/dokploy-deploy` once its CI run has started the stack, then follow `docs/17-contabo-vps-runbook.md`
    from §2 as a rehearsal. `docs/16-go-live-checklist.md` has everything else that stops a launch.
-1. **GDAS tries Phases 1 to 4** with the demo logins (or real data) and the acceptance lists in `docs/09`; fix what they find.
+1. **Go-live list** (`docs/16`): the phases are signed off; what is left is the server, the accounts and GDAS's real data.
    The three open decisions that most change what staff see are under "Needs GDAS input".
 2. **Keep CI green.** It runs on every push to `main` and on pull requests. Before pushing, run the unit tests with `CI=true`
    (obsolete snapshots fail there). The Azure test site got the 2026-12-15 fixes on 2026-12-16; making payslips there has not
@@ -327,8 +324,8 @@ Redis and S3, Playwright 15 (desktop and phone) plus 1 skipped by design. Lint, 
    leftovers (short cards stretching, no export or own dates, no layout reset) are fixed on `feat/dashboard-followups`.
    Next: GDAS looks at it, then merge and deploy. The critiques are in `apps/web/.impeccable/critique/`.
 4. **Phase 4: a first browser run** (phone and tablet widths included), the Playwright spec for the advisory journey, and GDAS entering
-   or importing its real knowledge base (the demo content loads with `pnpm --filter @gdas/api db:seed:demo:advisory`). Then Phase 5.
-5. Before any real phone or inbox is used: Termii sender ID, SES sending domain, and the SES and SMS webhooks (Q10, Q11 and
+   or importing its real knowledge base. Then Phase 5.
+5. Before any real phone or inbox is used: the SMS account and sender ID (D45), the email sending domain, and the delivery webhooks (Q10, Q11 and
    the slice 6 notes).
 
 ## Phase 0 checklist (docs/10-delivery-plan.md)
@@ -383,6 +380,32 @@ The tests create and drop their own databases; the dev database holds two throwa
 ## Session log
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
+
+### 2027-01-02 — Sign-off, SMS settings, download everything, no demo data, selling prices on the templates (branch `feat/go-live-setup`)
+
+All asked for by the owner.
+
+- **Sign-off.** Phases 0 to 6 and stages 1 to 7 recorded as checked and approved by GDAS (`docs/09`, `10`, `15`, `16` A1). Lines that
+  later decisions changed are marked (D38, D44, D47). The accountant (A2) and the agronomist (A8) still have their own checks.
+- **Selling price on the templates.** The Products template has `packName`, `packUom`, `unitsPerPack` and `sellingPrice`, and the Packs
+  template `sellingPrice`. A price counts from the import and is added to the price history. A price on a product with no pack, held in
+  ML, G, L or KG, gives a warning, because it would be the price of one millilitre. The Add product form already had the price; it now
+  refuses a pack name without its size, which used to drop the pack and save the price as the price of one unit.
+- **SMS (D45).** Settings > Text messages: company, API key, sender ID, balance, test text, off. New table `sms_accounts` (migration
+  `20261220000000_sms_accounts`), API `/sms-settings`. `SMS_PROVIDER`, `TERMII_*`, `SMS_SENDER_ID` and `SMS_WEBHOOK_SECRET` are gone
+  from the server settings; only `SMS_ALLOWLIST` is left. BulkSMSNigeria was written from its public description and **has not sent a
+  real text yet**: the first test text on the live system is that check.
+- **Key rotation repaired.** `db:reencrypt` only covered two-step codes; bank accounts and payslip passwords would have become unreadable
+  after changing `FIELD_ENCRYPTION_KEY`. It now covers every encrypted column, and a test fails when a new one is missed.
+- **Download everything (D46).** New table `system_exports` (migration `20261221000000_system_exports`), API `/system/exports`, made by the
+  worker. `pnpm db:restore-copy` puts the copy inside it back. Assumptions: "the whole system" means all data and files, not the
+  program's code; one Zip at a time; storage takes at most 5 GB for it.
+- **No demo data (D47).** The demo seed and its commands are deleted. The local database was replaced by a clean one holding the 134 real
+  products, 95 packs, their ingredients and the crop Tatashe; the old one is kept beside it as `gdas_demo_backup_20270102`.
+- **Database ready for Dokploy:** checked on an empty database (`docs/16` B10).
+- **Tests:** every unit and web test, and the integration files for what changed (imports, SMS settings, webhooks, messages, orders by
+  text, backups, the Zip and restoring from it, key rotation, file storage). **Not run:** the whole integration suite, Playwright and
+  the Docker builds on this branch; CI does those once it is pushed.
 
 ### 2027-01-02 — Excel imports checked end to end for products and the Advisory (branch `fix/excel-imports`)
 

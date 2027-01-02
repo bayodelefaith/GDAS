@@ -26,7 +26,7 @@ Rules:
 - Deactivating a product hides its protocols from options (not from history).
 - **Content provenance:** each protocol has `sourceRef` (product label / leaflet reference). The import validates that
   dose fields are present for the subject (crop: dosePerKnapsack or dosePerHa; animal: dosePerKgBw or dosePerHead).
-- **Demo content** (`isDemo = true`) exists only in development/staging seeds, clearly labelled "DEMO – not for use" in the UI.
+- There is **no demo content** (D47). A row flagged `isDemo = true` would still be labelled "DEMO – not for use" in the UI.
   Production starts empty; GDAS enters/imports its real content (see `08-data-import.md`).
 
 Screens: list/search/filter for each entity; protocol editor with live dose-calculator preview; review queue (overdue,
