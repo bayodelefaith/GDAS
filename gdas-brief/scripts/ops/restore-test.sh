@@ -7,7 +7,7 @@ set -euo pipefail
 dump="${1:?encrypted dump file}"
 : "${BACKUP_PASSPHRASE:?BACKUP_PASSPHRASE is not set}"
 export BACKUP_PASSPHRASE
-image="${POSTGRES_IMAGE:-postgres:17-alpine}" # the same version as docker/docker-compose.vps.yml
+image="${POSTGRES_IMAGE:-postgres:17-alpine}" # the same version as docker/docker-compose.dokploy.yml
 start=$(date +%s)
 
 # No network and no published port, so it needs no password.

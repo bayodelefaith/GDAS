@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Nightly encrypted database dump to an off-site bucket (docs/17-contabo-vps-runbook.md §6).
+# Nightly encrypted database dump to an off-site bucket (docs/17-contabo-vps-runbook.md §7).
 #
 # Needs: openssl, the AWS CLI, and either docker (BACKUP_DOCKER_CONTAINER) or pg_dump.
-# Reads /opt/gdas/.env.production unless ENV_FILE is set. Required variables:
-#   BACKUP_DOCKER_CONTAINER the Postgres container (gdas-postgres-1); on the single VPS Postgres is not published to the host
+# Reads /root/gdas-backup.env unless ENV_FILE is set. Required variables:
+#   BACKUP_DOCKER_CONTAINER the Postgres container (<Dokploy app name>-postgres-1); Postgres is not published to the host
 #   DATABASE_URL            the database to dump, used only when BACKUP_DOCKER_CONTAINER is not set
 #   BACKUP_S3_BUCKET        a bucket in a DIFFERENT account or provider from the files bucket
 #   BACKUP_PASSPHRASE       encrypts the dump (keep it in the password manager, NOT only on this server)
@@ -12,7 +12,7 @@
 set -euo pipefail
 PATH="$PATH:/usr/local/bin" # where the AWS CLI installs itself; cron does not look there
 
-ENV_FILE="${ENV_FILE:-/opt/gdas/.env.production}"
+ENV_FILE="${ENV_FILE:-/root/gdas-backup.env}"
 if [ -f "$ENV_FILE" ]; then set -a; . "$ENV_FILE"; set +a; fi
 
 if [ -z "${BACKUP_DOCKER_CONTAINER:-}" ]; then : "${DATABASE_URL:?DATABASE_URL is not set}"; fi
