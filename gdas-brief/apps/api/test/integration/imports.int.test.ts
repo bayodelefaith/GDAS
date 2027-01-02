@@ -518,6 +518,114 @@ describe('imports framework', () => {
     );
   });
 
+  it('the products sheet can set the pack and its selling price, and the packs sheet the price of each pack', async () => {
+    const H = [
+      'sku',
+      'name',
+      'category',
+      'type',
+      'baseUom',
+      'packName',
+      'packUom',
+      'unitsPerPack',
+      'sellingPrice',
+    ];
+    const row = (sku: string, ...rest: (string | number)[]) => [
+      sku,
+      `Priced ${sku}`,
+      'Agrochemicals',
+      'INPUT',
+      ...rest,
+    ];
+    const priceOf = async (sku: string) => {
+      const p = await t.prisma.product.findUniqueOrThrow({ where: { sku } });
+      const got = (await ops.get(`/products/${p.id}`)).body as {
+        sellingPrice: string | null;
+        packs: { name: string; isDefaultSale: boolean; sellingPrice: string | null }[];
+      };
+      return {
+        base: got.sellingPrice,
+        packs: Object.fromEntries(got.packs.map((k) => [k.name, k.sellingPrice])),
+        default: got.packs.find((k) => k.isDefaultSale)?.name,
+      };
+    };
+
+    const first = await runAndCommit(
+      ops,
+      'products',
+      await xlsx(H, [
+        row('PRICE-1', 'ML', 'Bottle 250 ml', 'BOTTLE', 250, 4500),
+        row('PRICE-2', 'EACH', '', '', '', 1200.5),
+        row('PRICE-3', 'ML', '', '', '', 9000),
+      ]),
+      XLSX,
+    );
+    expect(first.job.summary).toMatchObject({ create: 3 });
+    expect(await priceOf('PRICE-1')).toEqual({
+      base: null,
+      packs: { 'Bottle 250 ml': '4500' },
+      default: 'Bottle 250 ml',
+    });
+    expect(await priceOf('PRICE-2')).toMatchObject({ base: '1200.5', packs: {} });
+    // A price for one millilitre is allowed but pointed out, because it is nearly always a missing pack.
+    expect(first.job.summary.warnings).toEqual([
+      expect.objectContaining({
+        row: 4,
+        column: 'sellingPrice',
+        message: expect.stringContaining('the price of one ML'),
+      }),
+    ]);
+
+    // The same file changes nothing. With no pack named, a new price goes to the pack the product is sold in.
+    const short = ['sku', 'name', 'category', 'type', 'baseUom', 'sellingPrice'];
+    const same = await runAndCommit(
+      ops,
+      'products',
+      await xlsx(short, [row('PRICE-1', 'ML', 4500)]),
+      XLSX,
+    );
+    expect(same.job.summary).toMatchObject({ update: 0, skip: 1 });
+    await runAndCommit(ops, 'products', await xlsx(short, [row('PRICE-1', 'ML', 4800)]), XLSX);
+    await runAndCommit(ops, 'products', await xlsx(short, [row('PRICE-1', 'ML', '')]), XLSX);
+    expect((await priceOf('PRICE-1')).packs).toEqual({ 'Bottle 250 ml': '4800' });
+    const history = await t.prisma.productPrice.count({ where: { product: { sku: 'PRICE-1' } } });
+    expect(history).toBe(2); // the earlier price is kept, for the sales made at it
+
+    // The packs sheet: a new pack with its price, and a new price for a saved one.
+    await runAndCommit(
+      ops,
+      'packs',
+      await xlsx(
+        ['sku', 'packName', 'uom', 'unitsPerPack', 'sellingPrice'],
+        [
+          ['PRICE-1', 'Carton of 12', 'CARTON', 3000, 52000],
+          ['PRICE-1', 'Bottle 250 ml', 'BOTTLE', 250, 4900],
+        ],
+      ),
+      XLSX,
+    );
+    expect(await priceOf('PRICE-1')).toEqual({
+      base: null,
+      packs: { 'Bottle 250 ml': '4900', 'Carton of 12': '52000' },
+      default: 'Bottle 250 ml',
+    });
+
+    const bad = await run(
+      ops,
+      'products',
+      await xlsx(H, [
+        row('PRICE-4', 'ML', 'Bottle', '', '', 4500),
+        row('PRICE-5', 'ML', '', '', 250, 4500),
+        row('PRICE-1', 'ML', 'Bottle 250 ml', '', 300, ''),
+      ]),
+      XLSX,
+    );
+    expect(bad.body.status).toBe('INVALID');
+    expect(
+      bad.body.errors.map((e: { row: number; column: string }) => `${e.row} ${e.column}`),
+    ).toEqual(['2 unitsPerPack', '3 packName', '4 unitsPerPack']);
+  });
+
   it('reports every row-level problem with row number, column and a plain message', async () => {
     const job = await run(
       ops,

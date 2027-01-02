@@ -109,16 +109,44 @@ const categories: ImportType<CategoryPlan> = {
   },
 };
 
+/** A new selling price from now on. Prices are never edited, so past sales keep the price they were made at. */
+const addPrice = (
+  tx: Tx,
+  productId: string,
+  packId: string | null,
+  sellingPrice: string,
+  setById: string,
+) =>
+  tx.productPrice.create({
+    data: { productId, packId, sellingPrice, effectiveFrom: new Date(), setById },
+  });
+
 // ------------------------------------------------------------------ products
 
 type ProductData = Omit<Prisma.ProductUncheckedCreateInput, 'categoryId' | 'sku'> & {
   categoryId: string;
   sku: string;
 };
-interface ProductPlan {
-  create: ProductData[];
-  update: { id: string; data: Prisma.ProductUncheckedUpdateInput }[];
+interface FirstPack {
+  name: string;
+  uom: string;
+  unitsPerPack: string;
+  isDefaultSale: boolean;
 }
+interface ProductPlan {
+  create: { data: ProductData; pack: FirstPack | null; sellingPrice: string | null }[];
+  /** `data` is null when only the pack or the price changes. The price goes to the new pack, or to `pricePackId`. */
+  update: {
+    id: string;
+    data: Prisma.ProductUncheckedUpdateInput | null;
+    pack: FirstPack | null;
+    pricePackId: string | null;
+    sellingPrice: string | null;
+  }[];
+}
+
+/** Units too small to sell one of. A price for one of these is nearly always meant for a pack. */
+const MEASURED = ['ML', 'G', 'L', 'KG'];
 
 const products: ImportType<ProductPlan> = {
   key: 'products',
@@ -176,6 +204,26 @@ const products: ImportType<ProductPlan> = {
     { name: 'withdrawalDaysEggs', note: 'Label default, whole days.', example: '' },
     { name: 'sellWithinDays', note: 'Produce freshness, whole days.', example: '' },
     { name: 'barcode', note: 'Unique barcode.', example: '6001234567890' },
+    {
+      name: 'packName',
+      note: 'The pack you sell, for example bottle. Leave blank if it has no pack. More packs go on the Packs sheet.',
+      example: 'Bottle 250 ml',
+    },
+    {
+      name: 'packUom',
+      note: `What the pack is. One of: ${UOM_VALUES.join(', ')}. Blank uses PACK, or the unit above if stock is not counted in EACH.`,
+      example: 'BOTTLE',
+    },
+    {
+      name: 'unitsPerPack',
+      note: 'How many of the unit above (baseUom) one pack holds. Needed for a new pack.',
+      example: '250',
+    },
+    {
+      name: 'sellingPrice',
+      note: 'Price in naira for one pack, or for one baseUom if the product has no pack. Used from the moment you import. Blank leaves the price as it is.',
+      example: '4500.00',
+    },
     { name: 'notes', note: 'Free text.', example: '' },
   ],
   async plan(rows, db, ctx) {
@@ -193,8 +241,14 @@ const products: ImportType<ProductPlan> = {
               .filter(Boolean),
           },
         },
+        include: { packs: true },
       }),
     ]);
+    const current = await ctx.catalogue.currentPrices(
+      existing.map((p) => p.id),
+      new Date(),
+      db,
+    );
     const catByName = new Map(cats.map((c) => [norm(c.name), c]));
     const bySku = new Map(existing.map((p) => [p.sku, p]));
     const moved = new Set(
@@ -239,6 +293,10 @@ const products: ImportType<ProductPlan> = {
           sellAtStore: r.bool('sellAtStore'),
           useOnFarm: r.bool('useOnFarm'),
         };
+        const packName = r.str('packName', { max: 60 });
+        const packUom = r.enum('packUom', UOM_VALUES);
+        const unitsPerPack = r.qty('unitsPerPack', { allowZero: false });
+        const sellingPrice = r.money('sellingPrice') ?? null;
         if (!sku || !name || !catName || !type || !baseUom) return;
         if (dupInFile(r, seen, sku, 'sku')) return;
         // A blank cell (or a column left out) keeps what is saved; only a new product falls back to the defaults. Otherwise a
@@ -291,16 +349,57 @@ const products: ImportType<ProductPlan> = {
           withdrawalDaysEggs: days.withdrawalDaysEggs ?? have?.withdrawalDaysEggs ?? null,
           sellWithinDays: days.sellWithinDays ?? have?.sellWithinDays ?? null,
         };
+        // The pack this row names: one the product already has, or a new one. Sizes of saved packs change on the Packs sheet.
+        if (!packName && (packUom || unitsPerPack))
+          return r.fail('packName', 'Give the pack a name, for example bottle.');
+        if (packName && type === 'SERVICE') return r.fail('packName', 'A service has no packs.');
+        const named = packName && have?.packs.find((k) => norm(k.name) === norm(packName));
+        if (named && unitsPerPack && !named.unitsPerPack.equals(unitsPerPack))
+          return r.fail(
+            'unitsPerPack',
+            `${named.name} already holds ${named.unitsPerPack.toString()}. Change a pack's size on the Packs sheet.`,
+          );
+        let pack: FirstPack | null = null;
+        if (packName && !named) {
+          if (!unitsPerPack)
+            return r.fail('unitsPerPack', `Say how many ${baseUom} one ${packName} holds.`);
+          pack = {
+            name: packName,
+            uom: packUom ?? (baseUom === 'EACH' ? 'PACK' : baseUom),
+            unitsPerPack,
+            isDefaultSale: !have?.packs.some((k) => k.isDefaultSale),
+          };
+        }
+        // With no pack named, the price is for the pack the product is sold in.
+        const sold = have?.packs.filter((k) => k.isActive && k.isSellable) ?? [];
+        const priced =
+          named || sold.find((k) => k.isDefaultSale) || (sold.length === 1 ? sold[0]! : null);
+        if (sellingPrice !== null && !pack && !priced) {
+          if (sold.length > 1)
+            return r.fail(
+              'packName',
+              'This product has several packs. Say which one the price is for.',
+            );
+          if (MEASURED.includes(baseUom) && type !== 'PRODUCE')
+            r.warn(
+              'sellingPrice',
+              `This will be the price of one ${baseUom}, because the product has no pack. If it is the price of a bottle or bag, fill in packName and unitsPerPack.`,
+            );
+        }
         if (!have) {
-          plan.create.push({ ...data, sku } as ProductData);
+          plan.create.push({ data: { ...data, sku } as ProductData, pack, sellingPrice });
           counts.create += 1;
           return;
         }
+        const pricePackId = priced?.id ?? null;
+        const saved = pack ? undefined : current.get(have.id)?.get(pricePackId)?.sellingPrice;
+        const newPrice =
+          sellingPrice !== null && !saved?.equals(sellingPrice) ? sellingPrice : null;
         const changed = (Object.keys(data) as (keyof typeof data)[]).filter(
           (k) =>
             String(data[k] ?? '') !== String((have as unknown as Record<string, unknown>)[k] ?? ''),
         );
-        if (changed.length === 0) {
+        if (changed.length === 0 && !pack && newPrice === null) {
           counts.skip += 1;
           return;
         }
@@ -312,7 +411,13 @@ const products: ImportType<ProductPlan> = {
             frozen[0]!,
             `${sku} already has stock movements, so ${frozen.join(', ')} cannot change.`,
           );
-        plan.update.push({ id: have.id, data: data as Prisma.ProductUncheckedUpdateInput });
+        plan.update.push({
+          id: have.id,
+          data: changed.length ? (data as Prisma.ProductUncheckedUpdateInput) : null,
+          pack,
+          pricePackId,
+          sellingPrice: newPrice,
+        });
         counts.update += 1;
       },
       counts,
@@ -345,13 +450,31 @@ const products: ImportType<ProductPlan> = {
     return outcome;
   },
   async apply(tx, plan, ctx) {
-    for (const p of plan.create)
-      await tx.product.create({ data: { ...p, createdById: ctx.userId } });
-    for (const u of plan.update)
-      await tx.product.update({
-        where: { id: u.id },
-        data: { ...u.data, version: { increment: 1 } },
-      });
+    const packAndPrice = async (
+      productId: string,
+      row: { pack: FirstPack | null; sellingPrice: string | null },
+      pricePackId: string | null,
+    ) => {
+      const made =
+        row.pack &&
+        (await tx.productPack.create({
+          data: { productId, ...row.pack, uom: row.pack.uom as never },
+        }));
+      if (row.sellingPrice !== null)
+        await addPrice(tx, productId, made?.id ?? pricePackId, row.sellingPrice, ctx.userId);
+    };
+    for (const p of plan.create) {
+      const made = await tx.product.create({ data: { ...p.data, createdById: ctx.userId } });
+      await packAndPrice(made.id, p, null);
+    }
+    for (const u of plan.update) {
+      if (u.data)
+        await tx.product.update({
+          where: { id: u.id },
+          data: { ...u.data, version: { increment: 1 } },
+        });
+      await packAndPrice(u.id, u, u.pricePackId);
+    }
   },
 };
 
@@ -367,8 +490,9 @@ interface PackPlan {
     isSellable: boolean;
     isPurchasable: boolean;
     isDefaultSale: boolean;
+    sellingPrice: string | null;
   }[];
-  update: { id: string; data: Prisma.ProductPackUpdateInput }[];
+  update: { id: string; data: Prisma.ProductPackUpdateInput; sellingPrice: string | null }[];
 }
 
 const packs: ImportType<PackPlan> = {
@@ -398,8 +522,13 @@ const packs: ImportType<PackPlan> = {
       note: 'yes for the pack sold by default. One per product.',
       example: 'yes',
     },
+    {
+      name: 'sellingPrice',
+      note: 'Price in naira for one of this pack. Used from the moment you import. Blank leaves the price as it is.',
+      example: '4500.00',
+    },
   ],
-  async plan(rows, db) {
+  async plan(rows, db, ctx) {
     const skus = [
       ...new Set(
         rows
@@ -425,6 +554,11 @@ const packs: ImportType<PackPlan> = {
         })
       ).map((m) => m.productId),
     );
+    const current = await ctx.catalogue.currentPrices(
+      prods.map((p) => p.id),
+      new Date(),
+      db,
+    );
     const defaults = new Map<string, string>();
     const counts = { create: 0, update: 0, skip: 0 };
     return run(
@@ -439,6 +573,7 @@ const packs: ImportType<PackPlan> = {
         const sellable = r.bool('isSellable');
         const purchasable = r.bool('isPurchasable');
         const isDefault = r.bool('isDefaultSale');
+        const price = r.money('sellingPrice') ?? null;
         if (!sku || !packName || !uom || !units) return;
         if (dupInFile(r, seen, `${sku}|${norm(packName)}`, 'packName')) return;
         const product = bySku.get(sku);
@@ -462,11 +597,19 @@ const packs: ImportType<PackPlan> = {
           isDefaultSale: isDefault ?? have?.isDefaultSale ?? false,
         };
         if (!have) {
-          plan.create.push({ productId: product.id, name: packName, ...data });
+          plan.create.push({
+            productId: product.id,
+            name: packName,
+            ...data,
+            sellingPrice: price,
+          });
           counts.create += 1;
           return;
         }
+        const saved = current.get(product.id)?.get(have.id)?.sellingPrice;
+        const newPrice = price !== null && !saved?.equals(price) ? price : null;
         const same =
+          newPrice === null &&
           have.uom === data.uom &&
           have.unitsPerPack.equals(data.unitsPerPack) &&
           (have.barcode ?? null) === data.barcode &&
@@ -483,20 +626,25 @@ const packs: ImportType<PackPlan> = {
             'This product already has stock movements, so the pack size cannot change. Add a new pack instead.',
           );
         // Left blank, the default mark is not written at all: another pack in this file may be taking it over.
-        plan.update.push({ id: have.id, data: { ...data, isDefaultSale: isDefault } });
+        plan.update.push({
+          id: have.id,
+          data: { ...data, isDefaultSale: isDefault },
+          sellingPrice: newPrice,
+        });
         counts.update += 1;
       },
       counts,
     );
   },
-  async apply(tx, plan) {
-    for (const p of plan.create) {
+  async apply(tx, plan, ctx) {
+    for (const { sellingPrice, ...p } of plan.create) {
       if (p.isDefaultSale)
         await tx.productPack.updateMany({
           where: { productId: p.productId, isDefaultSale: true },
           data: { isDefaultSale: false },
         });
-      await tx.productPack.create({ data: { ...p, uom: p.uom as never } });
+      const made = await tx.productPack.create({ data: { ...p, uom: p.uom as never } });
+      if (sellingPrice !== null) await addPrice(tx, p.productId, made.id, sellingPrice, ctx.userId);
     }
     for (const u of plan.update) {
       const row = await tx.productPack.findUniqueOrThrow({ where: { id: u.id } });
@@ -506,6 +654,8 @@ const packs: ImportType<PackPlan> = {
           data: { isDefaultSale: false },
         });
       await tx.productPack.update({ where: { id: u.id }, data: u.data });
+      if (u.sellingPrice !== null)
+        await addPrice(tx, row.productId, u.id, u.sellingPrice, ctx.userId);
     }
   },
 };

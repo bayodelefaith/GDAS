@@ -15,8 +15,8 @@ Every commit is audited with the file reference. Re-running the same file is ide
 | Type | Natural key | Columns (required*) |
 |---|---|---|
 | `categories` | name | name*, kind* (CategoryKind) |
-| `products` | sku | sku*, name*, category*, type*, baseUom*, allowDecimalQty, brand, formulation, nafdacNo, isRestricted, tracksBatch, tracksExpiry, sellAtStore, useOnFarm, withdrawalDaysMeat, withdrawalDaysMilk, withdrawalDaysEggs, sellWithinDays, barcode, notes |
-| `packs` | sku + packName | sku*, packName*, uom*, unitsPerPack*, barcode, isSellable, isPurchasable, isDefaultSale |
+| `products` | sku | sku*, name*, category*, type*, baseUom*, allowDecimalQty, brand, formulation, nafdacNo, isRestricted, tracksBatch, tracksExpiry, sellAtStore, useOnFarm, withdrawalDaysMeat, withdrawalDaysMilk, withdrawalDaysEggs, sellWithinDays, barcode, packName, packUom, unitsPerPack, sellingPrice, notes |
+| `packs` | sku + packName | sku*, packName*, uom*, unitsPerPack*, barcode, isSellable, isPurchasable, isDefaultSale, sellingPrice |
 | `prices` | sku + packName + effectiveFrom | sku*, packName (blank = base unit), sellingPrice*, effectiveFrom* |
 | `reorder` | sku + locationCode | sku*, locationCode*, minLevel*, reorderQty, coverDays |
 | `vendors` | name | name*, contactPerson, phones (comma), emails (comma), address, categoryKinds, paymentTermsDays, bankName, bankAccountNo, bankAccountName, taxId |
@@ -40,6 +40,10 @@ Every commit is audited with the file reference. Re-running the same file is ide
 
 ## 3. Validation rules (examples)
 
+- **Selling prices** can go on the products sheet (for the pack named there, or the pack the product is sold in, or one base
+  unit if it has no pack), on the packs sheet (for that pack), or on the prices sheet when a price should start on a chosen
+  date. On the first two a price counts from the moment of the import, and a blank cell leaves the price as it is. A price for
+  one ML, G, L or KG with no pack is allowed with a warning.
 - **Blank cells when a row updates something already saved:** for products, packs and the knowledge base's crops, animals, ingredients,
   problems and symptoms, a blank cell (or a column left out) leaves that detail as it is; clear a detail on its own page. A
   `kb-protocols` row is the whole protocol: a blank there means "none", and the version before it is kept in the history.
