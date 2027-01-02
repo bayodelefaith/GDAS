@@ -384,6 +384,21 @@ The tests create and drop their own databases; the dev database holds two throwa
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
 
+### 2027-01-02 — Excel imports checked end to end for products and the Advisory (branch `fix/excel-imports`)
+
+- **Asked by the owner:** product uploads must update the database, and the Advisory must be filled by the Excel templates or the add
+  forms. Both were already built; this checked them and fixed what was wrong. CSV was left alone at the owner's request.
+- **Blank cells no longer wipe a product or pack.** Re-importing a product with only the required cells filled in used to clear its
+  brand, barcode, NAFDAC number, notes and withdrawal days, and switch off its **restricted** mark. Blank now keeps what is saved
+  (`docs/08` §3). Vendors, vendor products, reorder levels and plots still overwrite with a blank; not changed.
+- **Formatted cells.** Words with mixed formatting (pasted from a label or web page) were saved as "[object Object]". They are now read as
+  their words, in every import.
+- **Lists refresh after an import.** The Advisory pages could show the old list for up to 30 seconds after one.
+- **Sales Manager:** no longer shown the Advisory Import tab, which the server refuses them (imports are for the Admin and Operations
+  Manager, see D42's assumptions). They still add and edit by hand.
+- Tests: the eight real Advisory templates downloaded, filled in, uploaded and saved by the Operations Manager, then seen on each
+  Advisory list; blank and formatted cells for products and packs; 2 web tests.
+
 ### 2027-01-02 — Deployment files adapted to Dokploy (branch `feat/dokploy-deploy`)
 
 - **Why:** the VPS runs Dokploy (owner's choice), whose proxy holds ports 80 and 443, so the 2026-12-20 setup could not start there.

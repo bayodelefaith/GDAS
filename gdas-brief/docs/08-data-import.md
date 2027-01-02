@@ -40,6 +40,9 @@ Every commit is audited with the file reference. Re-running the same file is ide
 
 ## 3. Validation rules (examples)
 
+- **Blank cells when a row updates something already saved:** for products, packs and the knowledge base's crops, animals, ingredients,
+  problems and symptoms, a blank cell (or a column left out) leaves that detail as it is; clear a detail on its own page. A
+  `kb-protocols` row is the whole protocol: a blank there means "none", and the version before it is kept in the history.
 - Enum values case-insensitive; trimmed; Nigerian phone numbers accepted as `080…`, `+23480…`, `23480…` → E.164.
 - Money and quantities: numbers only, no currency symbols (strip "₦" and commas with a warning).
 - Dates: Excel date cells or `YYYY-MM-DD` or `DD/MM/YYYY`.
