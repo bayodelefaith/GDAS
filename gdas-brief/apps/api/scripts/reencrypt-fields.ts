@@ -11,11 +11,16 @@ import { PrismaClient } from '../src/generated/prisma/client';
  *   OLD_FIELD_ENCRYPTION_KEY=base64:... FIELD_ENCRYPTION_KEY=base64:... pnpm --filter @gdas/api db:reencrypt
  *   (add --dry-run to check that every value decrypts with the old key without writing anything)
  *
- * Encrypted columns today: users.totpSecretEnc. Later phases add bank account numbers and payslip codes; add them to
- * COLUMNS below when their tables arrive (this list is what keeps the runbook's rotation procedure complete).
+ * Every encrypted column must be listed in COLUMNS: an integration test compares the list with the database, because a
+ * column left out would be unreadable for good once the old key is gone.
  */
-const COLUMNS: { table: 'user'; column: 'totpSecretEnc' }[] = [
-  { table: 'user', column: 'totpSecretEnc' },
+export const COLUMNS: readonly (readonly [table: string, column: string])[] = [
+  ['users', 'totpSecretEnc'],
+  ['vendors', 'bankAccountNoEnc'],
+  ['supply_sources', 'bankAccountNoEnc'],
+  ['employees', 'bankAccountNoEnc'],
+  ['employees', 'payslipPasswordEnc'],
+  ['sms_accounts', 'apiKeyEnc'],
 ];
 
 export async function reencrypt(
@@ -28,19 +33,19 @@ export async function reencrypt(
   let checked = 0;
   let rewritten = 0;
   await prisma.$transaction(async (tx) => {
-    for (const { table, column } of COLUMNS) {
-      const rows = await tx.user.findMany({
-        where: { [column]: { not: null } },
-        select: { id: true, [column]: true },
-      });
-      for (const row of rows as { id: string; totpSecretEnc: string }[]) {
+    for (const [table, column] of COLUMNS) {
+      const rows = await tx.$queryRawUnsafe<{ id: string; value: string }[]>(
+        `SELECT "id", "${column}" AS "value" FROM "${table}" WHERE "${column}" IS NOT NULL FOR UPDATE`,
+      );
+      for (const row of rows) {
         checked += 1;
-        const plain = decryptField(row.totpSecretEnc, oldKey); // throws, and rolls everything back, on any bad value
+        const plain = decryptField(row.value, oldKey); // throws, and rolls everything back, on any bad value
         if (opts.dryRun) continue;
-        await tx[table].update({
-          where: { id: row.id },
-          data: { [column]: encryptField(plain, newKey) },
-        });
+        await tx.$executeRawUnsafe(
+          `UPDATE "${table}" SET "${column}" = $1 WHERE "id" = $2`,
+          encryptField(plain, newKey),
+          row.id,
+        );
         rewritten += 1;
       }
     }

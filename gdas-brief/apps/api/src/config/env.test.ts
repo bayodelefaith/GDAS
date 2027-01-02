@@ -38,10 +38,6 @@ describe('parseEnv', () => {
     expect(() => parseEnv(exampleEnv({ EMAIL_PROVIDER: 'ses' }))).toThrow(/SES_ACCESS_KEY_ID/);
   });
 
-  it('requires Termii settings when SMS_PROVIDER=termii', () => {
-    expect(() => parseEnv(exampleEnv({ SMS_PROVIDER: 'termii' }))).toThrow(/TERMII_API_KEY/);
-  });
-
   it('parses the SMS allowlist as a list', () => {
     const env = parseEnv(exampleEnv({ SMS_ALLOWLIST: '+2348011111111, +2348022222222' }));
     expect(env.SMS_ALLOWLIST).toEqual(['+2348011111111', '+2348022222222']);
@@ -58,7 +54,6 @@ describe('parseEnv', () => {
     expect(message).toContain('CSRF_SECRET');
     expect(message).toContain('FIELD_ENCRYPTION_KEY');
     expect(message).toContain('EMAIL_PROVIDER');
-    expect(message).toContain('SMS_PROVIDER');
   });
 
   it('accepts a proper production configuration', () => {
@@ -72,9 +67,6 @@ describe('parseEnv', () => {
         SES_REGION: 'af-south-1',
         SES_ACCESS_KEY_ID: 'AKIAEXAMPLE',
         SES_SECRET_ACCESS_KEY: 'secret',
-        SMS_PROVIDER: 'termii',
-        TERMII_API_KEY: 'key',
-        TERMII_BASE_URL: 'https://api.ng.termii.com',
       }),
     );
     expect(env.NODE_ENV).toBe('production');

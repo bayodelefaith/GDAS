@@ -20,6 +20,7 @@ export const KEPT_ON_RESET: Readonly<Record<string, string>> = {
   user_units: 'UserUnit',
   delegations: 'Delegation',
   settings: 'Setting',
+  sms_accounts: 'SmsAccount', // D45: setup, like settings
   number_sequences: 'NumberSequence',
   categories: 'Category',
   active_ingredients: 'ActiveIngredient',

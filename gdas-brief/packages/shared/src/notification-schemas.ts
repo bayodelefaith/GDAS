@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { normalizePhone } from './phone';
 
 const idStr = z.string().min(1).max(40);
 const email = z.string().trim().toLowerCase().email().max(200);
@@ -38,6 +39,56 @@ export const emailStatementSchema = z
   .strict();
 
 export const messageIdParam = idStr;
+
+/** The SMS companies GDAS can send texts through (D45). */
+export const SMS_COMPANIES = ['BULKSMS_NIGERIA', 'TERMII'] as const;
+export type SmsCompany = (typeof SMS_COMPANIES)[number];
+export const SMS_COMPANY_NAME: Record<SmsCompany, string> = {
+  BULKSMS_NIGERIA: 'BulkSMSNigeria',
+  TERMII: 'Termii',
+};
+
+/** Saves an SMS company's details and sends texts through it from now on. */
+export const saveSmsAccountSchema = z
+  .object({
+    provider: z.enum(SMS_COMPANIES),
+    senderId: z
+      .string()
+      .trim()
+      .regex(
+        /^(?=.*[A-Za-z])[A-Za-z0-9][A-Za-z0-9 .&-]{1,9}[A-Za-z0-9]$/,
+        'Use 3 to 11 letters and numbers, as registered with the SMS company.',
+      ),
+    /** Left out to keep the key already saved. */
+    apiKey: z
+      .string()
+      .trim()
+      .regex(
+        /^[\x21-\x7e]{8,500}$/,
+        'That does not look like an API key. Copy all of it, without spaces.',
+      )
+      .optional(),
+    /** Termii only: the web address on the account's dashboard. Fixed to Termii's own domain so the key goes nowhere else. */
+    baseUrl: z
+      .string()
+      .trim()
+      .regex(
+        /^https:\/\/([a-z0-9-]+\.)*termii\.com\/?$/i,
+        'Use the address on your Termii dashboard, for example https://v3.api.termii.com',
+      )
+      .optional(),
+  })
+  .strict();
+export type SaveSmsAccountInput = z.infer<typeof saveSmsAccountSchema>;
+
+export const testSmsSchema = z
+  .object({
+    phone: z
+      .string()
+      .transform((v) => normalizePhone(v))
+      .pipe(z.string({ error: 'Enter a valid phone number, such as 0803 123 4567' })),
+  })
+  .strict();
 
 // Template editing (ADMIN only). An edit never changes a version: it adds a new one.
 const channelEnum = z.enum(['EMAIL', 'SMS', 'IN_APP']);

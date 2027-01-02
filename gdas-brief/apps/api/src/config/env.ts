@@ -74,15 +74,8 @@ export const envSchema = z
     EMAIL_FROM: z.string().min(3),
     SES_WEBHOOK_TOPIC_ARN: z.string().optional(),
 
-    SMS_PROVIDER: z.enum(['log', 'termii']).default('log'),
-    TERMII_API_KEY: z.string().optional(),
-    TERMII_BASE_URL: z.string().optional(),
-    SMS_SENDER_ID: z.string().min(1).default('GDAS'),
-    /** Shared secret the SMS gateway sends with delivery reports. Without it the SMS webhook is switched off. */
-    SMS_WEBHOOK_SECRET: z.preprocess(
-      (v) => (v === '' ? undefined : v),
-      z.string().min(16).optional(),
-    ),
+    // The SMS company, its key and the sender ID are not here: the Admin sets them in Settings > Text messages (D45).
+    /** When set, texts go only to these numbers (test sites, and the live site until launch). */
     SMS_ALLOWLIST: z.string().optional().transform(csv),
 
     PLAYWRIGHT_CHROMIUM_PATH: z.string().optional(),
@@ -109,10 +102,6 @@ export const envSchema = z
         'required when EMAIL_PROVIDER=ses',
       );
     }
-    if (env.SMS_PROVIDER === 'termii') {
-      need(!!env.TERMII_API_KEY, 'TERMII_API_KEY', 'required when SMS_PROVIDER=termii');
-      need(!!env.TERMII_BASE_URL, 'TERMII_BASE_URL', 'required when SMS_PROVIDER=termii');
-    }
     if (env.NODE_ENV === 'production') {
       for (const key of ['SESSION_SECRET', 'CSRF_SECRET'] as const) {
         need(!env[key].includes('change-me'), key, 'must not be the .env.example placeholder');
@@ -125,7 +114,6 @@ export const envSchema = z
         'must not be the .env.example placeholder',
       );
       need(env.EMAIL_PROVIDER !== 'smtp', 'EMAIL_PROVIDER', 'must be brevo or ses in production');
-      need(env.SMS_PROVIDER === 'termii', 'SMS_PROVIDER', 'must be termii in production');
     }
   });
 

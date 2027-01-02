@@ -6,6 +6,7 @@ import { APP_ENV } from '../../config/app-config.module';
 import type { Env } from '../../config/env';
 import { PrismaService } from '../../prisma/prisma.service';
 import { MessageDeliveryService } from '../message-delivery.service';
+import { smsWebhookToken } from '../sms-accounts.service';
 import { type BrevoEvent, parseBrevoEvent } from './brevo';
 import {
   isTrustedSnsUrl,
@@ -177,30 +178,30 @@ export class WebhooksService {
   }
 
   /**
-   * A delivery report from the SMS gateway. TODO(GDAS): the field names below follow Termii's public description and have
-   * not been checked against a live account; confirm them (and that Termii can send our secret) when the account exists.
+   * A delivery report from the SMS company. TODO(GDAS): the field names follow BulkSMSNigeria's and Termii's public
+   * descriptions and have not been checked against a live account; confirm them with the first real texts.
    */
   async handleSms(
     secret: string | undefined,
     body: Record<string, unknown>,
   ): Promise<{ ok: true; handled?: string }> {
-    const expected = this.env.SMS_WEBHOOK_SECRET;
-    if (!expected) throw new AppError(ErrorCode.NOT_FOUND, 'Not found.');
-    if (!this.sameSecret(secret, expected))
+    if (!this.sameSecret(secret, smsWebhookToken(this.env.FIELD_ENCRYPTION_KEY)))
       throw new AppError(ErrorCode.FORBIDDEN, 'Not accepted.');
 
-    const id = [body.message_id, body.messageId, body.id, body.request_id].find(
-      (v): v is string => typeof v === 'string' && v.length > 0,
-    );
-    const status = String(body.status ?? '').toLowerCase();
+    const id = [body.message_id, body.messageId, body.id, body.request_id]
+      .filter((v) => typeof v === 'string' || typeof v === 'number')
+      .map(String)
+      .find((v) => v.length > 0);
+    const status = String(body.delivery_status ?? body.status ?? '').toLowerCase();
     if (!id || !status) return { ok: true, handled: 'ignored' };
     const msg = await this.prisma.outboundMessage.findFirst({
       where: { providerMessageId: id, channel: 'SMS' },
     });
     if (!msg) return { ok: true, handled: 'unknown message' };
 
-    const failed = /(fail|reject|undeliver|not deliver|expire|block)/.test(status);
-    const delivered = !failed && /deliver/.test(status);
+    // Networks shorten these: delivrd, undeliv, rejectd.
+    const failed = /(fail|rejec|undeliv|not deliver|expire|block|delete)/.test(status);
+    const delivered = !failed && /(deliv|^success)/.test(status);
     if (delivered) {
       const r = await this.prisma.outboundMessage.updateMany({
         where: { id: msg.id, status: 'SENT' },

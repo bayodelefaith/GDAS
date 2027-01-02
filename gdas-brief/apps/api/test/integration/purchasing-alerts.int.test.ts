@@ -412,13 +412,14 @@ describe('purchasing alerts and the SMS balance warning', () => {
 
   // ============================================================================== SMS balance
   describe('the SMS balance warning', () => {
-    const service = (balance: number | Error) =>
+    const service = (balance: number | Error, off: string | null = null) =>
       new SmsBalanceService(t.app.get(PrismaService), notifications, settings, {
         send: async () => ({ providerMessageId: 'x' }),
         balance: async () => {
           if (balance instanceof Error) throw balance;
           return { balance, currency: 'NGN' };
         },
+        problem: async () => off,
       } satisfies SmsProvider);
     const lowAlerts = (userId: string) => bell(userId, 'alert.sms_balance_low');
 
@@ -463,9 +464,14 @@ describe('purchasing alerts and the SMS balance warning', () => {
       expect(next.announced).toBe(true);
     });
 
+    it('checks nothing while no SMS company is set up', async () => {
+      const r = await service(new Error('not asked'), 'Text messages are off').check('2030-05-01');
+      expect(r).toMatchObject({ balance: null, low: false, announced: false });
+    });
+
     it('if the gateway cannot be reached the check fails, so the Jobs screen shows it', async () => {
-      await expect(service(new Error('Termii is down')).check('2030-04-01')).rejects.toThrow(
-        'Termii is down',
+      await expect(service(new Error('the gateway is down')).check('2030-04-01')).rejects.toThrow(
+        'the gateway is down',
       );
       expect(await dispatches('sms_balance:2030-04-01')).toBe(0);
     });

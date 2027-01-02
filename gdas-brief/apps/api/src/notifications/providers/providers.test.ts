@@ -3,7 +3,12 @@ import type { SendEmailCommand } from '@aws-sdk/client-sesv2';
 import { describe, expect, it } from 'vitest';
 import { PermanentSendError } from './providers';
 import { SesEmailProvider, type SesLikeClient } from './ses-email.provider';
-import { LogSmsProvider, TermiiSmsProvider } from './sms.providers';
+import {
+  BulkSmsNigeriaProvider,
+  LogSmsProvider,
+  TermiiSmsProvider,
+  smsText,
+} from './sms.providers';
 import { SmtpEmailProvider } from './smtp-email.provider';
 
 const message = {
@@ -127,15 +132,81 @@ describe('SES email provider', () => {
 });
 
 describe('SMS providers', () => {
-  type Call = { url: string; init?: { method?: string; body?: string } };
+  type Call = {
+    url: string;
+    init?: { method?: string; headers?: Record<string, string>; body?: string };
+  };
   const fakeFetch = (status: number, body: object) => {
     const calls: Call[] = [];
-    const fn = async (url: string, init?: { method?: string; body?: string }) => {
+    const fn = async (
+      url: string,
+      init?: { method?: string; headers?: Record<string, string>; body?: string },
+    ) => {
       calls.push({ url, init });
       return { ok: status >= 200 && status < 300, status, json: async () => body };
     };
     return { fn: fn as never, calls };
   };
+
+  it('puts the wording in plain SMS characters, and asks for the long form only when a name needs it', () => {
+    expect(smsText('GDAS: you owe ₦12,500.00 – “please” pay Ade’s bill…')).toEqual({
+      text: 'GDAS: you owe N12,500.00 - "please" pay Ade\'s bill...',
+      unicode: false,
+    });
+    expect(smsText('Thank you, Ọláńrewájú')).toEqual({
+      text: 'Thank you, Ọláńrewájú',
+      unicode: true,
+    });
+  });
+
+  it('BulkSMSNigeria: posts with the key as a bearer token and returns the message id', async () => {
+    const { fn, calls } = fakeFetch(200, {
+      status: 'success',
+      code: 'BSNG-0000',
+      data: { message_id: 90125, cost: 4, currency: 'NGN' },
+    });
+    const out = await new BulkSmsNigeriaProvider(
+      { apiKey: 'KEY', callbackUrl: 'https://app.example.test/hook?token=t' },
+      fn,
+    ).send({ to: '+2348031234567', text: 'You paid ₦500', senderId: 'GDAS' });
+    expect(out.providerMessageId).toBe('90125');
+    expect(calls[0]!.url).toBe('https://www.bulksmsnigeria.com/api/v2/sms');
+    expect(calls[0]!.init!.headers).toMatchObject({ Authorization: 'Bearer KEY' });
+    expect(JSON.parse(calls[0]!.init!.body!)).toEqual({
+      from: 'GDAS',
+      to: '2348031234567',
+      body: 'You paid N500',
+      callback_url: 'https://app.example.test/hook?token=t',
+    });
+  });
+
+  it('BulkSMSNigeria: a refused message is permanent; a repeat, a bad key or an outage is retried', async () => {
+    const send = (status: number) =>
+      new BulkSmsNigeriaProvider(
+        { apiKey: 'K' },
+        fakeFetch(status, { status: 'error', code: 'BSNG-2002', error: { message: 'why' } }).fn,
+      )
+        .send({ to: '+2348031234567', text: 't', senderId: 'GDAS' })
+        .catch((e) => e);
+    expect(await send(422)).toBeInstanceOf(PermanentSendError);
+    expect((await send(422)).message).toBe('BulkSMSNigeria BSNG-2002: why');
+    // 200 with no success in it (a login page, say) is not a sent message.
+    for (const s of [200, 401, 402, 409, 429, 500]) {
+      const e = await send(s);
+      expect(e, String(s)).toBeInstanceOf(Error);
+      expect(e, String(s)).not.toBeInstanceOf(PermanentSendError);
+    }
+  });
+
+  it('BulkSMSNigeria: reads the balance, and says so when it cannot', async () => {
+    const at = (status: number, body: object) =>
+      new BulkSmsNigeriaProvider({ apiKey: 'K' }, fakeFetch(status, body).fn).balance();
+    expect(
+      await at(200, { data: { status: 'success' }, balance: { total_balance: 1250.5 } }),
+    ).toEqual({ balance: 1250.5, currency: 'NGN' });
+    await expect(at(200, {})).rejects.toThrow('could not be read');
+    await expect(at(401, { error: { message: 'Invalid token' } })).rejects.toThrow('Invalid token');
+  });
 
   it('Termii: posts the message without the plus sign and returns its id', async () => {
     const { fn, calls } = fakeFetch(200, {

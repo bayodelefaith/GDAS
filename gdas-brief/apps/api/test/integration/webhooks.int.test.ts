@@ -2,6 +2,8 @@ import { createSign, generateKeyPairSync, randomBytes } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Role } from '@gdas/shared';
 import { snsStringToSign, type SnsMessage } from '../../src/notifications/webhooks/sns';
+import { smsWebhookToken } from '../../src/notifications/sms-accounts.service';
+import { exampleEnv } from '../helpers/env';
 import { startTestApp, type TestApp } from '../helpers/harness';
 
 const TOPIC = 'arn:aws:sns:eu-west-1:123456789012:gdas-ses';
@@ -42,7 +44,7 @@ describe('provider webhooks', () => {
   let n = 0;
 
   beforeAll(async () => {
-    t = await startTestApp({ env: { SES_WEBHOOK_TOPIC_ARN: TOPIC, SMS_WEBHOOK_SECRET: SECRET } });
+    t = await startTestApp({ env: { SES_WEBHOOK_TOPIC_ARN: TOPIC } });
     off = await startTestApp();
     adminId = (await t.createUser({ role: Role.ADMIN })).id;
   });
@@ -346,20 +348,14 @@ describe('provider webhooks', () => {
 
   // ============================================================================== SMS delivery reports
   describe('SMS delivery reports', () => {
+    /** Worked out from the server's key; it is part of the address given to the SMS company. */
+    const SECRET = smsWebhookToken(exampleEnv().FIELD_ENCRYPTION_KEY!);
     const report = (body: object, o: { header?: string; token?: string; app?: TestApp } = {}) => {
       const req = (o.app ?? t)
         .http()
         .post(`/api/v1/webhooks/sms${o.token ? `?token=${o.token}` : ''}`);
       return (o.header ? req.set('x-webhook-secret', o.header) : req).send(body);
     };
-
-    it('is switched off (404) until a secret is configured', async () => {
-      const r = await report(
-        { message_id: 'x', status: 'delivered' },
-        { header: SECRET, app: off },
-      );
-      expect(r.status).toBe(404);
-    });
 
     it('refuses a missing or wrong secret and changes nothing', async () => {
       const m = await message({ channel: 'SMS' });
@@ -384,6 +380,26 @@ describe('provider webhooks', () => {
       expect((await reload(a.id)).status).toBe('DELIVERED');
       expect((await reload(b.id)).status).toBe('DELIVERED');
       expect((await reload(a.id)).deliveredAt).not.toBeNull();
+    });
+
+    it("reads BulkSMSNigeria's report, in its own words", async () => {
+      const at = (m: { providerMessageId: string | null }, delivery_status: string) => ({
+        message_id: m.providerMessageId,
+        recipient: '2348030000009',
+        delivery_status,
+      });
+      for (const [said, handled, status] of [
+        ['delivrd', 'delivered', 'DELIVERED'],
+        ['success', 'delivered', 'DELIVERED'],
+        ['undeliv', 'failed', 'FAILED'],
+        ['rejectd', 'failed', 'FAILED'],
+        ['acceptd', 'ignored', 'SENT'],
+      ] as const) {
+        const m = await message({ channel: 'SMS' });
+        const r = await report(at(m, said), { token: SECRET });
+        expect(r.body.handled, said).toBe(handled);
+        expect((await reload(m.id)).status, said).toBe(status);
+      }
     });
 
     it('marks an SMS the network did not deliver as failed, keeps the status text and tells Admin once', async () => {

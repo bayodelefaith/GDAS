@@ -319,6 +319,27 @@ enum SequenceResetPolicy {
 }
 
 /// Effective-dated settings. Read = latest row with effectiveFrom <= now (or <= document date).
+enum SmsCompany {
+  BULKSMS_NIGERIA
+  TERMII
+}
+
+/// An SMS company GDAS has an account with (D45). The Admin sets these up in Settings; at most one is active (a partial
+/// unique index), and none active means no texts go out.
+model SmsAccount {
+  id          String     @id @default(cuid())
+  provider    SmsCompany @unique
+  senderId    String
+  apiKeyEnc   String // AES-256-GCM; never returned by the API
+  baseUrl     String? // Termii gives each account its own web address
+  isActive    Boolean    @default(false)
+  updatedById String?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@map("sms_accounts")
+}
+
 model Setting {
   id            String   @id @default(cuid())
   key           String
