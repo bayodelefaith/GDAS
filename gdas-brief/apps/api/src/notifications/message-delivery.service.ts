@@ -109,6 +109,8 @@ export class MessageDeliveryService {
       const allow = this.env.SMS_ALLOWLIST;
       if (allow && allow.length > 0 && !allow.includes(msg.toAddress))
         return 'Not on the SMS test allowlist';
+      const problem = await this.sms.problem();
+      if (problem) return problem;
       if (msg.customerId) {
         const c = await this.prisma.customer.findUnique({
           where: { id: msg.customerId },
@@ -181,7 +183,7 @@ export class MessageDeliveryService {
   }
 
   private async sendSms(msg: OutboundMessage) {
-    return this.sms.send({ to: msg.toAddress, text: msg.body, senderId: this.env.SMS_SENDER_ID });
+    return this.sms.send({ to: msg.toAddress, text: msg.body });
   }
 
   /**

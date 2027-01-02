@@ -24,6 +24,7 @@ import { Roles, RolesGuard } from '../common/roles.guard';
 import { createZodDto } from '../common/zod';
 import { BackupsService } from './backups.service';
 import { PlaceResetService } from './place-reset.service';
+import { SystemExportService } from './system-export.service';
 import { SystemOperationsService } from './system-operations.service';
 
 class CreateBackupDto extends createZodDto(createBackupSchema) {}
@@ -40,6 +41,7 @@ export class SystemController {
     private readonly backups: BackupsService,
     private readonly ops: SystemOperationsService,
     private readonly places: PlaceResetService,
+    private readonly exports: SystemExportService,
     @InjectQueue(QueueName.SYSTEM) private readonly queue: Queue,
   ) {}
 
@@ -64,6 +66,30 @@ export class SystemController {
   @HttpCode(204)
   async remove(@Param('id') id: string, @Req() req: AuthedRequest) {
     await this.backups.remove(req.user!, id);
+  }
+
+  /** "Download everything" (D46): the last few asked for, and whether the newest can still be fetched. */
+  @Get('exports')
+  listExports() {
+    return this.exports.list();
+  }
+
+  @Post('exports')
+  async createExport(@Req() req: AuthedRequest) {
+    const row = await this.exports.request(req.user!);
+    await this.queue.add(
+      'system-work',
+      {},
+      { jobId: `system-work-${row.id}`, removeOnComplete: true },
+    );
+    return row;
+  }
+
+  /** A link to the Zip that works for five minutes. */
+  @Post('exports/:id/download')
+  @HttpCode(200)
+  downloadExport(@Param('id') id: string, @Req() req: AuthedRequest) {
+    return this.exports.download(req.user!, id);
   }
 
   @Get('operations')

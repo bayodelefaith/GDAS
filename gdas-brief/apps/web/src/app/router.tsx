@@ -76,6 +76,7 @@ import {
 } from '@/features/settings/SettingsPages';
 import { JobsPage } from '@/features/settings/JobsPage';
 import { BackupsPage } from '@/features/settings/BackupsPage';
+import { SmsSettingsPage } from '@/features/settings/SmsSettingsPage';
 import { SettingsLayout } from '@/features/settings/SettingsLayout';
 import { MessageDetailPage, MessageLogPage } from '@/features/settings/MessageLogPages';
 import {
@@ -360,8 +361,11 @@ export const routes: RouteObject[] = [
                   { path: 'protocols/new', element: <NewProtocolPage /> },
                   { path: 'problems/new', element: <NewProblemPage /> },
                   { path: 'review', element: <ReviewQueuePage /> },
-                  { path: 'import', element: <ImportsPage scope="knowledge-base" /> },
                 ],
+              },
+              {
+                element: <RequireAbility action="create" subject="Import" />,
+                children: [{ path: 'import', element: <ImportsPage scope="knowledge-base" /> }],
               },
             ],
           },
@@ -470,6 +474,7 @@ export const routes: RouteObject[] = [
                   { path: 'settings/sequences', element: <SequencesPage /> },
                   { path: 'settings/audit', element: <AuditLogPage /> },
                   { path: 'settings/imports', element: <ImportsPage /> },
+                  { path: 'settings/sms', element: <SmsSettingsPage /> },
                   { path: 'settings/messages', element: <MessageLogPage /> },
                   { path: 'settings/messages/:id', element: <MessageDetailPage /> },
                   { path: 'settings/jobs', element: <JobsPage /> },

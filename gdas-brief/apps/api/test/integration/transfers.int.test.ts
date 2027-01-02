@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Role } from '@gdas/shared';
 import { InventoryService } from '../../src/inventory/inventory.service';
 import { startTestApp, type TestApp } from '../helpers/harness';
-import { ledgerSum, locationId, mkBatch, mkProduct } from '../helpers/fixtures';
+import { inDays, ledgerSum, locationId, mkBatch, mkProduct } from '../helpers/fixtures';
 
 describe('transfers: full lifecycle', () => {
   let t: TestApp;
@@ -207,8 +207,8 @@ describe('transfers: full lifecycle', () => {
   it('batch products: FEFO allocation splits the line per batch, and receiving keeps the batches', async () => {
     const { cCat, cOda, cOps } = await setup();
     const p = await mkProduct(t, { kind: 'AGROCHEMICAL', tracksBatch: true });
-    const early = await mkBatch(t, p.id, 'E1', { expiry: '2026-12-31' });
-    const late = await mkBatch(t, p.id, 'L1', { expiry: '2028-06-30' });
+    const early = await mkBatch(t, p.id, 'E1', { expiry: inDays(30) });
+    const late = await mkBatch(t, p.id, 'L1', { expiry: inDays(540) });
     await stock(p.id, cat, '3', '100', early.id);
     await stock(p.id, cat, '10', '110', late.id);
 

@@ -4,6 +4,8 @@ Written 2 Dec 2026. It puts the fixes in `docs/13-problems-to-solve.md` (written
 `docs/14-ui-improvements.md` (written "14-An", "14-Dn" and so on) into stages. Each stage ends in something GDAS can test.
 The order follows what each fix depends on. Every item in both documents is placed below.
 
+> **Signed off.** Stages 1 to 7 are checked and approved by GDAS, on the owner's instruction of 2 January 2027.
+
 ## Stage 1: Quick fixes and the bug GDAS reported
 
 Small items that need no decision.

@@ -3,7 +3,7 @@ import { generateSecret, generateSync } from 'otplib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Role } from '@gdas/shared';
 import { decryptField, encryptField } from '../../src/common/field-crypto';
-import { reencrypt } from '../../scripts/reencrypt-fields';
+import { COLUMNS, reencrypt } from '../../scripts/reencrypt-fields';
 import { startTestApp, type TestApp } from '../helpers/harness';
 
 describe('rotating FIELD_ENCRYPTION_KEY', () => {
@@ -45,6 +45,32 @@ describe('rotating FIELD_ENCRYPTION_KEY', () => {
     }
     const back = await t.prisma.user.findUniqueOrThrow({ where: { id: u.id } });
     expect(decryptField(back.totpSecretEnc!, oldKey)).toBe(secret);
+  });
+
+  it('covers every encrypted column in the database', async () => {
+    const rows = await t.prisma.$queryRaw<{ c: string }[]>`
+      SELECT table_name || '.' || column_name AS c FROM information_schema.columns
+      WHERE table_schema = 'public' AND column_name LIKE '%Enc'`;
+    expect(COLUMNS.map((c) => c.join('.')).sort()).toEqual(rows.map((r) => r.c).sort());
+  });
+
+  it('moves the SMS key too', async () => {
+    const oldKey = t.env.FIELD_ENCRYPTION_KEY;
+    const key2 = newKey();
+    await t.prisma.smsAccount.create({
+      data: {
+        provider: 'BULKSMS_NIGERIA',
+        senderId: 'GDAS',
+        apiKeyEnc: encryptField('the-sms-key', oldKey),
+      },
+    });
+    await reencrypt(t.prisma, oldKey, key2);
+    try {
+      const row = await t.prisma.smsAccount.findFirstOrThrow();
+      expect(decryptField(row.apiKeyEnc, key2)).toBe('the-sms-key');
+    } finally {
+      await reencrypt(t.prisma, key2, oldKey);
+    }
   });
 
   it('a dry run checks every value and writes nothing', async () => {

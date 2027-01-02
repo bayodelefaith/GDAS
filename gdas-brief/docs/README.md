@@ -26,7 +26,10 @@ Read in this order the first time. Afterwards, read only what the current phase 
 | 20 | `10-delivery-plan.md` | Phases, ordered task checklists, definition of done |
 | 21 | `11-decisions-log.md` | Every decision made by GDAS (authoritative) |
 | 22 | `12-open-items.md` | Values still to be confirmed, with defaults to use meanwhile |
-| 23 | `PROGRESS.md` | Living progress log maintained by the developer (Claude Code) |
+| 23 | `16-go-live-checklist.md` | What still stops a launch, and who has to act |
+| 24 | `17-contabo-vps-runbook.md` | The production server: settings, releases, backups, risks |
+| 25 | `18-go-live-steps.md` | Going live on the VPS, step by step |
+| 26 | `PROGRESS.md` | Living progress log maintained by the developer (Claude Code) |
 
 **Precedence when documents disagree:** `11-decisions-log.md` > `03-security-roles-permissions.md` >
 `05-business-rules.md` > module docs > everything else. Record any conflict you find in `PROGRESS.md`.

@@ -11,9 +11,10 @@ import { NotificationsService } from './notifications.service';
 import { BrevoEmailProvider } from './providers/brevo-email.provider';
 import { EMAIL_PROVIDER, SMS_PROVIDER } from './providers/providers';
 import { SesEmailProvider } from './providers/ses-email.provider';
-import { LogSmsProvider, TermiiSmsProvider } from './providers/sms.providers';
 import { SmtpEmailProvider } from './providers/smtp-email.provider';
+import { ConfiguredSmsProvider, SmsAccountsService } from './sms-accounts.service';
 import { SmsBalanceService } from './sms-balance.service';
+import { SmsSettingsController } from './sms-settings.controller';
 import { TemplatesController } from './templates.controller';
 import { TemplatesService } from './templates.service';
 import { WebhooksController } from './webhooks/webhooks.controller';
@@ -21,8 +22,8 @@ import { WebhooksService } from './webhooks/webhooks.service';
 
 /**
  * Notifications. The API queues messages; the worker (which adds `EmailProcessor` and `SmsProcessor`) delivers them.
- * Which email and SMS provider runs is chosen by `EMAIL_PROVIDER` and `SMS_PROVIDER` (the config refuses to start in
- * production with the development ones).
+ * The email provider is chosen by `EMAIL_PROVIDER` (the config refuses to start in production with the development one); the
+ * SMS company is chosen by the Admin in Settings (D45).
  */
 @Global()
 @Module({
@@ -32,6 +33,7 @@ import { WebhooksService } from './webhooks/webhooks.service';
     TemplatesController,
     MessagesLogController,
     WebhooksController,
+    SmsSettingsController,
   ],
   providers: [
     NotificationsService,
@@ -41,6 +43,7 @@ import { WebhooksService } from './webhooks/webhooks.service';
     MessagesLogService,
     WebhooksService,
     SmsBalanceService,
+    SmsAccountsService,
     {
       provide: EMAIL_PROVIDER,
       inject: [APP_ENV],
@@ -62,11 +65,7 @@ import { WebhooksService } from './webhooks/webhooks.service';
     },
     {
       provide: SMS_PROVIDER,
-      inject: [APP_ENV],
-      useFactory: (env: Env) =>
-        env.SMS_PROVIDER === 'termii'
-          ? new TermiiSmsProvider({ apiKey: env.TERMII_API_KEY!, baseUrl: env.TERMII_BASE_URL! })
-          : new LogSmsProvider(),
+      useClass: ConfiguredSmsProvider,
     },
   ],
   exports: [

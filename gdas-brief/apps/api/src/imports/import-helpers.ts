@@ -33,6 +33,9 @@ export class RowReader {
   fail(col: string, message: string) {
     this.issues.push({ row: this.row.rowNumber, column: col, message });
   }
+  warn(col: string, message: string) {
+    this.warnings.push({ row: this.row.rowNumber, column: col, message });
+  }
   str(col: string, o: { required?: boolean; max?: number } = {}) {
     return this.take(col, parseString(this.raw(col), o)) ?? undefined;
   }

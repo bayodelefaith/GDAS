@@ -18,6 +18,7 @@ import { SmsBalanceService } from '../notifications/sms-balance.service';
 import { PurchasingAlertsService } from '../purchasing/purchasing-alerts.service';
 import { CreditJobsService } from '../receivables/credit-jobs.service';
 import { BackupsService } from '../system/backups.service';
+import { SystemExportService } from '../system/system-export.service';
 import { SystemOperationsService } from '../system/system-operations.service';
 import { backoffStrategy } from '../queues/backoff';
 import { JOB_DEFINITIONS, jobDefinition } from './job-definitions';
@@ -63,6 +64,7 @@ export class JobsProcessor extends WorkerHost implements OnApplicationBootstrap 
     private readonly runs: JobRunsService,
     private readonly backups: BackupsService,
     private readonly systemOps: SystemOperationsService,
+    private readonly systemExports: SystemExportService,
     private readonly kpi: KpiService,
   ) {
     super();
@@ -173,6 +175,7 @@ export class JobsProcessor extends WorkerHost implements OnApplicationBootstrap 
         return {
           backups: await this.backups.runPending(),
           operations: await this.systemOps.runDue(),
+          exports: await this.systemExports.runPending(),
         };
       default:
         throw new Error(`Unknown alerts job: ${name}`);

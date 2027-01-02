@@ -8,7 +8,7 @@
 #   bash deploy/azure/deploy.sh infra     # resource group, registry, Postgres, Container Apps environment
 #   bash deploy/azure/deploy.sh build     # uploads the source, builds api and web in Azure, stores the results in blob storage
 #   bash deploy/azure/deploy.sh apps      # redis, file storage, mail catcher, api, worker, web
-#   bash deploy/azure/deploy.sh migrate   # applies the migrations and loads the seed and demo data (a one-off job)
+#   bash deploy/azure/deploy.sh migrate   # applies the migrations and loads the base seed (a one-off job)
 #   bash deploy/azure/deploy.sh info      # prints the address and the sign-in details
 #   bash deploy/azure/deploy.sh teardown  # deletes everything this script made
 #
@@ -43,7 +43,6 @@ SESSION_SECRET=$(hex 32)
 CSRF_SECRET=$(hex 24)
 FIELD_ENCRYPTION_KEY=base64:$(openssl rand -base64 32)
 SEED_ADMIN_PASSWORD=$(rand 16)Aa1!
-DEMO_USER_PASSWORD=$(rand 14)Aa1!
 MAILPIT_USER=gdas
 MAILPIT_PASSWORD=$(rand 16)
 EOF
@@ -136,7 +135,7 @@ stage_build() {
   az storage container create --account-name "$ST" --account-key "$KEY" -n artifacts -o none
 
   echo "packing the source"
-  tar czf .azure/source.tgz --exclude=./.azure --exclude=./.git --exclude=node_modules --exclude=dist --exclude=dist-seed \
+  tar czf .azure/source.tgz --exclude=./.azure --exclude=./.git --exclude=node_modules --exclude=dist \
     --exclude=coverage --exclude=playwright-report --exclude=test-results --exclude=./.local --exclude=./.claude \
     --exclude=./.env --exclude='./.env.*' --exclude='./apps/*/.env' --exclude=./apps/api/src/generated --exclude='*.log' .
   ls -l .azure/source.tgz | awk '{print "source archive: " $5 " bytes"}'
@@ -172,7 +171,7 @@ build_settings() {
   SECRETS=("database-url=postgresql://$PG_ADMIN:$PG_PASSWORD@$PG_HOST:5432/gdas?schema=public&sslmode=require"
     "session-secret=$SESSION_SECRET" "csrf-secret=$CSRF_SECRET" "field-key=$FIELD_ENCRYPTION_KEY"
     "s3-key=$S3_ACCESS_KEY_ID" "s3-secret=$S3_SECRET_ACCESS_KEY"
-    "admin-password=$SEED_ADMIN_PASSWORD" "demo-password=$DEMO_USER_PASSWORD"
+    "admin-password=$SEED_ADMIN_PASSWORD"
     "artifact-url=$API_ARTIFACT_URL" "gateway-secret=$API_GATEWAY_SECRET")
   ENVV=("NODE_ENV=test" "TZ=Africa/Lagos" "APP_URL=$WEB" "API_URL=$WEB" "API_PORT=3000" "LOG_LEVEL=info"
     "ARTIFACT_URL=secretref:artifact-url" "API_GATEWAY_SECRET=secretref:gateway-secret"
@@ -180,7 +179,7 @@ build_settings() {
     "SESSION_SECRET=secretref:session-secret" "CSRF_SECRET=secretref:csrf-secret" "FIELD_ENCRYPTION_KEY=secretref:field-key"
     "TOTP_ISSUER=GDAS-test"
     "SEED_ADMIN_NAME=GDAS Test Admin" "SEED_ADMIN_EMAIL=admin@gdas-test.example" "SEED_ADMIN_PHONE=+2348000000000"
-    "SEED_ADMIN_PASSWORD=secretref:admin-password" "DEMO_USER_PASSWORD=secretref:demo-password"
+    "SEED_ADMIN_PASSWORD=secretref:admin-password"
     "S3_ENDPOINT=$MINIO" "S3_REGION=us-east-1" "S3_BUCKET=gdas-files"
     "S3_ACCESS_KEY_ID=secretref:s3-key" "S3_SECRET_ACCESS_KEY=secretref:s3-secret" "S3_FORCE_PATH_STYLE=true"
     "EMAIL_PROVIDER=smtp" "SMTP_HOST=127.0.0.1" "SMTP_PORT=1025" "EMAIL_FROM=GDAS test <notifications@gdas-test.example>"
@@ -246,7 +245,6 @@ stage_info() {
   echo "Site:            https://gdas-web.$D"
   echo "Sign in as:      admin@gdas-test.example"
   echo "Password:        $SEED_ADMIN_PASSWORD"
-  echo "Demo users:      password $DEMO_USER_PASSWORD (see docs/PROGRESS.md for the addresses)"
   echo "Email:           not delivered in this test site (no mail server); sends show as failed in the message log"
 }
 

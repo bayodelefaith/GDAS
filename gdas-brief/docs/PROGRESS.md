@@ -2,24 +2,23 @@
 
 ## Current phase
 
-**Phases 0 to 6 are built; GDAS feedback and decisions D29 to D44 have been worked through (updated 2026-12-16).** None of
-Phases 1 to 6 has been accepted by GDAS yet (acceptance is a people decision: someone at GDAS has to try each one). `CLAUDE.md`
-says not to start a phase before the previous one's acceptance passes; Phases 2 to 6 were each started as a deliberate
-exception at the owner's request. If GDAS finds problems in an earlier phase, fix those first. Phase 7 (hardening) waits.
+**Phases 0 to 6 are built, checked and approved by GDAS (signed off 2027-01-02 on the owner's instruction), and so are decisions D29
+to D47.** Phase 7 (go-live) is next: `docs/16-go-live-checklist.md` says what is left. The sign-off does not cover the accountant's
+check of the tax rules (A2) or the agronomist's review of the advisory content (A8): those are named people's own checks.
 
-| Phase | State on 2026-12-09 |
+| Phase | State on 2027-01-02 |
 | ----- | ------------------- |
 | 0 Scaffold | Done |
-| 1 Foundation (auth, users, catalogue, inventory, imports) | Built and tested. **Acceptance not signed off** |
-| 2 Stores (POS, customers, receivables, returns, notifications, dashboards, reports) | Built and tested, screens included. **Acceptance not signed off** |
-| 3 Purchasing and alerts (vendors, orders, send, receiving, invoices, payments, alerts, message log, jobs) | Built and tested, screens included; LPOs and payment tracking added (D41). **Acceptance not signed off** |
-| 4 Advisory (knowledge base, imports, consultation, prescriptions, follow-ups, reports, screens) | Built and tested, screens included. **Acceptance not signed off**; the real knowledge base is still needed from GDAS |
-| 5 Farms and supply | Built and tested, screens included; field mode (D37), approval to abandon a cycle (D39) and water pumped (D40) added. **Acceptance not signed off** |
-| 6 Finance, payroll, piggery, dashboards | All 8 slices done (see "Phase 6" below). **Acceptance not signed off** |
-| GDAS feedback (docs/15 stages 1 to 7, feedback stages A to C, D29 to D41) | Done (session log, 2026-12-02 to 2026-12-09) |
-| 7 Hardening | Not started |
+| 1 Foundation (auth, users, catalogue, inventory, imports) | Built and tested. **Accepted by GDAS 2027-01-02** |
+| 2 Stores (POS, customers, receivables, returns, notifications, dashboards, reports) | Built and tested, screens included. **Accepted by GDAS 2027-01-02** |
+| 3 Purchasing and alerts (vendors, orders, send, receiving, invoices, payments, alerts, message log, jobs) | Built and tested, screens included; LPOs and payment tracking added (D41). **Accepted by GDAS 2027-01-02** |
+| 4 Advisory (knowledge base, imports, consultation, prescriptions, follow-ups, reports, screens) | Built and tested, screens included. **Accepted by GDAS 2027-01-02**; the real knowledge base is still needed from GDAS |
+| 5 Farms and supply | Built and tested, screens included; field mode (D37), approval to abandon a cycle (D39) and water pumped (D40) added. **Accepted by GDAS 2027-01-02** |
+| 6 Finance, payroll, piggery, dashboards | All 8 slices done (see "Phase 6" below). **Accepted by GDAS 2027-01-02** |
+| GDAS feedback (docs/15 stages 1 to 7, feedback stages A to C, D29 to D41) | Done, **accepted by GDAS 2027-01-02** (session log, 2026-12-02 to 2026-12-09) |
+| 7 Go-live | Under way (`docs/16-go-live-checklist.md`) |
 
-**Where the numbers are** (2026-12-14): shared unit 441, API unit 244 (+2 skipped), web 464; lint and typecheck clean.
+**Where the numbers are** (2027-01-02): shared unit 468, API unit 268 (+2 skipped), web 507; lint, format and typecheck clean.
 **API integration suite:** last run in full on 2026-12-10 on the local services (`TEST_PG_ADMIN_URL`, Redis database 5): every
 file passed except `files-s3`, which needs Docker (the counts were not written down). Since then only the files for changed
 endpoints have been run. **CI** (`.github/workflows/ci.yml`, moved to the repository root on 2026-12-15) runs lint, format,
@@ -28,16 +27,14 @@ pull requests and on `ci/**` branches; first green run on branch `ci/full-ci` (s
 **Branch:** `feat/stage-7` was merged into `main` on 2026-12-10 (merge commit `067a203`, done locally without a pull request); work continues from `main`.
 **Azure test site:** `main` at `454457d` (the Sales Manager role, D42) was deployed by hand on 2026-12-14 with
 `deploy/azure/deploy.sh build`, `migrate` (applied `20261218000000_sales_manager` and loaded `sales@demo.gdas.test`) and `apps`
-(sign-in details: `deploy.sh info`; the demo accounts use `Demo-Pass-2026!`, not `DEMO_USER_PASSWORD`). On a flaky connection `apps`
+(sign-in details: `deploy.sh info`). On a flaky connection `apps`
 can stop between deleting an app and creating it again, leaving it missing (it did, for `gdas-api`, and a late re-run did it to `gdas-minio`): never leave a second `apps` run going, and check `az containerapp list`
 afterwards and re-run. Interrupted runs also leave `.azure/<app>.json`, `secrets.txt` and `env.txt` holding secrets; delete them.
 In Git Bash `az` is not on the PATH: add `/c/Program Files/Microsoft SDKs/Azure/CLI2/wbin` first. The migrate job now gets 4 GB: with 2 GB
 Node ran out of memory compiling the demo seed. The GitHub deploy on pushes to `main` is still off (`AZURE_CLIENT_ID` not set).
 **Running it** (Windows, no Docker): double-click `start-gdas.bat` (stop with `stop-gdas.bat`). The app is at
-http://localhost:5173 and emails land in Mailpit at http://localhost:8025. Demo accounts (all with the password
-`Demo-Pass-2026!`): `admin@demo.gdas.test`, `ops@demo.gdas.test` (no code needed while two-step is off, D38),
-`attendant.cathedral@demo.gdas.test`, `attendant.oda@demo.gdas.test` (till PIN 1234), `farm.akure@demo.gdas.test`,
-`supply@demo.gdas.test`, `sales@demo.gdas.test` (Sales Manager, D42). `pnpm db:seed:demo` loads the demo data (once per database).
+http://localhost:5173 and emails land in Mailpit at http://localhost:8025. There are no demo accounts (D47): sign in as the Admin in
+`.env` (`SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`; the password must be changed the first time) and add people in Settings > Users.
 
 ### Phase 6 — Finance, payroll, piggery, dashboards
 
@@ -227,8 +224,8 @@ with `FARM_USE`, `HARVEST_IN`, `SUPPLY_RECEIPT` and `ISSUE_TO_PIGGERY` movement 
 
 Staff-assisted recommendations from a knowledge base that GDAS owns: **rule-based and deterministic, every recommendation
 traceable to a protocol a person entered and reviewed** (`docs/modules/advisory.md`, `docs/05` §11). **No advisory content
-is ever invented** (CLAUDE.md rule 8): the production database starts with an empty knowledge base, and demo rows are flagged
-`isDemo`, labelled "DEMO – not for use" in the screens, and never loaded outside development.
+is ever invented** (CLAUDE.md rule 8): the production database starts with an empty knowledge base, and there is
+no demo content to load anywhere (D47).
 
 | Slice | Contents | State |
 | ----- | -------- | ----- |
@@ -308,7 +305,7 @@ Not built in Phase 1 (decided or left for later): notification **delivery** (ema
 until the Phase 2 workers and providers exist, so password-reset and invite links are shown to the Admin and not yet
 emailed), template editing screen, location switcher and notification bell in the header, edit-user screen
 (role/flags/locations have API but no form), category management screen, login-history screen, requisitions and
-piggery issues (Phase 3 and 5 in the plan), demo seed (`db:seed:demo` is still a stub).
+piggery issues (Phase 3 and 5 in the plan).
 
 Test totals: unit and component 223 (shared 53, api 129, web 41), integration 172 over 14 files against real Postgres,
 Redis and S3, Playwright 15 (desktop and phone) plus 1 skipped by design. Lint, Prettier, typecheck, build and
@@ -316,7 +313,9 @@ Redis and S3, Playwright 15 (desktop and phone) plus 1 skipped by design. Lint, 
 
 ## Next steps
 
-1. **GDAS tries Phases 1 to 4** with the demo logins (or real data) and the acceptance lists in `docs/09`; fix what they find.
+0. **Launch (since 2027-01-02):** merge the pull request for `feat/go-live-setup` once its CI run has started the Dokploy stack (it
+   includes PR 15 and the Dokploy and import branches), then follow `docs/18-go-live-steps.md` from step 3.
+1. **Go-live list** (`docs/16`): the phases are signed off; what is left is the server, the accounts and GDAS's real data.
    The three open decisions that most change what staff see are under "Needs GDAS input".
 2. **Keep CI green.** It runs on every push to `main` and on pull requests. Before pushing, run the unit tests with `CI=true`
    (obsolete snapshots fail there). The Azure test site got the 2026-12-15 fixes on 2026-12-16; making payslips there has not
@@ -325,8 +324,8 @@ Redis and S3, Playwright 15 (desktop and phone) plus 1 skipped by design. Lint, 
    leftovers (short cards stretching, no export or own dates, no layout reset) are fixed on `feat/dashboard-followups`.
    Next: GDAS looks at it, then merge and deploy. The critiques are in `apps/web/.impeccable/critique/`.
 4. **Phase 4: a first browser run** (phone and tablet widths included), the Playwright spec for the advisory journey, and GDAS entering
-   or importing its real knowledge base (the demo content loads with `pnpm --filter @gdas/api db:seed:demo:advisory`). Then Phase 5.
-5. Before any real phone or inbox is used: Termii sender ID, SES sending domain, and the SES and SMS webhooks (Q10, Q11 and
+   or importing its real knowledge base. Then Phase 5.
+5. Before any real phone or inbox is used: the SMS account and sender ID (D45), the email sending domain, and the delivery webhooks (Q10, Q11 and
    the slice 6 notes).
 
 ## Phase 0 checklist (docs/10-delivery-plan.md)
@@ -381,6 +380,134 @@ The tests create and drop their own databases; the dev database holds two throwa
 ## Session log
 
 <!-- newest first: date, what was done, tests added, decisions/assumptions, blockers -->
+
+### 2027-01-02 — Sign-off, SMS settings, download everything, no demo data, selling prices on the templates (branch `feat/go-live-setup`)
+
+All asked for by the owner.
+
+- **Sign-off.** Phases 0 to 6 and stages 1 to 7 recorded as checked and approved by GDAS (`docs/09`, `10`, `15`, `16` A1). Lines that
+  later decisions changed are marked (D38, D44, D47). The accountant (A2) and the agronomist (A8) still have their own checks.
+- **Selling price on the templates.** The Products template has `packName`, `packUom`, `unitsPerPack` and `sellingPrice`, and the Packs
+  template `sellingPrice`. A price counts from the import and is added to the price history. A price on a product with no pack, held in
+  ML, G, L or KG, gives a warning, because it would be the price of one millilitre. The Add product form already had the price; it now
+  refuses a pack name without its size, which used to drop the pack and save the price as the price of one unit.
+- **SMS (D45).** Settings > Text messages: company, API key, sender ID, balance, test text, off. New table `sms_accounts` (migration
+  `20261220000000_sms_accounts`), API `/sms-settings`. `SMS_PROVIDER`, `TERMII_*`, `SMS_SENDER_ID` and `SMS_WEBHOOK_SECRET` are gone
+  from the server settings; only `SMS_ALLOWLIST` is left. BulkSMSNigeria was written from its public description and **has not sent a
+  real text yet**: the first test text on the live system is that check.
+- **Key rotation repaired.** `db:reencrypt` only covered two-step codes; bank accounts and payslip passwords would have become unreadable
+  after changing `FIELD_ENCRYPTION_KEY`. It now covers every encrypted column, and a test fails when a new one is missed.
+- **Download everything (D46).** New table `system_exports` (migration `20261221000000_system_exports`), API `/system/exports`, made by the
+  worker. `pnpm db:restore-copy` puts the copy inside it back. Assumptions: "the whole system" means all data and files, not the
+  program's code; one Zip at a time; storage takes at most 5 GB for it.
+- **No demo data (D47).** The demo seed and its commands are deleted. The local database was replaced by a clean one holding the 134 real
+  products, 95 packs, their ingredients and the crop Tatashe; the old one is kept beside it as `gdas_demo_backup_20270102`.
+- **Database ready for Dokploy:** checked on an empty database (`docs/16` B10).
+- **Tests:** every unit and web test, and the integration files for what changed (imports, SMS settings, webhooks, messages, orders by
+  text, backups, the Zip and restoring from it, key rotation, file storage). **Not run:** the whole integration suite, Playwright and
+  the Docker builds on this branch; CI does those once it is pushed.
+
+### 2027-01-02 — Excel imports checked end to end for products and the Advisory (branch `fix/excel-imports`)
+
+- **Asked by the owner:** product uploads must update the database, and the Advisory must be filled by the Excel templates or the add
+  forms. Both were already built; this checked them and fixed what was wrong. CSV was left alone at the owner's request.
+- **Blank cells no longer wipe a product or pack.** Re-importing a product with only the required cells filled in used to clear its
+  brand, barcode, NAFDAC number, notes and withdrawal days, and switch off its **restricted** mark. Blank now keeps what is saved
+  (`docs/08` §3). Vendors, vendor products, reorder levels and plots still overwrite with a blank; not changed.
+- **Formatted cells.** Words with mixed formatting (pasted from a label or web page) were saved as "[object Object]". They are now read as
+  their words, in every import.
+- **Lists refresh after an import.** The Advisory pages could show the old list for up to 30 seconds after one.
+- **Sales Manager:** no longer shown the Advisory Import tab, which the server refuses them (imports are for the Admin and Operations
+  Manager, see D42's assumptions). They still add and edit by hand.
+- Tests: the eight real Advisory templates downloaded, filled in, uploaded and saved by the Operations Manager, then seen on each
+  Advisory list; blank and formatted cells for products and packs; 2 web tests.
+
+### 2027-01-02 — Deployment files adapted to Dokploy (branch `feat/dokploy-deploy`)
+
+- **Why:** the VPS runs Dokploy (owner's choice), whose proxy holds ports 80 and 443, so the 2026-12-20 setup could not start there.
+- **Compose:** `docker-compose.vps.yml` is now `docker-compose.dokploy.yml`. No published ports, no certbot; Dokploy connects the domain to
+  `web` on port 80. `migrate` runs the migrations and the base seed on every deploy before the api starts. The addresses of the app,
+  database, Redis and storage are worked out from a few settings (`docker/dokploy.env.example`), and a missing one stops the deploy.
+- **nginx:** `nginx.vps.conf.template` is now `nginx.dokploy.conf.template`, baked into the web image (`NGINX_TEMPLATE` build setting), because
+  Dokploy deletes the checkout on each deploy. It passes on the visitor's address from Dokploy's proxy; with the old template the audit
+  log would have recorded the proxy's, and all tills would have shared one sign-in limit. It also finds replaced api containers by itself.
+- **Also fixed:** the worker no longer shows as unhealthy (the image's check asks for the api's port); container logs are capped at 50 MB each.
+- **Backups:** `backup-db.sh` now reads `/root/gdas-backup.env` by default, so the app does not hold the backup key.
+- **Runbook 17** rewritten for Dokploy, with securing the panel first; checklist 16 updated.
+- **Checked on this PC:** the compose file with Compose 5.8.1 after the same rewriting Dokploy 0.32.3 does to it; the settings against the app's
+  production rules; the template in nginx 1.27.5 with two stand-in api copies (addresses, headers, both copies used, a replaced copy
+  found in 9 seconds). **Not checked here (no Docker):** building and starting the real stack. CI has a new step that does it, signs in
+  and makes a PDF and a locked payslip. **It has not run yet**, nor has anything been put on the server.
+
+### 2026-12-29 — Cost no longer shown on approval requests; sessions stay ended (branch `fix/approval-cost-leak-and-session-race`)
+
+- **Approval amounts follow the role (rule 1, D08, D12).** Each kind of request now says what kind of money its amount is
+  (`AMOUNT_CLASS` in `approval-rules.ts`), and `visibleTo` removes it from every answer (list, one request, approve, reject, cancel) for
+  roles that may not see that kind, on their own requests too. An unclassified kind is hidden from everyone. Besides adjustments,
+  write-offs and counts this closes two more: an expense a farm manager reported, once a manager enters its amount, and a priced
+  purchase order an attendant submits.
+- **No cost in the wording.** The summary of an adjustment, write-off or count no longer states its value, so neither do the
+  notifications made from it. Approvers read the value in the Amount box. Requests and notifications made before this keep their
+  old wording; only demo data has any.
+- **Sessions.** A request that finishes late can no longer bring back a session that was signed out, or unlock a locked till:
+  `touch` writes only if the session is unchanged since it was read, and `save` only if it still exists.
+- **Assumption:** someone lent the Admin's approvals (a delegation) sees amounts by their own role, as docs/03 §4 says, so an
+  attendant or farm manager acting as a delegate decides a purchase order or expense without seeing its amount. Tell us if GDAS wants
+  delegates to see it.
+- Tests: 12 new integration tests (each failed before the fix) plus one that attendants still see discounts, refunds and cash
+  differences; 4 new unit tests.
+- **Full local run with these fixes:** all 74 integration files (1,171 tests), web 497, API unit 259 (+2 skipped); types, lint and format
+  clean. Two files need settings here: `payslips-piggery` needs `qpdf` on `PATH`, `files-s3` needs
+  `TEST_S3_ENDPOINT=http://localhost:9000`.
+
+### 2026-12-29 — Backup scripts, nginx and the VPS runbook corrected
+
+- **`backup-db.sh`:** old copies are pruned and it exits 0 only when the dump, the upload and the pruning all worked; an empty folder is
+  not an error; Prisma's `?schema=public` is taken off the address for `pg_dump`; it finds the AWS CLI when run from cron.
+- **`restore-test.sh`** restores into a throwaway Postgres container, so it needs only Docker and openssl and cannot touch the live
+  database. Usage is now `restore-test.sh <dump file>`.
+- **nginx (all three templates):** the security headers now reach the app's own pages, not only `/api`. The general template also
+  allows uploads to S3 (`connect-src`), which its policy would have blocked. Assets no longer say `immutable` (still cached a year).
+- **Certificates:** the web image reloads nginx once a day (`docker/reload-nginx-daily.sh`), so a renewed certificate is used.
+- **Runbook 17:** the app is one folder down in the repository, so `/opt/gdas` is now a link to `gdas-brief`; AWS CLI install; the
+  `BACKUP_*` settings live in `.env.production`, so the backup before a release works too; a log file the deploy user can write; how to
+  run the restore test; a weekly look at the backup log, because nobody is told when a backup fails.
+- **Checked on this PC:** both scripts against local Postgres and storage (pruning, empty folder, wrong passphrase, database or storage
+  down, first of the month) and the restore of a real dump, with a stand-in for `docker`; the templates in nginx 1.27.5; the built app
+  in Chromium behind the VPS template as Admin (21 pages, photo upload) and store attendant (7 pages, receipt frame): nothing it needs
+  is blocked. **Not checked, because there is no Docker here:** building the web image, the daily reload inside it, the compose file.
+- The scripts are committed as executable, so cron can run them. A new script added from Windows needs `git add --chmod=+x`.
+
+### 2026-12-29 — Project review
+
+- **Checks on `main` (`6ed012f`):** types, lint and format clean; unit tests shared 468, API 255 (+2 skipped), web 496 of 497. The one
+  web failure (`advisory.test.tsx`, "symptoms are weighted") passes alone; it times out when this machine is short of memory. The
+  integration suite was not run in full here; CI passed on this commit on 2026-12-16.
+- **Fixed the same day, see above (rule 1, D08, D12):** an approval request for a stock adjustment, write-off or count carried its
+  value at cost in `amount` and in the summary text. The store attendant or farm manager who raised it could read it from
+  `GET /approvals` and in the "Request approved" notification.
+- **Fixed the same day, see above:** `SessionService.touch` could bring back a session that was just signed out, or unlock a till that
+  was just locked, when another request was in flight.
+- **Fixed the same day, see above (files of 2026-12-20):** `backup-db.sh` exits 1 after pruning daily copies, so monthly copies are
+  never pruned; its `DATABASE_URL` mode fails on `?schema=public`; the cron line logs to `/var/log`, which the deploy user cannot write;
+  nginx is never reloaded after a certificate renewal; the nginx security headers are lost on
+  the app's own pages because `location` blocks set their own `add_header` (all three templates).
+- **Needs the owner:** the GitHub repository is public and shows the demo password. No keys, workbooks or staff details were found in it.
+
+### 2026-12-20 — Go-live review and checklist
+
+- Reviewed readiness: not ready for a full launch. Every blocker is now one row in `docs/16-go-live-checklist.md`, with an
+  owner (A = GDAS has to act, B = engineering and infrastructure) and a tick box.
+- Added `scripts/ops/backup-db.sh` (nightly encrypted `pg_dump` to an off-site bucket, 35 days daily and 12 months monthly) and
+  `scripts/ops/restore-test.sh` (quarterly restore into a scratch database). Both only syntax-checked (`bash -n`); **neither has
+  been run against a real database or bucket**.
+- **Hosting decision (owner, 2026-12-20): launch on a Contabo VPS, not Azure.** Added `docker/docker-compose.vps.yml` (Postgres
+  and Redis in containers, nothing but 80 and 443 published), `docker/nginx.vps.conf.template` (CSP names one `S3_PUBLIC_HOST`),
+  and `docs/17-contabo-vps-runbook.md`; `backup-db.sh` can dump from the Postgres container. None of it has been run or built.
+  The older "managed Postgres" runbook text in this file no longer applies. Open: object storage provider and its CORS, a second
+  provider for backups, region and latency (Q21).
+- Not done, and why: test-site redeploy (needs the owner's go-ahead and an enabled Azure subscription), production server,
+  image boot test (no Docker on this machine), Sentry wiring, and everything under A (needs GDAS).
 
 ### 2026-12-16 — KPI dashboard of its own; the test site was not being updated
 
@@ -2625,7 +2752,8 @@ Phase 1 decisions (GDAS to review the first three):
 
 <!-- deployment, backup, restore test, rotation of secrets -->
 
-Draft for Phase 7. Untested; nothing has been deployed. Region and sizing per `docs/02` §6 and open item Q21.
+**For the real server use `docs/17-contabo-vps-runbook.md` (Contabo VPS with Dokploy).** The set-up, TLS and deploy steps below are the
+older plan with a managed database (`docker-compose.prod.yml`), kept for reference; the restore test table and secret rotation still apply.
 
 ### One-time server setup
 
@@ -2635,7 +2763,7 @@ Draft for Phase 7. Untested; nothing has been deployed. Region and sizing per `d
 3. Provision: managed PostgreSQL (automated daily backups and point-in-time recovery **on**), a private S3 bucket
    (`S3_BUCKET`) with the lifecycle rule from `02` §6, an SES identity for the sending domain, and a second bucket or
    account for off-site dumps.
-4. Clone the repo to `/opt/gdas`. Create `/opt/gdas/.env.production` from `.env.example`:
+4. Clone the repo to `/opt/gdas-repo` and link its `gdas-brief` folder: `ln -s /opt/gdas-repo/gdas-brief /opt/gdas`. Create `/opt/gdas/.env.production` from `.env.example`:
    real `SESSION_SECRET` (64 random chars), `CSRF_SECRET` (32+), `FIELD_ENCRYPTION_KEY` (`openssl rand -base64 32`,
    prefixed `base64:`), `DATABASE_URL` (managed Postgres, `sslmode=require`), `EMAIL_PROVIDER=ses`,
    `SMS_PROVIDER=termii`, `SMS_ALLOWLIST` empty, plus `SERVER_NAME`, `IMAGE_TAG`, `REDIS_PASSWORD`.
@@ -2652,8 +2780,8 @@ docker run --rm -p 80:80 -v gdas_letsencrypt:/etc/letsencrypt certbot/certbot ce
   --standalone -d "$SERVER_NAME" -m <ops-email> --agree-tos --no-eff-email
 ```
 
-The `certbot` service then renews every 12 hours using the shared `certbot-www` webroot. Reload nginx after renewal
-(`docker compose ... exec nginx nginx -s reload`, or schedule it weekly).
+The `certbot` service then checks every 12 hours, using the shared `certbot-www` webroot, and nginx reloads once a day to pick up a
+new certificate (`docker/reload-nginx-daily.sh`, in the web image).
 
 ### Deploy a release
 
@@ -2673,7 +2801,7 @@ back code, redeploy the previous `IMAGE_TAG` (only safe if the migration was add
 
 - Managed Postgres: automated daily backups + point-in-time recovery.
 - Nightly encrypted `pg_dump` to the separate bucket/account, retained 35 days, monthly dumps kept 12 months (cron on
-  the VM or a scheduled job; script to be added in Phase 7).
+  the VM: `scripts/ops/backup-db.sh`).
 - S3 files bucket: versioning on.
 
 ### Restore test (quarterly)

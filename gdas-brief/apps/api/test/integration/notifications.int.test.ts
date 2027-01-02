@@ -235,7 +235,7 @@ describe('notifications: delivery, thank-you SMS, bell and preferences', () => {
       await sell(c.id);
       const [m] = await messagesFor(c.id);
       expect((await delivery.deliver(m!.id)).kind).toBe('SENT');
-      expect(smsSend).toHaveBeenCalledWith({ to: c.phone, text: m!.body, senderId: 'GDAS' });
+      expect(smsSend).toHaveBeenCalledWith({ to: c.phone, text: m!.body });
       expect(
         await t.prisma.outboundMessage.findUniqueOrThrow({ where: { id: m!.id } }),
       ).toMatchObject({

@@ -19,7 +19,6 @@
     "test:e2e": "playwright test",
     "db:migrate": "pnpm --filter @gdas/api db:migrate",
     "db:seed": "pnpm --filter @gdas/api db:seed",
-    "db:seed:demo": "pnpm --filter @gdas/api db:seed:demo",
     "db:validate": "pnpm --filter @gdas/api db:validate"
   },
   "devDependencies": {

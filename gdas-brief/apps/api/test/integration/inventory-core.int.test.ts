@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { InventoryService } from '../../src/inventory/inventory.service';
 import { startTestApp, type TestApp } from '../helpers/harness';
-import { ledgerSum, locationId, mkBatch, mkProduct } from '../helpers/fixtures';
+import { inDays, ledgerSum, locationId, mkBatch, mkProduct } from '../helpers/fixtures';
 import { Role } from '@gdas/shared';
 
 describe('inventory core: ledger, WAC, FEFO, reversals', () => {
@@ -195,10 +195,10 @@ describe('inventory core: ledger, WAC, FEFO, reversals', () => {
   });
 
   describe('batches and FEFO', () => {
-    it('F1: batches A (exp 2027-01-31, 5), B (exp 2026-12-31, 3), C (no expiry, 10); need 6 takes B 3 then A 3', async () => {
+    it('F1: batches A (exp in 61 days, 5), B (exp in 30 days, 3), C (no expiry, 10); need 6 takes B 3 then A 3', async () => {
       const p = await mkProduct(t, { kind: 'AGROCHEMICAL', tracksBatch: true });
-      const a = await mkBatch(t, p.id, 'A', { expiry: '2027-01-31' });
-      const b = await mkBatch(t, p.id, 'B', { expiry: '2026-12-31' });
+      const a = await mkBatch(t, p.id, 'A', { expiry: inDays(61) });
+      const b = await mkBatch(t, p.id, 'B', { expiry: inDays(30) });
       const c = await mkBatch(t, p.id, 'C', { expiry: null });
       for (const [batch, qty] of [
         [a, '5'],

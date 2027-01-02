@@ -440,6 +440,13 @@ function Details({
 export function NewProductPage() {
   const navigate = useNavigate();
   const [form, setForm] = useState<ProductForm>(EMPTY);
+  // Half a pack would be dropped, and its price saved as the price of one millilitre or gram.
+  const packNeeds =
+    form.packName.trim() && !form.packUnits.trim()
+      ? 'Say how many units one pack holds.'
+      : !form.packName.trim() && form.packUnits.trim()
+        ? 'Give the pack a name.'
+        : null;
   const create = useAction<{ id: string }>(
     () => ({
       path: '/products',
@@ -477,7 +484,9 @@ export function NewProductPage() {
       onSuccess: (p) => void navigate(`/catalogue/${p.id}`),
       success: {
         title: `${form.name.trim()} is in the catalogue`,
-        body: 'Next, give it a selling price, then bring stock in with a purchase order or a transfer.',
+        body: form.sellingPrice
+          ? 'Next, bring stock in with a purchase order or a transfer.'
+          : 'Next, give it a selling price, then bring stock in with a purchase order or a transfer.',
         next: [
           { label: 'Add another product', to: '/catalogue/new' },
           { label: 'New purchase order', to: '/purchasing/orders/new' },
@@ -510,7 +519,15 @@ export function NewProductPage() {
                 onChange={(e) => setForm({ ...form, packUnits: e.target.value })}
               />
             </Field>
-            <Field label="Selling price (₦)" htmlFor="pf-price">
+            <Field
+              label="Selling price (₦)"
+              htmlFor="pf-price"
+              hint={
+                form.packName.trim()
+                  ? `For one ${form.packName.trim()}.`
+                  : `For one ${label(form.baseUom).toLowerCase()}, or name a pack to price that.`
+              }
+            >
               <Input
                 id="pf-price"
                 inputMode="decimal"
@@ -518,12 +535,19 @@ export function NewProductPage() {
                 onChange={(e) => setForm({ ...form, sellingPrice: e.target.value })}
               />
             </Field>
+            {packNeeds && (
+              <p role="alert" className="text-sm text-bad-fg sm:col-span-3">
+                {packNeeds}
+              </p>
+            )}
           </CardContent>
         </Card>
         <ErrorNote error={create.error} />
         <div>
           <Button
-            disabled={create.isPending || !form.name.trim() || !form.categoryId}
+            disabled={
+              create.isPending || !form.name.trim() || !form.categoryId || packNeeds !== null
+            }
             onClick={() => create.mutate()}
           >
             Create product

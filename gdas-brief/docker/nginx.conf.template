@@ -34,12 +34,13 @@ server {
     server_tokens off;
     client_max_body_size 12m;   # uploads go straight to S3 via presigned URLs; this is a safety margin
 
+    # Sent with every answer. A location with an add_header of its own would lose all of these, so none has one: use "expires".
     add_header Strict-Transport-Security "max-age=63072000; includeSubDomains" always;
     add_header X-Content-Type-Options "nosniff" always;
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
     add_header Permissions-Policy "camera=(self), microphone=(), geolocation=()" always;
-    # Strict CSP for the SPA (docs/03 §5). Signed S3 URLs serve photos and PDFs; tighten the S3 host once known.
-    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.amazonaws.com; media-src 'self' blob:; font-src 'self'; connect-src 'self'; frame-src 'self' https://*.amazonaws.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
+    # Strict CSP for the SPA (docs/03 §5). Signed S3 URLs take uploads and serve photos and PDFs; tighten the S3 host once known.
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.amazonaws.com; media-src 'self' blob:; font-src 'self'; connect-src 'self' https://*.amazonaws.com; frame-src 'self' https://*.amazonaws.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
 
     root /usr/share/nginx/html;
     index index.html;
@@ -62,13 +63,12 @@ server {
     # Fingerprinted build assets are immutable.
     location /assets/ {
         expires 1y;
-        add_header Cache-Control "public, immutable";
         try_files $uri =404;
     }
 
     # SPA fallback. index.html must never be cached so deploys take effect immediately.
     location / {
-        add_header Cache-Control "no-cache";
+        expires -1; # sends Cache-Control: no-cache
         try_files $uri /index.html;
     }
 }

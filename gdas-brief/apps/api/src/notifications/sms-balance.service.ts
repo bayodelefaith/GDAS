@@ -22,13 +22,16 @@ export class SmsBalanceService {
   ) {}
 
   async check(today: string = businessDate()): Promise<{
-    balance: number;
-    currency: string;
+    balance: number | null;
+    currency: string | null;
     threshold: number;
     low: boolean;
     announced: boolean;
   }> {
     const threshold = await this.settings.getNumber('notifications.smsLowBalance');
+    // No SMS company is set up, or texts are off: there is no balance to check.
+    if (await this.sms.problem())
+      return { balance: null, currency: null, threshold, low: false, announced: false };
     const { balance, currency } = await this.sms.balance();
     const low = balance < threshold;
     if (!low) return { balance, currency, threshold, low, announced: false };

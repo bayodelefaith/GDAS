@@ -239,7 +239,7 @@ export const JOB_DEFINITIONS: readonly JobDefinition[] = [
     name: 'system-work',
     label: 'Restore points and resets',
     description:
-      'Makes restore points that were asked for, and runs a reset or restore of all data once its waiting time is over.',
+      'Makes the restore points and the download of everything that were asked for, and runs a reset or restore of all data once its waiting time is over.',
     pattern: '* * * * *',
     when: 'Every minute',
     runNow: false,

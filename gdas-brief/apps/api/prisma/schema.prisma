@@ -319,6 +319,27 @@ enum SequenceResetPolicy {
 }
 
 /// Effective-dated settings. Read = latest row with effectiveFrom <= now (or <= document date).
+enum SmsCompany {
+  BULKSMS_NIGERIA
+  TERMII
+}
+
+/// An SMS company GDAS has an account with (D45). The Admin sets these up in Settings; at most one is active (a partial
+/// unique index), and none active means no texts go out.
+model SmsAccount {
+  id          String     @id @default(cuid())
+  provider    SmsCompany @unique
+  senderId    String
+  apiKeyEnc   String // AES-256-GCM; never returned by the API
+  baseUrl     String? // Termii gives each account its own web address
+  isActive    Boolean    @default(false)
+  updatedById String?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@map("sms_accounts")
+}
+
 model Setting {
   id            String   @id @default(cuid())
   key           String
@@ -4104,6 +4125,27 @@ model BackupPoint {
   @@index([status, createdAt])
   @@index([kind, createdAt])
   @@map("backup_points")
+}
+
+/// "Download everything" (D46): one Zip of all records and files. The Zip is deleted at expiresAt (storageKey becomes null).
+model SystemExport {
+  id              String       @id @default(cuid())
+  status          BackupStatus @default(PENDING)
+  storageKey      String?
+  sizeBytes       BigInt?
+  rowCount        Int?
+  fileCount       Int?
+  missingFiles    Int?
+  error           String?
+  requestedById   String
+  requestedByName String
+  createdAt       DateTime     @default(now())
+  startedAt       DateTime?
+  readyAt         DateTime?
+  expiresAt       DateTime?
+
+  @@index([status, createdAt])
+  @@map("system_exports")
 }
 
 enum SystemOperationKind {

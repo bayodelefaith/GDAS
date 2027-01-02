@@ -1,0 +1,151 @@
+# Production on one server run by Dokploy (docs/17-contabo-vps-runbook.md): web + api x2 + worker + redis + postgres.
+# Dokploy's own proxy (Traefik) owns ports 80 and 443 and the certificate, so nothing here publishes a port: Dokploy
+# connects the domain to the `web` service, port 80. Uploads and PDFs go to S3-compatible storage outside this server.
+#
+# In Dokploy: a Compose service of type "Docker Compose" (not "Stack"), compose path
+# ./gdas-brief/docker/docker-compose.dokploy.yml. Its Environment tab holds the variables in docker/dokploy.env.example;
+# Dokploy saves them as `.env` beside this file. Do not add Mounts there: that changes what the paths below are relative to.
+# No container_name and no fixed volume names, so a rehearsal copy and the live app never share a database.
+
+x-app: &app
+  image: ${COMPOSE_PROJECT_NAME:-gdas}-api:latest
+  env_file: .env
+  environment:
+    NODE_ENV: production
+    TZ: Africa/Lagos
+    APP_URL: https://${SERVER_NAME:?is not set}
+    API_URL: https://${SERVER_NAME:?is not set}
+    API_PORT: '3000'
+    DATABASE_URL: postgresql://gdas:${POSTGRES_PASSWORD:?is not set}@postgres:5432/gdas?schema=public
+    REDIS_URL: redis://:${REDIS_PASSWORD:?is not set}@redis:6379
+    S3_ENDPOINT: https://${S3_PUBLIC_HOST:?is not set}
+    S3_FORCE_PATH_STYLE: 'true'
+
+# Logs share the disk with Postgres, and a full disk stops the tills.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: '5'
+
+services:
+  web:
+    image: ${COMPOSE_PROJECT_NAME:-gdas}-web:latest
+    build:
+      context: ..
+      dockerfile: docker/web.Dockerfile
+      args:
+        NGINX_TEMPLATE: docker/nginx.dokploy.conf.template
+    environment:
+      S3_PUBLIC_HOST: ${S3_PUBLIC_HOST:?is not set}
+      API_UPSTREAM: gdas-api:3000
+    expose: ['80']
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1/healthz']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 30s
+      start_interval: 2s
+    depends_on:
+      gdas-api:
+        condition: service_healthy
+    logging: *logging
+    restart: unless-stopped
+
+  # Not just `api`: `web` also sits on the network Dokploy shares between all its apps, where another app's `api` would
+  # answer to that name.
+  gdas-api:
+    <<: *app
+    build:
+      context: ..
+      dockerfile: docker/api.Dockerfile
+    command: ['node', 'dist/main.js']
+    expose: ['3000']
+    deploy:
+      replicas: 2
+    healthcheck: # the image's own check, asked more often while starting, so a deploy interrupts the tills for less time
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    logging: *logging
+    restart: unless-stopped
+
+  worker:
+    <<: *app
+    pull_policy: never # gdas-api builds this image; never look for the name on Docker Hub
+    command: ['node', 'dist/main.worker.js']
+    shm_size: 1gb # Chromium needs more shared memory than Docker's 64 MB default
+    healthcheck:
+      disable: true # the image's check asks for the API's port, which the worker does not open
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    logging: *logging
+    restart: unless-stopped
+
+  # Runs on every deploy, before the api and worker start, and then stops. The base seed only adds what is missing (roles,
+  # units, places, settings, templates, the first Admin); it never overwrites what an Admin changed. Never the demo data.
+  migrate:
+    <<: *app
+    pull_policy: never
+    command:
+      - sh
+      - -c
+      - ./node_modules/.bin/prisma migrate deploy && ./node_modules/.bin/tsx prisma/seed/seed.ts
+    healthcheck:
+      disable: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+    logging: *logging
+    restart: 'no'
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: gdas
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?is not set}
+      POSTGRES_DB: gdas
+      TZ: Africa/Lagos
+    volumes: ['pgdata:/var/lib/postgresql/data']
+    healthcheck:
+      # Over TCP: while the image sets itself up the first time, it already answers on its local socket.
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U gdas -d gdas']
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    logging: *logging
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command:
+      ['redis-server', '--appendonly', 'yes', '--requirepass', '${REDIS_PASSWORD:?is not set}']
+    volumes: ['redisdata:/data']
+    healthcheck:
+      test: ['CMD-SHELL', 'redis-cli -a "$${REDIS_PASSWORD}" ping | grep -q PONG']
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?is not set}
+    logging: *logging
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  redisdata:

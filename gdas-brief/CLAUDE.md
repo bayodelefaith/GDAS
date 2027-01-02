@@ -27,7 +27,7 @@ then the docs for the phase you are working on (index: `docs/README.md`).
    customer payment reminders require a human to press Send/approve (rules in `docs/modules/notifications-jobs.md`).
 7. **Business timezone is `Africa/Lagos` (WAT).** All business dates, day-close, schedules and reports use it.
 8. **Advisory content is never invented.** Do not seed real dosages, PHIs or withdrawal periods as production data.
-   Demo knowledge-base rows are flagged `isDemo = true` and are never loaded by the production seed.
+   There is no demo or sample data (D47); any knowledge-base row flagged `isDemo = true` is never loaded by a seed.
 9. **Rules that may change are data, not code:** tax bands, rates, thresholds, approval limits, schedules,
    templates. They live in settings tables with `effectiveFrom` dates.
 10. **Unknown business value?** Use the default in `docs/12-open-items.md`, mark the code with
@@ -41,7 +41,7 @@ then the docs for the phase you are working on (index: `docs/README.md`).
 - `apps/web`: React + Vite, React Router, TanStack Query, react-hook-form + Zod, Tailwind CSS, shadcn/ui, Recharts.
 - `packages/shared`: Zod schemas, enums, permission constants, money/quantity helpers, date helpers.
 - PDFs: HTML templates rendered with Playwright (Chromium) in the worker; `qpdf` encrypts payslips.
-- Email: Amazon SES (behind `EmailProvider` interface). SMS: Termii (behind `SmsProvider` interface).
+- Email: Amazon SES (behind `EmailProvider` interface). SMS: BulkSMSNigeria or Termii, set up by the Admin in Settings (behind `SmsProvider` interface, D45).
 - Files: S3-compatible storage (behind `FileStorage` interface; MinIO in development).
 
 ## Commands (create these in Phase 0 and keep them working)
@@ -57,7 +57,6 @@ pnpm test:int          # integration tests against a real Postgres (testcontaine
 pnpm test:e2e          # playwright end-to-end
 pnpm db:migrate        # prisma migrate dev
 pnpm db:seed           # base seed (roles, units, locations, settings, templates, admin user)
-pnpm db:seed:demo      # demo data incl. demo advisory content (development only)
 docker compose up -d   # postgres, redis, minio, mailpit
 ```
 

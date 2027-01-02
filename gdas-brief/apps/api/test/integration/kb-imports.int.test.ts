@@ -1,3 +1,4 @@
+import ExcelJS from 'exceljs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Role, businessDate } from '@gdas/shared';
 import { MemoryFileStorage } from '../../src/files/file-storage';
@@ -398,6 +399,91 @@ describe('knowledge base imports', () => {
     expect((await validate('kb-protocols', headers, [wrongClass])).body.errors[0]).toMatchObject({
       column: 'animalClasses',
     });
+  });
+
+  it('the downloaded Excel templates, filled in and uploaded by the Operations Manager, fill the Advisory pages', async () => {
+    const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    /** What a person does: download the template, type under the example row, save, upload, save the import. */
+    const fillTemplate = async (type: string, rows: Record<string, string | number | Date>[]) => {
+      const res = await ops
+        .get(`/imports/templates/${type}.xlsx`)
+        .buffer(true)
+        .parse((r, cb) => {
+          const chunks: Buffer[] = [];
+          r.on('data', (c: Buffer) => chunks.push(c));
+          r.on('end', () => cb(null, Buffer.concat(chunks)));
+        });
+      const wb = new ExcelJS.Workbook();
+      await wb.xlsx.load(res.body as never);
+      const ws = wb.worksheets[0]!;
+      const heads = (ws.getRow(1).values as string[]).slice(1);
+      rows.forEach((row, i) => {
+        for (const [name, value] of Object.entries(row)) {
+          expect(heads, type).toContain(name);
+          ws.getRow(3 + i).getCell(heads.indexOf(name) + 1).value = value;
+        }
+      });
+      const bytes = Buffer.from(await wb.xlsx.writeBuffer());
+      const presign = await ops.post('/files/presign', {
+        purpose: 'import-file',
+        mimeType: XLSX,
+        sizeBytes: bytes.length,
+        originalName: `${type}.xlsx`,
+      });
+      await storage.put(presign.body.key, bytes, XLSX);
+      const file = await ops.post('/files/confirm', { key: presign.body.key });
+      const job = await ops.post('/imports', { type, fileId: file.body.id });
+      expect(job.body.status, `${type}: ${JSON.stringify(job.body.errors)}`).toBe('VALID');
+      const done = await ops.post(`/imports/${job.body.id}/commit`);
+      expect(done.body.status, type).toBe('COMMITTED');
+      expect(done.body.summary, type).toMatchObject({ create: rows.length });
+    };
+
+    await fillTemplate('kb-crops', [{ name: 'Template yam', stages: 'Sprouting | Bulking' }]);
+    await fillTemplate('kb-species', [
+      { name: 'Template goat', classes: 'Kid:1-10 | Adult:10-60' },
+    ]);
+    await fillTemplate('kb-active-ingredients', [
+      { name: 'Template active A', moaScheme: 'IRAC', moaGroup: '3A' },
+      { name: 'Template active B', moaScheme: 'IRAC', moaGroup: '4A' },
+    ]);
+    await fillTemplate('kb-product-ingredients', [
+      { sku, ingredient: 'Template active A', concentration: '25 g/L' },
+    ]);
+    await fillTemplate('kb-problems', [
+      { name: 'Template beetle', kind: 'PEST', subject: 'CROP', hosts: 'Template yam' },
+    ]);
+    await fillTemplate('kb-symptoms', [
+      { description: 'Template holes in tubers', subject: 'CROP', problems: 'Template beetle:5' },
+    ]);
+    await fillTemplate('kb-protocols', [
+      {
+        problem: 'Template beetle',
+        subject: 'CROP',
+        host: 'Template yam',
+        stages: 'Bulking',
+        sku,
+        efficacyRating: 4,
+        dosePerKnapsack: 30,
+        dosePerKnapsackUom: 'ML',
+        phiDays: 14,
+        sourceRef: 'Made-up label',
+        reviewedAt: new Date(`${today}T00:00:00Z`), // a real Excel date cell
+      },
+    ]);
+    await fillTemplate('kb-do-not-mix', [
+      { ingredientA: 'Template active A', ingredientB: 'Template active B' },
+    ]);
+
+    // What the Advisory pages then show.
+    const shown = async (path: string) => JSON.stringify((await ops.get(path)).body);
+    expect(await shown('/advisory/crops?pageSize=200')).toContain('Template yam');
+    expect(await shown('/advisory/species?pageSize=200')).toContain('Template goat');
+    expect(await shown('/advisory/ingredients?pageSize=200')).toContain('Template active B');
+    expect(await shown('/advisory/problems?pageSize=100')).toContain('Template beetle');
+    expect(await shown('/advisory/symptoms?pageSize=200')).toContain('Template holes in tubers');
+    expect(await shown('/advisory/protocols?pageSize=100')).toContain('Template beetle');
+    expect(await shown('/advisory/do-not-mix')).toContain('Template active B');
   });
 
   it('every commit is audited', async () => {

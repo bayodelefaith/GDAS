@@ -6,6 +6,8 @@ import {
   S3Client,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { createReadStream } from 'node:fs';
+import { readFile, stat } from 'node:fs/promises';
 import type { Env } from '../config/env';
 
 export interface PresignedUpload {
@@ -26,10 +28,15 @@ export interface FileStorage {
   head(key: string): Promise<{ sizeBytes: number; contentType: string | undefined } | null>;
   get(key: string): Promise<Buffer>;
   put(key: string, body: Buffer, contentType: string): Promise<void>;
+  /** Stores a file from disk without reading it all into memory. */
+  putFile(key: string, path: string, contentType: string): Promise<void>;
   delete(key: string): Promise<void>;
 }
 
 export const FILE_STORAGE = Symbol('FILE_STORAGE');
+
+/** S3's own limit for one upload. */
+const MAX_PUT_BYTES = 5 * 1024 ** 3;
 
 export class S3FileStorage implements FileStorage {
   private readonly client: S3Client;
@@ -118,6 +125,21 @@ export class S3FileStorage implements FileStorage {
     );
   }
 
+  async putFile(key: string, path: string, contentType: string): Promise<void> {
+    const { size } = await stat(path);
+    if (size > MAX_PUT_BYTES)
+      throw new Error('The file is over 5 GB, the most storage takes at once.');
+    await this.client.send(
+      new PutObjectCommand({
+        Bucket: this.bucket,
+        Key: key,
+        Body: createReadStream(path),
+        ContentLength: size,
+        ContentType: contentType,
+      }),
+    );
+  }
+
   async delete(key: string): Promise<void> {
     await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }));
   }
@@ -153,6 +175,9 @@ export class MemoryFileStorage implements FileStorage {
   }
   async put(key: string, body: Buffer, contentType: string): Promise<void> {
     this.objects.set(key, { body, contentType });
+  }
+  async putFile(key: string, path: string, contentType: string): Promise<void> {
+    this.objects.set(key, { body: await readFile(path), contentType });
   }
   async delete(key: string): Promise<void> {
     this.objects.delete(key);

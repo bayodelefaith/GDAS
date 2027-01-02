@@ -2,7 +2,7 @@
 #   1. the supporting services (Postgres, Redis, S3 storage, Mailpit) if they are not already running
 #   2. any database changes that have not been applied yet
 #   3. the API, the background worker and the web app, in their own window (close that window to stop them)
-# Then it waits until the app answers, prints the address and the demo logins, and opens the browser.
+# Then it waits until the app answers, prints the address and how to sign in, and opens the browser.
 #
 #   powershell -ExecutionPolicy Bypass -File scripts/local/start-gdas.ps1            (or double-click start-gdas.bat)
 #   ... -NoBrowser     do not open the browser
@@ -77,10 +77,8 @@ Write-Host "GDAS is running." -ForegroundColor Green
 Write-Host "  App:      $WebUrl"
 Write-Host '  Emails:   http://localhost:8025   (Mailpit: every email the app sends lands here)'
 Write-Host ''
-Write-Host 'Demo accounts (password for all: Demo-Pass-2026!):'
-Write-Host '  admin@demo.gdas.test, ops@demo.gdas.test            no code needed while two-step is off (D38)'
-Write-Host '  attendant.cathedral@demo.gdas.test, attendant.oda@demo.gdas.test   (till PIN 1234)'
-Write-Host '  farm.akure@demo.gdas.test, supply@demo.gdas.test'
+Write-Host 'First sign-in on a new database: the Admin in .env (SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD).'
+Write-Host 'Add everyone else in Settings > Users.'
 Write-Host ''
 Write-Host 'To stop: close the "GDAS: API, worker and web" window, or run stop-gdas.bat.'
 if (-not $NoBrowser) { Start-Process $WebUrl }

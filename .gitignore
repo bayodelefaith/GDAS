@@ -6,7 +6,6 @@ node_modules/
 
 # Production & Build Outputs
 dist/
-dist-seed/
 build/
 out/
 .next/

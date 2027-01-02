@@ -387,6 +387,245 @@ describe('imports framework', () => {
     expect(packSize.body.status).toBe('INVALID');
   });
 
+  it('a blank cell, or a column left out, leaves what is saved; a new product still gets the defaults', async () => {
+    const full = [...PROD, 'sellAtStore', 'useOnFarm', 'nafdacNo', 'notes'];
+    const first = ['KEEP-1', 'Keep spray', 'Imported chemicals', 'INPUT', 'ML'];
+    await runAndCommit(ops, 'categories', csv(CAT, [['Imported chemicals', 'AGROCHEMICAL']]));
+    await runAndCommit(
+      ops,
+      'products',
+      await xlsx(full, [
+        [
+          ...first,
+          'yes',
+          'Acme',
+          'yes',
+          'yes',
+          'yes',
+          '7000000000099',
+          'no',
+          'yes',
+          'A7-1',
+          'Keep',
+        ],
+      ]),
+      XLSX,
+    );
+    const saved = async () =>
+      t.prisma.product.findUniqueOrThrow({
+        where: { sku: 'KEEP-1' },
+        select: {
+          name: true,
+          allowDecimalQty: true,
+          brand: true,
+          isRestricted: true,
+          tracksBatch: true,
+          tracksExpiry: true,
+          barcode: true,
+          sellAtStore: true,
+          useOnFarm: true,
+          nafdacNo: true,
+          notes: true,
+        },
+      });
+    const before = await saved();
+    expect(before).toMatchObject({ isRestricted: true, sellAtStore: false, useOnFarm: true });
+
+    // The template with only the required cells filled in, to rename it.
+    const renamed = ['KEEP-1', 'Keep spray 2', 'Imported chemicals', 'INPUT', 'ML'];
+    const blanks = await runAndCommit(ops, 'products', await xlsx(full, [renamed]), XLSX);
+    expect(blanks.job.summary).toMatchObject({ create: 0, update: 1 });
+    expect(await saved()).toEqual({ ...before, name: 'Keep spray 2' });
+
+    // The same with the other columns taken out of the sheet: nothing is left to change.
+    const short = await runAndCommit(
+      ops,
+      'products',
+      await xlsx(PROD.slice(0, 5), [renamed]),
+      XLSX,
+    );
+    expect(short.job.summary).toMatchObject({ update: 0, skip: 1 });
+
+    // A written "no" still changes it.
+    await runAndCommit(
+      ops,
+      'products',
+      await xlsx([...PROD.slice(0, 5), 'isRestricted'], [[...renamed, 'no']]),
+      XLSX,
+    );
+    expect((await saved()).isRestricted).toBe(false);
+
+    const packs = ['sku', 'packName', 'uom', 'unitsPerPack'];
+    const extra = ['barcode', 'isSellable', 'isPurchasable', 'isDefaultSale'];
+    const pack = ['KEEP-1', 'bottle', 'BOTTLE', 250];
+    await runAndCommit(
+      ops,
+      'packs',
+      await xlsx([...packs, ...extra], [[...pack, '7000000000098', 'no', 'yes', 'yes']]),
+      XLSX,
+    );
+    const again = await runAndCommit(ops, 'packs', await xlsx([...packs, ...extra], [pack]), XLSX);
+    expect(again.job.summary).toMatchObject({ update: 0, skip: 1 });
+    // A new pack takes over as the default while the old one changes with that cell blank: there is still one default.
+    await runAndCommit(
+      ops,
+      'packs',
+      await xlsx(
+        [...packs, 'isDefaultSale'],
+        [
+          ['KEEP-1', 'bottle', 'EACH', 250],
+          ['KEEP-1', 'carton', 'CARTON', 2500, 'yes'],
+        ],
+      ),
+      XLSX,
+    );
+    const defaults = await t.prisma.productPack.findMany({
+      where: { product: { sku: 'KEEP-1' }, isDefaultSale: true },
+    });
+    expect(defaults.map((k) => k.name)).toEqual(['carton']);
+
+    await runAndCommit(
+      ops,
+      'products',
+      await xlsx(full, [['KEEP-2', 'New spray', 'Imported chemicals', 'INPUT', 'ML']]),
+      XLSX,
+    );
+    expect(await t.prisma.product.findUniqueOrThrow({ where: { sku: 'KEEP-2' } })).toMatchObject({
+      isRestricted: false,
+      sellAtStore: true,
+      useOnFarm: false,
+      tracksBatch: true,
+      brand: null,
+    });
+
+    // Cells with mixed formatting (pasted from a label) are read as their words, the SKU too: it is found, not added again.
+    const bold = (a: string, b: string) => ({
+      richText: [{ text: a }, { font: { bold: true }, text: b }],
+    });
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('Data');
+    ws.addRow(PROD.slice(0, 5));
+    ws.addRow([bold('KEEP', '-2'), bold('New ', 'spray 2'), 'Imported chemicals', 'INPUT', 'ML']);
+    const pasted = await runAndCommit(
+      ops,
+      'products',
+      Buffer.from(await wb.xlsx.writeBuffer()),
+      XLSX,
+    );
+    expect(pasted.job.summary).toMatchObject({ create: 0, update: 1 });
+    expect((await t.prisma.product.findUniqueOrThrow({ where: { sku: 'KEEP-2' } })).name).toBe(
+      'New spray 2',
+    );
+  });
+
+  it('the products sheet can set the pack and its selling price, and the packs sheet the price of each pack', async () => {
+    const H = [
+      'sku',
+      'name',
+      'category',
+      'type',
+      'baseUom',
+      'packName',
+      'packUom',
+      'unitsPerPack',
+      'sellingPrice',
+    ];
+    const row = (sku: string, ...rest: (string | number)[]) => [
+      sku,
+      `Priced ${sku}`,
+      'Agrochemicals',
+      'INPUT',
+      ...rest,
+    ];
+    const priceOf = async (sku: string) => {
+      const p = await t.prisma.product.findUniqueOrThrow({ where: { sku } });
+      const got = (await ops.get(`/products/${p.id}`)).body as {
+        sellingPrice: string | null;
+        packs: { name: string; isDefaultSale: boolean; sellingPrice: string | null }[];
+      };
+      return {
+        base: got.sellingPrice,
+        packs: Object.fromEntries(got.packs.map((k) => [k.name, k.sellingPrice])),
+        default: got.packs.find((k) => k.isDefaultSale)?.name,
+      };
+    };
+
+    const first = await runAndCommit(
+      ops,
+      'products',
+      await xlsx(H, [
+        row('PRICE-1', 'ML', 'Bottle 250 ml', 'BOTTLE', 250, 4500),
+        row('PRICE-2', 'EACH', '', '', '', 1200.5),
+        row('PRICE-3', 'ML', '', '', '', 9000),
+      ]),
+      XLSX,
+    );
+    expect(first.job.summary).toMatchObject({ create: 3 });
+    expect(await priceOf('PRICE-1')).toEqual({
+      base: null,
+      packs: { 'Bottle 250 ml': '4500' },
+      default: 'Bottle 250 ml',
+    });
+    expect(await priceOf('PRICE-2')).toMatchObject({ base: '1200.5', packs: {} });
+    // A price for one millilitre is allowed but pointed out, because it is nearly always a missing pack.
+    expect(first.job.summary.warnings).toEqual([
+      expect.objectContaining({
+        row: 4,
+        column: 'sellingPrice',
+        message: expect.stringContaining('the price of one ML'),
+      }),
+    ]);
+
+    // The same file changes nothing. With no pack named, a new price goes to the pack the product is sold in.
+    const short = ['sku', 'name', 'category', 'type', 'baseUom', 'sellingPrice'];
+    const same = await runAndCommit(
+      ops,
+      'products',
+      await xlsx(short, [row('PRICE-1', 'ML', 4500)]),
+      XLSX,
+    );
+    expect(same.job.summary).toMatchObject({ update: 0, skip: 1 });
+    await runAndCommit(ops, 'products', await xlsx(short, [row('PRICE-1', 'ML', 4800)]), XLSX);
+    await runAndCommit(ops, 'products', await xlsx(short, [row('PRICE-1', 'ML', '')]), XLSX);
+    expect((await priceOf('PRICE-1')).packs).toEqual({ 'Bottle 250 ml': '4800' });
+    const history = await t.prisma.productPrice.count({ where: { product: { sku: 'PRICE-1' } } });
+    expect(history).toBe(2); // the earlier price is kept, for the sales made at it
+
+    // The packs sheet: a new pack with its price, and a new price for a saved one.
+    await runAndCommit(
+      ops,
+      'packs',
+      await xlsx(
+        ['sku', 'packName', 'uom', 'unitsPerPack', 'sellingPrice'],
+        [
+          ['PRICE-1', 'Carton of 12', 'CARTON', 3000, 52000],
+          ['PRICE-1', 'Bottle 250 ml', 'BOTTLE', 250, 4900],
+        ],
+      ),
+      XLSX,
+    );
+    expect(await priceOf('PRICE-1')).toEqual({
+      base: null,
+      packs: { 'Bottle 250 ml': '4900', 'Carton of 12': '52000' },
+      default: 'Bottle 250 ml',
+    });
+
+    const bad = await run(
+      ops,
+      'products',
+      await xlsx(H, [
+        row('PRICE-4', 'ML', 'Bottle', '', '', 4500),
+        row('PRICE-5', 'ML', '', '', 250, 4500),
+        row('PRICE-1', 'ML', 'Bottle 250 ml', '', 300, ''),
+      ]),
+      XLSX,
+    );
+    expect(bad.body.status).toBe('INVALID');
+    expect(
+      bad.body.errors.map((e: { row: number; column: string }) => `${e.row} ${e.column}`),
+    ).toEqual(['2 unitsPerPack', '3 packName', '4 unitsPerPack']);
+  });
+
   it('reports every row-level problem with row number, column and a plain message', async () => {
     const job = await run(
       ops,

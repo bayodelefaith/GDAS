@@ -82,6 +82,16 @@ describe('parseEnum / parseBool / parseInteger / parseString / parsePhone', () =
     expect(val(parseString({ result: 42 }))).toBe('42');
     expect(parseString('x'.repeat(10), { max: 5 }).ok).toBe(false);
   });
+  it('partly formatted cells give their words, and a formula error is reported as written', () => {
+    const formatted = { richText: [{ text: 'Spray ' }, { font: { bold: true }, text: 'early' }] };
+    expect(val(parseString(formatted))).toBe('Spray early');
+    expect(val(parseString({ text: formatted, hyperlink: 'https://example.com' }))).toBe(
+      'Spray early',
+    );
+    expect(val(parseQty({ richText: [{ text: '30' }] }))).toBe('30');
+    expect(val(parseString({ error: '#N/A' }))).toBe('#N/A');
+    expect(val(parseString({ formula: 'A1', result: { error: '#REF!' } }))).toBe('#REF!');
+  });
   it('phones to E.164', () => {
     expect(val(parsePhone('0803 123 4567'))).toBe('+2348031234567');
     expect(parsePhone('123').ok).toBe(false);

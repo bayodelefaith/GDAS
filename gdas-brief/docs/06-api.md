@@ -212,6 +212,9 @@ GET/PUT /notifications/preferences
 GET/POST /notification-templates   POST /notification-templates/:key/preview
 GET  /messages?status=&channel=&entityType=&entityId=   POST /messages/:id/resend
 GET  /messages/sms-balance
+GET  /sms-settings                PUT /sms-settings {provider, senderId, apiKey?, baseUrl?}     (Admin; the key is never returned)
+DELETE /sms-settings/active       POST /sms-settings/test {phone}
+GET  /system/exports              POST /system/exports              POST /system/exports/:id/download   (Admin; D46)
 POST /files/presign {purpose, mimeType, size} → {uploadUrl, fileId}   GET /files/:id/url
 GET  /imports/templates/:type.xlsx   POST /imports {type, fileId}   GET /imports/:id   POST /imports/:id/commit
 GET  /reports                         // list of reports the caller may run

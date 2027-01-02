@@ -1,6 +1,13 @@
-import { Role } from '@gdas/shared';
+import { MONEY_BLIND_ROLES, Role } from '@gdas/shared';
 import { describe, expect, it } from 'vitest';
-import { canDecide, gt, requiredApprover, type ApprovalTypeName } from './approval-rules';
+import { ApprovalType } from '../generated/prisma/enums';
+import {
+  canDecide,
+  gt,
+  requiredApprover,
+  type ApprovalTypeName,
+  visibleTo,
+} from './approval-rules';
 
 const T = { po: '200000.00', expense: '100000.00' };
 
@@ -189,5 +196,40 @@ describe('canDecide for the Sales Manager (D42)', () => {
         ...at('CAT', 'ODA'),
       }).allowed,
     ).toBe(false);
+  });
+});
+
+describe('visibleTo (docs/03 §4)', () => {
+  const sees = (type: string, role: Role) =>
+    'amount' in visibleTo({ id: 'r1', type, amount: '1234.56' }, role);
+  const types = Object.values(ApprovalType);
+
+  it('the Admin and Operations Manager see the amount of every kind of request in the database', () => {
+    for (const role of [Role.ADMIN, Role.OPS_MANAGER])
+      expect(types.filter((type) => !sees(type, role))).toEqual([]);
+  });
+
+  it('farm managers and the supply officer never see an amount', () => {
+    for (const role of MONEY_BLIND_ROLES)
+      expect(types.filter((type) => sees(type, role))).toEqual([]);
+  });
+
+  it('a store attendant sees selling-price and credit amounts only', () => {
+    expect(types.filter((type) => sees(type, Role.STORE_ATTENDANT)).sort()).toEqual([
+      'CASH_VARIANCE',
+      'CLOSED_DAY_EDIT',
+      'CREDIT_EXCEPTION',
+      'DISCOUNT',
+      'REFUND',
+      'REMINDER_BATCH',
+      'RESTRICTED_PRODUCT',
+    ]);
+  });
+
+  it('a kind of request nobody has classified is hidden, and everything but the amount is kept', () => {
+    expect(visibleTo({ id: 'r1', type: 'SOMETHING_NEW', amount: '5' }, Role.ADMIN)).toEqual({
+      id: 'r1',
+      type: 'SOMETHING_NEW',
+    });
   });
 });

@@ -5,7 +5,12 @@
  */
 
 /** Never in a backup and never cleared or replaced: the list of restore points and resets must survive both. */
-export const SYSTEM_TABLES = ['_prisma_migrations', 'backup_points', 'system_operations'] as const;
+export const SYSTEM_TABLES = [
+  '_prisma_migrations',
+  'backup_points',
+  'system_operations',
+  'system_exports',
+] as const;
 
 /**
  * Kept by a whole-system reset (GDAS, 4 Dec 2026: "keep users and setup"): people, places, products and prices,
@@ -20,6 +25,7 @@ export const KEPT_ON_RESET: Readonly<Record<string, string>> = {
   user_units: 'UserUnit',
   delegations: 'Delegation',
   settings: 'Setting',
+  sms_accounts: 'SmsAccount', // D45: setup, like settings
   number_sequences: 'NumberSequence',
   categories: 'Category',
   active_ingredients: 'ActiveIngredient',

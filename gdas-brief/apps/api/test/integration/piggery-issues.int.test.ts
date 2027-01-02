@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Role } from '@gdas/shared';
 import { InventoryService } from '../../src/inventory/inventory.service';
 import { startTestApp, type TestApp } from '../helpers/harness';
-import { ledgerSum, mkBatch, mkProduct } from '../helpers/fixtures';
+import { inDays, ledgerSum, mkBatch, mkProduct } from '../helpers/fixtures';
 
 type Client = Awaited<ReturnType<TestApp['as']>>;
 type Body = Record<string, unknown>;
@@ -118,8 +118,8 @@ describe('issue to the piggery', () => {
     await stock(feed.id, '500', '20');
     await stock(drug.id, '50', '50');
     await stock(tool.id, '10', '5');
-    const early = await mkBatch(t, tracked.id, `E-${tag}`, { expiry: '2027-02-01' });
-    const late = await mkBatch(t, tracked.id, `L-${tag}`, { expiry: '2027-09-01' });
+    const early = await mkBatch(t, tracked.id, `E-${tag}`, { expiry: inDays(30) });
+    const late = await mkBatch(t, tracked.id, `L-${tag}`, { expiry: inDays(240) });
     await stock(tracked.id, '30', '10', early.id);
     await stock(tracked.id, '30', '12', late.id);
   });

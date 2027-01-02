@@ -11,10 +11,18 @@ const isBlank = (v: unknown): boolean =>
 export const cellText = (v: unknown): string => {
   if (v === undefined || v === null) return '';
   if (v instanceof Date) return v.toISOString().slice(0, 10);
-  if (typeof v === 'object' && 'text' in (v as object))
-    return String((v as { text: unknown }).text).trim(); // hyperlink cells
-  if (typeof v === 'object' && 'result' in (v as object))
-    return String((v as { result: unknown }).result ?? '').trim(); // formula cells
+  if (typeof v === 'object') {
+    const cell = v as Record<string, unknown>;
+    if (Array.isArray(cell['richText']))
+      // words with mixed formatting, as pasted from a label or a web page
+      return cell['richText']
+        .map((part: { text?: unknown }) => String(part.text ?? ''))
+        .join('')
+        .trim();
+    if ('text' in cell) return cellText(cell['text']); // hyperlink cells
+    if ('result' in cell) return cellText(cell['result']); // formula cells
+    if ('error' in cell) return String(cell['error']); // #N/A, #REF! and the like
+  }
   return String(v).trim();
 };
 

@@ -166,6 +166,9 @@ Rules:
 - Advisory shows cost per treatment using **selling price** to everyone allowed to use Advisory.
 - Farm managers and the supply officer never receive any money field, including in exports, PDFs, emails and
   notifications. PDFs generated for these roles (requisition slips, delivery notes, issue slips) omit prices.
+- The amount on an approval request belongs to the field class of what is being approved (an adjustment or count is `COST`, a purchase
+  order `VENDOR_PRICE`, an expense `FARM_MONEY`, a discount or refund `SELLING_PRICE_STORE`) and is removed for roles that cannot see
+  that class, on their own requests too. The request's summary line is repeated in notifications, so it never states a cost.
 - Reports and exports apply the same filtering. Report definitions list required field classes; a report needing a
   class the user lacks is not listed for that user.
 - Emails/notifications to roles other than ADMIN/OPS use role-safe templates (no money fields), enforced by
